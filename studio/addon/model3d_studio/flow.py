@@ -391,22 +391,70 @@ def _owns(shot):
     return job is not None and job.folder == shot.folder and _lease.stack is not None
 
 
+_handing = None                # the copy to a USB stick going on beside the window: {'thread', 'done', 'total', 'result', 'error', ...}
+
+
+def handing():
+    """(bytes copied, of all) while ZIPs are being copied to a USB stick, else None"""
+    h = _handing
+    return (h['done'], h['total']) if h else None
+
+
 def hand_in(root, package=''):
-    """The passed ZIPs (one shot's, or all waiting when package is '') copied onto the USB stick at root"""
+    """The passed ZIPs (one shot's, or all waiting when package is '') copied onto the USB stick at root, in a thread: a big ZIP
+    would stop Blender. The thread touches no Blender data; _handed() takes its result over in Blender"""
+    global _handing
+    if _handing:
+        return
     m = model.now
     m.handed = ''
+    m.trouble = None
     if package:
         found = [j for j in [_upload_job(package)] if j and not _pending_edit(j)]
     else:
         found = [x for x in (_upload_job(u['package']) for u in m.uploads) if x and not _pending_edit(x)]
+    owned = {j.folder for j in found if _owns(j)}       # decided here: _owns() reads what Blender has open
+    h = {'root': root, 'package': package, 'done': 0, 'total': 0, 'result': None, 'error': None}
+
+    def tell(done, total):
+        h['done'], h['total'] = done, total
+
+    def run():
+        try:
+            h['result'] = upload.to_usb(bundle, found, root, hold=lambda j: contextlib.nullcontext() if j.folder in owned else storage.writer(j), tell=tell)
+        except Stop as exc:
+            h['error'] = exc
+        except Exception as exc:                        # noqa: BLE001 - shown, not lost in the thread
+            h['error'] = Stop(*WRONG, f'{type(exc).__name__}: {exc}')
+    h['thread'] = threading.Thread(target=run, daemon=True)
+    _handing = h
+    h['thread'].start()
+    bpy.app.timers.register(_handed, first_interval=.2, persistent=True)     # a file opened meanwhile must not leave the buttons off
+    redraw()
+
+
+def _handed():
+    """In Blender, while the copy to the USB stick goes on: the progress drawn, then the result shown once it is done"""
+    global _handing
+    h = _handing
+    if h is None:
+        return None
+    if h['thread'].is_alive():
+        redraw()
+        return .2
+    _handing = None
+    m = model.now
     try:
-        done = upload.to_usb(bundle, found, root, hold=lambda j: contextlib.nullcontext() if _owns(j) else storage.writer(j))
-    except Stop as exc:
-        say(exc)
-        return refresh()
-    name = next((d['name'] for d in m.drives if d['root'] == root), root[:2])
-    m.handed = texts.t('handed', n=len(done), drive=name)
-    refresh()
+        if h['error']:
+            say(h['error'])
+        else:
+            name = next((d['name'] for d in m.drives if d['root'] == h['root']), h['root'][:2])
+            m.handed = texts.t('handed', n=len(h['result']), drive=name)
+        m.hand_failed = (h['package'] or '*') if m.trouble and not m.handed else None     # the button then says "Try again"
+        refresh()
+    finally:
+        redraw()
+    return None
 
 
 def upload_action(what, package):
@@ -1194,6 +1242,8 @@ def unregister():
         bpy.app.timers.unregister(_tick)
     if bpy.app.timers.is_registered(_now_tick):
         bpy.app.timers.unregister(_now_tick)
+    if bpy.app.timers.is_registered(_handed):
+        bpy.app.timers.unregister(_handed)
     for name, call in HANDLERS.items():
         if call in getattr(bpy.app.handlers, name):
             getattr(bpy.app.handlers, name).remove(call)

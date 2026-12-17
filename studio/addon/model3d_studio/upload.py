@@ -166,13 +166,25 @@ def _fail(exc):
     return Stop('复制到 U 盘时出错。请不要拔出 U 盘，再试一次。', 'Copying to the USB stick went wrong. Keep the stick plugged in and try again.', f'{type(exc).__name__}: {exc}')
 
 
-def _copy(path, target, want):
+class _Counted:
+    """A file being read, telling how many bytes have gone by (for the progress line)"""
+
+    def __init__(self, f, tell):
+        self.f, self.tell = f, tell
+
+    def read(self, n=-1):
+        data = self.f.read(n)
+        self.tell(len(data))
+        return data
+
+
+def _copy(path, target, want, tell=lambda n: None):
     """path to target through a .part file, flushed to the stick and read back: a stick pulled out too early never leaves a
-    whole-looking ZIP behind"""
+    whole-looking ZIP behind. tell(n): n more bytes copied"""
     part = target.with_name(target.name + '.part')
     try:
         with path.open('rb') as src, part.open('wb') as dst:
-            shutil.copyfileobj(src, dst, 1 << 20)
+            shutil.copyfileobj(_Counted(src, tell), dst, 1 << 20)
             dst.flush()
             os.fsync(dst.fileno())
         if jobs.sha256(part) != want:
@@ -182,10 +194,10 @@ def _copy(path, target, want):
         part.unlink(missing_ok=True)
 
 
-def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext()):
+def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext(), tell=lambda done, total: None):
     """Copy the passed ZIPs of these shots into root/Model3D-hand-in and mark them as handed in (hold(job): the shot's
     write lock while it is marked). Returns [(package, 'copied' | 'already')]. Raises Stop when the stick is missing, full
-    or fails"""
+    or fails. Touches no Blender data, so it can run in a thread; tell(done, total): bytes copied so far, of all"""
     root = Path(root)
     items = [(job, finished_zip(bundle, job, verify=True)) for job in found]
     items = [(job, path) for job, path in items if path]
@@ -200,14 +212,20 @@ def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext()):
         if shutil.disk_usage(folder).free < need + (16 << 20):
             raise Stop(f'U 盘空间不够：需要 {need / 1e6:.0f} MB。请换一个 U 盘，或空出空间。',
                        f'Not enough space on the USB stick: {need / 1e6:.0f} MB is needed. Use another stick or free some space.')
-        done = []
+        done, moved = [], [0]
+        tell(0, need)
+
+        def went(n):
+            moved[0] += n
+            tell(moved[0], need)
         for job, path in items:
             want = job.state['last']['zip_sha256']
             target = folder / path.name
             if target.is_file() and target.stat().st_size == path.stat().st_size and jobs.sha256(target) == want:
                 done.append((job.package, 'already'))
+                went(path.stat().st_size)
             else:
-                _copy(path, target, want)
+                _copy(path, target, want, went)
                 done.append((job.package, 'copied'))
                 _listed(folder, job, path, want, bundle.version.get('tool', ''))
             with hold(job):

@@ -457,11 +457,14 @@ class M3DS_OT_hand_in(Told, bpy.types.Operator):
     def description(cls, context, properties):
         return t('usb_tip')
 
+    @classmethod
+    def poll(cls, context):
+        return flow.handing() is None              # one copy at a time; the buttons are off while it goes on
+
     def execute(self, context):
         m = model.now
         m.trouble = None                           # what went wrong the last time does not stay on screen after a new try
-        flow.hand_in(self.root, self.package)
-        m.hand_failed = (self.package or '*') if m.trouble and not m.handed else None     # the button then says "Try again"
+        flow.hand_in(self.root, self.package)      # in a thread; flow._handed() shows the result and sets hand_failed ("Try again")
         redraw()
         return {'FINISHED'}
 
@@ -1015,8 +1018,23 @@ def shot_detail(layout, context, m, shot, sent):
     notes_box(layout, context, shot)
 
 
+def copying_line(layout):
+    """While ZIPs are being copied to a USB stick: how far, in place of the buttons. True when it is drawn"""
+    going = flow.handing()
+    if going is None:
+        return False
+    done, total = going
+    row = layout.row(align=True)
+    row.scale_y = MAIN
+    row.enabled = False
+    row.operator('m3ds.hand_in', text=t('usb_copying', pct=int(100 * done / total) if total else 0), icon='DISK_DRIVE', translate=False)
+    return True
+
+
 def usb_buttons(layout, context, m, package='', main=True):
     """One button per USB stick plugged in, or how to get one seen"""
+    if copying_line(layout):
+        return
     if not m.drives:
         paragraph(layout, context, t('usb_none'), inset=20)
         do(layout, 'look_again', 'look_again')
@@ -1029,7 +1047,7 @@ def usb_buttons(layout, context, m, package='', main=True):
 
 def uploads_box(layout, context, m):
     """Passed shots whose ZIP still has to be handed in: copied onto a USB stick for the team leader"""
-    if not m.uploads and not m.handed:
+    if not m.uploads and not m.handed and flow.handing() is None:
         return
     layout.separator()
     box = layout.box()
@@ -1037,6 +1055,7 @@ def uploads_box(layout, context, m):
         heading(box, m.handed, sign('good'))
         paragraph(box, context, t('handed_about'), inset=20)
     if not m.uploads:
+        copying_line(box)                          # the last shot was marked as handed in, the copy still finishing
         return
     heading(box, t('to_upload', n=len(m.uploads)), sign('good'))
     paragraph(box, context, t('upload_about'), inset=20)
@@ -1199,7 +1218,7 @@ def trouble_box(layout, context, m):
 
 def hand_in_buttons(layout, context, m, package, main):
     """usb_buttons, saying "Try again" when the last copy of this shot did not work"""
-    if getattr(m, 'hand_failed', None) not in (package, '*') or not m.drives:
+    if getattr(m, 'hand_failed', None) not in (package, '*') or not m.drives or flow.handing() is not None:
         return usb_buttons(layout, context, m, package=package, main=main)
     for i, d in enumerate(m.drives):
         button(layout, None, 'm3ds.hand_in', main=main and i == 0, icon='DISK_DRIVE', text=t('usb_retry', drive=d['name']), root=d['root'], package=package)

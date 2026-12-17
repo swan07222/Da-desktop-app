@@ -39,6 +39,7 @@ TEXTS = {
     'zip_line': ('文件：{zip} · {size} MB', 'File: {zip} · {size} MB'),
     'zip_where': ('把它复制到 U 盘交给组长。它也列在“1 选择”的“要交出”里。', 'Copy it to a USB stick for your team leader. It is also listed under “To hand in” on 1 Choose.'),
     'usb_retry': ('再试一次：复制到 U 盘 {drive}', 'Try again: copy to USB {drive}'),
+    'usb_copying': ('正在复制到 U 盘… {pct}%', 'Copying to USB… {pct}%'),
     'handed_to': ('已复制到 {drive} · {time}', 'Copied to {drive} · {time}'),
     'handed_by_hand': ('已自己复制 · {time}', 'Copied by hand · {time}'),
     'next_shot': ('选择下一个镜头', 'Choose the next shot'),
