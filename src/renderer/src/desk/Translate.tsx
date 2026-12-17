@@ -1,0 +1,51 @@
+// One-click translation of a chat message (main process chat.translate → the site's translator), and the "always translate"
+// setting (Settings): messages not in my language are translated as they appear. The original stays; the translation is under it.
+import { useEffect, useState } from 'react';
+import { call } from '../bridge';
+import { getLang } from '../core/i18n';
+import { createStore, useStore } from '../core/store';
+import { Ic } from '../ui/bits';
+import { said, w } from './words';
+
+const KEY = 'm3d.chat.autoTranslate';
+const read = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
+export const autoTranslate = createStore<boolean>(read());
+export function setAutoTranslate(on: boolean) {
+    try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* private */ }
+    autoTranslate.set(on);
+}
+
+const CJK = /[㐀-鿿]/;
+/** The text is in the other language than mine (Chinese for an English reader, or the other way round) */
+const foreign = (text: string) => (getLang() === 'en' ? CJK.test(text) : /[A-Za-z]{3,}/.test(text) && !CJK.test(text));
+const cache = new Map<string, string>();
+
+export function Translate({ conv, seq, text }: { conv: string; seq: number; text: string }) {
+    const auto = useStore(autoTranslate);
+    const key = `${conv}:${seq}:${getLang()}`;
+    const [out, setOut] = useState(cache.get(key) || '');
+    const [busy, setBusy] = useState(false);
+    const [err, setErr] = useState('');
+    const run = async () => {
+        if (busy || out) return;
+        setBusy(true);
+        setErr('');
+        try {
+            const r = await call<{ text?: string; data?: { text?: string } }>('chat.translate', conv, seq, getLang());
+            const t = r?.text ?? r?.data?.text ?? '';
+            cache.set(key, t);
+            setOut(t);
+        } catch (e) {
+            setErr(said(e as { zh?: string; en?: string }) || w().translateFailed);
+        } finally { setBusy(false); }
+    };
+    // biome-ignore lint/correctness/useExhaustiveDependencies: once per message, when the setting is on
+    useEffect(() => { if (auto && text && foreign(text)) void run(); }, [auto, key]);
+    if (!text) return null;
+    if (out) return <div className="dk-translated" lang={getLang()}><Ic name="translate" />{out}</div>;
+    return (
+        <button type="button" className="dk-translate" disabled={busy} onClick={() => void run()} title={err || undefined}>
+            <Ic name="translate" />{busy ? w().translating : err ? w().translateFailed : w().translate}
+        </button>
+    );
+}

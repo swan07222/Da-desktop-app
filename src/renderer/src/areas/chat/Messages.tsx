@@ -1,0 +1,300 @@
+import { Translate } from '../../desk/Translate';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { t } from '../../core/i18n';
+import { fmtBytes } from '../../core/format';
+import { useNow } from '../../core/hooks';
+import { cx, Ic } from '../../ui/bits';
+import { confirm, Dialog } from '../../ui/overlay';
+import { systemLabel } from './ChatList';
+import { clock, dayKey, dayLabel, Face } from './parts';
+import { ShotCard, ShotChip, TOP } from './Shots';
+import {
+    discardPending, editPending, loadOlder, loadReplies, recallMsg, retry, setDraft, SHOT_CODE, startEdit, useChat, wantShots,
+    type Msg, type Pending, type Shot
+} from './store';
+
+const NONE: Msg[] = [];
+const NO_CODES: Record<string, Shot | null> = {};
+const near = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+const GROUP_MS = 5 * 60000;
+
+/** Addresses in a message become links (only http and https); known shot codes become chips. */
+function Rich({ text, codes }: { text: string; codes: Record<string, Shot | null> }) {
+    const out: ReactNode[] = [];
+    text.split(/(https?:\/\/[^\s<>"']+)/g).forEach((part, i) => {
+        if (i % 2) { out.push(<a key={`u${i}`} href={part} target="_blank" rel="noopener noreferrer">{part}</a>); return; }
+        part.split(SHOT_CODE).forEach((bit, k) => {
+            const s = k % 2 ? codes[bit.toUpperCase()] : null;
+            out.push(s ? <ShotChip key={`s${i}.${k}`} s={s} /> : bit);
+        });
+    });
+    return <>{out}</>;
+}
+
+/** The kind of a file, from its name: a short tag on the card */
+const extOf = (name: string) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || '').toUpperCase();
+
+/** A message that did not go: try again, change it, or drop it (one that always fails must not stay for ever) */
+function Unsent({ p }: { p: Pending }) {
+    const edit = () => { editPending(p); setTimeout(() => window.dispatchEvent(new Event('m3d:compose'))); };
+    const drop = () => void confirm(t('chat.Messages.discardUnsentQ'), { ok: t('chat.Messages.discard'), danger: true }).then((yes) => { if (yes) discardPending(p); });
+    return (
+        <span className="ch-unsent">
+            <button type="button" className="ch-retry" onClick={() => retry(p)}>{t('chat.Messages.notSentRetry')}</button>
+            <button type="button" className="ch-retry" onClick={edit}>{t('chat.Messages.edit')}</button>
+            <button type="button" className="ch-retry" onClick={drop}>{t('chat.Messages.discard')}</button>
+        </span>
+    );
+}
+
+type Item = { key: string; from: string; at: Date; msg?: Msg; sending?: Pending };
+type BubbleProps = {
+    conv: string; item: Item; mine: boolean; read: boolean; codes: Record<string, Shot | null>; shots: Record<string, Shot | null>;
+    canChange: boolean; menu: boolean; hit: boolean; onMenu: (seq: number) => void; onImage: () => void; onPhoto: (src: string, name: string) => void;
+};
+
+const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canChange, menu, hit, onMenu, onImage, onPhoto }: BubbleProps) {
+    const { msg, sending } = item;
+    const text = msg ? msg.text : sending!.text;
+    const file = msg?.file;
+    const href = msg ? `/chat/files/${conv}/${msg.seq}` : '';
+    const cards = msg ? (msg.shots || []).map((id) => shots[id]).filter((s): s is Shot => Boolean(s)) : sending!.shots;
+    const press = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const expired = Boolean(file && (file.expired || msg?.fileExpired));
+    const photo = Boolean(file?.image && !expired && !text && !cards.length);
+    const longPress = canChange ? {
+        onTouchStart: () => { press.current = setTimeout(() => onMenu(msg!.seq), 500); },
+        onTouchEnd: () => clearTimeout(press.current),
+        onTouchMove: () => clearTimeout(press.current)
+    } : {};
+    if (msg?.recalled) {
+        return (
+            <div className={cx('ch-row', mine && 'is-mine')} data-seq={msg.seq}>
+                <div className="ch-bubble is-recalled">
+                    <span className="ch-recalled">{mine ? t('chat.Messages.youRecalled') : t('chat.Messages.messageRecalled')}</span>
+                    {msg.original && (msg.original.text || msg.original.file) && (
+                        <span className="ch-original" title={t('chat.Messages.onlyAdminsSeeThis')}>{t('chat.Messages.originally')}: {msg.original.text || msg.original.file?.name}</span>
+                    )}
+                </div>
+            </div>
+        );
+    }
+    return (
+        <div className={cx('ch-row', mine && 'is-mine', hit && 'is-hit', menu && 'has-menu')} data-seq={msg?.seq} {...longPress}>
+            <div className={cx('ch-bubble', photo && 'is-photo')} title={clock(item.at)}>
+                {sending?.file && <span className="ch-file is-up"><span className="ch-file-ext">{extOf(sending.file.name) || <Ic name="clip" />}</span><span className="ch-file-name"><b>{sending.file.name}</b><small>{sending.progress}%</small></span></span>}
+                {file && expired && (
+                    <span className="ch-file is-gone"><span className="ch-file-ext"><Ic name="clock" /></span><span className="ch-file-name"><b>{file.name}</b><small>{t('chat.Messages.fileExpired')}</small></span></span>
+                )}
+                {file && !expired && file.image && (
+                    <a className="ch-photo" href={href} data-native onClick={(e) => { e.preventDefault(); onPhoto(href, file.name); }}>
+                        <img src={href} alt={file.name} loading="lazy" onLoad={onImage} />
+                    </a>
+                )}
+                {file && !expired && !file.image && (
+                    <a className="ch-file" href={`${href}?download=1`} data-native download={file.name} title={t('chat.Messages.download')}>
+                        <span className="ch-file-ext">{extOf(file.name) || <Ic name="clip" />}</span>
+                        <span className="ch-file-name"><b>{file.name}</b><small>{fmtBytes(file.size)}</small></span>
+                        <Ic name="download" className="ch-file-dl" />
+                    </a>
+                )}
+                {text && <div className="ch-text"><Rich text={text} codes={codes} /></div>}
+                {text && msg && !mine && <Translate conv={conv} seq={msg.seq} text={text} />}
+                {cards.length > 0 && <div className="ch-shots">{cards.map((s) => <ShotCard key={s.id} s={s} />)}</div>}
+                {(msg?.editedAt || mine) && (
+                    <span className="ch-meta">
+                        {msg?.editedAt && <span className="ch-edited">{t('chat.Messages.edited')}</span>}
+                        {mine && sending && !sending.failed && <span className="ch-state">{t('chat.Messages.sending')}</span>}
+                        {mine && msg && (
+                            <span className={cx('ch-state ch-tick', read && 'is-read')} role="img" title={read ? t('chat.Messages.read') : t('chat.Messages.sent')} aria-label={read ? t('chat.Messages.read') : t('chat.Messages.sent')}>{read ? `✓✓ ${t('chat.Messages.read')}` : '✓'}</span>
+                        )}
+                    </span>
+                )}
+                {sending?.failed && <Unsent p={sending} />}
+            </div>
+            {canChange && msg && (
+                <div className="ch-actions">
+                    <button type="button" className="ch-act-btn" aria-label={t('chat.Messages.messageActions')} title={t('chat.Messages.messageActions')} aria-expanded={menu} onClick={() => onMenu(menu ? 0 : msg.seq)}>⋯</button>
+                    {menu && (
+                        <div className="row-menu-list ch-act-menu" role="menu">
+                            {msg.text && !file && <button type="button" role="menuitem" onClick={() => { onMenu(0); startEdit(conv, msg); }}><Ic name="pencil" />{t('chat.Messages.edit')}</button>}
+                            <button type="button" role="menuitem" className="is-danger" onClick={() => {
+                                onMenu(0);
+                                void confirm(t('chat.Messages.recallQ'), { ok: t('chat.Messages.recall'), danger: true }).then((yes) => { if (yes) void recallMsg(conv, msg.seq); });
+                            }}><Ic name="undo" />{t('chat.Messages.recall')}</button>
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+});
+
+/** A notice from the server (delivery, client sign-off or change request): a card in the middle */
+function SystemCard({ m }: { m: Msg }) {
+    const s = m.system;
+    return (
+        <div className="ch-system" data-seq={m.seq}>
+            <b>{systemLabel(s?.kind || '')}</b>
+            <p>{m.text}</p>
+            {s?.note && <p className="ch-system-note">{s.note}</p>}
+            <span className="ch-system-foot">
+                <time>{clock(new Date(m.at))}</time>
+                {s?.url && <a href={s.url} target={TOP}>{t('chat.Messages.openProject')} ↗</a>}
+            </span>
+        </div>
+    );
+}
+
+/** No messages yet: a word to start with */
+function Hello({ id, title }: { id: string; title: string }) {
+    const replies = useChat((s) => s.replies);
+    useEffect(() => loadReplies(), []);
+    const pick = (text: string) => { setDraft(id, { text }); window.dispatchEvent(new Event('m3d:compose')); };
+    return (
+        <div className="ch-hello">
+            <span className="ch-blank-ic" aria-hidden="true"><Ic name="chat" /></span>
+            <b>{t('chat.Messages.sayHello', { name: title })}</b>
+            <p>{t('chat.Messages.helloHint')}</p>
+            {replies && replies.length > 0 && (
+                <div className="ch-chips">{replies.slice(0, 3).map((r) => <button key={r} type="button" className="ch-chip" onClick={() => pick(r)}>{r}</button>)}</div>
+            )}
+        </div>
+    );
+}
+
+export function Messages({ id, me, title }: { id: string; me: string; title: string }) {
+    const list = useChat((s) => s.msgs[id]) || NONE;
+    const loaded = useChat((s) => Boolean(s.msgs[id]));
+    const pending = useChat((s) => s.pending);
+    const more = useChat((s) => Boolean(s.more[id]));
+    const toEnd = useChat((s) => s.toEnd);
+    const focus = useChat((s) => s.focus);
+    const shots = useChat((s) => s.shots);
+    const codes = useChat((s) => s.codes[id]) || NO_CODES;
+    const peerRead = useChat((s) => s.convs.find((c) => c.id === id)?.peerRead || 0);
+    const box = useRef<HTMLDivElement>(null);
+    const atEnd = useRef(true);
+    const shown = useRef({ first: 0, toEnd: -1 });
+    const [menu, setMenu] = useState(0);
+    const [hit, setHit] = useState(0);
+    const [photo, setPhoto] = useState<{ src: string; name: string } | null>(null);
+    const now = useNow(15000);
+
+    const items = useMemo<Item[]>(() => [
+        ...list.map((m) => ({ key: `m${m.seq}`, from: m.from, at: new Date(m.at), msg: m })),
+        // a text still "sending" whose message the live push already brought (same text, from me, not older): shown once
+        ...pending.filter((p) => p.conv === id && !(!p.failed && !p.file && p.text && list.some((m) => m.from === me && m.text === p.text && Date.parse(m.at) >= Date.parse(p.at) - 60_000)))
+            .map((p) => ({ key: `p${p.key}`, from: me, at: new Date(p.at), sending: p }))
+    ], [list, pending, id, me]);
+
+    // shot cards and shot codes in what is shown
+    useEffect(() => {
+        const ids = new Set<string>();
+        const found = new Set<string>();
+        for (const m of list) {
+            if (m.recalled || m.system) continue;
+            for (const s of m.shots || []) ids.add(s);
+            for (const c of m.text.match(SHOT_CODE) || []) found.add(c.toUpperCase());
+        }
+        wantShots(id, [...ids], [...found]);
+    }, [list, id]);
+
+    // Measured before the new rows are there: earlier messages must not move what is being read
+    const fromEnd = box.current ? box.current.scrollHeight - box.current.scrollTop : 0;
+    const stick = box.current ? near(box.current) : true;
+    // biome-ignore lint/correctness/useExhaustiveDependencies: keeps the scroll place whenever the list changes (items, more are triggers)
+    useLayoutEffect(() => {
+        const el = box.current!;
+        const first = list[0]?.seq || 0;
+        const was = shown.current;
+        if (was.toEnd !== toEnd) el.scrollTop = el.scrollHeight;
+        else if (was.first && first < was.first) el.scrollTop = el.scrollHeight - fromEnd;
+        else if (stick) el.scrollTop = el.scrollHeight;
+        shown.current = { first, toEnd };
+        atEnd.current = near(el);
+    }, [items, more, toEnd, list, fromEnd, stick]);
+    // a search result: shown in the middle and marked for a moment
+    const done = useRef(0);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: looks for the message again once more items are drawn (a trigger)
+    useEffect(() => {
+        if (!focus || focus.conv !== id || done.current === focus.n) return;
+        const el = box.current?.querySelector<HTMLElement>(`[data-seq="${focus.seq}"]`);
+        if (!el) return;
+        done.current = focus.n;
+        el.scrollIntoView({ block: 'center' });
+        atEnd.current = box.current ? near(box.current) : true;
+        setHit(focus.seq);
+        const timer = setTimeout(() => setHit(0), 2400);
+        return () => clearTimeout(timer);
+    }, [focus, id, items]);
+    // the window got smaller (on-screen keyboard, the box of a long message)
+    useEffect(() => {
+        const el = box.current!;
+        const ro = new ResizeObserver(() => { if (atEnd.current) el.scrollTop = el.scrollHeight; });
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
+    // a click elsewhere closes a message's menu
+    useEffect(() => {
+        if (!menu) return;
+        const h = (e: Event) => { if (!(e.target as Element).closest?.('.ch-actions, .ch-row.has-menu')) setMenu(0); };
+        document.addEventListener('click', h, true);
+        return () => document.removeEventListener('click', h, true);
+    }, [menu]);
+    const onImage = useRef(() => { if (atEnd.current && box.current) box.current.scrollTop = box.current.scrollHeight; }).current;
+    const onPhoto = useRef((src: string, name: string) => setPhoto({ src, name })).current;
+
+    let day = '';
+    let from = '';
+    let last = 0;
+    let system = false;
+    const blank = loaded && !items.length;
+    return (
+        <div className="ch-msgs" ref={box} tabIndex={-1} style={{ overflowAnchor: 'none' }}
+            onScroll={(e) => {
+                const el = e.currentTarget;
+                atEnd.current = near(el);
+                if (el.scrollTop < 40 && more && list.length) void loadOlder(id);
+            }}>
+            {more && <button type="button" className="ch-more" onClick={() => void loadOlder(id)}>{t('chat.Messages.loadEarlierMessages')}</button>}
+            {blank && <Hello id={id} title={title} />}
+            {items.map((item) => {
+                const k = dayKey(item.at);
+                const newDay = k !== day;
+                const isSystem = Boolean(item.msg?.system) || item.from === 'system';
+                const group = newDay || isSystem || system || from !== item.from || item.at.getTime() - last >= GROUP_MS;
+                day = k; from = item.from; last = item.at.getTime(); system = isSystem;
+                const mine = item.from === me;
+                const m = item.msg;
+                return (
+                    <Fragment key={item.key}>
+                        {newDay && <div className="ch-day">{dayLabel(item.at)}</div>}
+                        {isSystem && m ? <SystemCard m={m} /> : (
+                            <>
+                                {group && (
+                                    <div className={cx('ch-group-head', mine && 'is-mine')}>
+                                        {!mine && <Face id={item.from} initials={(m?.fromName || '?').slice(0, 1).toUpperCase()} photo={m?.fromPhoto || ''} className="ch-av is-xs" />}
+                                        {!mine && <b>{m?.fromName}</b>}
+                                        <time>{clock(item.at)}</time>
+                                    </div>
+                                )}
+                                <Bubble conv={id} item={item} mine={mine} codes={codes} shots={shots}
+                                    read={Boolean(m) && mine && peerRead >= m!.seq}
+                                    canChange={Boolean(m && mine && m.changeUntil && Date.parse(m.changeUntil) > now && !m.recalled)}
+                                    menu={Boolean(m) && menu === m!.seq} hit={Boolean(m) && hit === m!.seq}
+                                    onMenu={setMenu} onImage={onImage} onPhoto={onPhoto} />
+                            </>
+                        )}
+                    </Fragment>
+                );
+            })}
+            {photo && (
+                <Dialog className="ch-lightbox" label={photo.name} onClose={() => setPhoto(null)}>
+                    <header><b>{photo.name}</b><a className="ch-x" href={`${photo.src}?download=1`} data-native download={photo.name} title={t('chat.Messages.download')} aria-label={t('chat.Messages.download')}><Ic name="download" /></a><button type="button" className="ch-x" aria-label={t('common.close')} onClick={() => setPhoto(null)}>✕</button></header>
+                    <img src={photo.src} alt={photo.name} />
+                </Dialog>
+            )}
+        </div>
+    );
+}

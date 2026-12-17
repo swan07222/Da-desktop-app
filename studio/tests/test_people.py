@@ -1,0 +1,54 @@
+"""People of older files on the standard rig, in real Blender. Uses the website's old base model when that project lies beside this one"""
+import json
+from pathlib import Path
+import subprocess
+import unittest
+
+from model3d_studio import people_limits
+from model3d_studio.bundle import Bundle
+
+HERE = Path(__file__).resolve().parent
+BUNDLE = Bundle(HERE.parent / 'dist/Model3D-Offline-Studio')
+OLD = HERE.parents[1] / 'website/frontend/public/models/character-base.blend'
+
+
+@unittest.skipUnless(OLD.is_file(), 'the old base model is not here')
+class People(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        done = subprocess.run([BUNDLE.blender, '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '3', '--python-expr',
+                               f'import sys; sys.path.insert(0, {str(BUNDLE.app / "addon")!r})', '--python', HERE / 'people_in_blender.py', '--',
+                               OLD, HERE / 'sample/start.blend', BUNDLE.skills], capture_output=True, timeout=300)
+        said = (done.stdout + done.stderr).decode('utf-8', 'replace')
+        assert done.returncode == 0, said[-3000:]
+        cls.case = {c['case']: c for c in (json.loads(x[5:]) for x in said.splitlines() if x.startswith('CASE '))}
+
+    def test_old_people_are_rebuilt_close_to_the_original(self):
+        c = self.case['old']
+        self.assertEqual([m['kind'] for m in c['made']], ['rebuilt', 'rebuilt'])
+        for m in c['made']:
+            self.assertLessEqual(max(m['off'], m['low']), people_limits.KEEP)
+        self.assertEqual((c['kinds'], c['bones'], c['left']), (['standard', 'standard'], [10, 10], []))
+
+    def test_nothing_else_moves(self):
+        self.assertLess(self.case['old']['rest_moved'], 1e-5)
+
+    def test_a_second_time_changes_nothing(self):
+        self.assertEqual([m['kind'] for m in self.case['twice']['made']], ['standard', 'standard'])
+
+    def test_a_person_holding_something_is_kept_and_named(self):
+        c = self.case['cup']
+        held = next(m for m in c['made'] if m['from'] == '物理')
+        self.assertEqual(held['kind'], 'kept')
+        self.assertTrue(held['object'].startswith('人物_') and c['cup'].startswith(held['object']), c)
+        self.assertLess(c['moved'], 1e-5)
+
+    def test_half_a_person_is_kept(self):
+        self.assertEqual(sorted(m['kind'] for m in self.case['half']['made']), ['kept', 'rebuilt'])
+
+    def test_standard_people_are_left_alone(self):
+        self.assertEqual([(m['object'], m['kind']) for m in self.case['practice']['made']], [('人物_A', 'standard')])
+
+
+if __name__ == '__main__':
+    unittest.main()

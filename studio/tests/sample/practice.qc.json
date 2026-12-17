@@ -1,0 +1,260 @@
+{
+ "qc_version": "0.9.7",
+ "score": 2.0,
+ "dimensions": {
+  "D1": {
+   "score": 5.0,
+   "vlm_score": null,
+   "machine_cap": 5.0,
+   "reason": "未经视觉评审，仅由机器指标定分",
+   "findings": [
+    "effective_width_uncertain",
+    "watermark_undecidable",
+    "frame_rate_undecidable"
+   ],
+   "about": "规格与封装：源视频分辨率/帧率是否与白模一致，画面有无马赛克、台标、水印、黑边"
+  },
+  "D2": {
+   "score": 2.0,
+   "vlm_score": null,
+   "machine_cap": 2.0,
+   "reason": "未经视觉评审，仅由机器指标定分",
+   "findings": [
+    "contact",
+    "floating"
+   ],
+   "about": "物理合理性：人物或物体是否悬浮、陷入地面、穿模，支撑关系是否成立"
+  },
+  "D3": {
+   "score": 5.0,
+   "vlm_score": null,
+   "machine_cap": 5.0,
+   "reason": "未经视觉评审，仅由机器指标定分",
+   "findings": [],
+   "about": "时间连续性：是否有瞬移、突然出现或消失、抖动、脚底打滑、肢体脱节"
+  },
+  "D4": {
+   "score": 4.0,
+   "vlm_score": null,
+   "machine_cap": 4.0,
+   "reason": "未经视觉评审，仅由机器指标定分",
+   "findings": [
+    "alignment_unverified"
+   ],
+   "about": "空间与透视：白模的场景结构、透视角度、物体摆放方向与前后关系是否与原片一致"
+  }
+ },
+ "findings": [
+  {
+   "id": "effective_width_uncertain",
+   "level": "info",
+   "msg": "像素取证发现疑似放大（倍数 2.56，对应宽 750），但证据不稳未予采信：水平/垂直不一致 15.7%（2.7618 vs 2.3591）；如需确认请目视核对"
+  },
+  {
+   "id": "contact",
+   "level": "fail",
+   "msg": "人物_A 接触点看得见（在画面里、没被布景挡住）的 48 帧中，12% 的帧承重部位浮空或陷入超过 5cm（浮空 12%、最高 0.10m；陷入 0%、最深 0.00m；第 [38, 37, 36] 帧）"
+  },
+  {
+   "id": "floating",
+   "level": "warn",
+   "msg": "人物_A 有 12.5% 的帧足底高于支撑面 0.1m 以上，最大 0.104m（第 [38, 37, 36] 帧）"
+  },
+  {
+   "id": "alignment_unverified",
+   "level": "warn",
+   "msg": "对齐 IoU 没有算：缺原片分割缓存，需先跑 qc.align render / segment"
+  },
+  {
+   "id": "watermark_undecidable",
+   "level": "info",
+   "msg": "台标/水印未能判定：画面整体几乎不动（块时间标准差中位 0.0），静止区域无从与运动背景区分，需目视确认"
+  },
+  {
+   "id": "frame_rate_undecidable",
+   "level": "info",
+   "msg": "重复帧占 10.6%，但其中 75% 是连续相邻的，说明画面近乎静止而非周期性插帧，帧率真实性无从判定，需目视确认"
+  }
+ ],
+ "layers": {
+  "geometry": {
+   "static_objects": {
+    "available": true,
+    "floor_z": -0.10000000149011612,
+    "objects_checked": 7,
+    "floating": []
+   },
+   "frame_start": 1,
+   "frame_end": 48,
+   "object_count": 22,
+   "cut_frames": [],
+   "camera": {
+    "available": true,
+    "footage_motion_checked": true,
+    "jump_count": 0,
+    "jumps": [],
+    "zoom_count": 0,
+    "zooms": []
+   },
+   "characters": {
+    "人物_A": {
+     "kind": "bones",
+     "parts": 10,
+     "checked": {
+      "contact": true,
+      "motion": true
+     },
+     "missing_parts": [],
+     "floating": {
+      "static_offset": false,
+      "available": true,
+      "unsupported_frac": 0.0,
+      "seated_frac": 0.0,
+      "max_gap_m": 0.10368993878364563,
+      "min_gap_m": -0.019413664937019348,
+      "median_gap_m": -0.01600147783756256,
+      "frac_above_float": 0.125,
+      "frac_above_severe": 0.0,
+      "worst_frames": [
+       38,
+       37,
+       36,
+       35,
+       34
+      ]
+     },
+     "contact": {
+      "available": true,
+      "visible_frames": 48,
+      "occluded_frames": 0,
+      "frac_violation": 0.125,
+      "frac_float": 0.125,
+      "frac_sink": 0.0,
+      "max_float_m": 0.10368993878364563,
+      "max_sink_m": 0.0,
+      "worst_frames": [
+       38,
+       37,
+       36,
+       35,
+       34
+      ],
+      "seated_frac": 0.0,
+      "void_frames": 0,
+      "void_frac": 0.0
+     },
+     "motion": {
+      "available": true,
+      "jump_count": 0,
+      "jumps": [],
+      "snap_count": 0,
+      "swing_count": 0,
+      "snaps": [],
+      "turn_count": 0,
+      "turns": []
+     },
+     "teleport": {
+      "available": true,
+      "fps": 24.0,
+      "max_step_m": 0.12264423803156103,
+      "max_speed_mps": 2.9434617127574647,
+      "p99_step_m": 0.1200589719864738,
+      "offenders": [],
+      "severe": false
+     },
+     "penetration": {
+      "available": true,
+      "worst": {
+       "depth_m": 0.019413664937019348,
+       "part": "角色网格",
+       "object": "floor",
+       "frame": 24,
+       "is_character": false
+      },
+      "open_meshes_skipped": [],
+      "detected": false
+     },
+     "foot_slide": {
+      "available": true,
+      "worst": {
+       "median_speed_mps": 1.130918619692938e-06,
+       "peak_speed_mps": 2.9838361407352776e-05,
+       "part": "左小腿",
+       "frames": [
+        39,
+        48
+       ]
+      },
+      "contact_frac": 0.875,
+      "stance_segments": 2,
+      "detected": false
+     },
+     "body": {
+      "available": true,
+      "height_m": 1.6721163212197117,
+      "bones_m": {
+       "躯干": 0.5800000429153442,
+       "头": 0.24000000953674316,
+       "左大臂": 0.2814205436916881,
+       "左小臂": 0.27658095118284065,
+       "右大臂": 0.28142528427895297,
+       "右小臂": 0.2765875406298479,
+       "左大腿": 0.421070530827499,
+       "左小腿": 0.4310457379401252,
+       "右大腿": 0.421070530827499,
+       "右小腿": 0.43104573760369114
+      },
+      "max_standing_extent_m": null,
+      "in_range": true
+     }
+    }
+   },
+   "findings": [
+    {
+     "id": "contact",
+     "level": "fail",
+     "msg": "人物_A 接触点看得见（在画面里、没被布景挡住）的 48 帧中，12% 的帧承重部位浮空或陷入超过 5cm（浮空 12%、最高 0.10m；陷入 0%、最深 0.00m；第 [38, 37, 36] 帧）"
+    },
+    {
+     "id": "floating",
+     "level": "warn",
+     "msg": "人物_A 有 12.5% 的帧足底高于支撑面 0.1m 以上，最大 0.104m（第 [38, 37, 36] 帧）"
+    },
+    {
+     "id": "alignment_unverified",
+     "level": "warn",
+     "msg": "对齐 IoU 没有算：缺原片分割缓存（E:\\Developing\\Model3D\\Offline-tasker-tool\\dist\\Model3D-Offline-Studio\\tmp\\1212165041\\check-1\\0001_ppractice0_t001-1\\qc094-35s6_sdo\\masks），需先跑 qc.align render / segment"
+    }
+   ]
+  },
+  "manifest": {
+   "rebuild": {
+    "available": true,
+    "rebuilt": true,
+    "objects_built": 22,
+    "probe_mode": true,
+    "rebuilt_size": 105407,
+    "compared": true,
+    "max_matrix_diff": 0.0,
+    "max_camera_diff": 1.000000000001e-06,
+    "worst": {
+     "diff": 0.0,
+     "object": null,
+     "frame": null
+    },
+    "worst_camera": {
+     "diff": 1.000000000001e-06,
+     "object": "Camera",
+     "frame": 1
+    },
+    "missing_objects": [],
+    "visibility_mismatch": [],
+    "frames_compared": 17,
+    "hidden_skipped": 0,
+    "render_settings_match": true,
+    "consistent": true,
+    "camera_consistent": true
+   }
+  }
+ }
+}

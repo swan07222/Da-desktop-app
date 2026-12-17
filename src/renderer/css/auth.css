@@ -1,0 +1,99 @@
+/* Sign-in pages (sign in, join, code, password, two-step): the dl-* rules, so these pages need not load dispatch.css.
+   The same rules stay in dispatch.css for the admin and delivery pages that use dl-error / dl-form inside their own layout. */
+@layer reset {
+    * { box-sizing: border-box; }
+    a { color: inherit; text-decoration: none; }
+}
+
+/* ---------- Sign in / join page: one centered column on grey (logo, back and language, switch, form card) ---------- */
+body.dl-body {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    min-height: 100vh;
+    background: var(--c-bg);
+    color: var(--c-text);
+    font: var(--fs)/1.6 var(--font);
+}
+.dl-wrap { width: 100%; max-width: 440px; margin: auto; padding: 24px 24px 56px; }
+.au-layout { min-height: 100vh; display: flex; }
+.au-showcase { display: none; }
+/* Sign in / join: examples from the public homepage beside the form */
+@media (min-width: 1000px) {
+    .au-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(480px, 1fr); }
+    .au-showcase { display: grid; place-items: center; padding: 24px; background: #15171b; }
+    .au-scenes { display: grid; gap: 12px; width: min(100%, 640px, max(300px, (100vh - 72px) * .59259)); }
+    .au-scene { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r); background: #26272a; }
+    .au-scene picture, .au-scene img { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .au-scene img { display: block; object-fit: cover; }
+    .au-clay { clip-path: inset(0 0 0 50%); }
+    .au-scene::after { content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; background: #fff9; }
+}
+.dl-brand { display: flex; width: fit-content; margin: 0 0 28px; }
+.dl-brand img { height: 40px; }
+.dl-back { display: inline-flex; align-items: center; gap: 6px; color: var(--c-muted); font-size: var(--fs-sm); font-weight: 500; }
+.dl-back .ic { width: 15px; height: 15px; }
+.dl-back:hover { color: var(--c-text); }
+.dl-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
+.dl-card {
+    padding: 28px;
+    border: 1px solid var(--c-line);
+    background: var(--c-surface);
+}
+.dl-card h1 { margin: 0; font-weight: 650; line-height: 1.3;}
+.dl-sub { margin: 8px 0 24px; color: var(--c-muted); font-size: var(--fs-sm); }
+.dl-error {
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border: 1px solid var(--c-bad-line);
+    border-radius: var(--r);
+    background: var(--c-bad-soft);
+    color: var(--c-bad);
+    font-size: var(--fs-sm);
+}
+.dl-form { display: flex; flex-direction: column; gap: 16px; }
+.dl-form label { display: flex; flex-direction: column; gap: 6px; color: var(--c-text-2); font-size: var(--fs-sm); font-weight: 600; }
+.dl-form input {
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: var(--r);
+    background: var(--c-surface);
+    box-shadow: var(--shadow-xs);
+    color: var(--c-text);
+    font: inherit;
+    font-weight: 400;
+}
+.dl-form button {
+    height: 42px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--r);
+    background: var(--c-act);
+    box-shadow: var(--shadow-xs);
+    color: var(--c-act-ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.dl-note { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--c-line); font-size: var(--fs-xs); color: var(--c-muted); }
+.dl-note a { font-weight: 600;}
+.dl-alt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; }
+.dl-alt a { display: inline-flex; align-items: center; min-height: 32px; text-decoration: underline; text-underline-offset: 3px; }
+.dl-back { min-height: 32px; }
+.dl-note a:hover { text-decoration: underline; }
+.dl-note code { padding: 1px 5px; border: 1px solid var(--c-line); border-radius: 2px; background: var(--c-subtle); color: var(--c-text-2); font-family: var(--mono); font-size: 11.5px; }
+
+@media (max-width: 600px) {
+    .dl-wrap { margin-top: 0; padding: 28px 16px 40px; }
+    .dl-brand { margin-bottom: 20px; }
+    .dl-card { padding: 22px 18px; }
+    .dl-form input, .dl-form button { height: 48px; font-size: 16px; }
+}
+
+/* the look of the card (was the "visual identity" layer of dispatch.css) */
+.dl-card { border-radius: var(--r-lg); }
+.dl-card h1 { font-size: 24px; }
+.dl-form input, .dl-form button { border-radius: var(--r); }
+.dl-form button:hover { background: var(--c-act-hover); }
+.dl-note a { color: var(--c-ink); text-decoration: underline; text-underline-offset: 2px; }

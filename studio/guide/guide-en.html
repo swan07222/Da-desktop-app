@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model3D Offline Studio guide</title>
+<style>
+body { font: 16px/1.6 "Microsoft YaHei", "Segoe UI", sans-serif; margin: 0; background: #f4f4f2; color: #222; }
+main { max-width: 980px; margin: 0 auto; padding: 24px 20px 60px; }
+h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 22px; margin: 40px 0 12px; border-bottom: 2px solid #2d6fd2; padding-bottom: 4px; }
+nav a, .other { color: #2d6fd2; margin-right: 14px; } figure { margin: 18px 0 26px; }
+img { width: 100%; height: auto; border: 1px solid #ccc; border-radius: 4px; display: block; }
+figcaption, p { margin: 8px 0; max-width: 46em; }
+</style></head><body><main>
+<h1>Model3D Offline Studio guide</h1><p>Tool version 0.7.0 · <a class="other" href="guide-zh.html">中文</a></p>
+<nav><a href="#s0">Before you start</a><a href="#s1">1 Choose</a><a href="#s2">2 Identify</a><a href="#s3">What to fix</a><a href="#s4">3 Fix</a><a href="#s5">4 Finish</a><a href="#s6">Help</a><a href="#s7">When something goes wrong</a></nav>
+<h2 id="s0">Before you start</h2>
+<p>Keep the whole tool folder in a short path such as D:\Model3D, with 5 GB free. No internet and no admin rights are needed.</p>
+<p>Put the shot folders or batch ZIPs from your coordinator into the jobs folder, then double-click Start Model3D.bat.</p>
+<p>Each time it starts, the tool tests itself (about 20 seconds the first time). If something is wrong, it says what to do.</p>
+<h2 id="s1">1 Choose</h2>
+<figure><img src="pics/en-1-choose.jpg" alt="" loading="lazy"><figcaption>Your shots and how far you are are listed on the right. The coloured bar at the top always says what to do now. The first time, try the five-minute practice: the button to press turns blue, with a small hand. A shot sent back shows what the reviewer asked for.</figcaption></figure>
+<h2 id="s2">2 Identify</h2>
+<figure><img src="pics/en-2-question.jpg" alt="" loading="lazy"><figcaption>The tool checks the picture size and speed, the video, the camera, the floor and the people by itself. Who is the outlined person? Describe them as seen in the video, for example “man in the red coat”.</figcaption></figure>
+<figure><img src="pics/en-2-answered.jpg" alt="" loading="lazy"><figcaption>When everyone has a name, press “Save and find problems”.</figcaption></figure>
+<h2 id="s3">What to fix</h2>
+<figure><img src="pics/en-3-found-first.jpg" alt="" loading="lazy"><figcaption>The shot is mostly done already, so the tool first finds what is left to fix, in seconds. Each problem is a card: the blue button is a safe fix that shows a preview first; “Show me” jumps to the frame and zooms in on the problem, which flashes yellow (“Whole picture” zooms out). Other notes about the same place are in the same card. For a shot sent back, the reviewer’s notes are shown here too.</figcaption></figure>
+<h2 id="s4">3 Fix</h2>
+<figure><img src="pics/en-3-guided-preview.jpg" alt="" loading="lazy"><figcaption>Press “Show me” to locate the issue. The timeline highlights the full proposed edit. Jump to First, Issue or Last and switch between Before and After on the same frame. Choose “Keep and recheck” to apply the fix and look for new problems, or “Do not keep it” to discard it.</figcaption></figure>
+<figure><img src="pics/en-3-side-by-side.jpg" alt="" loading="lazy"><figcaption>“Side by side” at the top: the original video on the left, the camera view on the right, always on the same frame. Drag the timeline or play to compare movement and position frame by frame. Press it again for one view.</figcaption></figure>
+<figure><img src="pics/en-3-free-camera.jpg" alt="" loading="lazy"><figcaption>“Free view” shows the scene from the side. The yellow pyramid is the camera: the tip is where it stands, the open end points where it looks, and the dashed line is its path during the shot.</figcaption></figure>
+<figure><img src="pics/en-02-dragged.jpg" alt="" loading="lazy"><figcaption>Press “Edit manually” under Fix. Drag the blue circles until the pose matches the video, then press “Save this pose”. The diamonds on the timeline mark saved poses. Use Up and Down to jump between them and Ctrl+Z to undo. The button at the top leads back to the issue list.</figcaption></figure>
+<figure><img src="pics/en-tools-precision.jpg" alt="" loading="lazy"><figcaption>Open Precision and choose a body part, direction and step in centimeters. Use the minus and plus buttons for small changes. Pin a hand or foot before moving the body. Apply a ready pose to just the upper or lower body.</figcaption></figure>
+<figure><img src="pics/en-tools-neighbors.jpg" alt="" loading="lazy"><figcaption>Turn on neighboring poses under More poses. Select a handle to compare the previous and next key poses in orange and green. If a knee or elbow bends the wrong way, enable Wrong bend before adjusting its direction.</figcaption></figure>
+<figure><img src="pics/en-tools-wipe.jpg" alt="" loading="lazy"><figcaption>In Camera, enable the frame wipe and move the divider across the subject to compare outlines. Turn the wipe off before changing frames.</figcaption></figure>
+<figure><img src="pics/en-tools-contact.jpg" alt="" loading="lazy"><figcaption>In Contact, select each foot’s support and measure the two gaps. Choose the stance interval and preview the planted foot. To follow a moving prop, select a hand or foot, a target and a contact point.</figcaption></figure>
+<figure><img src="pics/en-tools-time.jpg" alt="" loading="lazy"><figcaption>In Timing, mark a scene event and find the same event in the video. Check the frame offset before previewing a shift. Protect correct poses first. Use slow playback to check the change.</figcaption></figure>
+<figure><img src="pics/en-tools-framing.jpg" alt="" loading="lazy"><figcaption>Lock the camera while checking whether several people appear displaced in the same direction. Wipe across the current frame to inspect edges. Unlock before camera matching and check the start, current frame and end.</figcaption></figure>
+<figure><img src="pics/en-04-pose-sit.jpg" alt="" loading="lazy"><figcaption>“Ready poses” has stand, sit, walk, run and more. Pick one, then drag the circles for the details.</figcaption></figure>
+<figure><img src="pics/en-06-preview.jpg" alt="" loading="lazy"><figcaption>Changes such as “Feet on floor” show a preview first. Compare with the video, then press Keep or Don’t keep. Only the frames it names are changed.</figcaption></figure>
+<figure><img src="pics/en-08-room.jpg" alt="" loading="lazy"><figcaption>Under Room, choose a thing, then click on the floor to put it there. “Make a room” makes the floor and walls at once.</figcaption></figure>
+<figure><img src="pics/en-09-lines.jpg" alt="" loading="lazy"><figcaption>Under Camera, match with lines: drag the yellow and blue lines and the dots onto the matching places in the video, then press the button to place the camera.</figcaption></figure>
+<figure><img src="pics/en-10-earlier.jpg" alt="" loading="lazy"><figcaption>“Earlier versions” takes you back to work saved before. The work as it is now is kept as a version first, so nothing is lost.</figcaption></figure>
+<figure><img src="pics/en-3-work.jpg" alt="" loading="lazy"><figcaption>“Quick check” finds floating feet, sinking and jumps in seconds, without drawing the frames. Use it before the full check.</figcaption></figure>
+<h2 id="s5">4 Finish</h2>
+<p>Compare each key pose with the source video. Run the check again after changing the scene, video or names. Hand in only the verified ZIP for the current shot. Practice files stay separate.</p>
+<figure><img src="pics/en-4-checking.jpg" alt="" loading="lazy"><figcaption>Press “Check my work”. The check draws every frame and takes a few minutes. You can cancel at any time; your work is safe.</figcaption></figure>
+<figure><img src="pics/en-4-problem.jpg" alt="" loading="lazy"><figcaption>Each problem is a card: what is wrong, why it matters, and where. “Show me” jumps to the frame and zooms in on the problem, which flashes yellow (“Whole picture” zooms out); the blue button is a safe fix.</figcaption></figure>
+<figure><img src="pics/en-4-how-to.jpg" alt="" loading="lazy"><figcaption>“How to” gives short steps. After fixing, press “Check again”.</figcaption></figure>
+<figure><img src="pics/en-14-compare-over.jpg" alt="" loading="lazy"><figcaption>“Compare with video” lays the work over the video, beside it, or as lines. The tool cannot check that people line up with the video; a high score does not prove a match, so look yourself.</figcaption></figure>
+<figure><img src="pics/en-1-to-hand-in.jpg" alt="" loading="lazy"><figcaption>A passed ZIP goes into the finished folder and is listed under “To hand in” on 1 Choose. Plug in a USB stick and press “Copy to USB”. The tool never goes online: your team leader uploads what is on the stick.</figcaption></figure>
+<figure><img src="pics/en-1-handed-in.jpg" alt="" loading="lazy"><figcaption>Studio copies the ZIP into the Model3D-hand-in folder on the stick, reads it back to check it is whole, then marks the shot Handed in. Use “Safely remove” in Windows before pulling the stick out, then give it to your team leader. If the stick is full, write-protected or pulled out, Studio says so and the shot is not marked.</figcaption></figure>
+<h2 id="s6">Help</h2>
+<figure><img src="pics/en-6-help.jpg" alt="" loading="lazy"><figcaption>Open Help to resize text, repeat practice or prepare a support ZIP. Review settings, shot details, actor labels, notes, results and logs before sharing. Video and work files are optional. Edit timing stays on this computer and is off by default.</figcaption></figure>
+<figure><img src="pics/en-6-update.jpg" alt="" loading="lazy"><figcaption>Updating needs no internet: put the studio-update-x.y.z.zip from your coordinator into the tool folder, press “Install the update” under Help, then close and start the tool again. An update without a good signature is refused. You can go back to the version before.</figcaption></figure>
+<h2 id="s7">When something goes wrong</h2>
+<p>If a returned ZIP conflicts with a local shot, close Studio. Move the entire existing shot folder outside jobs as a backup. Reopen Studio to import the revision.</p>
+<p>“The tool cannot be used yet”: do what the screen says, for example move the folder to a short path, free disk space, or copy the whole folder again.</p>
+<p>“The last check was cut off”: the power went or the tool was closed during a check. Your work is still there; check again.</p>
+<p>“This shot needs a newer tool”: download the new tool from the offline page, or ask your coordinator for an update file.</p>
+<p>Keys (optional): Space play, Left/Right one frame, Up/Down next pose, Ctrl+Z undo, Ctrl+S save.</p>
+</main></body></html>

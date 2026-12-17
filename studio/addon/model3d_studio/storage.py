@@ -1,0 +1,190 @@
+"""One writer per shot, input protection and recoverable delivery."""
+from __future__ import annotations
+
+import contextlib
+import csv
+import datetime
+import hashlib
+import json
+import os
+import time
+import uuid
+
+from . import jobs
+from .packcheck import Stop
+
+
+def installation(bundle):
+    path = bundle.settings / 'installation'
+    path.parent.mkdir(exist_ok=True, parents=True)
+    if not path.exists():
+        tmp = path.with_suffix('.' + uuid.uuid4().hex)
+        try:
+            tmp.write_text(uuid.uuid4().hex, 'ascii')
+            try:
+                os.link(tmp, path)
+            except FileExistsError:
+                pass
+            except OSError:
+                with contextlib.suppress(FileExistsError):
+                    with path.open('x', encoding='ascii') as f:
+                        f.write(tmp.read_text('ascii'))
+        finally:
+            tmp.unlink(missing_ok=True)
+    return path.read_text('ascii').strip()
+
+
+def protect(hold, *paths):
+    """Deny native replace, write and delete while an input or preview is in use."""
+    if os.name != 'nt':
+        return
+    import ctypes
+    from ctypes import wintypes as w
+    api = ctypes.WinDLL('kernel32', use_last_error=True)
+    op = api.CreateFileW
+    op.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE]
+    op.restype = w.HANDLE
+    api.CloseHandle.argtypes = [w.HANDLE]
+    for path in paths:
+        if path:
+            handle = op(str(path), 0x80000000, 1, None, 3, 128, None)
+            if handle == w.HANDLE(-1).value:
+                raise ctypes.WinError(ctypes.get_last_error())
+            hold.callback(api.CloseHandle, handle)
+
+
+class Lease:
+    """The OS releases the byte lock and read handles even on process death."""
+    def __init__(self):
+        self.stack = None
+
+    def acquire(self, j):
+        if self.stack:
+            return
+        j.work_dir.mkdir(parents=True, exist_ok=True)
+        with contextlib.ExitStack() as hold:
+            f = hold.enter_context((j.work_dir / '.writer').open('a+b'))
+            f.seek(0)
+            try:
+                if os.name == 'nt':
+                    import msvcrt
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise Stop('此镜头已打开。可以在“更多”里只读查看。', 'This shot is open in another window. Use Read-only view under More.') from None
+            protect(hold, j.start, j.video)
+            self.stack = hold.pop_all()
+
+    def release(self):
+        if self.stack:
+            self.stack.close()
+            self.stack = None
+
+
+@contextlib.contextmanager
+def writer(j):
+    lease = Lease()
+    lease.acquire(j)
+    try:
+        yield
+    finally:
+        lease.release()
+
+
+def revision(stamp):
+    return hashlib.sha256(json.dumps(stamp, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def archive(bundle, job, restore=False):
+    """Only ever move this shot's known output. Keep older bytes out of finished."""
+    last = job.state.get('last') or {}
+    name = last.get('zip')
+    if name not in (job.package + '.zip', job.package + '-repair.zip'):
+        return
+    active = bundle.finished / name
+    if jobs.is_link(active):
+        return
+    folder = job.work_dir / 'archive'
+    digest = last.get('zip_sha256', '')
+    if restore:
+        if digest and len(digest) == 64 and digest.isalnum() and not active.exists():
+            old = folder / (digest + '.zip')
+            if old.is_file() and jobs.sha256(old) == digest:
+                bundle.finished.mkdir(exist_ok=True, parents=True)
+                old.rename(active)
+        return
+    if active.is_file():
+        folder.mkdir(exist_ok=True, parents=True)
+        active.replace(folder / (jobs.sha256(active) + '.zip'))
+
+
+def reconcile(bundle, job):
+    if job.state.get('running') or (job.work_dir / 'publishing.json').exists():
+        return
+    archive(bundle, job, job.status == jobs.READY)
+
+
+def publish(job, staged, target, record):
+    """Commit intent first. An interrupted rename is reconciled by digest."""
+    pending = job.work_dir / 'publishing.json'
+    jobs.write_json(pending, record)
+    if target.exists():
+        folder = job.work_dir / 'archive'
+        folder.mkdir(exist_ok=True)
+        target.replace(folder / (jobs.sha256(target) + '.zip'))
+    staged.replace(target)
+    job.save_state(last=record, uploaded=None)
+    pending.unlink(missing_ok=True)
+
+
+def recover_delivery(job, finished):
+    pending = job.work_dir / 'publishing.json'
+    rec = jobs.read_json(pending)
+    if not rec:
+        return
+    name = rec.get('zip')
+    if name in (job.package + '.zip', job.package + '-repair.zip'):
+        file = finished / name
+        if file.is_file() and jobs.sha256(file) == rec.get('zip_sha256'):
+            job.save_state(last=rec, uploaded=None)
+    pending.unlink(missing_ok=True)
+
+
+def prune(job, limit=100 * 1024**2, days=30):
+    """Prune generated diagnostics only. Never touch scenes, snapshots or archives."""
+    root = job.work_dir / 'checks'
+    latest = (job.state.get('last') or {}).get('check')
+    size = 0
+    files = [p for p in root.glob('*/**/*') if p.is_file() and p.suffix in ('.log', '.json', '.md')
+             and p.relative_to(root).parts[0] != latest and jobs.inside(root, p)]
+    for p in sorted(files, key=lambda p: p.stat().st_mtime, reverse=True):
+        info = p.stat()
+        if size + info.st_size > limit or time.time() - info.st_mtime > days * 86400:
+            p.unlink(missing_ok=True)
+        else:
+            size += info.st_size
+
+
+def handoff(bundle, shots):
+    from .upload import finished_zip
+    folder = bundle.root / 'handoff'
+    folder.mkdir(exist_ok=True)
+    file = folder / 'verified.csv'
+    tmp = file.with_suffix('.' + uuid.uuid4().hex)
+    try:
+        with tmp.open('w', encoding='utf-8-sig', newline='') as f:
+            out = csv.writer(f)
+            out.writerow(('package', 'repair', 'revision', 'zip', 'bytes', 'sha256', 'verified_at', 'manual_upload_mark'))
+            for j in shots:
+                state = j.state
+                last = state.get('last') or {}
+                if not state.get('running') and finished_zip(bundle, j, verify=True) and last == j.state.get('last'):
+                    out.writerow((j.package, int(j.fix), revision(last['stamp']), last['zip'], last['zip_bytes'],
+                                  last['zip_sha256'], datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
+                                  (state.get('uploaded') or {}).get('at', '')))
+        tmp.replace(file)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return file

@@ -1,0 +1,219 @@
+// The Studio home: the shots on this PC and what to do with them (open in Studio, add from a USB stick or a shared folder, copy
+// to a USB stick), practice, the guide and the self-test. The same page signed out (the offline tasker) and signed in (next to
+// the workbench), where it also says what the team leader can see.
+import { Fragment, useState } from 'react';
+import { call, type NowShared, type StudioAdded, type StudioShot } from '../bridge';
+import { cx, Ic } from '../ui/bits';
+import { confirm, Modal, toast } from '../ui/overlay';
+import { Menu } from './Menu';
+import { loadStudio, useStudio } from './studio';
+import { said, w } from './words';
+import { errorText } from './errorText';
+
+
+async function run<T>(fn: () => Promise<T>, busy: (on: boolean) => void): Promise<T | null> {
+    busy(true);
+    try { return await fn(); } catch (e) { toast.error(errorText(e)); return null; } finally { busy(false); }
+}
+
+/** "Your team leader can see: shot SH010, Fix, score 4.5" */
+export function SharedLine({ now }: { now: NowShared | null }) {
+    if (!now) return null;
+    const t = w();
+    if (!now.signedIn) return <p className="dk-shared is-off">{t.sharedOff}</p>;
+    if (now.shared.missing) return <p className="dk-shared is-off">{t.sharedMissing}</p>;
+    const b = now.shared.body ?? now.shared.pending;
+    if (!b || !b.studioOpen) return <p className="dk-shared is-off">{t.sharedNothing}</p>;
+    const parts = [
+        b.code ? `${t.shots} ${b.code}` : b.taskId ? b.taskId : t.sharedLocal,
+        t.steps[b.step || 'choose'] || b.step,
+        b.checking ? t.checkingNow : '',
+        typeof b.score === 'number' ? `${t.score.toLowerCase()} ${b.score}` : ''
+    ].filter(Boolean);
+    return <p className="dk-shared" role="status"><Ic name="eye" />{t.shared}<b>{parts.join(', ')}</b></p>;
+}
+
+
+/** What to do with this shot next, in one plain sentence */
+function nextStep(s: StudioShot, t: ReturnType<typeof w>): string {
+    if (s.status === 'broken') return '';
+    if (s.status === 'new') return t.nextNew;
+    if (s.status === 'working') return t.nextWorking;
+    if (s.status === 'problems') return t.nextProblems;
+    return s.handedIn ? t.handedIn(s.handedIn.at, s.handedIn.to) : t.nextReady;
+}
+
+/** The reviewer's note, two lines at most until it is opened */
+function Note({ text }: { text: string }) {
+    const t = w();
+    const [open, setOpen] = useState(false);
+    const long = text.length > 220 || text.split('\n').length > 2;
+    return (
+        <div className="dk-note-box">
+            <b>{t.reviewerNote}</b>
+            <p className={cx('dk-note-text', !open && long && 'is-clamped')}>{text}</p>
+            {long && <button type="button" className="dk-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t.showLess : t.showMore}</button>}
+        </div>
+    );
+}
+
+function Status({ s }: { s: StudioShot }) {
+    const t = w();
+    return <span className={cx('dk-chip', `is-${s.status}`)}>{t.status[s.status] || s.status}</span>;
+}
+
+function UsbPicker({ pkg, onClose }: { pkg: string; onClose: () => void }) {
+    const t = w();
+    const [drives, setDrives] = useState<string[] | null>(null);
+    const [busy, setBusy] = useState(false);
+    if (drives === null && !busy) void run(() => call<string[]>('studio.drives'), setBusy).then((d) => setDrives(d || []));
+    const copy = async (drive: string) => {
+        const out = await run(() => call<{ ok: boolean; done?: { package: string }[]; folder?: string; zh?: string; en?: string }>('studio.handIn', drive, pkg), setBusy);
+        if (!out) return;
+        if (!out.ok) { toast.error(said(out)); return; }
+        const n = out.done?.length ?? 0;
+        toast(n ? t.copied(n, out.folder || drive) : t.nothingToCopy);
+        onClose();
+    };
+    return (
+        <Modal title={t.pickDrive} onClose={onClose}>
+            {busy && !drives && <p className="ac-lead">…</p>}
+            {drives && !drives.length && <p className="ac-lead">{t.noDrive}</p>}
+            <div className="dk-actions">
+                {(drives || []).map((d) => <button key={d} type="button" className="ac-btn is-primary" disabled={busy} onClick={() => void copy(d)}><Ic name="download" />{d}</button>)}
+                <button type="button" className="ac-btn" onClick={() => { setDrives(null); }} disabled={busy}>{t.retry}</button>
+            </div>
+        </Modal>
+    );
+}
+
+export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
+    const t = w();
+    const { state, list, now, error } = useStudio();
+    const [busy, setBusy] = useState(false);
+    const [usb, setUsb] = useState<string | null>(null);
+    const [lines, setLines] = useState<{ ok: boolean; lines: string[] } | null>(null);
+    // problem: stand on the shot's first problem (the card Studio shows first for its last check)
+    const open = (pkg = '', problem = false) => void run(async () => {
+        const at = problem ? { problem: true } : undefined;
+        const out = await call<{ askSwitch?: boolean; current?: string } | null>('studio.open', pkg, at);
+        // Blender is open on another shot: ask before switching (never two Blenders)
+        if (out?.askSwitch && await confirm(t.switchShot(out.current || '', pkg), { ok: t.switchOk })) await call('studio.open', pkg, { switch: true, ...at });
+    }, setBusy);
+    const add = async (kind: 'folder' | 'zip') => {
+        const out = await run(() => call<StudioAdded>('studio.add', kind), setBusy);
+        if (!out || out.cancelled) return;
+        const words = [out.added.length ? t.added(out.added.length) : '', out.there.length ? t.already(out.there.length) : '', ...out.errors.map((e) => said(e))].filter(Boolean);
+        if (words.length) toast(words.join(' · '));
+        void loadStudio();
+    };
+    const tool = async (channel: 'studio.selftest' | 'studio.update' | 'studio.goBack') => {
+        const out = await run(() => call<{ ok: boolean; lines: string[]; cancelled?: boolean }>(channel), setBusy);
+        if (out && !out.cancelled) setLines(out);
+        void loadStudio();
+    };
+    const ready = Boolean(state?.installed);
+    const shots = list?.shots ?? [];
+    const sendable = (s: StudioShot) => s.status === 'ready' && Boolean(s.zip) && !s.handedIn;
+    const atProblem = (s: StudioShot) => s.status === 'problems' && Boolean(s.top);
+    const toSend = shots.filter(sendable);
+    // the shot to carry on with: one being worked on or with problems first, then a new one
+    const next = shots.find((s) => s.status === 'working' || s.status === 'problems') ?? shots.find((s) => s.status === 'new');
+    const idle = !ready || busy;
+    return (
+        <main id="main" className="ac-main is-wide dk-studio">
+            <header className="dk-head">
+                <div>
+                    <h1>{t.studio}</h1>
+                    <p className="ac-lead">{t.studioLead}</p>
+                    {!signedIn && <p className="dk-note"><Ic name="lock" />{t.offlineNote}</p>}
+                </div>
+                <div className="dk-actions">
+                    <button type="button" className="ac-btn is-primary" disabled={idle} onClick={() => open(next?.package ?? '', Boolean(next && atProblem(next)))}>
+                        <Ic name="cube" />{state?.running ? t.studioOpen : next ? t.continueShot(next.package) : t.openStudio}
+                    </button>
+                    <Menu label={t.tools} icon="sliders" align="right" items={[
+                        { label: t.practice, icon: 'play', disabled: idle, onClick: () => open('practice') },
+                        { label: t.guide, icon: 'help', disabled: !ready, onClick: () => void call('studio.guide').catch((e) => toast.error(errorText(e))) },
+                        { label: t.selftest, icon: 'shield', disabled: !state?.python || busy, onClick: () => void tool('studio.selftest') },
+                        { label: t.studioUpdate, icon: 'upload', disabled: !state?.python || busy || state?.running, onClick: () => void tool('studio.update') },
+                        { label: t.goBack, icon: 'undo', disabled: !state?.python || busy || state?.running, onClick: () => void tool('studio.goBack') },
+                        { label: t.openFolder, icon: 'folder', onClick: () => void call('studio.folder', '') }
+                    ]} />
+                </div>
+            </header>
+            {state && !state.installed && (
+                <p className={cx('dk-banner', !state.bundled && !state.installing && 'is-bad')} role="status">
+                    {state.installing || (state.bundled && !state.error) ? t.installing : said(state.error) || t.missing}
+                </p>
+            )}
+            {error && <p className="dk-banner is-bad" role="alert">{error}</p>}
+            {signedIn && <SharedLine now={now} />}
+            <section className="ac-card">
+                <div className="dk-card-head">
+                    <h2>{t.shots} <small>{shots.length || ''}</small></h2>
+                    <div className="dk-actions">
+                        {toSend.length > 1 && (
+                            <button type="button" className="ac-btn is-primary" disabled={idle} onClick={() => setUsb('')}><Ic name="download" />{t.copyAllUsb(toSend.length)}</button>
+                        )}
+                        <Menu label={t.addShots} icon="plus" align="right" items={[
+                            { label: t.addFolders, icon: 'folder', disabled: busy, onClick: () => void add('folder') },
+                            { label: t.addZips, icon: 'upload', disabled: busy, onClick: () => void add('zip') }
+                        ]} />
+                    </div>
+                </div>
+                {list && list.zips.some((z) => !list.zipErrors?.[z]) && <p className="dk-note">{t.zipsWaiting(list.zips.filter((z) => !list.zipErrors?.[z]).length)}</p>}
+                {list && list.zips.filter((z) => list.zipErrors?.[z]).map((z) => (
+                    <p key={z} className="dk-note is-error">{t.zipBad(z, said(list.zipErrors?.[z]))}</p>
+                ))}
+                {list && !shots.length && <p className="dk-empty">{t.noShots}</p>}
+                {shots.length > 0 && (
+                    <table className="dk-shots">
+                        <tbody>
+                            {shots.map((s) => (
+                                <Fragment key={s.package}>
+                                    <tr className={cx(s.status === 'broken' && 'is-broken', s.notes && 'has-note')}>
+                                        <td className="dk-pkg">
+                                            <b>{s.package}</b>{s.fix && <span className="dk-chip is-fix">{t.fixTag}</span>}
+                                            <small>{s.site ? t.fromSite(s.site.code || s.site.taskId) : t.local}</small>
+                                            {s.problem && <small className="dk-bad">{said(s.problem)}</small>}
+                                        </td>
+                                        <td className="dk-state">
+                                            <Status s={s} />
+                                            <small>{nextStep(s, t)}</small>
+                                            {atProblem(s) && s.top?.title && <small className="dk-top">{t.mainProblem(said(s.top.title), s.top.count - 1)}</small>}
+                                        </td>
+                                        <td className="dk-score">{s.check && typeof s.check.score === 'number' ? `${t.score} ${s.check.score} / 5` : ''}</td>
+                                        <td className="dk-row-actions"><div className="dk-act">
+                                            {sendable(s) ? (
+                                                <>
+                                                    <button type="button" className="ac-btn is-primary" disabled={busy} onClick={() => setUsb(s.package)}><Ic name="download" />{t.copyUsb}</button>
+                                                    <Menu label="…" title={t.more} align="right" items={[{ label: t.openShot, icon: 'cube', disabled: idle, onClick: () => open(s.package) }]} />
+                                                </>
+                                            ) : atProblem(s) ? (
+                                                <>
+                                                    <button type="button" className="ac-btn is-primary" disabled={idle} onClick={() => open(s.package, true)}><Ic name="cube" />{t.openAtProblem}</button>
+                                                    <Menu label="…" title={t.more} align="right" items={[{ label: t.openShot, icon: 'cube', disabled: idle, onClick: () => open(s.package) }]} />
+                                                </>
+                                            ) : (
+                                                <button type="button" className={cx('ac-btn', s.status !== 'ready' && s.status !== 'broken' && 'is-primary')} disabled={idle || s.status === 'broken'} onClick={() => open(s.package)}>{t.openShot}</button>
+                                            )}
+                                        </div></td>
+                                    </tr>
+                                    {s.notes && <tr className="dk-note-row"><td colSpan={4}><Note text={s.notes} /></td></tr>}
+                                </Fragment>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+            </section>
+            {state?.version && <p className="dk-note dk-version">{t.version(state.version)}</p>}
+            {usb !== null && <UsbPicker pkg={usb} onClose={() => { setUsb(null); void loadStudio(); }} />}
+            {lines && (
+                <Modal title={lines.ok ? t.selftestOk : t.selftestBad} onClose={() => setLines(null)} wide>
+                    <pre className="dk-lines">{lines.lines.join('\n')}</pre>
+                </Modal>
+            )}
+        </main>
+    );
+}

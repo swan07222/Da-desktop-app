@@ -1,0 +1,11 @@
+{
+  "adminViewOnly": "管理员可以查看这个工作台，但要在这里操作，账号还需要对应的工作身份（分配台、检视、修正者或交付给客户）。可以请超级管理员在账号页面勾选。",
+  "goToMyWorkspaces": "去我的工作区",
+  "ifYouNeedAccessMessage": "如果你需要这个权限，请在聊天里联系管理员。",
+  "messageAnAdmin": "联系管理员",
+  "noAccess": "没有权限",
+  "seeStatus": "查看状态",
+  "yourAccountCantOpen": "你的账号不能打开",
+  "yourAccountIsntActiveYet": "你的账号还没有开通。",
+  "superOnly": "报酬只由超级管理员结算，请在聊天里联系 TA。"
+}

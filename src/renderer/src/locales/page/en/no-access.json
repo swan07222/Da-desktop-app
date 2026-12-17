@@ -1,0 +1,11 @@
+{
+  "adminViewOnly": "As an admin you can look at this workspace, but changing things here needs the matching work role on your account (Dispatch, Review, Repairer or Deliverer). The super admin can tick it on the Accounts page.",
+  "goToMyWorkspaces": "Go to my workspaces",
+  "ifYouNeedAccessMessage": "If you need access, message an admin in Chat.",
+  "messageAnAdmin": "Message an admin",
+  "noAccess": "No access",
+  "seeStatus": "See status",
+  "yourAccountCantOpen": "Your account can’t open ",
+  "yourAccountIsntActiveYet": "Your account isn’t active yet.",
+  "superOnly": "Only the super admin settles pay; ask them in Chat."
+}

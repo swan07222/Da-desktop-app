@@ -1,0 +1,12 @@
+{
+  "name": "model3d-offline-studio",
+  "version": "0.7.0",
+  "private": true,
+  "scripts": {
+    "offline-studio": "python build.py --zip",
+    "test": "python tests/run.py",
+    "test:full": "python tests/run.py --full",
+    "test:screens": "python tests/screens.py spike-out/screens",
+    "test:use": "python tests/use.py spike-out/use"
+  }
+}

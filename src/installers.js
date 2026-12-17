@@ -1,0 +1,35 @@
+'use strict';
+
+// The app's installers kept for going back a version (src/updates.js): <userData>/installers/Model3D-Setup-x.y.z.exe, the
+// KEEP newest. No Electron here, so it can be tested.
+
+const fs = require('fs');
+const path = require('path');
+const { compareVersions } = require('./rules');
+
+const KEEP = 2;
+const INSTALLER_RE = /^Model3D-Setup-(\d+\.\d+\.\d+)\.exe$/;
+
+/** The installers kept, newest first: [{ version, file }] */
+function keptInstallers(dir) {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch (_) { names = []; }
+    return names.map((n) => INSTALLER_RE.exec(n)).filter(Boolean).map((m) => ({ version: m[1], file: path.join(dir, m[0]) }))
+        .sort((a, b) => compareVersions(b.version, a.version));
+}
+/** Keep a downloaded installer (and only the KEEP newest) */
+function keepInstaller(dir, file, version) {
+    if (!file || !/^\d+\.\d+\.\d+$/.test(String(version))) return;
+    try {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.copyFileSync(file, path.join(dir, `Model3D-Setup-${version}.exe`));
+        for (const old of keptInstallers(dir).slice(KEEP)) fs.rmSync(old.file, { force: true });
+    } catch (_) { /* going back is then by hand */ }
+}
+/** The newest kept installer older than this version, or null */
+function previousInstaller(dir, current) {
+    return keptInstallers(dir).find((x) => compareVersions(x.version, current) < 0) || null;
+}
+
+
+module.exports = { keptInstallers, keepInstaller, previousInstaller, KEEP };

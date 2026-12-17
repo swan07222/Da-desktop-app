@@ -1,0 +1,382 @@
+'use strict';
+
+// Studio inside the app (src/main/studio.js) on a temporary folder of fake shots: the list reads Studio's own files the way
+// Studio does (jobs.py, upload.py), shots are added from folders and ZIPs, the app folder is set up from the installer's copy
+// (settings kept, the old version to app/previous), and "Open in Studio" starts Blender with the shot asked for.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { EventEmitter } = require('events');
+const { createStudio, cleanNow, parseJson, same } = require('../src/main/studio');
+
+const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'm3d studio '));
+/** JSON the way Python writes it: BigInt file times as plain numbers */
+const pyJson = (v) => JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? `@@${x}@@` : x)).replace(/"@@(\d+)@@"/g, '$1');
+const stampOf = (p) => { const s = fs.statSync(p, { bigint: true }); return [path.basename(p), Number(s.size), s.mtimeNs]; };
+
+function fakeRoot() {
+    const root = tmp();
+    const app = path.join(root, 'app');
+    fs.mkdirSync(path.join(app, 'settings'), { recursive: true });
+    fs.mkdirSync(path.join(app, 'blender'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'blender', 'blender.exe'), 'exe');
+    fs.writeFileSync(path.join(app, 'version.json'), JSON.stringify({ tool: '0.7.0', qc: '0.9.7', blender: '5.3.0', ffmpeg: '8.1.2' }));
+    fs.writeFileSync(path.join(app, 'settings', 'installation'), 'abc123');
+    for (const d of ['jobs', 'finished']) fs.mkdirSync(path.join(root, d));
+    return root;
+}
+
+function shot(root, pkg, { blend = true, facts, video = true } = {}) {
+    const f = path.join(root, 'jobs', pkg);
+    fs.mkdirSync(path.join(f, 'target'), { recursive: true });
+    if (video) fs.writeFileSync(path.join(f, 'target', 'original.mp4'), 'video');
+    fs.writeFileSync(path.join(f, 'start.blend'), 'start');
+    if (facts) fs.writeFileSync(path.join(f, 'job.json'), JSON.stringify(facts));
+    if (blend) {
+        fs.mkdirSync(path.join(f, 'work'), { recursive: true });
+        fs.writeFileSync(path.join(f, 'work', `${pkg}.blend`), 'work');
+    }
+    return f;
+}
+
+/** A shot whose last check passed for the work as it is, with its ZIP in finished/ (checks.py and storage.publish) */
+function passed(root, pkg, { outcome = 'passed', zipText = 'zip', links = {} } = {}) {
+    const f = shot(root, pkg);
+    const zip = path.join(root, 'finished', `${pkg}.zip`);
+    fs.writeFileSync(zip, zipText);
+    const stamp = { scene: stampOf(path.join(f, 'work', `${pkg}.blend`)), video: stampOf(path.join(f, 'target', 'original.mp4')), links, qc: '0.9.7', repair: false, installation: 'abc123' };
+    const state = { links, last: { check: '1', outcome, score: 4.5, stamp, zip: `${pkg}.zip`, zip_sha256: sha(zip), zip_bytes: fs.statSync(zip).size } };
+    fs.writeFileSync(path.join(f, 'work', 'state.json'), pyJson(state));
+    return { f, zip, state };
+}
+
+test('big whole numbers in Python JSON stay exact', () => {
+    const v = parseJson('{"t": 1734400000123456789, "s": 5, "x": [1.5]}');
+    assert.equal(v.t, 1734400000123456789n);
+    assert.equal(v.s, 5);
+    assert.ok(same({ a: [1, 2n], b: { c: 'x' } }, { b: { c: 'x' }, a: [1, 2] }));
+    assert.ok(!same({ a: 1 }, { a: 1, b: 2 }));
+});
+
+test('the shot list reads Studio\'s status the way Studio does', () => {
+    const root = fakeRoot();
+    shot(root, 'p1_t001-1', { blend: false });
+    shot(root, 'p1_t002-1');
+    passed(root, 'p1_t003-1');
+    passed(root, 'p1_t004-1', { outcome: 'problems' });
+    const gone = passed(root, 'p1_t005-1');
+    fs.rmSync(gone.zip);
+    const changed = passed(root, 'p1_t006-1');
+    fs.writeFileSync(path.join(changed.f, 'work', 'p1_t006-1.blend'), 'edited since the check');
+    shot(root, 'p1_t007-1', { video: false });
+    shot(root, 'p1_t008-1', { facts: { schema: 1, package: 'p1_t008-1', qc_version: '0.8.0' } });
+    shot(root, 'p1_t009-1', { facts: { schema: 2, package: 'p1_t009-1' } });
+    fs.mkdirSync(path.join(root, 'jobs', 'Not A Shot'));
+    fs.writeFileSync(path.join(root, 'jobs', 'batch-1.zip'), 'zip');
+    const studio = createStudio({ root });
+    const { shots, zips } = studio.list();
+    const by = Object.fromEntries(shots.map((s) => [s.package, s]));
+    assert.deepEqual(Object.keys(by), ['p1_t001-1', 'p1_t002-1', 'p1_t003-1', 'p1_t004-1', 'p1_t005-1', 'p1_t006-1', 'p1_t007-1', 'p1_t008-1', 'p1_t009-1']);
+    assert.equal(by['p1_t001-1'].status, 'new');
+    assert.equal(by['p1_t002-1'].status, 'working');
+    assert.equal(by['p1_t003-1'].status, 'ready');
+    assert.deepEqual(by['p1_t003-1'].zip, { name: 'p1_t003-1.zip', size: 3 });
+    assert.deepEqual(by['p1_t003-1'].check, { outcome: 'passed', score: 4.5 });
+    assert.equal(by['p1_t004-1'].status, 'problems');
+    assert.equal(by['p1_t005-1'].status, 'working', 'a passed shot whose ZIP is gone is still in work');
+    assert.equal(by['p1_t006-1'].status, 'working', 'the work changed since the check');
+    assert.equal(by['p1_t007-1'].status, 'broken');
+    assert.match(by['p1_t007-1'].problem.en, /video/);
+    assert.equal(by['p1_t008-1'].status, 'broken', 'another QC version');
+    assert.equal(by['p1_t009-1'].status, 'broken', 'a job.json of another schema');
+    assert.deepEqual(zips, ['batch-1.zip']);
+    // a ZIP changed after its check (same size, other bytes) is not the passed one
+    const z = path.join(root, 'finished', 'p1_t003-1.zip');
+    fs.writeFileSync(z, 'zap');
+    assert.equal(createStudio({ root }).list().shots.find((s) => s.package === 'p1_t003-1').status, 'working');
+});
+
+test('handed in: only for the same ZIP; site.json maps a shot to its task', () => {
+    const root = fakeRoot();
+    const { f, zip, state } = passed(root, 'p1_t001-1');
+    const s = fs.statSync(zip, { bigint: true });
+    fs.writeFileSync(path.join(f, 'work', 'state.json'), pyJson({ ...state, uploaded: { zip: 'p1_t001-1.zip', stamp: [Number(s.size), s.mtimeNs], at: '2026-12-17 10:00', to: 'E:' } }));
+    const studio = createStudio({ root });
+    assert.deepEqual(studio.list().shots[0].handedIn, { at: '2026-12-17 10:00', to: 'E:' });
+    assert.equal(studio.siteOf('p1_t001-1'), null);
+    studio.setSite('p1_t001-1', { taskId: 't-1', org: 'g1', code: 'SH010', downloadedAt: '2026-12-17T10:00:00Z' });
+    assert.equal(studio.siteOf('p1_t001-1').code, 'SH010');
+    assert.equal(studio.list().shots[0].site.taskId, 't-1');
+    assert.equal(studio.siteOf('../x'), null);
+    assert.throws(() => studio.setSite('p9_t001-1', {}), /no such shot/);
+    assert.equal(studio.finishedZip('p1_t001-1'), zip);
+});
+
+test('adding shots: shot folders without their work, folders of shots, ZIPs through Studio\'s unpacking', async () => {
+    const root = fakeRoot();
+    const stick = tmp();
+    const a = path.join(stick, 'p2_t001-1');
+    fs.mkdirSync(path.join(a, 'target'), { recursive: true });
+    fs.writeFileSync(path.join(a, 'start.blend'), 's');
+    fs.writeFileSync(path.join(a, 'target', 'original.mp4'), 'v');
+    fs.mkdirSync(path.join(a, 'work'));
+    fs.writeFileSync(path.join(a, 'work', 'state.json'), '{"last": {"outcome": "passed"}}');
+    const many = path.join(stick, 'Model3D-jobs');
+    fs.mkdirSync(path.join(many, 'p2_t002-1'), { recursive: true });
+    fs.writeFileSync(path.join(many, 'p2_t002-1', 'start.blend'), 's');
+    fs.writeFileSync(path.join(many, 'p2_t003-1.zip'), 'zip');
+    const calls = [];
+    const run = async (file, args) => { calls.push(args.slice(-2)); return { code: 0, stdout: '{"ok": true, "jobs": [], "errors": []}\n' }; };
+    // Studio's Python is found in app/blender/<version>/python/bin
+    fs.mkdirSync(path.join(root, 'app', 'blender', '5.3', 'python', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'app', 'blender', '5.3', 'python', 'bin', 'python.exe'), '');
+    const studio = createStudio({ root, run });
+    const out = await studio.add([a, many, path.join(stick, 'nothing.txt')]);
+    assert.deepEqual(out.added.sort(), ['p2_t001-1', 'p2_t002-1', 'p2_t003-1.zip']);
+    assert.deepEqual(out.skipped, ['nothing.txt']);
+    assert.ok(fs.existsSync(path.join(root, 'jobs', 'p2_t001-1', 'start.blend')));
+    assert.ok(!fs.existsSync(path.join(root, 'jobs', 'p2_t001-1', 'work')), 'local state never comes from a stick');
+    assert.ok(fs.existsSync(path.join(root, 'jobs', 'p2_t003-1.zip')));
+    assert.deepEqual(calls, [[root, 'unpack']]);
+    const again = await studio.add([a]);
+    assert.deepEqual(again.there, ['p2_t001-1']);
+});
+
+test('a ZIP never just waits: the list unpacks it, and one Studio cannot use shows why until a new copy comes', async () => {
+    const root = fakeRoot();
+    fs.mkdirSync(path.join(root, 'jobs'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'jobs', 'T006_p2_t006-1.zip'), 'zip');
+    fs.mkdirSync(path.join(root, 'app', 'blender', '5.3', 'python', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'app', 'blender', '5.3', 'python', 'bin', 'python.exe'), '');
+    let calls = 0;
+    const run = async () => {
+        calls += 1;
+        return { code: 0, stdout: '{"ok": true, "jobs": [], "errors": [{"zip": "T006_p2_t006-1.zip", "ok": false, "zh": "没有镜头文件夹。", "en": "holds no shot folders."}]}\n' };
+    };
+    const studio = createStudio({ root, run });
+    const first = await studio.listFresh();
+    assert.equal(calls, 1);
+    assert.deepEqual(first.zipErrors, { 'T006_p2_t006-1.zip': { zh: '没有镜头文件夹。', en: 'holds no shot folders.' } });
+    await studio.listFresh();
+    assert.equal(calls, 1, 'the same failed ZIP is not unpacked again on every refresh');
+    fs.writeFileSync(path.join(root, 'jobs', 'T006_p2_t006-1.zip'), 'a new copy');
+    await studio.listFresh();
+    assert.equal(calls, 2, 'a new copy is tried again');
+});
+
+test('setting up: app/ from the installer when its version differs, settings kept, the old version to app/previous', async () => {
+    const root = tmp();
+    const source = path.join(tmp(), 'app');
+    const make = (dir, v) => {
+        for (const d of ['addon/model3d_studio', 'blender/5.3/python/bin', 'ffmpeg', 'skills', 'scripts', 'guide', 'sample', 'settings']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'addon', 'model3d_studio', 'flow.py'), `# ${v}`);
+        fs.writeFileSync(path.join(dir, 'blender', 'blender.exe'), 'exe');
+        fs.writeFileSync(path.join(dir, 'studio.py'), `# ${v}`);
+        fs.writeFileSync(path.join(dir, 'recover.py'), '#');
+        fs.writeFileSync(path.join(dir, 'settings', 'studio.json'), '{"from": "the build"}');
+        fs.writeFileSync(path.join(dir, 'version.json'), JSON.stringify({ tool: v, blender: '5.3.0', ffmpeg: '8.1.2' }));
+    };
+    make(source, '0.7.0');
+    let studio = createStudio({ root, source });
+    assert.equal(studio.state().installed, false);
+    assert.deepEqual(await studio.setup(), { changed: true, from: '', to: '0.7.0' });
+    for (const d of ['jobs', 'finished', 'tmp', 'help', 'models']) assert.ok(fs.existsSync(path.join(root, d)), d);
+    assert.equal(studio.state().installed, true);
+    assert.ok(!fs.existsSync(path.join(root, 'app', 'settings', 'studio.json')), 'the build\'s own settings are not shipped');
+    fs.writeFileSync(path.join(root, 'app', 'settings', 'installation'), 'mine');
+    assert.deepEqual(await studio.setup(), { changed: false });
+    // a new version in the installer
+    make(source, '0.8.0');
+    studio = createStudio({ root, source });
+    const r = await studio.setup();
+    assert.deepEqual(r, { changed: true, from: '0.7.0', to: '0.8.0' });
+    assert.equal(fs.readFileSync(path.join(root, 'app', 'studio.py'), 'utf8'), '# 0.8.0');
+    assert.equal(fs.readFileSync(path.join(root, 'app', 'previous', 'studio.py'), 'utf8'), '# 0.7.0');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'app', 'previous', 'version.json'))).tool, '0.7.0');
+    assert.equal(fs.readFileSync(path.join(root, 'app', 'settings', 'installation'), 'utf8'), 'mine');
+    for (const n of ['.update-new', '.update-old', '.update-spare', '.update-journal']) assert.ok(!fs.existsSync(path.join(root, 'app', n)), n);
+    assert.equal(studio.state().version, '0.8.0');
+});
+
+test('Open in Studio: Blender with the add-on and the shot asked for; open.json when it runs already', async () => {
+    const root = fakeRoot();
+    shot(root, 'p1_t001-1');
+    const started = [];
+    const kept = {};
+    const spawn = (file, args, o) => {
+        const c = new EventEmitter();
+        c.pid = 4242;
+        c.exitCode = null;
+        c.killed = false;
+        started.push({ file, args, env: o.env, cwd: o.cwd });
+        c.end = (code) => { c.exitCode = code; c.emit('exit', code); };
+        started.at(-1).child = c;
+        return c;
+    };
+    const exits = [];
+    const studio = createStudio({ root, spawn, onExit: (x) => exits.push(x), keep: { get: (k, d) => kept[k] ?? d, set: (k, v) => { kept[k] = v; } } });
+    assert.deepEqual(await studio.open('p1_t001-1'), { started: true, pid: 4242 });
+    assert.equal(started.length, 1);
+    assert.equal(started[0].file, path.join(root, 'app', 'blender', 'blender.exe'));
+    assert.deepEqual(started[0].args, ['--app-template', 'Model3D', '--offline-mode', '--disable-autoexec', '--window-maximized']);
+    assert.equal(started[0].env.BLENDER_SYSTEM_SCRIPTS, path.join(root, 'app', 'scripts'));
+    assert.equal(started[0].env.TEMP, path.join(root, 'tmp'));
+    assert.ok(!Object.keys(started[0].env).some((k) => /^ELECTRON_/.test(k)));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'app', 'settings', 'open.json'))).package, 'p1_t001-1');
+    assert.equal(kept.studioPid, 4242);
+    assert.equal(studio.running(), true);
+    assert.deepEqual(await studio.open('p1_t001-1'), { started: false });
+    assert.equal(started.length, 1, 'one Studio');
+    started[0].child.end(0);
+    assert.equal(studio.running(), false);
+    assert.equal(kept.studioPid, 0);
+    assert.deepEqual(exits, [{ code: 0 }]);
+    await assert.rejects(studio.open('../evil'), /no such shot/);
+});
+
+/** The add-on's own cards.json in the fake Studio folder, and a check of a shot with these findings */
+function withCards(root) {
+    const dir = path.join(root, 'app', 'addon', 'model3d_studio');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(path.join(__dirname, '..', 'studio', 'addon', 'model3d_studio', 'cards.json'), path.join(dir, 'cards.json'));
+}
+function checked(f, findings, check = '1') {
+    fs.mkdirSync(path.join(f, 'work', 'checks', check), { recursive: true });
+    fs.writeFileSync(path.join(f, 'work', 'checks', check, 'result.json'), JSON.stringify({ outcome: 'problems', score: 3, findings }));
+}
+
+test('the top problem of the last check: the problem to start with, in the card\'s own words', () => {
+    const root = fakeRoot();
+    withCards(root);
+    // failures before warnings; then the section (fix, look, other) and the order of the groups; notes are no problems
+    const a = passed(root, 'p1_t001-1', { outcome: 'problems' });
+    checked(a.f, [
+        { id: 'effective_width_uncertain', level: 'warn', msg: 'video' },
+        { id: 'alignment_unverified', level: 'warn', msg: 'eyes' },
+        { id: 'contact', level: 'warn', msg: 'you' },
+        { id: 'shot_cut', level: 'fail', msg: 'video fail' },
+        { id: 'scene_missing', level: 'fail', msg: 'tool fail' },
+        { id: 'something_new', level: 'info', msg: 'a note' }
+    ]);
+    const b = passed(root, 'p1_t002-1', { outcome: 'problems' });
+    checked(b.f, [{ id: 'foot_slide', level: 'warn', msg: 'x' }, { id: 'brand_new_finding', level: 'warn', msg: 'y' }]);
+    passed(root, 'p1_t003-1', { outcome: 'problems' }); // no result.json at all
+    const d = passed(root, 'p1_t004-1', { outcome: 'problems' }); // a check name that tries to leave the folder
+    fs.writeFileSync(path.join(d.f, 'work', 'state.json'), pyJson({ last: { ...d.state.last, check: '../../x' } }));
+    const g = passed(root, 'p1_t007-1', { outcome: 'problems' });
+    checked(g.f, [{ id: 'scene_missing', level: 'warn', msg: 'tool' }, { id: 'alignment_unverified', level: 'warn', msg: 'eyes' }, { id: 'effective_width_uncertain', level: 'warn', msg: 'video' }]);
+    const e = passed(root, 'p1_t005-1', { outcome: 'passed' });
+    checked(e.f, [{ id: 'contact', level: 'warn', msg: 'a warning of a passed shot' }]);
+    const f = passed(root, 'p1_t006-1', { outcome: 'problems' });
+    checked(f.f, [{ id: 'info_only', level: 'info', msg: 'a note' }]);
+    const by = Object.fromEntries(createStudio({ root }).list().shots.map((x) => [x.package, x]));
+    const title = JSON.parse(fs.readFileSync(path.join(root, 'app', 'addon', 'model3d_studio', 'cards.json'), 'utf8')).cards.scene_missing.title;
+    assert.deepEqual(by['p1_t001-1'].top, { id: 'scene_missing', level: 'fail', title: { zh: title[0], en: title[1] }, count: 5 });
+    assert.equal(by['p1_t002-1'].top.id, 'foot_slide', 'a known card before one the tool does not know');
+    assert.equal(by['p1_t002-1'].top.title.en, 'A foot slides on the floor');
+    assert.equal(by['p1_t002-1'].top.count, 2);
+    assert.equal(createStudio({ root }).list().shots.find((x) => x.package === 'p1_t002-1').top.id, 'foot_slide');
+    assert.equal(by['p1_t007-1'].top.id, 'alignment_unverified', 'a warning to look at before one from the tool');
+    assert.equal(by['p1_t003-1'].top, null, 'no result.json');
+    assert.equal(by['p1_t004-1'].top, null, 'no way out of the shot folder');
+    assert.equal(by['p1_t005-1'].top, null, 'only a shot with problems has one');
+    assert.equal(by['p1_t006-1'].top, null, 'notes are not problems');
+    // an unknown finding takes the fallback card's words, as Studio does
+    checked(b.f, [{ id: 'brand_new_finding', level: 'warn', msg: 'y' }]);
+    const other = createStudio({ root }).list().shots.find((x) => x.package === 'p1_t002-1').top;
+    assert.equal(other.id, 'brand_new_finding');
+    assert.equal(other.title.en, 'Another problem');
+    // without cards.json the problem is still known, only its title is not
+    fs.rmSync(path.join(root, 'app', 'addon'), { recursive: true });
+    const bare = createStudio({ root }).list().shots.find((x) => x.package === 'p1_t002-1').top;
+    assert.equal(bare.id, 'brand_new_finding');
+    assert.equal(bare.title, null);
+});
+
+test('Open at the problem: open.json gets the problem to stand on, only in the shapes Studio takes', async () => {
+    const root = fakeRoot();
+    withCards(root);
+    const a = passed(root, 'p1_t001-1', { outcome: 'problems' });
+    checked(a.f, [{ id: 'contact', level: 'fail', msg: 'x' }, { id: 'foot_slide', level: 'warn', msg: 'y' }]);
+    shot(root, 'p1_t002-1');
+    const spawn = () => { const c = new EventEmitter(); c.pid = 7; c.exitCode = null; c.killed = false; return c; };
+    const studio = createStudio({ root, spawn, keep: { get: () => 0, set: () => {} } });
+    const file = path.join(root, 'app', 'settings', 'open.json');
+    const asked = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+    await studio.open('p1_t001-1', { problem: true });
+    assert.deepEqual(Object.keys(asked()).sort(), ['at', 'card', 'package']);
+    assert.equal(asked().card, 'contact');
+    assert.equal(asked().package, 'p1_t001-1');
+    await studio.open('p1_t001-1');
+    assert.deepEqual(Object.keys(asked()).sort(), ['at', 'package'], 'a plain open asks for no place');
+    await studio.open('p1_t002-1', { problem: true });
+    assert.deepEqual(Object.keys(asked()).sort(), ['at', 'package'], 'a shot without a check has no problem to stand on');
+    await studio.open('p1_t001-1', { card: 'foot_slide', frame: 137 });
+    assert.deepEqual([asked().card, asked().frame], ['foot_slide', 137]);
+    await studio.open('p1_t001-1', { card: '../x', frame: -4 });
+    assert.deepEqual(Object.keys(asked()).sort(), ['at', 'package']);
+    await studio.open('p1_t001-1', { card: 'a b', frame: 1.5 });
+    assert.deepEqual(Object.keys(asked()).sort(), ['at', 'package']);
+    await studio.open('practice', { problem: true });
+    assert.deepEqual(Object.keys(asked()).sort(), ['at', 'package'], 'never for the practice shot');
+});
+
+test('the shot list follows Studio: when its process ends, and when now.json shows another shot, a finished check or the tasker leaving', async () => {
+    const root = fakeRoot();
+    shot(root, 'p1_t001-1');
+    const changes = [];
+    const kept = {};
+    let child;
+    const spawn = () => { child = new EventEmitter(); child.pid = 4243; child.exitCode = null; child.killed = false; return child; };
+    const studio = createStudio({ root, spawn, onChange: (k) => changes.push(k), keep: { get: (k, d) => kept[k] ?? d, set: (k, v) => { kept[k] = v; } } });
+    await studio.open('p1_t001-1');
+    child.exitCode = 0;
+    child.emit('exit', 0);
+    assert.deepEqual(changes, ['shots'], 'Studio closed: the list is read again at once');
+    // a Studio the app did not start (Start Model3D.bat): only now.json tells
+    changes.length = 0;
+    const seen = [];
+    const now = (o) => fs.writeFileSync(path.join(root, 'app', 'settings', 'now.json'), JSON.stringify({ package: 'p1_t001-1', step: 'work', checking: false, check: null, active: true, at: 'a', ...o }));
+    const wait = async (ms = 900) => new Promise((r) => setTimeout(r, ms));
+    studio.watch((n) => seen.push(n));
+    await wait(400);
+    assert.deepEqual(changes, [], 'the first look is no change');
+    now({});
+    await wait();
+    assert.deepEqual(changes, ['shots'], 'Studio started on a shot');
+    now({ at: 'b' });
+    await wait();
+    assert.deepEqual(changes, ['shots'], 'the heartbeat only changes the time');
+    now({ checking: true });
+    await wait();
+    now({ checking: false, check: { outcome: 'problems', score: 3, parts: { fail: 1, warn: 0 }, at: 'c' } });
+    await wait();
+    assert.equal(changes.length, 3, 'a check began and ended');
+    now({ active: false, check: { outcome: 'problems', score: 3, parts: { fail: 1, warn: 0 }, at: 'c' }, at: 'd' });
+    await wait();
+    studio.stopWatching();
+    assert.equal(changes.length, 4, 'the tasker left');
+    assert.ok(seen.length >= 5);
+});
+
+test('now.json: only the agreed keys and shapes; watched for changes', async () => {
+    assert.deepEqual(cleanNow({ package: 'p1_t001-1', step: 'work', checking: true, check: { outcome: 'passed', score: 4.5, parts: { fail: 0, warn: 2 }, at: 'x', extra: 1 }, active: true, at: 'now', path: 'C:\\secret' }),
+        { package: 'p1_t001-1', step: 'work', checking: true, check: { outcome: 'passed', score: 4.5, parts: { fail: 0, warn: 2 }, at: 'x' }, active: true, at: 'now' });
+    assert.deepEqual(cleanNow({ package: '../x', step: 'hack' }), { package: null, step: 'choose', checking: false, check: null, active: false, at: '' });
+    const root = fakeRoot();
+    const studio = createStudio({ root });
+    const seen = [];
+    studio.watch((n) => seen.push(n));
+    await new Promise((r) => setTimeout(r, 400));
+    assert.deepEqual(seen, [null]);
+    fs.writeFileSync(path.join(root, 'app', 'settings', 'now.json'), JSON.stringify({ package: 'p1_t001-1', step: 'prepare', checking: false, check: null, active: true, at: 'a' }));
+    for (let i = 0; i < 40 && seen.length < 2; i++) await new Promise((r) => setTimeout(r, 100));
+    studio.stopWatching();
+    assert.equal(seen.length, 2);
+    assert.equal(seen[1].step, 'prepare');
+});

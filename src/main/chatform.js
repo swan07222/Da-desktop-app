@@ -1,0 +1,62 @@
+'use strict';
+
+// The multipart body of one chat message with a file the window pasted or dropped (channel chat.sendData): the same form
+// chat.sendFile posts (cid, text, the file), plus shots and @mentions. Kept apart from Electron so it can be tested.
+
+const { ApiError } = require('./api');
+const { validId } = require('../rules');
+const { safeName } = require('./files');
+
+/** The largest file a chat message may carry (the site's own cap, chat.js MAX_FILE) */
+const CHAT_FILE_MAX = 50 * 1024 * 1024;
+const MAX_TEXT = 4000;
+const MAX_SHOTS = 5;
+const MAX_MENTIONS = 20;
+const TYPE_RE = /^[a-z0-9][\w.+-]{0,60}\/[\w.+-]{1,100}$/i;
+
+const bad = (what) => new ApiError(400, 'bad-request', what);
+
+/** bytes from the window (Uint8Array, ArrayBuffer, Buffer) → Buffer, or null */
+function bytesOf(v) {
+    if (Buffer.isBuffer(v)) return v;
+    if (v instanceof Uint8Array) return Buffer.from(v.buffer, v.byteOffset, v.byteLength);
+    if (v instanceof ArrayBuffer) return Buffer.from(v);
+    return null;
+}
+
+/** A list of ids (at most max) from the window, or a 400 */
+function idsOf(v, max, what) {
+    if (v === undefined || v === null) return [];
+    if (!Array.isArray(v) || v.length > max || !v.every((x) => validId(String(x)))) throw bad(what);
+    return [...new Set(v.map(String))];
+}
+
+/**
+ * { cid, name, type, bytes, text, shots, mentions } → { form, name, size }. Refuses a missing or empty file, one over the
+ * size limit (413 file-too-large, with zh/en), bad ids
+ */
+function chatDataForm(cid, o) {
+    if (!o || typeof o !== 'object') throw bad('no file');
+    if (!validId(cid || 'x')) throw bad('bad cid');
+    const buf = bytesOf(o.bytes);
+    if (!buf || !buf.length) throw bad('no file');
+    if (buf.length > CHAT_FILE_MAX) {
+        throw Object.assign(new ApiError(413, 'file-too-large', 'The file is larger than 50 MB.'), { zh: '文件超过 50 MB，不能发送。', en: 'The file is larger than 50 MB, so it cannot be sent.' });
+    }
+    const type = typeof o.type === 'string' && TYPE_RE.test(o.type) ? o.type : 'application/octet-stream';
+    const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp' }[type] || 'bin';
+    const name = safeName(typeof o.name === 'string' ? o.name.slice(0, 200) : '', `pasted-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${ext}`);
+    const text = typeof o.text === 'string' ? o.text.slice(0, MAX_TEXT) : '';
+    const shots = idsOf(o.shots, MAX_SHOTS, 'bad shots');
+    const mentions = idsOf(o.mentions, MAX_MENTIONS, 'bad mentions');
+    const form = new FormData();
+    if (cid) form.append('cid', cid);
+    if (text.trim()) form.append('text', text);
+    // repeated fields: the site reads one or many (chat.js mentionsOf, shot-links.js listOf)
+    for (const s of shots) form.append('shots', s);
+    for (const m of mentions) form.append('mentions', m);
+    form.append('file', new Blob([buf], { type }), name);
+    return { form, name, size: buf.length };
+}
+
+module.exports = { chatDataForm, bytesOf, CHAT_FILE_MAX };

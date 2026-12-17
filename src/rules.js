@@ -1,0 +1,125 @@
+'use strict';
+
+// Small rules kept apart from Electron so they can be tested (test/rules.test.js).
+
+/** A link the person clicked (a notice's address, a link in a message): web links open in their own browser, nothing else */
+function externalUrl(url, site = '') {
+    let u;
+    try { u = new URL(String(url || ''), site || undefined); } catch (_) { return ''; }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:' && u.protocol !== 'mailto:') return '';
+    if (u.username || u.password) return '';
+    return u.href;
+}
+
+/** An id from the window for a site address part (conversation, shot, brief, upload): plain characters only */
+const ID_RE = /^[A-Za-z0-9_.:-]{1,120}$/;
+const validId = (v) => typeof v === 'string' && ID_RE.test(v) && v !== '.' && v !== '..';
+
+/** The tray's text for an unread count */
+const badgeText = (n) => (n > 99 ? '99+' : n > 0 ? String(n) : '');
+
+/** "1.10.0" vs "1.9.3": < 0, 0, > 0 */
+function compareVersions(a, b) {
+    const pa = String(a).split('.').map(Number);
+    const pb = String(b).split('.').map(Number);
+    for (let i = 0; i < 3; i++) {
+        const d = (pa[i] || 0) - (pb[i] || 0);
+        if (d) return d;
+    }
+    return 0;
+}
+
+// ---------- Site addresses the window may use ----------
+// The app is a focused desktop app (messages, tasks, Studio, meetings, team now, settings); every other site page opens in the
+// person's browser. So the window may name only the addresses these screens use, each checked against the lists below, and
+// the address itself is strict too: a path on this site only (no host, no "//", no backslash, no "..", no encoded slash, dot
+// or backslash, no control characters, plain path characters), within size limits. S: one plain path part (an id), N: a number.
+const S = '[A-Za-z0-9_.:-]{1,120}';
+const N = '\\d{1,9}';
+const re = (src) => new RegExp('^' + src + '$');
+
+/** Longest address (path and query) the window may name; a "download all" lists up to 500 shot ids in its query */
+const MAX_URL = 20_000;
+const MAX_PATH = 1000;
+/** One path part: letters, digits and the characters URLs leave as they are, or percent escapes */
+const PART = /^(?:[A-Za-z0-9_.~!$&'()*+,;=:@-]|%[0-9A-Fa-f]{2}){1,300}$/;
+
+/** Workbench tabs (the tasks screen: to do, returned, uploaded, done …) */
+const TABS = '(?:fix|review|approved|final|completed)';
+const SITE = {
+    /** pages shown in the app (GET, as page data) */
+    page: [
+        re('/chat'), re(`/chat/c/${S}`), re('/briefs'), re(`/briefs/${S}`),
+        re('/notices'), re(`/notices/${S}`), re(`/${S}/work`), re(`/${S}/work/${TABS}`), re(`/${S}/work/claim`), re(`/${S}/work/tasks/${S}`),
+        // meeting rooms (calls): the list and one room
+        re('/meet'), re(`/meet/${S}`),
+        // the review desks as data (the app's Review screen: review.list reads them; the window draws its own list)
+        re('/reviewer'), re('/team/review')
+    ],
+    /** forms the pages send (POST, answered with a page) */
+    form: [
+        re(`/${S}/work/claim`), re(`/${S}/work/tasks/${S}/(?:claim|withdraw|appeal)`),
+        re(`/briefs/${S}/feedback`), re(`/notices/${S}/ack`)
+    ],
+    /** JSON calls, by method */
+    GET: [
+        re('/chat/api/(?:conversations|people|quick-replies|unread|search|shots)'), re(`/chat/api/c/${S}/messages(?:/${N})?`),
+        re('/notices/api(?:/pending)?'), re(`/${S}/work/live\\.json`), re(`/${S}/work/tasks/${S}/(?:row|can-download\\.json|qc)`),
+        // calls and meetings, and the e-mail about unread messages
+        re('/chat/api/calls'), re(`/chat/api/calls/${S}/chat`), re('/meet/api/rooms'), re(`/meet/api/r/${S}`),
+        re(`/meet/api/rooms/${S}/notes/${S}`), re('/account/api/chat-mail'),
+        // team now: the taskers' live situation (team leaders and admins)
+        re('/api/v1/app/now'),
+        // what the site has (meetings), the tasker's own weekly scores, the team's day (leaders and admins)
+        re('/api/v1/app/features'), re('/api/v1/app/scores'), re('/api/v1/app/day')
+    ],
+    POST: [
+        re(`/chat/api/c/${S}/(?:read|hide|typing|messages)`), re(`/chat/api/c/${S}/messages/${N}/(?:edit|recall|translate)`),
+        re('/chat/api/(?:direct|ask-about-shot)'), re('/notices/api/read'), re(`/notices/${S}/(?:seen|ack\\.json)`),
+        re(`/${S}/work/tasks/${S}/source/start`),
+        re(`/chat/api/c/${S}/call`),
+        re(`/chat/api/calls/${S}/(?:join|leave|decline|chat|invite|lang|captions|admit|remove|mute|lock|end)`),
+        re(`/meet/api/r/${S}/(?:join|cancel)`), re('/meet/api/rooms'), re(`/meet/api/rooms/${S}/(?:edit|delete)`),
+        // opt-in error reports (the main process sends them; scrubbed)
+        re('/api/v1/app/errors')
+    ],
+    PUT: [re('/chat/api/quick-replies'), re('/account/api/chat-mail')],
+    /** files saved to disk as a download (also what studio.review may be pointed at) */
+    file: [
+        re(`/${S}/work/tasks/${S}/(?:download|package|repair-download|comparison|result|sha256|source)`), re(`/${S}/work/download-all\\.zip`),
+        re(`/briefs/${S}/file/[A-Za-z]{1,20}/${N}`), re(`/chat/files/${S}/${N}`),
+        // a task's uploaded work for review: the dispatch review's result and a file inside it, the team review's package
+        re(`/dispatch/projects/${S}/tasks/${S}/result(?:/entry)?`), re(`/team/review/tasks/${S}/package`),
+        // the project reviewer's copy of the upload (never claims the shot), and the team's day as a CSV
+        re(`/reviewer/tasks/${S}/package`), re('/api/v1/app/day\\.csv')
+    ],
+    /** pictures and videos shown inside the window (app://m3d/… answered from the site) */
+    media: [
+        re(`/${S}/work/tasks/${S}/(?:thumb|preview|source|comparison|result/white|marks/${S})`),
+        re(`/briefs/${S}/(?:file|thumb)/[A-Za-z]{1,20}/${N}`), re(`/chat/files/${S}/${N}`), re(`/avatar/${S}`),
+        re(`/(?:dispatch/projects/${S}/tasks|client/projects/${S}/shots)/${S}/thumb`), re('/static/(?:img|media)/[A-Za-z0-9_.-]{1,120}')
+    ]
+};
+
+/**
+ * A site address from the window, checked: kind 'page' | 'form' | 'file' | 'media' or a method ('GET' | 'POST' | 'PUT').
+ * Returns the path with its query ('' when the address is not one the window may use). Only the site's own paths: no host,
+ * no "..", no encoded slashes.
+ */
+function sitePath(kind, url) {
+    const list = Object.hasOwn(SITE, kind) ? SITE[kind] : null;
+    if (!list || typeof url !== 'string' || url.length > MAX_URL || !url.startsWith('/') || url.startsWith('//')
+        || /[\\\s\x00-\x1f\x7f]/.test(url)) return '';
+    let u;
+    try { u = new URL(url, 'http://x'); } catch (_) { return ''; }
+    if (u.origin !== 'http://x' || u.username || u.password || /%2f|%5c|%2e|%00/i.test(u.pathname)) return '';
+    const p = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, '') : u.pathname;
+    if (p.length > MAX_PATH || p.includes('//')) return '';
+    if (p.split('/').slice(1).some((x) => x === '.' || x === '..' || !PART.test(x))) return '';
+    // the address must stay the one asked for: a path URL() rewrote ("/a/./b") is not taken
+    if (url.split(/[?#]/)[0].replace(/\/+$/, '') !== p) return '';
+    return list.some((r) => r.test(p)) ? p + u.search : '';
+}
+
+module.exports = { externalUrl, validId, badgeText, compareVersions, sitePath };
+

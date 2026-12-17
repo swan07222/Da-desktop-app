@@ -1,0 +1,223 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createApi, ApiError } = require('../src/main/api');
+
+const SITE = 'https://platform.test';
+
+/** A stub fetch: answers by `routes` (method path → fn(req) → Response), and records every request */
+function stubFetch(routes) {
+    const calls = [];
+    const fn = async (url, init = {}) => {
+        const u = new URL(url);
+        const key = `${init.method || 'GET'} ${u.pathname}`;
+        const headers = { ...(init.headers || {}) };
+        const req = { url, path: u.pathname + u.search, method: init.method || 'GET', headers, body: init.body, redirect: init.redirect };
+        calls.push(req);
+        const route = routes[key];
+        if (!route) return json(404, { ok: false, error: 'not-found' });
+        return route(req, calls);
+    };
+    fn.calls = calls;
+    return fn;
+}
+const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
+const redirect = (to) => new Response(null, { status: 302, headers: { location: to } });
+
+function memoryStore(initial = null) {
+    let v = initial;
+    return { load: () => v, save: (x) => { v = x; }, clear: () => { v = null; }, peek: () => v };
+}
+
+function make(routes, { store = memoryStore(), onSignedOut = () => {} } = {}) {
+    const fetch = stubFetch(routes);
+    const api = createApi({ fetch, site: () => SITE, version: '2.3.4', store, onSignedOut });
+    return { api, fetch, store };
+}
+
+const ACCOUNT = { id: 'a1', name: 'Tasker', email: 't@x.test', status: 'active', roles: ['tasker_online'], orgId: 'g1' };
+
+test('requests carry the desktop client headers, no Origin, no cookies, and follow no redirects', async () => {
+    const { api, fetch } = make({ 'POST /api/v1/auth/login': () => json(200, { ok: true, accessToken: 'A1', refreshToken: 'R1', account: ACCOUNT }) });
+    await api.login('t@x.test', 'pw');
+    const h = fetch.calls[0].headers;
+    assert.equal(h['X-M3D-Client'], 'desktop/2.3.4');
+    assert.match(h['User-Agent'], /^Model3D-Desktop\/2\.3\.4/);
+    assert.equal(Object.keys(h).some((k) => /^(origin|cookie)$/i.test(k)), false);
+    assert.equal(fetch.calls[0].redirect, 'manual');
+    assert.deepEqual(JSON.parse(fetch.calls[0].body), { email: 't@x.test', password: 'pw' });
+});
+
+test('sign in keeps the access token in memory and the refresh token in the store; calls send Bearer', async () => {
+    const { api, fetch, store } = make({
+        'POST /api/v1/auth/login': () => json(200, { ok: true, accessToken: 'A1', refreshToken: 'R1', account: ACCOUNT }),
+        'GET /chat/api/unread': () => json(200, { ok: true, total: 3 })
+    });
+    const out = await api.login('t@x.test', 'pw');
+    assert.deepEqual(out, { account: ACCOUNT });
+    assert.equal(store.peek().refresh, 'R1');
+    assert.equal('access' in store.peek() || 'accessToken' in store.peek(), false, 'the access token is not stored');
+    assert.equal((await api.get('/chat/api/unread')).total, 3);
+    assert.equal(fetch.calls[1].headers.Authorization, 'Bearer A1');
+});
+
+test('two-step sign-in: the pending token comes back, then the code signs in', async () => {
+    const { api, fetch } = make({
+        'POST /api/v1/auth/login': () => json(401, { ok: false, error: 'two-factor-required', pendingToken: 'P1' }),
+        'POST /api/v1/auth/two-factor': () => json(200, { ok: true, accessToken: 'A', refreshToken: 'R', account: ACCOUNT })
+    });
+    assert.deepEqual(await api.login('t', 'pw'), { pendingToken: 'P1' });
+    assert.deepEqual(await api.twoFactor('P1', '123456'), { account: ACCOUNT });
+    assert.deepEqual(JSON.parse(fetch.calls[1].body), { pendingToken: 'P1', code: '123456' });
+});
+
+test('a refused sign-in throws the site\'s code and its Retry-After', async () => {
+    const { api } = make({ 'POST /api/v1/auth/login': () => json(429, { ok: false, error: 'locked', message: 'Too many tries' }, { 'retry-after': '600' }) });
+    await assert.rejects(api.login('t', 'pw'), (e) => e instanceof ApiError && e.status === 429 && e.code === 'locked' && e.retryAfter === 600);
+});
+
+test('join and email code steps answer { verifyToken, sentTo }; verify signs in (pending account)', async () => {
+    const pending = { ...ACCOUNT, status: 'pending', roles: [] };
+    const { api } = make({
+        'POST /api/v1/auth/join': () => json(200, { ok: true, verifyToken: 'V1', sentTo: 't***@x.test' }),
+        'POST /api/v1/auth/code/resend': () => json(200, { ok: true, verifyToken: 'V2', sentTo: 't***@x.test' }),
+        'POST /api/v1/auth/code/verify': () => json(200, { ok: true, accessToken: 'A', refreshToken: 'R', account: pending })
+    });
+    assert.deepEqual(await api.join('T', 't@x.test', 'hi'), { verifyToken: 'V1', sentTo: 't***@x.test' });
+    assert.equal((await api.codeResend('V1')).verifyToken, 'V2');
+    assert.equal((await api.codeVerify('V2', '000000')).account.status, 'pending');
+});
+
+test('401 refreshes once for all requests at a time, then sends them again', async () => {
+    let refreshes = 0;
+    const store = memoryStore({ refresh: 'R0', account: ACCOUNT });
+    const { api, fetch } = make({
+        'POST /api/v1/auth/refresh': async (req) => {
+            refreshes++;
+            assert.deepEqual(JSON.parse(req.body), { refreshToken: 'R0' });
+            await new Promise((r) => setTimeout(r, 20));
+            return json(200, { ok: true, accessToken: 'NEW', refreshToken: 'R1' });
+        },
+        'GET /notices/api': (req) => (req.headers.Authorization === 'Bearer NEW' ? json(200, { ok: true, items: [] }) : json(401, { ok: false, error: 'signed-out' }))
+    }, { store });
+    // no access token yet: the first request refreshes first; all three share that one refresh
+    const out = await Promise.all([api.get('/notices/api'), api.get('/notices/api'), api.get('/notices/api')]);
+    assert.equal(out.length, 3);
+    assert.equal(refreshes, 1);
+    assert.equal(store.peek().refresh, 'R1');
+    assert.equal(fetch.calls.filter((c) => c.path === '/notices/api' && c.headers.Authorization === 'Bearer NEW').length, 3);
+});
+
+test('a redirect to the sign-in page counts as signed out: refresh and send again', async () => {
+    let n = 0;
+    const store = memoryStore({ refresh: 'R0', account: ACCOUNT });
+    const { api } = make({
+        'POST /api/v1/auth/refresh': () => json(200, { ok: true, accessToken: `A${++n}` }),
+        'GET /g1/work': (req) => (req.headers.Authorization === 'Bearer A2' ? json(200, { page: 'work', props: { rows: [] } }) : redirect('/login?next=%2Fg1%2Fwork'))
+    }, { store });
+    await api.refresh();
+    const page = await api.page('/g1/work');
+    assert.equal(page.page, 'work');
+    assert.equal(store.peek().refresh, 'R0', 'a refresh without a new refresh token keeps the old one');
+});
+
+test('a refused refresh signs out: the store is cleared and onSignedOut is called', async () => {
+    let out = 0;
+    const store = memoryStore({ refresh: 'R0', account: ACCOUNT });
+    const { api } = make({
+        'POST /api/v1/auth/refresh': () => json(401, { ok: false, error: 'signed-out' }),
+        'GET /chat/api/conversations': () => json(401, { ok: false, error: 'signed-out' })
+    }, { store, onSignedOut: () => out++ });
+    await assert.rejects(api.get('/chat/api/conversations'), (e) => e.status === 401 && e.code === 'signed-out');
+    assert.equal(store.peek(), null);
+    assert.equal(out, 1);
+});
+
+test('a pending account sent to /start is told apart; a no-access page is 403', async () => {
+    const { api } = make({
+        'POST /api/v1/auth/login': () => json(200, { ok: true, accessToken: 'A', refreshToken: 'R', account: ACCOUNT }),
+        'GET /chat/api/conversations': () => redirect('/start'),
+        'GET /briefs': () => json(403, { page: 'no-access', props: {} })
+    });
+    await api.login('t', 'p');
+    await assert.rejects(api.get('/chat/api/conversations'), (e) => e.status === 403 && e.code === 'pending');
+    await assert.rejects(api.page('/briefs'), (e) => e.status === 403);
+});
+
+test('pages ask for JSON with X-M3D-Page', async () => {
+    const { api, fetch } = make({
+        'POST /api/v1/auth/login': () => json(200, { ok: true, accessToken: 'A', refreshToken: 'R', account: ACCOUNT }),
+        'GET /g1/work/fix': () => json(200, { page: 'work', title: 'x', props: { tab: 'fix' } })
+    });
+    await api.login('t', 'p');
+    assert.equal((await api.page('/g1/work/fix')).props.tab, 'fix');
+    assert.equal(fetch.calls[1].headers['X-M3D-Page'], '1');
+});
+
+test('forms answered with a redirect say how they went (?msg / ?err)', async () => {
+    const { api } = make({
+        'POST /api/v1/auth/login': () => json(200, { ok: true, accessToken: 'A', refreshToken: 'R', account: ACCOUNT }),
+        'POST /g1/work/tasks/t1/claim': (req) => (String(req.body).includes('take') ? redirect('/g1/work?msg=%E5%B7%B2%E9%A2%86%E5%8F%96') : redirect('/g1/work?err=Not%20yours%20%7C%20detail')),
+        'POST /briefs/b1/feedback': () => redirect('/briefs/b1?ok=feedback')
+    });
+    await api.login('t', 'p');
+    assert.deepEqual(await api.form('/g1/work/tasks/t1/claim', new URLSearchParams({ action: 'take' })), { ok: true, message: '已领取', done: '' });
+    assert.deepEqual(await api.form('/g1/work/tasks/t1/claim', new URLSearchParams({ action: 'release' })), { ok: false, message: 'Not yours', done: '' });
+    assert.equal((await api.form('/briefs/b1/feedback', new URLSearchParams({ text: 'hi' }))).done, 'feedback');
+});
+
+test('errors carry the site\'s words; the network being down is status 0', async () => {
+    const { api } = make({
+        'POST /api/v1/auth/login': () => json(200, { ok: true, accessToken: 'A', refreshToken: 'R', account: ACCOUNT }),
+        'POST /chat/api/c/c1/messages': () => json(429, { ok: false, error: '发送太快了' })
+    });
+    await api.login('t', 'p');
+    await assert.rejects(api.post('/chat/api/c/c1/messages', { text: 'x' }), (e) => e.status === 429 && e.message === '发送太快了' && e.code === 'http-429');
+    const down = createApi({ fetch: async () => { throw new TypeError('fetch failed'); }, site: () => SITE, version: '1.0.0', store: memoryStore({ refresh: 'R0', account: ACCOUNT }) });
+    await assert.rejects(down.get('/x'), (e) => e.status === 0 && e.code === 'network');
+});
+
+test('resume: offline with a kept sign-in opens the app offline; a refused refresh needs signing in', async () => {
+    const kept = memoryStore({ refresh: 'R0', account: ACCOUNT });
+    const off = createApi({ fetch: async () => { throw new TypeError('fetch failed'); }, site: () => SITE, version: '1.0.0', store: kept });
+    assert.deepEqual(await off.resume(), { account: ACCOUNT, offline: true });
+    const { api } = make({ 'POST /api/v1/auth/refresh': () => json(401, { ok: false }) }, { store: memoryStore({ refresh: 'R0', account: ACCOUNT }) });
+    assert.equal(await api.resume(), null);
+    const ok = make({
+        'POST /api/v1/auth/refresh': () => json(200, { ok: true, accessToken: 'A', refreshToken: 'R2' }),
+        'GET /api/v1/auth/me': () => json(200, { ok: true, account: { ...ACCOUNT, name: 'New' } })
+    }, { store: memoryStore({ refresh: 'R0', account: ACCOUNT }) });
+    assert.deepEqual(await ok.api.resume(), { account: { ...ACCOUNT, name: 'New' }, offline: false });
+});
+
+test('logout tells the site and forgets the sign-in even when the site cannot be reached', async () => {
+    const store = memoryStore();
+    const { api, fetch } = make({
+        'POST /api/v1/auth/login': () => json(200, { ok: true, accessToken: 'A', refreshToken: 'R', account: ACCOUNT }),
+        'POST /api/v1/auth/logout': () => { throw new TypeError('down'); }
+    }, { store });
+    await api.login('t', 'p');
+    await api.logout();
+    assert.equal(store.peek(), null);
+    assert.equal(api.accessToken(), '');
+    assert.equal(fetch.calls.at(-1).headers.Authorization, 'Bearer A');
+});
+
+test('signed out the app is an offline tasker: no request leaves it, except the sign-in steps and what the person presses', async () => {
+    const { api, fetch } = make({
+        'POST /api/v1/auth/login': () => json(200, { ok: true, accessToken: 'A1', refreshToken: 'R1', account: ACCOUNT }),
+        'GET /api/v1/app/release': () => json(200, { ok: true })
+    });
+    for (const path of ['/api/v1/me', '/chat/api/conversations', '/api/v1/app/now', '/robots.txt']) {
+        await assert.rejects(api.raw(path), (e) => e instanceof ApiError && e.code === 'offline-mode', path);
+    }
+    await assert.rejects(api.raw('/api/v1/app/now', { method: 'POST', body: '{}' }), /offline/);
+    assert.equal(fetch.calls.length, 0, 'no request while signed out');
+    await api.raw('/api/v1/app/release', { anyway: true });
+    assert.equal(fetch.calls.length, 1, 'Check for updates, pressed');
+    await api.login('t@x.test', 'pw');
+    assert.equal(api.signedIn(), true);
+    await api.raw('/api/v1/app/release');
+    assert.equal(fetch.calls.length, 3);
+});
