@@ -64,18 +64,6 @@ body.dl-body {
     font: inherit;
     font-weight: 400;
 }
-.dl-form button {
-    height: 42px;
-    padding: 0 16px;
-    border: 0;
-    border-radius: var(--r);
-    background: var(--c-act);
-    box-shadow: var(--shadow-xs);
-    color: var(--c-act-ink);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-}
 .dl-note { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--c-line); font-size: var(--fs-xs); color: var(--c-muted); }
 .dl-note a { font-weight: 600;}
 .dl-alt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 20px; }
@@ -88,12 +76,11 @@ body.dl-body {
     .dl-wrap { margin-top: 0; padding: 28px 16px 40px; }
     .dl-brand { margin-bottom: 20px; }
     .dl-card { padding: 22px 18px; }
-    .dl-form input, .dl-form button { height: 48px; font-size: 16px; }
+    .dl-form input { height: 48px; font-size: 16px; }
 }
 
 /* the look of the card (was the "visual identity" layer of dispatch.css) */
 .dl-card { border-radius: var(--r-lg); }
 .dl-card h1 { font-size: 24px; }
-.dl-form input, .dl-form button { border-radius: var(--r); }
-.dl-form button:hover { background: var(--c-act-hover); }
+.dl-form input { border-radius: var(--r); }
 .dl-note a { color: var(--c-ink); text-decoration: underline; text-underline-offset: 2px; }

@@ -106,14 +106,14 @@ export function PeopleDialog({ admin, onClose, onPick }: { admin: boolean; onClo
             <div className="ch-dlg-box">
                 <Head id="chatPeopleTitle" title={t('chat.dialogs.newMessage')} onClose={onClose} />
                 <Notice text={error} />
-                {failed && <button className="ac-btn" type="button" onClick={load}>{t('chat.dialogs.retryLoadingContacts')}</button>}
+                {failed && <button className="btn" type="button" onClick={load}>{t('chat.dialogs.retryLoadingContacts')}</button>}
                 <input ref={input} className="ch-search" type="search" placeholder={label} aria-label={label} value={filter} onChange={(e) => setFilter(e.target.value)} />
                 <ul className="ch-people">
                     {data && !groups.length && (data.people.length ? <li className="ch-people-none">{t('chat.dialogs.noOneMatchesThatName')}</li> : (
                         <li className="ch-people-none">
                             <b>{t('chat.dialogs.noOneElseHasAn')}</b>
                             <span>{admin ? t('chat.dialogs.approveJoinRequestsOrAdd') : t('chat.dialogs.colleaguesAppearHereOnceTheir')}</span>
-                            {admin && <a className="ac-btn" href="/admin/accounts">{t('chat.dialogs.addPeople')}</a>}
+                            {admin && <a className="btn" href="/admin/accounts">{t('chat.dialogs.addPeople')}</a>}
                         </li>
                     ))}
                     {groups.map((g, i) => {
@@ -168,8 +168,8 @@ export function HideDialog({ conv, onClose, onDone }: { conv: Conv; onClose: () 
                 <p className="ch-clear-hint" id="chatHideHint">{t('chat.dialogs.hideHint')}</p>
                 <Notice text={error} />
                 <footer className="ch-clear-actions">
-                    <button className="ac-btn" type="button" disabled={busy} onClick={onClose}>{t('common.cancel')}</button>
-                    <button ref={ok} className="ac-btn is-danger" type="submit" disabled={busy} aria-describedby="chatHideHint">{t('chat.dialogs.hideConversation')}</button>
+                    <button className="btn" type="button" disabled={busy} onClick={onClose}>{t('common.cancel')}</button>
+                    <button ref={ok} className="btn btn-danger" type="submit" disabled={busy} aria-describedby="chatHideHint">{t('chat.dialogs.hideConversation')}</button>
                 </footer>
             </form>
         </Dialog>

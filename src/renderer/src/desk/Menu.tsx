@@ -19,7 +19,7 @@ export function Menu({ label, icon, items, primary = false, align = 'left', titl
     }, [open]);
     return (
         <div className="dk-menu" ref={box}>
-            <button type="button" className={cx('ac-btn', primary && 'is-primary')} aria-haspopup="menu" aria-expanded={open} title={title} onClick={() => setOpen(!open)}>
+            <button type="button" className={cx('btn', primary && 'btn-primary')} aria-haspopup="menu" aria-expanded={open} title={title} onClick={() => setOpen(!open)}>
                 {icon && <Ic name={icon} />}{label}
             </button>
             {open && (

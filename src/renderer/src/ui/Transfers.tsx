@@ -85,11 +85,11 @@ export function TransferDock() {
                             <div className="wk-tr-bar"><span style={{ width: `${item.pct ?? 0}%` }} /></div>
                             <span className="wk-tr-text">{item.text}</span>
                         </div>
-                        {item.state === 'done' && item.open && <button type="button" className="wk-tr-btn" onClick={item.open.run}>{item.open.label}</button>}
-                        {item.state === 'failed' && item.retry && <button type="button" className="wk-tr-btn" disabled={trying.includes(item.id)} onClick={() => retry(item)}>{item.retry.label}</button>}
+                        {item.state === 'done' && item.open && <button type="button" className="btn btn-small" onClick={item.open.run}>{item.open.label}</button>}
+                        {item.state === 'failed' && item.retry && <button type="button" className="btn btn-small" disabled={trying.includes(item.id)} onClick={() => retry(item)}>{item.retry.label}</button>}
                         {isActive(item) && item.cancel
-                            ? <button type="button" className="wk-tr-btn" onClick={item.cancel}>{t('common.cancel')}</button>
-                            : <button type="button" className="wk-tr-btn" aria-label={t('ui.Transfers.dismiss')} onClick={() => drop(item.id)}>✕</button>}
+                            ? <button type="button" className="btn btn-small" onClick={item.cancel}>{t('common.cancel')}</button>
+                            : <button type="button" className="btn btn-small btn-icon" aria-label={t('ui.Transfers.dismiss')} onClick={() => drop(item.id)}>✕</button>}
                     </li>
                 ))}
             </ul>

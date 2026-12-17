@@ -83,8 +83,8 @@ function Waiting({ account, unreachable }: { account: Account; unreachable: bool
     return (
         <div className="dk-banner" role="status">
             <span>{unreachable ? t.unreachable : t.waiting} <b>{account.name}</b>{!unreachable && <> {t.waitingNext}</>}</span>
-            <button type="button" className="ac-btn" disabled={busy} onClick={() => void check()}>{t.retry}</button>
-            <button type="button" className="ac-btn" onClick={() => void signOut()}>{t.signOut}</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => void check()}>{t.retry}</button>
+            <button type="button" className="btn" onClick={() => void signOut()}>{t.signOut}</button>
         </div>
     );
 }

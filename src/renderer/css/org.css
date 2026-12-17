@@ -27,27 +27,7 @@ body.og-body {
 }
 .og-empty h2, .og-empty h3 { margin: 0 0 8px; font-size: 17px; color: var(--c-text); }
 .og-empty p { margin: 0; color: var(--c-muted); font-size: 13.5px; }
-.og-dl {
-    padding: 5px 12px;
-    border: 1px solid var(--c-line-strong);
-    border-radius: var(--r);
-    font-size: 12.5px;
-}
-.og-dl:hover { border-color: var(--c-brand); color: var(--c-brand); }
 .og-file { max-width: 150px; font-size: var(--fs-xs); }
-.og-send {
-    padding: 5px 12px;
-    border: 0;
-    border-radius: var(--r);
-    background: var(--c-act);
-    color: var(--c-act-ink);
-    font: inherit;
-    font-size: 12.5px;
-    cursor: pointer;
-}
-.og-send:hover { background: var(--c-act-hover); }
-.og-send.ghost { background: var(--c-surface); color: var(--c-text); border: 1px solid var(--c-line-strong); }
-.og-send.ghost:hover { background: var(--c-surface); border-color: var(--c-brand); color: var(--c-brand); }
 
 /* Clickable first frame: play icon overlay, click for a low-res preview popup */
 .tt-thumb-btn {
@@ -127,7 +107,6 @@ body.og-body {
 }
 .og-modal video { display: block; width: 100%; max-height: 68vh; background: #000; }
 .og-modal-note { margin: 0; padding: 8px 14px 12px; font-size: var(--fs-xs); color: var(--c-faint); }
-.og-dl.is-busy { opacity: .65; pointer-events: none; }
 .tt-pay {
     color: var(--c-ok);
     font-weight: 700;
@@ -217,10 +196,6 @@ body.og-body {
     font-size: 12px;
     color: var(--c-faint);
 }
-.og-send:disabled,
-.og-send:disabled:hover,
-.og-send.ghost:disabled,
-.og-send.ghost:disabled:hover { background: var(--c-subtle); border: 1px solid var(--c-line); color: var(--c-faint); opacity: 1; cursor: not-allowed; }
 .og-upload-msg { flex: 1 1 100%; margin: 0; font-size: 12px; line-height: 1.5; }
 .og-upload-msg:empty { display: none; }
 .og-upload-msg.is-bad { color: var(--c-bad); }
@@ -328,8 +303,6 @@ body.og-body {
 /* Metadata line: plain text separated by spacing (no separator dots: they land at line start when wrapping) */
 .wk-meta { gap: 4px 16px; }
 .wk-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.wk-actions .og-dl { white-space: nowrap; }
-.og-dl.ghost { color: var(--c-text-2); }
 
 /* Status badges (live updates) */
 .wk-status {
@@ -420,13 +393,11 @@ body.og-body {
 @keyframes wk-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .wk-tr-text { font-size: var(--fs-xs); color: var(--c-faint); font-variant-numeric: tabular-nums; }
 .wk-tr.is-failed .wk-tr-text { color: var(--c-bad-line); }
-.wk-tr-btn { flex: 0 0 auto; padding: 3px 9px; border: 1px solid rgba(148, 163, 184, .35); border-radius: var(--r); background: none; color: var(--c-line-strong); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
-.wk-tr-btn:hover { border-color: var(--c-red); color: #fff; }
 
 @media (max-width: 680px) {
     .wk-row { grid-template-columns: auto minmax(0, 1fr); }
     .wk-actions { grid-column: 1 / -1; justify-content: stretch; }
-    .wk-actions .og-dl { flex: 1 1 auto; padding: 8px 12px; text-align: center; }
+    .wk-actions .btn { flex: 1 1 auto; padding: 8px 12px; text-align: center; }
     .wk-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     .wk-tabs::-webkit-scrollbar { display: none; }
     .wk-tab { flex: 0 0 auto; padding: 8px 10px; }
@@ -508,7 +479,6 @@ body.og-body {
 .og-addon h3 { margin: 0 0 6px; font-size: 14px; color: var(--c-text); }
 .og-addon p { margin: 0; font-size: 12.5px; color: var(--c-text-2); max-width: 760px; }
 .og-addon ol { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--c-text-2); }
-.og-addon-btn { padding: 9px 16px; white-space: nowrap; text-decoration: none; }
 @media (max-width: 640px) { .og-addon-btn { width: 100%; text-align: center; } }
 
 /* The "Claimed by someone else" notice fills the row like the upload area; the top bar may wrap on narrow screens */
@@ -541,7 +511,6 @@ body.og-body {
 .wk-owner.is-other { border-color: var(--c-brand-line); background: var(--c-brand-soft); color: var(--c-brand); }
 .wk-owner.is-none { border-style: dashed; background: var(--c-surface); color: var(--c-muted); font-weight: 400; }
 .wk-locked { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border: 1px dashed var(--c-line-strong); border-radius: var(--r); color: var(--c-muted); font-size: 13px; white-space: nowrap; }
-.og-dl.is-need-me { opacity: .6; }
 
 /* Review verdict: approved mark + problem screenshots */
 .wk-status.wk-pass { border-color: var(--c-ok); background: var(--c-ok); color: var(--c-on-ink); font-weight: 700; }
@@ -605,9 +574,6 @@ a.qa-task:hover { color: var(--c-brand); }
 .wk-guide[hidden] { display: none; }
 .wk-guide-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .wk-guide-head h2 { margin: 0; color: var(--c-text);}
-.wk-guide-close { width: 32px; height: 32px; border: 0; border-radius: var(--r); background: none; color: var(--c-muted); font-size: 16px; cursor: pointer; }
-.wk-guide-close:hover { color: var(--c-text);}
-.wk-guide-close[hidden] { display: none; }
 .wk-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 10px 0 0; padding: 0; list-style: none; counter-reset: wkstep;}
 .wk-steps li { display: grid; gap: 2px; border-radius: var(--r); font-size: 12.5px; line-height: 1.45; color: var(--c-text-2); counter-increment: wkstep;}
 .wk-steps b { display: flex; align-items: center; color: var(--c-text); font-size: 13px; line-height: 1.3; }
@@ -619,12 +585,8 @@ a.qa-task:hover { color: var(--c-brand); }
 @media (max-width: 480px) { .wk-steps { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- Row actions: one primary button; for unowned rows the upload area collapses to "Upload ZIP…" ---------- */
-.og-dl.is-primary { border-color: var(--c-act); background: var(--c-act); color: var(--c-act-ink); }
-.og-dl.is-primary:hover { background: var(--c-act-hover); border-color: var(--c-act-hover); color: var(--c-act-ink); }
-.og-dl.is-primary.is-need-me { opacity: .9; }
 .wk-upwrap.is-folded { display: none; }
 .js-unfold[hidden] { display: none; }
-.og-dl.js-unfold { background: var(--c-surface); border-color: var(--c-line-strong); color: var(--c-text); }
 
 /* Expanded upload area and upload status note fill the whole row (before, they took only half) */
 .wk-row > .wk-upwrap, .wk-row > .wk-upnote { grid-column: 1 / -1; }
@@ -670,10 +632,6 @@ a.qa-task:hover { color: var(--c-brand); }
 .wk-toolbar { gap: 12px; margin-bottom: 20px; padding: 14px; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); box-shadow: var(--shadow-card); }
 .wk-search input, .wk-filters select { height: var(--ctl-h); border-radius: var(--r); }
 
-/* Buttons: primary solid blue, secondary white with thin border, all 36px */
-.og-send, .og-dl { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); padding: 0 14px; border-radius: var(--r); box-shadow: var(--shadow-xs); font-weight: 600; line-height: 1.1; white-space: nowrap; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
-.og-send.ghost, .og-dl.ghost { border: 1px solid var(--c-line-strong); background: var(--c-surface); color: var(--c-text-2); }
-.og-send.ghost:hover, .og-dl.ghost:hover { border-color: var(--c-line-strong); background: var(--c-hover); color: var(--c-text); }
 
 /* Shot rows: white card + light shadow; 3px status color on the left */
 .wk-row { padding: 14px 16px; border-left-width: 3px; box-shadow: var(--shadow-xs); }
@@ -700,7 +658,6 @@ a.qa-task:hover { color: var(--c-brand); }
 .wk-tab.is-alert .wk-count { background: var(--c-red); }
 .wk-tab .wk-count.is-new { background: var(--c-act); }
 .wk-count { font-family: inherit; font-weight: 600; font-variant-numeric: tabular-nums; }
-.wk-guide-close:hover { background: var(--c-hover); }
 .wk-row.is-review, .wk-row.is-review:hover { border-left-color: var(--c-ink); }
 .wk-row.is-todo:hover { border-left-color: var(--c-ink); }
 .wk-row.is-test { background: var(--c-surface); }
@@ -759,9 +716,6 @@ body.og-body main { flex: 1 0 auto; }
 .ovl-mix { flex: 0 1 140px; min-width: 80px; accent-color: var(--c-brand); }
 .ovl-time, .ovl-mix-val { font-variant-numeric: tabular-nums; color: var(--c-text-2); white-space: nowrap; }
 .ovl-mix-val { min-width: 3.2em; }
-.ovl-btn { min-height: 30px; padding: 2px 10px; border: 1px solid var(--c-line-strong, var(--c-line)); border-radius: var(--r); background: var(--c-surface); color: var(--c-text); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
-.ovl-btn:hover { border-color: var(--c-text-2); }
-.ovl-btn:focus-visible { outline: 2px solid var(--c-brand); outline-offset: 1px; }
 .ovl-play { min-width: 56px; font-weight: 600; }
 .ovl-preset.is-on { border-color: var(--c-brand); color: var(--c-brand); }
 
@@ -894,7 +848,7 @@ a.wk-fix-first b { color: var(--c-bad); white-space: nowrap; }
     .is-compact .wk-row.is-slim:not(.is-open) > :is(.wk-upnote, .wk-taken, .wk-replace, .wk-upwrap.is-folded) { display: none; }
     .is-compact .wk-row.is-slim:not(.is-open) > .wk-upnote.is-bad { display: block; }
     .is-compact .wk-row.is-slim:not(.is-open) .wk-actions { flex-wrap: nowrap; align-items: center; }
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-actions .og-dl { min-height: 32px; padding: 0 10px; font-size: var(--fs-xs); }
+    .is-compact .wk-row.is-slim:not(.is-open) .wk-actions .btn { min-height: 32px; padding: 0 10px; font-size: var(--fs-xs); }
 }
 
 /* Upload just the video and the .blend */
@@ -947,13 +901,13 @@ a.wk-fix-first b { color: var(--c-bad); white-space: nowrap; }
 .og-main :is(.og-empty-link, .wk-qnote a, .qa-task) { display: inline-flex; align-items: center; min-height: 32px; }
 /* Phones: the offline, preview and empty-state buttons, mark times and frames are finger sized */
 @media (max-width: 760px) {
-    .og-main :is(.og-send, .og-dl, .wk-preset, .wk-guide-open, .wk-live-reload, .wk-tc) { min-height: 40px; }
+    .og-main :is(.btn, .wk-preset, .wk-guide-open, .wk-live-reload, .wk-tc) { min-height: 40px; }
     .og-main .wk-tc { min-width: 40px; }
     .og-main :is(.qa-link-btn, .wk-shown-all, .og-empty-link, .wk-qnote a, .qa-task, .wk-offline-rule a) { display: inline-flex; align-items: center; min-height: 40px; }
     .og-main .wk-open { min-width: 40px; min-height: 40px; }
     .og-main .wk-pick-all { min-height: 40px; }
-    .og-modal-close, .wk-guide-close { width: 40px; height: 40px; }
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-actions .og-dl { min-height: 40px; }
+    .og-modal-close {  width: 40px; height: 40px; }
+    .is-compact .wk-row.is-slim:not(.is-open) .wk-actions .btn { min-height: 40px; }
     .wk-offline-acts .wk-acts-note { text-align: left; }
 }
 @media (max-width: 700px) { .wk-offline-row { flex-direction: column; align-items: stretch; } }
@@ -1058,7 +1012,6 @@ a.wk-fix-first b { color: var(--c-bad); white-space: nowrap; }
 /* admins and dispatch: add a video (a Modal with the form) and remove one (over its picture) */
 .tu-upload { align-self: flex-start; }
 .tu-remove { position: absolute; top: 8px; right: 8px; margin: 0; }
-.tu-remove .og-send { min-height: 30px; padding: 0 10px; font-size: var(--fs-xs); }
 /* Remove is for admins tidying the list: shown on the card under the pointer or keyboard, not over every thumbnail (touch screens keep it) */
 @media (hover: hover) { .tu-card .tu-remove { opacity: 0; transition: opacity .15s; } .tu-card:hover .tu-remove, .tu-card:focus-within .tu-remove { opacity: 1; } }
 .tu-form { display: grid; gap: 12px; margin: 0; }

@@ -43,7 +43,7 @@ export function Form({ action, method = 'post', encType, confirm: ask, danger, b
         const text = by?.dataset.confirm || ask;
         busy.current = true;
         try {
-            if (text && !(await confirm(text, { ok: by?.textContent?.trim(), danger: danger || /(^|\s)(is-danger|danger|bad|is-bad)(\s|$)/.test(by?.className || '') }))) return;
+            if (text && !(await confirm(text, { ok: by?.textContent?.trim(), danger: danger || /(^|\s)(is-danger|btn-danger|danger|bad|is-bad)(\s|$)/.test(by?.className || '') }))) return;
             if (before && (await before(data, form)) === false) return;
             setPending(true);
             const how = (by?.getAttribute('formmethod') || method).toLowerCase();

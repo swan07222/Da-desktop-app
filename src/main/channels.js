@@ -1,7 +1,7 @@
 'use strict';
 
 // The calls the window may make (src/preload.js keeps the same list: a sandboxed preload cannot load this file;
-// test/bridge.test.js checks that the two lists match and that every one has a handler in src/main/index.js)
+// test/bridge.test.js checks that the two lists match and that every one has one handler in src/main/handlers/*.js)
 const CHANNELS = [
     'app.info', 'app.setSite', 'app.setLang', 'app.setNotify', 'app.setStartAtLogin', 'app.checkUpdate', 'app.installUpdate',
     'app.openExternal', 'app.showItem', 'app.retry',

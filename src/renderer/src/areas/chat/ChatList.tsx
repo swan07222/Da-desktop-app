@@ -218,7 +218,7 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
                         <ul className="ch-list ch-found-list">
                             {found.results.map((r) => <FoundRow key={`${r.conversation}:${r.seq}`} r={r} q={found.q} onOpen={() => onOpen(r.conversation, r.seq)} />)}
                         </ul>
-                        {found.more && <button type="button" className="ch-more" onClick={found.loadMore}>{t('chat.ChatList.moreResults')}</button>}
+                        {found.more && <button type="button" className="btn btn-small ch-more" onClick={found.loadMore}>{t('chat.ChatList.moreResults')}</button>}
                     </section>
                 )}
                 {nothing && !q && (
@@ -226,7 +226,7 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
                         <b>{t('chat.ChatList.noChatsYet')}</b>
                         <Suggest people={people} onOpen={onOpen} />
                         {contacts.failed && (
-                            <p className="ch-notice" role="alert">{loadFailed()} <button type="button" className="ac-btn" onClick={contacts.retry}>{t('chat.dialogs.retryLoadingContacts')}</button></p>
+                            <p className="ch-notice" role="alert">{loadFailed()} <button type="button" className="btn" onClick={contacts.retry}>{t('chat.dialogs.retryLoadingContacts')}</button></p>
                         )}
                         <p>{t('chat.ChatList.pressNewToMessageA')}</p>
                     </div>

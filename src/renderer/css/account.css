@@ -40,16 +40,10 @@ body.ac-body { margin: 0; min-height: 100vh; background: var(--c-bg); color: var
 .ac-inline input { flex: 1 1 220px; height: var(--ctl-h); padding: 0 10px; border: 1px solid var(--c-line-strong); border-radius: var(--r); font: inherit; }
 .ac-inline select { max-width: 100%; height: var(--ctl-h); padding: 0 10px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); font: inherit; }
 .ac-inline :is(input, select):focus, .aa-form input:focus, .aa-form select:focus { outline: 2px solid var(--c-ink); outline-offset: -1px; }
-.ac-btn { display: inline-flex; align-items: center; justify-content: center; height: var(--ctl-h); padding: 0 14px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); color: var(--c-text); font: 600 var(--fs-sm)/1 var(--font); text-decoration: none; cursor: pointer; white-space: nowrap; }
-.ac-btn:hover { border-color: var(--c-ink); text-decoration: none; }
-.ac-btn.is-primary { border-color: var(--c-act); background: var(--c-act); color: var(--c-act-ink); }
-.ac-btn.is-primary:hover { background: var(--c-act-hover); }
-.ac-btn.is-danger { border-color: var(--c-bad); color: var(--c-bad); }
-.ac-btn.is-danger:hover { background: var(--c-bad); color: #fff; }
 .ac-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .ac-actions form { margin: 0; }
 /* a long label (an export link) wraps instead of running off a narrow phone */
-@media (max-width: 400px) { .ac-actions .ac-btn { max-width: 100%; height: auto; min-height: var(--ctl-h); padding-block: 8px; line-height: 1.3; white-space: normal; } }
+@media (max-width: 400px) { .ac-actions .btn { max-width: 100%; height: auto; min-height: var(--ctl-h); padding-block: 8px; line-height: 1.3; white-space: normal; } }
 .ac-status { display: inline-block; padding: 1px 8px; border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 600; }
 .ac-status.is-active { border-color: var(--c-ink); }
 .ac-status.is-pending { border-color: var(--c-brand-line); color: var(--c-ink); }
@@ -227,7 +221,6 @@ a.st-row:hover { background: var(--c-subtle); text-decoration: none; }
     .ml-err { grid-column: 1 / -1; }
 }
 
-.ac-btn:disabled, .ac-btn[disabled] { opacity: .45; cursor: not-allowed; }
 
 .aa-pop-head { display: flex; align-items: center; justify-content: space-between; margin: -4px 0 2px; }
 .aa-x { width: 30px; height: 30px; margin-right: -6px; border: 0; border-radius: var(--r); background: none; color: var(--c-muted); font-size: 14px; cursor: pointer; }
@@ -339,7 +332,7 @@ a.st-row:hover { background: var(--c-subtle); text-decoration: none; }
 .aa-check, .aa-form label.aa-check { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: 400; }
 .aa-check input { margin: 0; }
 .aa-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
-.aa-acts form, .aa-acts .ac-btn, .aa-wide { width: 100%; }
+.aa-acts form, .aa-wide { width: 100%; }
 .aa-inline { display: flex; gap: 8px; }
 .aa-inline input { flex: 1; min-width: 0; }
 .aa-teams { position: relative; }
@@ -498,16 +491,11 @@ a.st-row:hover { background: var(--c-subtle); text-decoration: none; }
 .cl-acts { display: flex; gap: 8px; }
 @media (max-width: 760px) {
     .cl-list .cl-item, .cl-list .cl-link { grid-template-columns: 1fr; gap: 8px; }
-    .cl-acts .ac-btn { flex: 1 1 auto; text-align: center; }
 }
 .cl-list .cl-item { padding: 12px 16px; }
 .cl-list .cl-item .cl-link { padding: 0; }
 .cl-list .cl-item .cl-link:hover { background: none; }
 .cl-list .cl-item .cl-link:hover b { text-decoration: underline; }
-.cl-list .cl-acts .ac-btn { display: inline-flex; padding: 0 14px; color: var(--c-text); }
-.cl-list .cl-acts .ac-btn.is-primary { color: #fff; }
-.cl-list .cl-acts .ac-btn:hover { background: var(--c-subtle); }
-.cl-list .cl-acts .ac-btn.is-primary:hover { background: var(--c-act-hover); }
 .cl-current-delivery { border-color: var(--c-line-strong); }
 .cl-current-delivery:has(a.is-primary) { border-left: 4px solid var(--c-ink); }
 /* why a line pays less is read in full */
@@ -523,9 +511,7 @@ a.st-row:hover { background: var(--c-subtle); text-decoration: none; }
 .cl-change-request form { max-width: 40rem; }
 .ui-mobile-summary { display: none; }
 /* Phones: the summary list stands in for the wide table, which opens on request (FullTable in ui/PayTable.tsx) */
-.ac-btn.ui-full-toggle { display: none; }
 @media (max-width: 760px) {
-    .ac-btn.ui-full-toggle { display: inline-flex; margin: 0 0 12px; }
     .ui-full-table:not(.is-open) { display: none; }
 }
 @media (max-width: 760px) {
@@ -559,7 +545,6 @@ details[open] > .stl-head::before { transform: rotate(90deg); }
 .stl-card.is-void .stl-amt { color: var(--c-muted); text-decoration: line-through; }
 .stl-all { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 6px; font-size: var(--fs-sm); font-weight: 600; }
 .stl-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
-.stl-confirm .ac-btn[disabled] { opacity: .5; cursor: not-allowed; }
 .stl-log { margin: 12px 0 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
 .stl-log li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; border-top: 1px solid var(--c-line); }
 .stl-log time { color: var(--c-muted); font-variant-numeric: tabular-nums; }
@@ -695,7 +680,7 @@ details[open] > .stl-head::before { transform: rotate(90deg); }
     .ern-admin { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 
     /* finger-sized */
-    .ac-btn, .aa-more > summary, .aa-teams > summary, .tm-open, .cl-list .cl-acts .ac-btn, .cl-shot-preview button:not([hidden]), .pw-wrap > input[type] { min-height: 40px; }
+    .btn, .aa-more > summary, .aa-teams > summary, .tm-open, .cl-shot-preview button:not([hidden]), .pw-wrap > input[type] { min-height: 40px; }
     .aa-x { width: 40px; height: 40px; margin-right: -10px; }
     .aa-decline > summary, .cl-shot-preview summary { padding-block: 10px; }
     .pw-wrap > button.pw-eye { height: 38px; }

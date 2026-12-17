@@ -144,6 +144,8 @@ def _full_check(bundle, job, *, links=None, ask=None, progress=None, cancelled=N
             write_json(keep / 'result.json', result)
             unchanged()
             storage.publish(job, staged, target, dict(record, check=temp.name, stamp=stamp))
+            from . import upload
+            upload.remember(target, digest)          # read here, in the check's thread: Blender need not read the ZIP again
     except Cancelled:
         result['outcome'] = CANCELLED
     except Stop as stop:

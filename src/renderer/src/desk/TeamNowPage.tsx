@@ -101,8 +101,8 @@ export function TeamNow() {
                     <div className="dk-actions">
                         <span className={cx('dk-live', up && 'is-on')}>{up ? t.live : t.notLive}</span>
                         {s.loadedAt > 0 && <span className="dk-muted">{t.updatedAt(hhmm(s.loadedAt))}</span>}
-                        <button type="button" className="ac-btn" onClick={() => void loadTeamNow()}><Ic name="undo" />{t.refresh}</button>
-                        {list.length > 0 && <button type="button" className="ac-btn" onClick={() => exportCsv(list, now)}><Ic name="download" />CSV</button>}
+                        <button type="button" className="btn" onClick={() => void loadTeamNow()}><Ic name="undo" />{t.refresh}</button>
+                        {list.length > 0 && <button type="button" className="btn" onClick={() => exportCsv(list, now)}><Ic name="download" />CSV</button>}
                     </div>
                 </header>
                 {s.allowed === false && <p className="dk-empty">{t.teamNotAllowed}</p>}
@@ -125,8 +125,8 @@ export function TeamNow() {
                                         <td><Score x={x} /></td>
                                         <td title={x.at}>{x.at ? fmtAgo(x.at) : ''}</td>
                                         <td className="dk-row-actions">
-                                            <button type="button" className="og-dl ghost" onClick={() => void chatWith(x.accountId)}><Ic name="chat" />{t.chatWith}</button>
-                                            {canCall && <button type="button" className="og-dl ghost" onClick={() => void callWith(x.accountId)}><Ic name="phone" />{t.call}</button>}
+                                            <button type="button" className="btn" onClick={() => void chatWith(x.accountId)}><Ic name="chat" />{t.chatWith}</button>
+                                            {canCall && <button type="button" className="btn" onClick={() => void callWith(x.accountId)}><Ic name="phone" />{t.call}</button>}
                                             {x.taskId && <StudioButton org={org} taskId={x.taskId} code={x.code} mode="review" />}
                                         </td>
                                     </tr>
@@ -140,7 +140,7 @@ export function TeamNow() {
                                                     <dt>{t.lastSeen}</dt><dd>{x.at ? `${hhmm(x.at)} · ${fmtAgo(x.at)}` : '—'}</dd>
                                                 </dl>
                                                 <div className="dk-actions">
-                                                    {x.taskId && org && <button type="button" className="og-dl ghost" onClick={() => void go(`/${encodeURIComponent(org)}/work?open=${encodeURIComponent(x.taskId)}`)}><Ic name="list" />{t.taskDetail}</button>}
+                                                    {x.taskId && org && <button type="button" className="btn" onClick={() => void go(`/${encodeURIComponent(org)}/work?open=${encodeURIComponent(x.taskId)}`)}><Ic name="list" />{t.taskDetail}</button>}
                                                     {x.taskId && <StudioButton org={org} taskId={x.taskId} code={x.code} mode="fix" />}
                                                 </div>
                                             </td>
@@ -179,7 +179,7 @@ function Away({ inStudio }: { inStudio: string[] }) {
                         <b>{p.name}</b>
                         <span className="dk-muted">{p.groups.filter((g) => g.kind === 'team').map((g) => g.name).join(' · ')}</span>
                         {!p.online && p.lastSeen && <span className="dk-muted">{fmtAgo(p.lastSeen)}</span>}
-                        <button type="button" className="ac-btn" onClick={() => void chatWith(p.id)}><Ic name="chat" />{t.chatWith}</button>
+                        <button type="button" className="btn" onClick={() => void chatWith(p.id)}><Ic name="chat" />{t.chatWith}</button>
                     </li>
                 ))}
             </ul>

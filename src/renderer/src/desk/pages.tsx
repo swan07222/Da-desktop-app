@@ -28,7 +28,7 @@ export function OfflineTop({ screen }: { screen: string }) {
             <div className="site-bar-right">
                 {waiting
                     ? <span className="dk-who">{s.account.name} · {s.kind === 'waiting' && s.unreachable ? '' : t.pending}</span>
-                    : <button type="button" className="site-btn is-primary" onClick={() => signInOpen.set(true)}><Ic name="user" />{t.signIn}</button>}
+                    : <button type="button" className="btn btn-primary" onClick={() => signInOpen.set(true)}><Ic name="user" />{t.signIn}</button>}
             </div>
         </header>
     );
@@ -57,7 +57,7 @@ export function OnWebsite() {
                 <div className="dk-card dk-onsite">
                     <h1>{t.onWebsiteTitle}</h1>
                     <p className="dk-note">{t.onWebsiteLead}</p>
-                    <p><button type="button" className="ac-btn is-primary" onClick={() => openOutside(path || '/start')}><Ic name="link" />{t.openWebsite}</button></p>
+                    <p><button type="button" className="btn btn-primary" onClick={() => openOutside(path || '/start')}><Ic name="link" />{t.openWebsite}</button></p>
                 </div>
             </main>
         </Frame>

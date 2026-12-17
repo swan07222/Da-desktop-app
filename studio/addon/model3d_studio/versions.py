@@ -7,11 +7,14 @@ import json
 import os
 import re
 import shutil
+import threading
 
 KEEP = 10
 EVERY = 5 * 60                 # seconds between two versions while working; saving itself is more frequent
 NAME = re.compile(r'\d{8}-\d{6}(-\d+)?\.blend')
 LABELS = 'labels.json'         # in the versions folder: {file name: key of a text in texts_more.py}, for the saves the tool made for a reason
+_lock = threading.RLock()      # one copy at a time, whichever thread makes it
+_worker = None                 # the copy keep_soon() is making beside the window
 
 
 def _folder(job):
@@ -33,7 +36,34 @@ def when(path):
 def keep(job, always=False, now=None, label=''):
     """Copy the saved work file. always: also when the last version is only minutes old. A version like the last one is not made.
     label: why the tool made it (a key of labels(); the last version, when it is the same, gets it unless it has one already)"""
-    now = now or datetime.datetime.now()
+    if threading.current_thread() is not _worker:
+        wait()                                       # the copy beside the window first: versions keep their order
+    with _lock:
+        return _keep(job, always, now or datetime.datetime.now(), label)
+
+
+def keep_soon(job, **options):
+    """keep(), in a thread: copying a big work file would stop Blender for a moment. Touches no Blender data. Call wait() before the
+    work file is written again (on Windows a file being read cannot be replaced)"""
+    global _worker
+    wait()
+    options.setdefault('now', datetime.datetime.now())
+
+    def run():
+        with contextlib.suppress(OSError):          # a full disk: the work itself is saved
+            keep(job, **options)
+    _worker = threading.Thread(target=run, daemon=True)
+    _worker.start()
+
+
+def wait():
+    """Until the copy keep_soon() is making is done"""
+    worker = _worker
+    if worker is not None and worker is not threading.current_thread():
+        worker.join()
+
+
+def _keep(job, always, now, label):
     there = all_of(job)
     info = job.blend.stat()
     if there:
@@ -77,7 +107,13 @@ def bring_back(job, version):
     """The work file becomes this version. The present one is kept as a version first"""
     if version not in all_of(job):
         raise FileNotFoundError(version)
+    wait()
     part = job.blend.with_suffix('.part')
+    with _lock:
+        _bring_back(job, version, part)
+
+
+def _bring_back(job, version, part):
     try:
         shutil.copyfile(version, part)       # before keep(), which may throw the oldest away
         keep(job, always=True, label='going_back')
@@ -131,7 +167,8 @@ def _same(a, b):
 
 def label_newest(job, key):
     """The newest version was kept for this reason, when it holds the saved work as it is now (a check starts from it)"""
-    with contextlib.suppress(OSError):
+    wait()
+    with contextlib.suppress(OSError), _lock:
         there = all_of(job)
         if there and _same(there[0], job.blend):
             _label(job, there[0], key, free=True)

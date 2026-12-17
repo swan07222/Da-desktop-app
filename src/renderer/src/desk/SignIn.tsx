@@ -70,7 +70,7 @@ export function SignInModal({ onSignedIn, onClose }: { onSignedIn: (a: Account) 
         if (step.kind !== 'code' || wait > 0) return;
         void run(async () => { const s = await call<CodeStep>('auth.resend', step.verifyToken); setStep({ ...step, ...s }); setWait(60); });
     };
-    const Submit = ({ children }: { children: string }) => <button type="submit" className="dl-btn" disabled={busy} aria-busy={busy}>{children}</button>;
+    const Submit = ({ children }: { children: string }) => <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>{children}</button>;
     const title = step.kind === 'two-factor' ? t('page.two-factor.twoStepSignIn') : step.kind === 'code' ? t('page.auth.enterYourCode') : t('page.auth.signIn');
     return (
         <Modal title={title} onClose={onClose} className="dk-signin">

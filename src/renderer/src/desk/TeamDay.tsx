@@ -55,7 +55,7 @@ export function TeamDay() {
                 <h2 className="dk-h2">{t.dayTitle}</h2>
                 <div className="dk-actions">
                     <label className="dk-muted">{t.dayPick} <input type="date" value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
-                    <button type="button" className="ac-btn" onClick={() => void exportCsv()}>{t.exportCsv}</button>
+                    <button type="button" className="btn" onClick={() => void exportCsv()}>{t.exportCsv}</button>
                 </div>
             </div>
             {shown && !shown.length && <p className="dk-empty">{t.teamEmpty}</p>}

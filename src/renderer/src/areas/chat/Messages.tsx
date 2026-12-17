@@ -257,7 +257,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                 atEnd.current = near(el);
                 if (el.scrollTop < 40 && more && list.length) void loadOlder(id);
             }}>
-            {more && <button type="button" className="ch-more" onClick={() => void loadOlder(id)}>{t('chat.Messages.loadEarlierMessages')}</button>}
+            {more && <button type="button" className="btn btn-small ch-more" onClick={() => void loadOlder(id)}>{t('chat.Messages.loadEarlierMessages')}</button>}
             {blank && <Hello id={id} title={title} />}
             {items.map((item) => {
                 const k = dayKey(item.at);

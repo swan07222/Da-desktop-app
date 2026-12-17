@@ -93,9 +93,9 @@ export function OverlayPlayer({ base = '', top = '', load }: Props) {
             </div>
             <div className="ovl-bar">
                 {/* the label says what a press does; aria-pressed on top of a changing label read as "Pause, pressed" */}
-                <button type="button" className="ovl-btn ovl-play" onClick={toggle}>{playing ? t('common.pause') : t('common.play')}</button>
-                <button type="button" className="ovl-btn ovl-step" title={t('common.previousFrame')} aria-label={t('common.previousFrame')} onClick={() => step(-1)}>‹</button>
-                <button type="button" className="ovl-btn ovl-step" title={t('common.nextFrame')} aria-label={t('common.nextFrame')} onClick={() => step(1)}>›</button>
+                <button type="button" className="btn btn-small ovl-play" onClick={toggle}>{playing ? t('common.pause') : t('common.play')}</button>
+                <button type="button" className="btn btn-small btn-icon" title={t('common.previousFrame')} aria-label={t('common.previousFrame')} onClick={() => step(-1)}>‹</button>
+                <button type="button" className="btn btn-small btn-icon" title={t('common.nextFrame')} aria-label={t('common.nextFrame')} onClick={() => step(1)}>›</button>
                 <input className="ovl-seek" type="range" min="0" max={dur} step="0.01" value={time} aria-label={t('common.position')}
                     onChange={(e) => { const at = Number(e.target.value); dragging.current = true; setTime(at); withMedia((v) => { v.currentTime = at; }); }}
                     onPointerUp={() => { dragging.current = false; }} onKeyUp={() => { dragging.current = false; }} onBlur={() => { dragging.current = false; }} />
@@ -106,7 +106,7 @@ export function OverlayPlayer({ base = '', top = '', load }: Props) {
                 <input className="ovl-mix" type="range" min="0" max="100" step="1" value={mix} aria-label={t('ui.OverlayPlayer.whiteModelOpacity')} onChange={(e) => setOpacity(Number(e.target.value))} />
                 <span className="ovl-mix-val">{mix}%</span>
                 {([[0, t('common.original')], [50, t('ui.OverlayPlayer.overlay')], [100, t('common.whiteModel')]] as const).map(([n, text]) => (
-                    <button key={n} type="button" className={cx('ovl-btn ovl-preset', mix === n && 'is-on')} onClick={() => setOpacity(n)}>{text}</button>
+                    <button key={n} type="button" className={cx('btn btn-small ovl-preset', mix === n && 'is-on')} onClick={() => setOpacity(n)}>{text}</button>
                 ))}
             </div>
         </div>

@@ -131,7 +131,7 @@ export function StudioButton({ org, taskId, code = '', name = '', own = false, u
     };
     const label = mode === 'fix' ? t.fix : t.review;
     return (
-        <button type="button" className={cx('og-dl dk-studio-btn', primary && 'is-primary', className)} disabled={Boolean(busy)} aria-busy={Boolean(busy) || undefined}
+        <button type="button" className={cx('btn dk-studio-btn', primary && 'btn-primary', className)} disabled={Boolean(busy)} aria-busy={Boolean(busy) || undefined}
             title={mode === 'fix' ? t.fixInStudio : t.reviewInStudio} onClick={() => void go()}>
             <Ic name={mode === 'fix' ? 'pencil' : 'eye'} />{busy || label}
         </button>
@@ -196,7 +196,7 @@ export function NextStep({ r }: { r: Task }) {
         : canUpload ? ['upload', t.uploadPassedZip] : ['pencil', t.fix];
     const size = !shot && r.size ? ` · ${Math.max(1, Math.round(r.size / 1048576))} MB` : '';
     return (
-        <button type="button" className="og-dl is-primary dk-next" disabled={Boolean(busy)} aria-busy={Boolean(busy) || undefined} onClick={() => void act()}>
+        <button type="button" className="btn btn-primary dk-next" disabled={Boolean(busy)} aria-busy={Boolean(busy) || undefined} onClick={() => void act()}>
             <Ic name={icon} />{busy || `${text}${size}`}
         </button>
     );

@@ -7,6 +7,7 @@ import datetime
 import hashlib
 import json
 import os
+import threading
 import time
 import uuid
 
@@ -111,13 +112,32 @@ def archive(bundle, job, restore=False):
     if restore:
         if digest and len(digest) == 64 and digest.isalnum() and not active.exists():
             old = folder / (digest + '.zip')
+            if not old.is_file():
+                _name_all(folder)                   # it may still be waiting for its name
             if old.is_file() and jobs.sha256(old) == digest:
                 bundle.finished.mkdir(exist_ok=True, parents=True)
                 old.rename(active)
+                from . import upload
+                upload.remember(active, digest)
         return
     if active.is_file():
         folder.mkdir(exist_ok=True, parents=True)
-        active.replace(folder / (jobs.sha256(active) + '.zip'))
+        held = folder / f'{uuid.uuid4().hex}{UNNAMED}'
+        active.replace(held)                        # out of finished at once; reading it for its name can take a while
+        threading.Thread(target=_name_all, args=(folder,), daemon=True).start()
+
+
+UNNAMED = '.unnamed'                                # an archived ZIP whose digest is still being read: it gets <sha256>.zip then
+_naming = threading.Lock()
+
+
+def _name_all(folder):
+    """Give each archived ZIP still without one its name, <sha256>.zip. Runs beside the window, never touching Blender's data, and
+    again in Blender's thread when a ZIP is wanted back before that was done. One at a time"""
+    with _naming:
+        for held in folder.glob('*' + UNNAMED):
+            with contextlib.suppress(OSError):
+                held.replace(folder / (jobs.sha256(held) + '.zip'))
 
 
 def reconcile(bundle, job):

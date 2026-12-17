@@ -1,4 +1,51 @@
 /* The app's own pages (desk/): the Studio home, settings, the signed-out top bar. Built from the site's tokens (base.css). */
+
+/* ---------- Button: the window's one button (review items 89-91). desk.css is in window.css, on every screen ----------
+   .btn             secondary: outlined, on the surface
+   + .btn-primary   the one main action of an area (yellow)
+   + .btn-quiet     no frame until pointed at: close, later, minor actions
+   + .btn-danger    red outline, filled red when pointed at
+   + .btn-small     30px high, for rows, toolbars and panels
+   + .btn-icon      square, for one icon or sign (✕ ‹ ›)
+   Only base.css tokens, so the dark theme (html[data-theme="dark"]) follows. Other classes on a button only place it. */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: var(--ctl-h);
+    padding: 0 14px;
+    border: 1px solid var(--c-ink);
+    border-radius: var(--r);
+    background: var(--c-surface);
+    box-shadow: none;
+    color: var(--c-text);
+    font: 600 var(--fs-sm)/1.1 var(--font);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.btn:hover { border-color: var(--c-ink); background: var(--c-ink); color: var(--c-on-ink); text-decoration: none; }
+.btn .ic { flex: none; width: 16px; height: 16px; }
+.btn-primary { border-color: var(--c-act); background: var(--c-act); color: var(--c-act-ink); }
+.btn-primary:hover { border-color: var(--c-act-hover); background: var(--c-act-hover); color: var(--c-act-ink); }
+.btn-quiet { border-color: transparent; background: none; color: var(--c-text-2); }
+.btn-quiet:hover { border-color: transparent; background: var(--c-hover); color: var(--c-text); }
+.btn-danger { border-color: var(--c-bad); background: var(--c-surface); color: var(--c-bad); }
+.btn-danger:hover { border-color: var(--c-bad); background: var(--c-bad); color: #fff; }
+/* white on the lighter dark-theme red is too faint */
+html[data-theme="dark"] .btn-danger:hover { color: #0a0a0a; }
+.btn-small { min-height: 30px; padding: 0 10px; font-size: var(--fs-xs); }
+.btn-icon { min-width: var(--ctl-h); padding: 0; font-size: 18px; line-height: 1; }
+.btn-icon.btn-small { min-width: 30px; font-size: 14px; }
+.btn:disabled, .btn:disabled:hover, .btn[aria-disabled="true"], .btn[aria-disabled="true"]:hover {
+    border-color: var(--c-line);
+    background: var(--c-subtle);
+    color: var(--c-faint);
+    cursor: not-allowed;
+}
+.btn-quiet:disabled, .btn-quiet:disabled:hover { border-color: transparent; background: none; }
 .dk-top { display: flex; align-items: center; gap: 16px; }
 .dk-top-nav { display: flex; gap: 4px; }
 .dk-top-link { display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-h); padding: 0 12px; border-radius: var(--r); color: var(--c-text-2); font-weight: 600; text-decoration: none; }
@@ -11,7 +58,6 @@
 .dk-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .dk-head h1 { margin: 0; }
 .dk-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.dk-actions .ac-btn .ic, .dk-row-actions .ac-btn .ic { width: 16px; height: 16px; margin-right: 6px; }
 .dk-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .dk-card-head h2 { margin: 0; }
 .dk-card-head h2 small, .dk-tools h2 small { margin-left: 6px; color: var(--c-muted); font-weight: 500; }
@@ -34,7 +80,7 @@
 .dk-pkg small.dk-bad { color: var(--c-red); }
 .dk-score, .dk-hand { color: var(--c-muted); font-size: var(--fs-sm); white-space: nowrap; }
 .dk-row-actions { text-align: right; white-space: nowrap; }
-.dk-row-actions .ac-btn + .ac-btn { margin-left: 6px; }
+.dk-row-actions .btn + .btn { margin-left: 6px; }
 .dk-chip { display: inline-block; padding: 2px 8px; border: 1px solid var(--c-line); border-radius: 999px; font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
 .dk-chip.is-fix { margin-left: 6px; }
 .dk-chip.is-ready { border-color: var(--c-act); background: var(--c-act); color: var(--c-act-ink); }
@@ -112,9 +158,6 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-split-detail.is-empty { color: var(--c-muted); }
 .dk-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .dk-detail-head h2 { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
-.dk-x { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r); background: none; cursor: pointer; }
-.dk-x:hover { background: var(--c-hover); }
-.dk-x .ic { width: 16px; height: 16px; }
 .dk-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; }
 .dk-split-detail .dk-actions { margin-bottom: 12px; }
 .dk-split-detail .dk-note-box { margin-bottom: 12px; }
@@ -224,14 +267,14 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .row-menu-list details > summary:hover { background: var(--c-subtle); }
 .row-menu-list details form { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; border-top: 0; }
 .row-menu-list details textarea { width: 100%; min-width: 240px; box-sizing: border-box; }
-.row-menu-list details .og-dl { width: auto; justify-content: center; }
+.row-menu-list details .btn { width: auto; justify-content: center; }
 .dk-facts-box { margin-bottom: 12px; }
 .dk-facts-box .wk-note, .dk-facts-box .wk-claim-deadline, .dk-facts-box .wk-next { margin: 0 0 10px; }
 .dk-away { margin: 24px 0; }
 .dk-away h2 { font-size: var(--fs-md); margin: 0 0 8px; }
 .dk-away-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--c-line); }
 .dk-away-list li { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--c-line); }
-.dk-away-list li .ac-btn { margin-left: auto; }
+.dk-away-list li .btn { margin-left: auto; }
 .dk-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-muted, #999); flex: none; }
 .dk-dot.is-on { background: #2e9d5b; }
 .ch-attach-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; border: 1px solid var(--c-line); flex: none; }
@@ -243,4 +286,4 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 
 /* Review (desk/ReviewPage.tsx): the status tabs, and the row's buttons on the right */
 .dk-tabs { display: flex; gap: 6px; margin: 4px 0 14px; flex-wrap: wrap; }
-.dk-review-table .dk-row-actions .og-dl + .og-dl { margin-left: 6px; }
+.dk-review-table .dk-row-actions .btn + .btn { margin-left: 6px; }

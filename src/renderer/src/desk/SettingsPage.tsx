@@ -51,8 +51,8 @@ function StudioUpdate() {
         <div className="dk-row">
             <span>{t.studioVersion} {s?.current || ''}<br /><small className="dk-muted">{s ? (s.available && s.latest ? t.studioNew(s.latest.version) : t.studioUpToDate) : ''}</small></span>
             {s?.available
-                ? <button type="button" className="ac-btn is-primary" disabled={busy} onClick={() => void install()}>{t.studioInstall}</button>
-                : <button type="button" className="ac-btn" disabled={busy} onClick={() => void check()}>{t.checkUpdates}</button>}
+                ? <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void install()}>{t.studioInstall}</button>
+                : <button type="button" className="btn" disabled={busy} onClick={() => void check()}>{t.checkUpdates}</button>}
         </div>
     );
 }
@@ -127,7 +127,7 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
                 <section className="ac-card">
                     <div className="dk-row">
                         <span>{t.account}<br /><small className="dk-muted">{me.name}{me.email ? ` · ${me.email}` : ''}</small></span>
-                        <button type="button" className="ac-btn is-danger" onClick={() => void signOutAsk()}>{t.signOut}</button>
+                        <button type="button" className="btn btn-danger" onClick={() => void signOutAsk()}>{t.signOut}</button>
                     </div>
                 </section>
             )}
@@ -135,8 +135,8 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
                 <div className="dk-row">
                     <span>{t.appVersion} {info.version}<br /><small data-update-state={update?.state || ''}>{updateText(update)}</small></span>
                     {update?.state === 'ready'
-                        ? <button type="button" className="ac-btn is-primary" onClick={() => void call('app.installUpdate')}>{t.restart}</button>
-                        : <button type="button" className="ac-btn" disabled={busy || update?.state === 'checking' || update?.state === 'downloading'} onClick={() => void check()}>{t.checkUpdates}</button>}
+                        ? <button type="button" className="btn btn-primary" onClick={() => void call('app.installUpdate')}>{t.restart}</button>
+                        : <button type="button" className="btn" disabled={busy || update?.state === 'checking' || update?.state === 'downloading'} onClick={() => void check()}>{t.checkUpdates}</button>}
                 </div>
                 {!signedIn && <p className="dk-note">{t.updateNote}</p>}
             </section>
@@ -148,7 +148,7 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
                     <label htmlFor="dk-pc">{t.pcName}<br /><small className="dk-muted">{t.pcNameHint}</small></label>
                     <span className="dk-inline">
                         <input id="dk-pc" type="text" maxLength={60} value={pc} onChange={(e) => setPc(e.target.value)} placeholder={t.pcNamePlaceholder} />
-                        <button type="button" className="ac-btn" onClick={() => void savePc()}>{t.save}</button>
+                        <button type="button" className="btn" onClick={() => void savePc()}>{t.save}</button>
                     </span>
                 </div>
                 {!info.builtIn && (
@@ -156,7 +156,7 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
                         <label htmlFor="dk-site">{t.site}</label>
                         <span className="dk-inline">
                             <input id="dk-site" type="url" value={site} onChange={(e) => setSite(e.target.value)} spellCheck={false} />
-                            <button type="button" className="ac-btn" onClick={() => void saveSite()}>{t.save}</button>
+                            <button type="button" className="btn" onClick={() => void saveSite()}>{t.save}</button>
                         </span>
                     </div>
                 )}
@@ -166,20 +166,20 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
                         {update?.previous && (
                             <div className="dk-row">
                                 <span>{t.goBackApp} ({update.previous})<br /><small className="dk-muted">{t.goBackAppHint}</small></span>
-                                <button type="button" className="ac-btn" onClick={() => void goBack()}>{t.goBackAppBtn}</button>
+                                <button type="button" className="btn" onClick={() => void goBack()}>{t.goBackAppBtn}</button>
                             </div>
                         )}
                         <StudioUpdate />
                         <div className="dk-row">
                             <span>{t.studioGoBack}<br /><small className="dk-muted">{t.studioGoBackHint}</small></span>
-                            <button type="button" className="ac-btn" onClick={() => void studioBack()}>{t.goBackAppBtn}</button>
+                            <button type="button" className="btn" onClick={() => void studioBack()}>{t.goBackAppBtn}</button>
                         </div>
                         <div className="dk-row dk-row-text">
                             <span>{t.sharedTitle}<br /><small className="dk-muted">{t.sharedWhat}</small></span>
                         </div>
                         <div className="dk-row">
                             <span>{t.openWebsite}</span>
-                            <button type="button" className="ac-btn" onClick={() => openOutside('/start')}><Ic name="link" />{t.openWebsite}</button>
+                            <button type="button" className="btn" onClick={() => openOutside('/start')}><Ic name="link" />{t.openWebsite}</button>
                         </div>
                     </>
                 )}

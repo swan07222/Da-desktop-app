@@ -3,8 +3,10 @@
 Every finished change is one step for Ctrl+Z. A fix is first shown as a preview; nothing else can be changed until it is kept or not."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import shutil
+import threading
 from . import guard
 import math
 
@@ -924,12 +926,27 @@ def look_frames():
     return sorted(f for f in found if s.frame_start <= f <= s.frame_end)
 
 
-def _sight():
-    """What is to be seen on this frame, as a short sign"""
+# Mesh changes that only move points: the evaluated mesh keeps the original's corners, so they need not be read on every frame
+DEFORM_ONLY = {'ARMATURE', 'LATTICE', 'CURVE', 'HOOK', 'SIMPLE_DEFORM', 'CAST', 'SMOOTH', 'LAPLACIANSMOOTH', 'CORRECTIVE_SMOOTH',
+               'DISPLACE', 'WARP', 'WAVE', 'MESH_DEFORM', 'SURFACE_DEFORM', 'SHRINKWRAP'}
+
+
+def _still(o):
+    """Nothing can bend this mesh from frame to frame: no modifier, no shape keys, no parent that deforms it. Only its place moves,
+    and that is in its matrix"""
+    return (not o.modifiers and o.data.shape_keys is None and o.data.animation_data is None and
+            o.parent_type not in ('ARMATURE', 'LATTICE', 'CURVE'))
+
+
+def _sight(meshes=None):
+    """What is to be seen on this frame, as a short sign. meshes: {(what, object name): bytes} shared by the frames of one look; a mesh nothing can
+    bend is read once there, and the corners of one only bent by deforming modifiers too"""
     h = hashlib.sha1()
+    meshes = {} if meshes is None else meshes
     if flow.job:
         h.update(str(flow.facts.get('stamp')).encode())
         h.update(getattr(model.now, 'video_identity', '').encode())
+    depsgraph = None
     for o in sorted(bpy.context.scene.objects, key=lambda o: o.name):
         if o.type in ('MESH', 'CAMERA', 'ARMATURE') and not o.hide_render:
             h.update(o.name.encode())
@@ -938,30 +955,65 @@ def _sight():
                 h.update(str((o == bpy.context.scene.camera, o.data.type, o.data.lens, o.data.shift_x,
                               o.data.shift_y, o.data.ortho_scale, o.data.sensor_width, o.data.sensor_height)).encode())
             elif o.type == 'MESH':
-                mesh = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
-                coords = np.empty(len(mesh.vertices) * 3, np.float32)
-                mesh.vertices.foreach_get('co', coords)
-                h.update(coords.round(5).tobytes())
-                indices = np.empty(len(mesh.loops), np.int32)
-                mesh.loops.foreach_get('vertex_index', indices)
-                h.update(indices.tobytes())
+                still, deform = _still(o), all(x.type in DEFORM_ONLY for x in o.modifiers)
+                points, corners = meshes.get(('co', o.name)) if still else None, meshes.get(('loops', o.name)) if deform else None
+                if points is None or corners is None:
+                    depsgraph = depsgraph or bpy.context.evaluated_depsgraph_get()
+                    mesh = o.evaluated_get(depsgraph).data
+                if points is None:
+                    coords = np.empty(len(mesh.vertices) * 3, np.float32)
+                    mesh.vertices.foreach_get('co', coords)
+                    points = coords.round(5).tobytes()
+                    if still:
+                        meshes['co', o.name] = points
+                if corners is None:
+                    indices = np.empty(len(mesh.loops), np.int32)
+                    mesh.loops.foreach_get('vertex_index', indices)
+                    corners = indices.tobytes()
+                    if deform:
+                        meshes['loops', o.name] = corners
+                h.update(points)
+                h.update(corners)
             else:
                 for b in o.pose.bones:
                     h.update((np.array(b.matrix).round(3) + 0.0).tobytes())
     return h.hexdigest()[:16]
 
 
+_warming = None                # (job folder, thread) reading the open shot's video digest
+
+
+def video_identity():
+    """The open shot's video, as a digest read once per file (jobs.Job.video_digest). When warm() is still reading it, wait for that
+    rather than read the file a second time"""
+    if not flow.job:
+        return ''
+    if _warming and _warming[0] == flow.job.folder:
+        _warming[1].join()
+    return flow.job.video_digest()
+
+
+def warm(job):
+    """Read the video's digest in a thread when a shot opens, so that Check does not wait for it. Never touches Blender's data"""
+    global _warming
+
+    def run():
+        with contextlib.suppress(Exception):
+            job.video_digest()
+    _warming = job.folder, threading.Thread(target=run, daemon=True)
+    _warming[1].start()
+
+
 def compare(check):
     """Show the poses over the video one by one. check: go on to the full check when all were seen; poses already seen are not asked again"""
     m, s = model.now, bpy.context.scene
     if flow.job:
-        from .jobs import sha256
-        model.now.video_identity = sha256(flow.job.video)
+        model.now.video_identity = video_identity()
     here, seen = frame(), (flow.job.state.get('looked') or {}) if flow.job else {}
-    todo, signs = [], {}
+    todo, signs, meshes = [], {}, {}
     for f in look_frames():
         s.frame_set(f)
-        signs[f] = _sight()
+        signs[f] = _sight(meshes)
         if not check or seen.get(str(f)) != signs[f]:
             todo.append(f)
     if not todo:

@@ -13,8 +13,8 @@ export default function ErrorPage({ status, title, message, back, home }: Props)
             <h1>{title}</h1>
             <p>{message}</p>
             <div className="nf-actions">
-                {back && <a className="site-btn is-primary" href={back.href}>{back.label}</a>}
-                <a className={`site-btn${back ? '' : ' is-primary'}`} href={home}>{t('page.error.goToStart')}</a>
+                {back && <a className="btn btn-primary" href={back.href}>{back.label}</a>}
+                <a className={`btn${back ? '' : ' btn-primary'}`} href={home}>{t('page.error.goToStart')}</a>
             </div>
         </main>
     );

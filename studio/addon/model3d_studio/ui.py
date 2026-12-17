@@ -944,7 +944,7 @@ def handed_in(m):
     """{index: time} of the passed shots whose ZIP was handed in (a job's state is read from the disk, so once per screen)"""
     found = {}
     for i, s in enumerate(m.shots):
-        when = upload.uploaded(flow.bundle, s.job) if s.job and s.status == 'ready' else None
+        when = upload.uploaded(flow.bundle, s.job, soon=True) if s.job and s.status == 'ready' else None
         if when:
             found[i] = when
     return found
@@ -1220,7 +1220,7 @@ def passed_block(layout, context, m, result):
     if not job:
         return
     record = _cached('handed', (str(job.folder), m.handed, len(m.uploads), m.stale, result.get('started')),
-                     lambda: upload.handed_record(flow.bundle, job))
+                     lambda: upload.handed_record(flow.bundle, job, soon=True))
     if m.handed:
         paragraph(layout, context, m.handed)
         paragraph(layout, context, t('handed_about'))

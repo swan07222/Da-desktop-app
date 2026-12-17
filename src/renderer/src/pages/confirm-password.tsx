@@ -28,13 +28,13 @@ export default function ConfirmPassword(p: Props) {
                                 <input key={`c${n}`} type="text" name="_otp" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={20} required placeholder="000000" />
                             </label>
                         )}
-                        <Submit>{t('page.confirm-password.continue')}</Submit>
+                        <Submit className="btn btn-primary">{t('page.confirm-password.continue')}</Submit>
                     </Form>
                 </>
             ) : (
                 <>
                     <p className="dl-sub">{t('page.confirm-password.youHaveNoPasswordYet')}</p>
-                    <form className="dl-form" method="post" action="/logout"><button type="submit">{t('ui.Shell.signOut')}</button></form>
+                    <form className="dl-form" method="post" action="/logout"><button type="submit" className="btn btn-primary">{t('ui.Shell.signOut')}</button></form>
                 </>
             )}
             <p className="dl-note"><a href="/start">{t('common.cancel')}</a></p>

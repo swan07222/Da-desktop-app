@@ -39,7 +39,7 @@ function FindBar({ id, onPick, onClose }: { id: string; onPick: (seq: number) =>
                     {!found.busy && found.failed && <li className="ch-list-none">{found.limited ? t('chat.store.tooManySearches') : t('common.thatDidNotWorkPlease')}</li>}
                     {!found.busy && !found.failed && !mine.length && <li className="ch-list-none">{t('chat.ChatList.noMessagesMatch')}</li>}
                     {mine.map((r) => <FoundRow key={r.seq} r={r} q={found.q} showTitle={false} onOpen={() => onPick(r.seq)} />)}
-                    {found.more && <li><button type="button" className="ch-more" onClick={found.loadMore}>{t('chat.ChatList.moreResults')}</button></li>}
+                    {found.more && <li><button type="button" className="btn btn-small ch-more" onClick={found.loadMore}>{t('chat.ChatList.moreResults')}</button></li>}
                 </ul>
             )}
         </div>

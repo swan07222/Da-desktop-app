@@ -29,7 +29,7 @@ export function WhatsNew() {
         <Modal title={t.whatsNew(shown.version)} onClose={close} className="dk-whatsnew">
             {shown.notes ? <p className="dk-pre">{shown.notes}</p> : <ul>{t.whatsNewList.map((x) => <li key={x}>{x}</li>)}</ul>}
             <p className="dl-note">{t.whatsNewBack}</p>
-            <button type="button" className="ac-btn is-primary" onClick={close}>{t.ok}</button>
+            <button type="button" className="btn btn-primary" onClick={close}>{t.ok}</button>
         </Modal>
     );
 }

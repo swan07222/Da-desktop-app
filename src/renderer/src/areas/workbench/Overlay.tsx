@@ -10,7 +10,7 @@ export function OverlayDialog({ c, onClose }: { c: Compare; onClose: () => void 
         <Dialog className="ovl-dialog" onClose={onClose} label={title}>
             <div className="ovl-dialog-head">
                 <strong className="ovl-dialog-title">{title}</strong>
-                <button type="button" className="ovl-btn ovl-dialog-close" aria-label={t('common.close')} onClick={onClose}>✕</button>
+                <button type="button" className="btn btn-small btn-icon" aria-label={t('common.close')} onClick={onClose}>✕</button>
             </div>
             <p className="ovl-dialog-note">{c.note || t('workbench.Overlay.theOriginalIsUnderneathAnd')}</p>
             <div className="ovl-dialog-body"><OverlayPlayer base={c.base} top={c.top} /></div>

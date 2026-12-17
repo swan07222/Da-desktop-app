@@ -154,7 +154,7 @@ export function NoticeFeed({ onGo }: { onGo?: () => void }) {
                         </ul>
                     </section>
                 ))}
-                {b.hasMore && <button type="button" className="nt-more" disabled={b.loading} onClick={() => void loadBell('more')}>{b.loading ? t('ui.Bell.loading') : t('ui.Bell.loadMore')}</button>}
+                {b.hasMore && <button type="button" className="btn btn-small nt-more" disabled={b.loading} onClick={() => void loadBell('more')}>{b.loading ? t('ui.Bell.loading') : t('ui.Bell.loadMore')}</button>}
             </div>
             <footer className="nt-foot">
                 <a className="nt-link" href="/notices" onClick={onGo}>{t('ui.Bell.announcements')}</a>

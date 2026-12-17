@@ -45,7 +45,7 @@ export function useQcScore(url: string) {
 /** The button in the row's actions */
 export function QcButton({ q, off }: { q: QcScore; off: boolean }) {
     return (
-        <button type="button" className="og-dl wk-qc-btn" onClick={q.run} disabled={off || q.busy || q.running} aria-expanded={q.open}
+        <button type="button" className="btn wk-qc-btn" onClick={q.run} disabled={off || q.busy || q.running} aria-expanded={q.open}
             title={t('workbench.Row.qcScoreTitle')}>
             {q.running ? t('review.QueueRow.qcRunning') : q.qc?.state === 'done' && q.qc.score !== null
                 ? t('workbench.Row.qcScoreIs', { score: q.qc.score }) : t('workbench.Row.qcScore')}

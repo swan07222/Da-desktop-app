@@ -80,7 +80,7 @@ class Boundary extends Component<{ children: ReactNode; k: string }, { bad: bool
     componentDidUpdate(p: { k: string }) { if (p.k !== this.props.k && this.state.bad) this.setState({ bad: false }); }
     render() {
         if (!this.state.bad) return this.props.children;
-        return <main id="main" style={{ padding: 32 }}><h1>{t('core.App.somethingWentWrongOnThis')}</h1><p><button type="button" className="site-btn is-primary" onClick={() => location.reload()}>{t('core.App.reload')}</button></p></main>;
+        return <main id="main" style={{ padding: 32 }}><h1>{t('core.App.somethingWentWrongOnThis')}</h1><p><button type="button" className="btn btn-primary" onClick={() => location.reload()}>{t('core.App.reload')}</button></p></main>;
     }
 }
 

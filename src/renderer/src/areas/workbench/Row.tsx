@@ -436,15 +436,15 @@ function Actions({ p, base, hand, qc }: { p: RowProps; base: string; hand: HandU
     const otherMain = fixable ? (r.sub && r.state !== 'fix' ? 'review' : 'fix') : '';
     return (
         <div className="wk-actions">
-            {own && (noStudio ? (open && taskDl('og-dl is-primary')) : <StudioNext r={r} />)}
+            {own && (noStudio ? (open && taskDl('btn btn-primary')) : <StudioNext r={r} />)}
             {free && (
                 <Form action={claim} className="wk-claim wk-take-form" keep after={toTop}>
                     <input type="hidden" name="action" value="take" />
-                    <Submit className="og-dl is-primary" disabled={gone || !member} title={member ? words.takeTitle : t('workbench.Row.youAreNotSignedIn')}><Ic name="plus" />{words.take}</Submit>
+                    <Submit className="btn btn-primary" disabled={gone || !member} title={member ? words.takeTitle : t('workbench.Row.youAreNotSignedIn')}><Ic name="plus" />{words.take}</Submit>
                 </Form>
             )}
             {otherMain && <StudioButton org={p.org} taskId={r.id} code={r.code} name={r.pkg} primary mode={otherMain} />}
-            <Menu className="row-menu wk-more" summaryClass="og-dl ghost wk-more-btn" label={words.moreActions} title={words.moreActions} summary="⋯">
+            <Menu className="row-menu wk-more" summaryClass="btn wk-more-btn" label={words.moreActions} title={words.moreActions} summary="⋯">
                 {(close) => (
                     <div className="row-menu-list" role="menu">
                         <button type="button" role="menuitem" onClick={() => { close(); void askAboutShot(r.id); }}><Ic name="chat" />{t('workbench.Row.askAboutThisShot')}</button>
@@ -503,7 +503,7 @@ function Actions({ p, base, hand, qc }: { p: RowProps; base: string; hand: HandU
                                         <textarea name="reason" required maxLength={300} rows={3} aria-describedby={`final-client-${r.id}`} />
                                     </label>
                                     <small className="wk-final-note" id={`final-client-${r.id}`}>{t('workbench.Row.clientReadsReason')}</small>
-                                    <Submit className="og-dl is-danger">{t('workbench.Row.moveToFinalAbandonBox')}</Submit>
+                                    <Submit className="btn btn-danger">{t('workbench.Row.moveToFinalAbandonBox')}</Submit>
                                 </Form>
                             </details>
                         )}
@@ -523,7 +523,7 @@ export function Appeal({ r, org, tab }: { r: RowData; org: string; tab: string }
             <p className="wk-appeal-note">{t('workbench.Row.appealPausesClock')}</p>
             <Form action={`/${org}/work/tasks/${r.id}/appeal?tab=${tab}`} keep after={toTop}>
                 <textarea name="reason" rows={3} maxLength={500} required placeholder={t('workbench.Row.whyYouDisagreeEG')} aria-label={t('workbench.Row.whyYouDisagree')} />
-                <Submit className="og-dl">{t('workbench.Row.askForASecondCheck')}</Submit>
+                <Submit className="btn">{t('workbench.Row.askForASecondCheck')}</Submit>
                 <small>{t('workbench.Row.oncePerVersionYouCan')}</small>
             </Form>
         </details>

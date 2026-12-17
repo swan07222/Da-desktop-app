@@ -353,7 +353,7 @@ def _shot(j):
 
 def _status(j):
     status = j.status
-    if status == jobs.READY and (not upload.finished_zip(bundle, j) or _pending_edit(j)):
+    if status == jobs.READY and (not upload.finished_zip(bundle, j, soon=True) or _pending_edit(j)):
         return jobs.WORKING
     return status
 
@@ -367,7 +367,7 @@ def _list(found):
     chosen = m.current.name if m.current else None
     m.shots, m.zips = [_shot(j) for j in found[0]], [{'name': name, 'text': [s.zh, s.en]} for name, s in found[1]]
     m.shot = next((i for i, s in enumerate(m.shots) if s.name == chosen), 0)
-    m.uploads = upload.waiting(bundle, [s.job for s in m.shots if s.job and s.status == jobs.READY])
+    m.uploads = upload.waiting(bundle, [s.job for s in m.shots if s.job and s.status == jobs.READY], soon=True)
     m.drives = upload.drives()
     m.incoming = [jobs.Job(p) for p in bundle.jobs.glob('.incoming/*/*') if p.is_dir() and jobs.NAME_RE.fullmatch(p.name) and jobs.inside(bundle.jobs, p)]
 
@@ -379,7 +379,7 @@ def refresh():
         if s.job:
             s.status = _status(s.job)
     if bundle:
-        m.uploads = upload.waiting(bundle, [s.job for s in m.shots if s.job and s.status == jobs.READY])
+        m.uploads = upload.waiting(bundle, [s.job for s in m.shots if s.job and s.status == jobs.READY], soon=True)
         m.drives = upload.drives()
 
 
@@ -662,8 +662,9 @@ def _opened(known):
     tell_now()
     m.saved = datetime.datetime.fromtimestamp(job.blend.stat().st_mtime).strftime('%H:%M')
     last_result()
-    from . import desk
+    from . import desk, work
     desk.opened(known)
+    work.warm(job)                                  # the video's digest, read beside the window for the pose comparison
     show_video()
     ask(next((i for i, p in enumerate(m.people) if not p.name), 0))
     refresh()
@@ -769,8 +770,7 @@ def save(*, snapshot=True):
             raise RuntimeError('Save cancelled')
         _update_stale()
         if snapshot:
-            with contextlib.suppress(OSError):       # a full disk: the work itself is saved
-                versions.keep(job)
+            versions.keep_soon(job)                  # the copy is made beside the window; a full disk only loses the copy
         return True
     except RuntimeError as exc:
         show_video()
@@ -837,6 +837,7 @@ def _content():
 @persistent
 def _before_save(*_):
     global _same
+    versions.wait()                         # a version still being copied holds the file open, and Windows would refuse to replace it
     hide_video()
     _same = None
     if job and not model.now.practice and _is_work_file():
@@ -933,13 +934,16 @@ def full_check():
         return
     if not save():
         return
-    with contextlib.suppress(OSError):
-        versions.keep(job, always=True)
     j, links = job, m.names()
     finished = j.folder.parent / 'finished' if m.practice else None
     m.step, m.reached, m.open = 4, 4, ''
     tell_now()
-    _begin('check', lambda tell, cancelled: checks.full_check(bundle, j, leased=True, links=links, progress=tell, cancelled=cancelled, finished=finished), _checked)
+
+    def todo(tell, cancelled):
+        with contextlib.suppress(OSError):
+            versions.keep(j, always=True)             # in the check's thread: a big work file is copied without stopping Blender
+        return checks.full_check(bundle, j, leased=True, links=links, progress=tell, cancelled=cancelled, finished=finished)
+    _begin('check', todo, _checked)
 
 
 def _checked(result):
@@ -979,7 +983,7 @@ def _update_stale():
     stamp = m.quick_stamp if m.quick else m.checked_stamp
     m.stale = bool(job and (m.quick or m.result) and stamp != job.stamp())
     if job and not m.stale and not m.practice and not m.quick and (m.result or {}).get('outcome') == checks.PASSED:
-        m.stale = not upload.finished_zip(bundle, job)
+        m.stale = not upload.finished_zip(bundle, job, soon=True)
 
 
 def changed():

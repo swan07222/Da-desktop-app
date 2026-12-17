@@ -1,0 +1,164 @@
+'use strict';
+
+// The window asks: studio.* (Model3D Studio on this PC: shots, open, USB hand-in, updates, review copies, linking to tasks)
+
+const fs = require('fs');
+const path = require('path');
+const { dialog, shell } = require('electron');
+const { compareVersions, validId } = require('../../rules');
+const { download, Stopped } = require('../files');
+const { NAME_RE } = require('../studio');
+const { failed } = require('../helpers');
+
+module.exports = (ctx) => {
+    const { api, settings, studio, studioRoot, review, send, T, lang, openShot, lookAtStudio, nowState, org, transferStart, need, str, said } = ctx;
+    return {
+        'studio.state': () => ({ ...studio.state(), error: ctx.studioError }),
+        'studio.list': () => studio.listFresh(),
+        /** Add shots: kind 'folder' (shot folders, or a folder of them, on a USB stick or a shared folder) or 'zip' */
+        'studio.add': async (kind) => {
+            await studio.setup().catch(() => {});
+            const folders = kind === 'folder';
+            const r = await dialog.showOpenDialog(ctx.win, {
+                title: folders ? T().chooseShots : T().chooseShotZips,
+                properties: folders ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'],
+                ...(folders ? {} : { filters: [{ name: T().zip, extensions: ['zip'] }] })
+            });
+            if (r.canceled || !r.filePaths.length) return { cancelled: true, added: [], there: [], skipped: [], errors: [] };
+            return studio.add(r.filePaths);
+        },
+        /** Open Studio, on this shot ('' for the shot list, 'practice' for the practice shot); { problem: true }: on the shot's first problem */
+        'studio.open': async (pkg, o) => openShot(str(pkg, 120), { switch: Boolean(o && o.switch), problem: Boolean(o && o.problem) }),
+        'studio.drives': async () => (await studio.helper('drives')).drives || [],
+        /** Copy the passed ZIPs not handed in yet (or this shot's) onto a USB stick, Studio's way */
+        'studio.handIn': async (drive, pkg) => {
+            need(/^[A-Z]:\\?$/i.test(String(drive || '')) && (!pkg || NAME_RE.test(String(pkg))));
+            const out = await studio.helper('hand-in', String(drive).slice(0, 2), ...(pkg ? [String(pkg)] : []));
+            send('studio', { changed: true });
+            return out;
+        },
+        'studio.selftest': () => studio.studioPy('selftest'),
+        /** A signed Studio update (studio-update-x.y.z.zip from the coordinator): Studio checks its signature and installs it */
+        'studio.update': async () => {
+            need(!studio.running(), 'close Studio first');
+            const r = await dialog.showOpenDialog(ctx.win, { title: T().chooseStudioUpdate, properties: ['openFile'], filters: [{ name: T().zip, extensions: ['zip'] }] });
+            const file = r.canceled ? '' : r.filePaths[0] || '';
+            if (!file) return { cancelled: true };
+            need(/^studio-update-\d+\.\d+\.\d+\.zip$/i.test(path.basename(file)), 'not a studio-update ZIP');
+            const to = path.join(studioRoot, path.basename(file));
+            if (path.resolve(file).toLowerCase() !== path.resolve(to).toLowerCase()) fs.copyFileSync(file, to);
+            const out = await studio.studioPy('update');
+            send('studio', { changed: true });
+            return out;
+        },
+        'studio.goBack': async () => { need(!studio.running(), 'close Studio first'); return studio.studioPy('go-back'); },
+        'studio.guide': async () => {
+            const p = studio.guide(lang());
+            need(p, 'no guide');
+            await shell.openPath(p);
+            return true;
+        },
+        'studio.folder': async (which) => {
+            const dir = path.join(studioRoot, ['jobs', 'finished', 'help'].includes(which) ? which : '');
+            fs.mkdirSync(dir, { recursive: true });
+            await shell.openPath(dir);
+            return true;
+        },
+        'studio.now': () => nowState(),
+        /**
+         * A task's latest Blender work into Studio for any signed-in role: { org?, taskId, url?, mode?: 'review' | 'fix' }.
+         * review: a read-only copy, opened read-only; fix: a working shot linked to the task, opened editable (src/main/review.js).
+         * org: the task's work group; left out by an admin or project reviewer who has none
+         */
+        'studio.review': async (o) => {
+            need(o && typeof o === 'object', 'bad request');
+            const out = await review.run({ org: o.org, taskId: o.taskId, url: o.url, mode: o.mode, code: o.code });
+            lookAtStudio();
+            send('studio', { changed: true });
+            return out;
+        },
+
+        /**
+         * After sign-in: offline shots (no task yet) whose names match this person's tasks, to link ({ link: [{ package, taskId,
+         * code, state }] }), and linked shots passed but not uploaded the app has not asked about yet ({ ask: [{ package,
+         * taskId, code, zip }] }). Nothing is uploaded by itself
+         */
+        'studio.matchTasks': async () => {
+            const group = org();
+            const rows = [];
+            for (const tab of ['', '/fix']) {
+                try { rows.push(...((await api.page(`/${encodeURIComponent(group)}/work${tab}`)).props?.rows || [])); } catch (_) { /* that tab */ }
+            }
+            const byPkg = new Map(rows.filter((r) => r && typeof r.pkg === 'string').map((r) => [r.pkg, r]));
+            const byId = new Map(rows.filter((r) => r && r.id).map((r) => [String(r.id), r]));
+            const shots = studio.list().shots;
+            const asked = settings.get('askedUpload', {});
+            return {
+                link: shots.filter((x) => !x.site && byPkg.has(x.package)).map((x) => { const r = byPkg.get(x.package); return { package: x.package, taskId: String(r.id), code: String(r.code || ''), state: String(r.state || '') }; }),
+                // only tasks still to do or returned (never one waiting for review or done), and for a returned one only its repair
+                ask: shots.filter((x) => x.site && (!x.site.org || x.site.org === group) && x.zip && !x.handedIn && asked[x.package] !== x.zip.name
+                    && byId.has(x.site.taskId) && (byId.get(x.site.taskId).state !== 'fix' || x.fix))
+                    .map((x) => ({ package: x.package, taskId: x.site.taskId, code: x.site.code, zip: x.zip.name }))
+            };
+        },
+        /** Link an offline shot to a task (its work/site.json), so it uploads to that task */
+        'studio.link': async (pkg, taskId, code) => {
+            need(NAME_RE.test(String(pkg || '')) && validId(String(taskId || '')));
+            const shot = studio.list().shots.find((x) => x.package === pkg);
+            need(shot && !shot.site, 'not an offline shot');
+            studio.setSite(String(pkg), { taskId: String(taskId), org: org(), code: str(code, 100), downloadedAt: '', linkedAt: new Date().toISOString() });
+            send('studio', { changed: true });
+            return true;
+        },
+        /** The tasker answered "upload this shot?" (yes or no): not asked again for this ZIP */
+        'studio.askedUpload': async (pkg) => {
+            need(NAME_RE.test(String(pkg || '')));
+            const shot = studio.list().shots.find((x) => x.package === pkg);
+            const asked = settings.get('askedUpload', {});
+            asked[pkg] = shot && shot.zip ? shot.zip.name : '';
+            const keys = Object.keys(asked);
+            for (const k of keys.slice(0, Math.max(0, keys.length - 500))) delete asked[k];
+            settings.set('askedUpload', asked);
+            return true;
+        },
+        /** A newer Studio on the site? { current, latest: { version, size } | null, available } (signed in only) */
+        'studio.updateCheck': async () => {
+            need(api.signedIn(), 'sign in first');
+            const current = studio.state().version || '0.0.0';
+            const out = await api.get(`/api/v1/app/release?platform=studio&version=${encodeURIComponent(current)}`);
+            const latest = out && out.latest && /^\d+\.\d+\.\d+$/.test(String(out.latest.version)) ? { version: String(out.latest.version), size: Number(out.latest.size) || 0 } : null;
+            return { current, latest, available: Boolean(latest && compareVersions(latest.version, current) > 0) };
+        },
+        /**
+         * Download the newer Studio from the site (studio-update-x.y.z.zip, its SHA-256 checked) and install it with Studio's own
+         * update (which checks its signature and keeps the version before for going back). Studio must be closed
+         */
+        'studio.updateFromSite': async () => {
+            need(api.signedIn(), 'sign in first');
+            if (studio.running()) throw said(409, 'studio-open', '请先关闭 Model3D Studio。', 'Close Model3D Studio first.');
+            const current = studio.state().version || '0.0.0';
+            const out = await api.get(`/api/v1/app/release?platform=studio&version=${encodeURIComponent(current)}`);
+            const l = out && out.latest;
+            const version = l ? String(l.version || '') : '';
+            const url = l ? String(l.url || '') : '';
+            if (!l || !/^\d+\.\d+\.\d+$/.test(version) || compareVersions(version, current) <= 0) return { updated: false, current };
+            need(/^\/app\/download\/studio\/studio-update-\d+\.\d+\.\d+\.zip$/.test(url), 'not a Studio update');
+            const name = `studio-update-${version}.zip`;
+            const t = transferStart('down', name, { studioUpdate: true });
+            try {
+                await t.turn();
+                const file = await download(api, {
+                    path: url, dir: studioRoot, name, signal: t.signal, sha256: String(l.sha256 || ''),
+                    onProgress: (received, total) => t.update({ received, total, pct: total ? Math.min(99, Math.floor((received / total) * 100)) : 0, state: 'running' })
+                });
+                t.update({ state: 'done', pct: 100, path: file });
+            } catch (err) {
+                t.update({ state: err instanceof Stopped ? 'stopped' : 'failed', ...failed(err) });
+                throw err;
+            } finally { t.done(); }
+            const done = await studio.studioPy('update');
+            send('studio', { changed: true });
+            return { updated: true, version, result: done };
+        },
+    };
+};

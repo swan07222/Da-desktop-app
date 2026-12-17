@@ -12,6 +12,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 
 from . import jobs
 from .packcheck import Stop
@@ -20,13 +21,61 @@ HAND_IN = 'Model3D-hand-in'          # the folder on the USB stick; the team lea
 LIST = 'hand-in.csv'                  # one line per ZIP copied there, so the leader can see what came and that it is whole
 
 
+BIG = 32 << 20                        # a ZIP this size or bigger is read beside the window when soon=True
+
+_digests = {}                         # (path, size, time written) -> sha256 of the ZIP as it was then; another write has another key
+_reading = set()                      # keys being read in a thread now
+_lock = threading.Lock()
+
+
 def _stamp(path):
     info = path.stat()
     return [info.st_size, info.st_mtime_ns]
 
 
-def finished_zip(bundle, job, *, verify=False):
-    """The ZIP of the shot's last passed check, if it is still in finished/"""
+def remember(path, digest):
+    """The sha256 of a ZIP just written (the check worked it out in its own thread), so that it is not read again"""
+    with contextlib.suppress(OSError), _lock:
+        _digests[(str(path), *_stamp(path))] = digest
+
+
+def _read(path, key):
+    """Read the ZIP and keep its digest, when it was not written again meanwhile. None when it was"""
+    digest = jobs.sha256(path)
+    if [*key[1:]] != _stamp(path):
+        return None
+    with _lock:
+        _digests[key] = digest
+    return digest
+
+
+def _digest(path, stamp, soon):
+    """The ZIP's sha256 as it is now. soon: a big one not read yet is read in a thread, and '' is the answer until it is done"""
+    key = (str(path), *stamp)
+    with _lock:
+        known = _digests.get(key)
+        if known is None and soon and stamp[0] >= BIG:
+            if key not in _reading:
+                _reading.add(key)
+                threading.Thread(target=_read_beside, args=(path, key), daemon=True).start()
+            return ''
+    return known if known is not None else _read(path, key)
+
+
+def _read_beside(path, key):
+    try:
+        _read(path, key)
+    except OSError:
+        pass
+    finally:
+        with _lock:
+            _reading.discard(key)
+
+
+def finished_zip(bundle, job, *, verify=False, soon=False):
+    """The ZIP of the shot's last passed check, if it is still in finished/. Its digest is read once per ZIP (size and time written);
+    verify: read it again now. soon: from Blender's own thread, which must not stop for a big ZIP: one being read in a thread counts
+    while its size and time are those of the check, and stops counting when it turns out other"""
     last = job.state.get('last') or {}
     if job.status != jobs.READY or not last.get('zip_sha256') or not last.get('zip'):
         return None
@@ -39,42 +88,44 @@ def finished_zip(bundle, job, *, verify=False):
         stamp = _stamp(path)
         if stamp[0] != last.get('zip_bytes'):
             return None
-        key = (path, stamp, last['zip_sha256'])
-        if verify or getattr(job, '_verified_zip', None) != key:
-            if jobs.sha256(path) != last['zip_sha256'] or _stamp(path) != stamp:
-                job._verified_zip = None
-                return None
-            job._verified_zip = key
+        if verify:
+            digest = _read(path, (str(path), *stamp))
+        else:
+            digest = _digest(path, stamp, soon)
+        if digest == '':
+            return path                                  # being read beside the window
+        if digest != last['zip_sha256'] or _stamp(path) != stamp:
+            return None
         return path
     except OSError:
         return None
 
 
-def handed_record(bundle, job):
+def handed_record(bundle, job, soon=False):
     """{'at': 'YYYY-MM-DD HH:MM', 'to': 'E:'} of the last hand-in of this shot's ZIP, or None (also when the ZIP was made again since).
-    'to' is empty when the tasker said they copied it by hand."""
-    path = finished_zip(bundle, job)
+    'to' is empty when the tasker said they copied it by hand. soon: as in finished_zip()"""
+    path = finished_zip(bundle, job, soon=soon)
     mark = job.state.get('uploaded') or {}
     if path and mark.get('zip') == path.name and mark.get('stamp') == _stamp(path) and mark.get('at'):
         return {'at': mark['at'], 'to': mark.get('to') or ''}
     return None
 
 
-def uploaded(bundle, job):
+def uploaded(bundle, job, soon=False):
     """When the tasker marked this shot's ZIP as uploaded, or None (also when the ZIP was made again since)"""
-    path = finished_zip(bundle, job)
+    path = finished_zip(bundle, job, soon=soon)
     mark = job.state.get('uploaded') or {}
     if path and mark.get('zip') == path.name and mark.get('stamp') == _stamp(path):
         return mark.get('at')
     return None
 
 
-def waiting(bundle, found):
-    """[{'package', 'zip': Path}] of passed shots whose ZIP is not marked as uploaded"""
+def waiting(bundle, found, soon=False):
+    """[{'package', 'zip': Path}] of passed shots whose ZIP is not marked as uploaded. soon: as in finished_zip()"""
     out = []
     for job in found:
-        path = finished_zip(bundle, job)
-        if path and not uploaded(bundle, job):
+        path = finished_zip(bundle, job, soon=soon)
+        if path and not uploaded(bundle, job, soon=soon):
             out.append({'package': job.package, 'zip': path})
     return out
 

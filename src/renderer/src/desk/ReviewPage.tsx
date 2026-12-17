@@ -28,12 +28,12 @@ export function ReviewPage() {
                         <p className="dk-note">{t.reviewLead}</p>
                     </div>
                     <div className="dk-actions">
-                        <button type="button" className="ac-btn" onClick={() => void loadReview()}><Ic name="undo" />{t.refresh}</button>
+                        <button type="button" className="btn" onClick={() => void loadReview()}><Ic name="undo" />{t.refresh}</button>
                     </div>
                 </header>
                 <div className="dk-tabs" role="tablist">
                     {TABS.map((x) => (
-                        <button key={x} type="button" role="tab" aria-selected={s.status === x} className={cx('ac-btn', s.status === x && 'is-primary')} onClick={() => void loadReview(x)}>
+                        <button key={x} type="button" role="tab" aria-selected={s.status === x} className={cx('btn', s.status === x && 'btn-primary')} onClick={() => void loadReview(x)}>
                             {t.reviewTabs[x]}
                         </button>
                     ))}
@@ -53,7 +53,7 @@ export function ReviewPage() {
                                     <td>{x.revision ? `v${x.revision}` : ''}{x.at ? <span className="dk-muted"> · {fmtAgo(x.at)}</span> : null}</td>
                                     <td>{t.reviewTabs[x.state] || x.state}{x.busyBy && <span className="dk-muted"> · {t.busyBy(x.busyBy)}</span>}</td>
                                     <td className="dk-row-actions">
-                                        <button type="button" className="og-dl ghost" title={t.openWebsite}
+                                        <button type="button" className="btn" title={t.openWebsite}
                                             onClick={() => openOutside(`${x.desk === 'team' ? '/team/review' : '/reviewer'}/tasks/${encodeURIComponent(x.taskId)}`)}>
                                             <Ic name="link" />{t.website}
                                         </button>

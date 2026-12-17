@@ -11,8 +11,8 @@ export default function NotFound({ path }: { path: string }) {
             <h1>{t('page.404.pageNotFound')}</h1>
             <p>{t('page.404.nothingWasFoundAt')}<span className="nf-path">{path}</span>{t('page.404.theLinkMayBeOut')}</p>
             <div className="nf-actions">
-                {me?.active ? <a className="site-btn is-primary" href="/start">{t('page.404.goToStart')}</a> : (
-                    <><a className="site-btn is-primary" href="/">{t('page.404.homePage')}</a><a className="site-btn" href="/login">{t('page.404.signIn')}</a></>
+                {me?.active ? <a className="btn btn-primary" href="/start">{t('page.404.goToStart')}</a> : (
+                    <><a className="btn btn-primary" href="/">{t('page.404.homePage')}</a><a className="btn" href="/login">{t('page.404.signIn')}</a></>
                 )}
             </div>
         </main>

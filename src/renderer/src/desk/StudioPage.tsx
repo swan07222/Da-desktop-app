@@ -80,8 +80,8 @@ function UsbPicker({ pkg, onClose }: { pkg: string; onClose: () => void }) {
             {busy && !drives && <p className="ac-lead">…</p>}
             {drives && !drives.length && <p className="ac-lead">{t.noDrive}</p>}
             <div className="dk-actions">
-                {(drives || []).map((d) => <button key={d} type="button" className="ac-btn is-primary" disabled={busy} onClick={() => void copy(d)}><Ic name="download" />{d}</button>)}
-                <button type="button" className="ac-btn" onClick={() => { setDrives(null); }} disabled={busy}>{t.retry}</button>
+                {(drives || []).map((d) => <button key={d} type="button" className="btn btn-primary" disabled={busy} onClick={() => void copy(d)}><Ic name="download" />{d}</button>)}
+                <button type="button" className="btn" onClick={() => { setDrives(null); }} disabled={busy}>{t.retry}</button>
             </div>
         </Modal>
     );
@@ -129,7 +129,7 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                     {!signedIn && <p className="dk-note"><Ic name="lock" />{t.offlineNote}</p>}
                 </div>
                 <div className="dk-actions">
-                    <button type="button" className="ac-btn is-primary" disabled={idle} onClick={() => open(next?.package ?? '', Boolean(next && atProblem(next)))}>
+                    <button type="button" className="btn btn-primary" disabled={idle} onClick={() => open(next?.package ?? '', Boolean(next && atProblem(next)))}>
                         <Ic name="cube" />{state?.running ? t.studioOpen : next ? t.continueShot(next.package) : t.openStudio}
                     </button>
                     <Menu label={t.tools} icon="sliders" align="right" items={[
@@ -154,7 +154,7 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                     <h2>{t.shots} <small>{shots.length || ''}</small></h2>
                     <div className="dk-actions">
                         {toSend.length > 1 && (
-                            <button type="button" className="ac-btn is-primary" disabled={idle} onClick={() => setUsb('')}><Ic name="download" />{t.copyAllUsb(toSend.length)}</button>
+                            <button type="button" className="btn btn-primary" disabled={idle} onClick={() => setUsb('')}><Ic name="download" />{t.copyAllUsb(toSend.length)}</button>
                         )}
                         <Menu label={t.addShots} icon="plus" align="right" items={[
                             { label: t.addFolders, icon: 'folder', disabled: busy, onClick: () => void add('folder') },
@@ -187,16 +187,16 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                                         <td className="dk-row-actions"><div className="dk-act">
                                             {sendable(s) ? (
                                                 <>
-                                                    <button type="button" className="ac-btn is-primary" disabled={busy} onClick={() => setUsb(s.package)}><Ic name="download" />{t.copyUsb}</button>
+                                                    <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setUsb(s.package)}><Ic name="download" />{t.copyUsb}</button>
                                                     <Menu label="…" title={t.more} align="right" items={[{ label: t.openShot, icon: 'cube', disabled: idle, onClick: () => open(s.package) }]} />
                                                 </>
                                             ) : atProblem(s) ? (
                                                 <>
-                                                    <button type="button" className="ac-btn is-primary" disabled={idle} onClick={() => open(s.package, true)}><Ic name="cube" />{t.openAtProblem}</button>
+                                                    <button type="button" className="btn btn-primary" disabled={idle} onClick={() => open(s.package, true)}><Ic name="cube" />{t.openAtProblem}</button>
                                                     <Menu label="…" title={t.more} align="right" items={[{ label: t.openShot, icon: 'cube', disabled: idle, onClick: () => open(s.package) }]} />
                                                 </>
                                             ) : (
-                                                <button type="button" className={cx('ac-btn', s.status !== 'ready' && s.status !== 'broken' && 'is-primary')} disabled={idle || s.status === 'broken'} onClick={() => open(s.package)}>{t.openShot}</button>
+                                                <button type="button" className={cx('btn', s.status !== 'ready' && s.status !== 'broken' && 'btn-primary')} disabled={idle || s.status === 'broken'} onClick={() => open(s.package)}>{t.openShot}</button>
                                             )}
                                         </div></td>
                                     </tr>

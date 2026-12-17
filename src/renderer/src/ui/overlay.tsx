@@ -63,7 +63,7 @@ export function Modal({ title, onClose, className = '', wide = false, children }
         <Dialog className={['m3d-modal', wide && 'is-wide', className].filter(Boolean).join(' ')} onClose={onClose} labelledBy={id}>
             <header className="m3d-modal-head">
                 <strong id={id} className="m3d-modal-title">{title}</strong>
-                <button type="button" className="m3d-modal-close" aria-label={t('common.close')} onClick={onClose}>×</button>
+                <button type="button" className="btn btn-quiet btn-icon" aria-label={t('common.close')} onClick={onClose}>×</button>
             </header>
             <div className="m3d-modal-body">{children}</div>
         </Dialog>,
@@ -87,8 +87,8 @@ export function ConfirmHost() {
         <Dialog className="m3d-confirm" onClose={() => end(false)} label={q.text}>
             <p>{q.text}</p>
             <div className="m3d-confirm-btns">
-                <button type="button" className={`m3d-confirm-ok${q.danger ? ' is-danger' : ''}`} onClick={() => end(true)}>{q.ok || t('ui.overlay.continue')}</button>
-                <button type="button" className="m3d-confirm-no" ref={no} onClick={() => end(false)}>{q.cancel || t('common.cancel')}</button>
+                <button type="button" className={`btn ${q.danger ? 'btn-danger' : 'btn-primary'}`} onClick={() => end(true)}>{q.ok || t('ui.overlay.continue')}</button>
+                <button type="button" className="btn" ref={no} onClick={() => end(false)}>{q.cancel || t('common.cancel')}</button>
             </div>
         </Dialog>
     );
@@ -210,7 +210,7 @@ export function MarkImage({ src, alt, children }: { src: string; alt: string; ch
             <a className="rm-img" href={src} data-native onClick={(e) => { e.preventDefault(); setOpen(true); }}>{children}</a>
             {open && createPortal(
                 <Dialog className="rm-modal" onClose={() => setOpen(false)} label={alt}>
-                    <header className="rm-modal-head"><strong className="rm-modal-title">{alt}</strong><button type="button" className="rm-modal-close" aria-label={t('common.close')} onClick={() => setOpen(false)}>×</button></header>
+                    <header className="rm-modal-head"><strong className="rm-modal-title">{alt}</strong><button type="button" className="btn btn-quiet btn-icon" aria-label={t('common.close')} onClick={() => setOpen(false)}>×</button></header>
                     <img className="rm-modal-image" src={src} alt={alt} />
                 </Dialog>, document.body)}
         </>

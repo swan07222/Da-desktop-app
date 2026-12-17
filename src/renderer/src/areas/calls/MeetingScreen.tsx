@@ -81,7 +81,7 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
                 </div>
                 <div className="meet-row">
                     {room.locked && <span className="meet-badge"><Ic name="lock" />{t('calls.meet.locked')}</span>}
-                    <button type="button" className="ac-btn" onClick={() => copyLink(room.code)}><Ic name="link" />{t('calls.meet.copyLink')}</button>
+                    <button type="button" className="btn" onClick={() => copyLink(room.code)}><Ic name="link" />{t('calls.meet.copyLink')}</button>
                 </div>
             </header>
 
@@ -89,7 +89,7 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
                 <div className="meet-stage">
                     {screenBy && <ScreenView id={active.screen || ''} mine={Boolean(active.sharing)} name={presenter?.name || '—'} />}
                     {active.soundBlocked && (
-                        <button type="button" className="ac-btn is-primary meet-sound" onClick={() => void store.startSound()}><Ic name="volume" />{t('calls.turnOnSound')}</button>
+                        <button type="button" className="btn btn-primary meet-sound" onClick={() => void store.startSound()}><Ic name="volume" />{t('calls.turnOnSound')}</button>
                     )}
                     <ul className={cx('meet-grid', screenBy && 'is-strip')} aria-label={t('calls.meet.people')}>
                         {call.people.map((p) => (
@@ -182,9 +182,9 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
                 <Modal title={t('calls.meet.leaveTitle')} onClose={() => setLeaving(false)}>
                     <p className="meet-muted">{t('calls.meet.leaveHelp')}</p>
                     <div className="meet-leave-choice">
-                        <button type="button" className="ac-btn is-primary" onClick={() => { setLeaving(false); act(store.leave)(); }}>{t('calls.meet.leaveKeepGoing')}</button>
-                        <button type="button" className="ac-btn is-danger" onClick={() => { setLeaving(false); act(() => store.host('end'))(); }}>{t('calls.meet.endForAll')}</button>
-                        <button type="button" className="ac-btn" onClick={() => setLeaving(false)}>{t('common.cancel')}</button>
+                        <button type="button" className="btn btn-primary" onClick={() => { setLeaving(false); act(store.leave)(); }}>{t('calls.meet.leaveKeepGoing')}</button>
+                        <button type="button" className="btn btn-danger" onClick={() => { setLeaving(false); act(() => store.host('end'))(); }}>{t('calls.meet.endForAll')}</button>
+                        <button type="button" className="btn" onClick={() => setLeaving(false)}>{t('common.cancel')}</button>
                     </div>
                 </Modal>
             )}
@@ -410,7 +410,7 @@ export function SpeakerCheck({ compact = false }: { compact?: boolean }) {
     }
     return (
         <div>
-            <button type="button" className="ac-btn" onClick={() => void play()} disabled={step === 'playing'}><Ic name="volume" />{label}</button>
+            <button type="button" className="btn" onClick={() => void play()} disabled={step === 'playing'}><Ic name="volume" />{label}</button>
             {step === 'played' && <p className="meet-muted">{t('calls.meet.speakerHint')}</p>}
             {step === 'failed' && <p className="ac-state-tag is-bad">{t('calls.meet.speakerFailed')}</p>}
         </div>

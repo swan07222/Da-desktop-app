@@ -96,16 +96,16 @@ function Rooms() {
                 <div className="meet-row">
                     <form className="meet-code" onSubmit={go}>
                         <input className="meet-input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="abc-defg-hij" aria-label={t('calls.meet.enterCode')} />
-                        <button type="submit" className="ac-btn">{t('calls.meet.joinCode')}</button>
+                        <button type="submit" className="btn">{t('calls.meet.joinCode')}</button>
                     </form>
-                    <button type="button" className="ac-btn is-primary" onClick={() => setMaking(true)}><Ic name="plus" />{t('calls.meet.newMeeting')}</button>
+                    <button type="button" className="btn btn-primary" onClick={() => setMaking(true)}><Ic name="plus" />{t('calls.meet.newMeeting')}</button>
                 </div>
             </div>
             {!rooms && !failed && <p className="meet-muted">{t('calls.loading')}</p>}
             {!rooms && failed && (
                 <section className="ac-card" role="alert">
                     <p>{t('calls.meet.listFailed')}</p>
-                    <button type="button" className="ac-btn" onClick={() => { setFailed(false); void load(); }}>{t('common.tryAgain')}</button>
+                    <button type="button" className="btn" onClick={() => { setFailed(false); void load(); }}>{t('common.tryAgain')}</button>
                 </section>
             )}
             {rooms && !rooms.length && <section className="ac-card"><p className="meet-muted">{t('calls.meet.none')}</p></section>}
@@ -119,10 +119,10 @@ function Rooms() {
                             </div>
                             <RoomStateTag r={r} />
                             <div className="meet-actions">
-                                <a className="ac-btn is-primary" href={`/meet/${r.code}`}>{t('calls.meet.join')}</a>
-                                <button type="button" className="ac-btn" onClick={() => copyLink(r.code)}><Ic name="link" />{t('calls.meet.copyLink')}</button>
-                                {r.mine && <button type="button" className="ac-btn" onClick={() => setEditing(r)}>{t('calls.meet.edit')}</button>}
-                                {r.mine && <button type="button" className="ac-btn" onClick={() => void remove(r)} aria-label={t('calls.meet.delete')} title={t('calls.meet.delete')}><Ic name="trash" /></button>}
+                                <a className="btn btn-primary" href={`/meet/${r.code}`}>{t('calls.meet.join')}</a>
+                                <button type="button" className="btn" onClick={() => copyLink(r.code)}><Ic name="link" />{t('calls.meet.copyLink')}</button>
+                                {r.mine && <button type="button" className="btn" onClick={() => setEditing(r)}>{t('calls.meet.edit')}</button>}
+                                {r.mine && <button type="button" className="btn" onClick={() => void remove(r)} aria-label={t('calls.meet.delete')} title={t('calls.meet.delete')}><Ic name="trash" /></button>}
                             </div>
                             {r.history.length > 0 && <History room={r} />}
                         </li>
@@ -271,7 +271,7 @@ function RoomForm({ room, onClose, onDone }: { room?: Room; onClose: () => void;
                     <input type="search" className="call-add-search" value={q} placeholder={t('calls.searchPeople')} aria-label={t('calls.searchPeople')} onChange={(e) => setQ(e.target.value)} />
                     <ul className="call-add-list meet-pick">
                         {!d && !failed && <li className="call-add-none">{t('calls.loading')}</li>}
-                        {failed && <li className="call-add-none" role="alert">{loadFailed()} <button type="button" className="ac-btn" onClick={retry}>{t('chat.dialogs.retryLoadingContacts')}</button></li>}
+                        {failed && <li className="call-add-none" role="alert">{loadFailed()} <button type="button" className="btn" onClick={retry}>{t('chat.dialogs.retryLoadingContacts')}</button></li>}
                         {d && !everyone.length && <li className="call-add-none">{t('calls.nobodyToAdd')}</li>}
                         {everyone.length > 0 && !everyone.some((p) => p.name.toLowerCase().includes(q.trim().toLowerCase())) && <li className="call-add-none">{t('chat.dialogs.noOneMatchesThatName')}</li>}
                         {rows.map((p) => (
@@ -293,8 +293,8 @@ function RoomForm({ room, onClose, onDone }: { room?: Room; onClose: () => void;
                     </ul>
                 </div>
                 <div className="call-add-foot">
-                    <button type="button" className="ac-btn" onClick={onClose}>{t('common.cancel')}</button>
-                    <button type="submit" className="ac-btn is-primary" disabled={busy}>{room ? t('calls.meet.save') : t('calls.meet.create')}</button>
+                    <button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</button>
+                    <button type="submit" className="btn btn-primary" disabled={busy}>{room ? t('calls.meet.save') : t('calls.meet.create')}</button>
                 </div>
             </form>
         </Modal>
@@ -375,8 +375,8 @@ function JoinScreen({ code }: { code: string }) {
             <section className="ac-card ac-state meet-join">
                 <h1>{t('calls.meet.title')}</h1>
                 <p role="alert">{missing === 'tries' ? t('calls.error.too-many-tries') : missing === 'failed' ? t('calls.meet.loadFailed') : t('calls.meet.missing')}</p>
-                {missing === 'failed' && <button type="button" className="ac-btn is-primary" onClick={() => { setMissing(''); void load(); }}>{t('common.tryAgain')}</button>}
-                <a className="ac-btn" href="/meet">{t('calls.meet.back')}</a>
+                {missing === 'failed' && <button type="button" className="btn btn-primary" onClick={() => { setMissing(''); void load(); }}>{t('common.tryAgain')}</button>}
+                <a className="btn" href="/meet">{t('calls.meet.back')}</a>
             </section>
         );
     }
@@ -399,14 +399,14 @@ function JoinScreen({ code }: { code: string }) {
                 <>
                     <p>{t('calls.meet.youreIn')}</p>
                     <div className="meet-row">
-                        <button type="button" className="ac-btn" onClick={() => copyLink(room.code)}><Ic name="link" />{t('calls.meet.copyLink')}</button>
-                        <button type="button" className="ac-btn" onClick={() => void calls().leave()}>{t('calls.leave')}</button>
+                        <button type="button" className="btn" onClick={() => copyLink(room.code)}><Ic name="link" />{t('calls.meet.copyLink')}</button>
+                        <button type="button" className="btn" onClick={() => void calls().leave()}>{t('calls.leave')}</button>
                     </div>
                 </>
             ) : step === 'waiting' ? (
                 <>
                     <p className="meet-live" aria-live="polite">{t('calls.meet.asked')}</p>
-                    <button type="button" className="ac-btn" onClick={() => { void calls().cancelRoom(code); setStep(''); }}>{t('common.cancel')}</button>
+                    <button type="button" className="btn" onClick={() => { void calls().cancelRoom(code); setStep(''); }}>{t('common.cancel')}</button>
                 </>
             ) : step === 'notstarted' ? (
                 <div className="meet-nohost" aria-live="polite">
@@ -415,7 +415,7 @@ function JoinScreen({ code }: { code: string }) {
                         <b>{t('calls.meet.hostNotHere')}</b>
                         <p className="meet-muted">{t('calls.meet.waitForHost')}</p>
                     </div>
-                    <button type="button" className="ac-btn" onClick={() => setStep('')}>{t('common.cancel')}</button>
+                    <button type="button" className="btn" onClick={() => setStep('')}>{t('common.cancel')}</button>
                 </div>
             ) : (
                 <>
@@ -441,10 +441,10 @@ function JoinScreen({ code }: { code: string }) {
                     <p className="meet-muted">{t('calls.myLanguageHint')}</p>
                     {active && <p className="meet-muted">{t('calls.answerEndsCurrent')}</p>}
                     <div className="meet-row">
-                        <button type="button" className="ac-btn is-primary meet-join-btn" disabled={step === 'joining'} onClick={join}>
+                        <button type="button" className="btn btn-primary meet-join-btn" disabled={step === 'joining'} onClick={join}>
                             <Ic name="phone" />{straightIn ? t('calls.meet.joinNow') : room.live ? t('calls.meet.askToJoin') : t('calls.meet.waitToJoin')}
                         </button>
-                        <button type="button" className="ac-btn" onClick={() => copyLink(room.code)}><Ic name="link" />{t('calls.meet.copyLink')}</button>
+                        <button type="button" className="btn" onClick={() => copyLink(room.code)}><Ic name="link" />{t('calls.meet.copyLink')}</button>
                     </div>
                     {/* microphone and speaker: open the first time, folded once this browser has joined a meeting */}
                     <details className="meet-checks" open={!joinedBefore()}>
@@ -515,7 +515,7 @@ function MicCheck() {
         return (
             <div>
                 {level === -2 && <p className="ac-state-tag is-bad" role="alert">{t('calls.error.mic')}</p>}
-                <button type="button" className="ac-btn" onClick={() => void start()}><Ic name="mic" />{level === -2 ? t('common.tryAgain') : t('calls.meet.checkMic')}</button>
+                <button type="button" className="btn" onClick={() => void start()}><Ic name="mic" />{level === -2 ? t('common.tryAgain') : t('calls.meet.checkMic')}</button>
             </div>
         );
     }

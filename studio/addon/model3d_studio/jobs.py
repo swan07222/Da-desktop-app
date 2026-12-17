@@ -42,6 +42,15 @@ def sha256(path):
     return value.hexdigest()
 
 
+def _file_key(path):
+    """[size, time written] of a file, or None when it cannot be read"""
+    try:
+        info = Path(path).stat()
+    except (OSError, TypeError):
+        return None
+    return [info.st_size, info.st_mtime_ns]
+
+
 def write_json(path, value):
     """Whole or not at all, also when the power goes"""
     path = Path(path)
@@ -236,8 +245,29 @@ class Job:
 
     def _verify(self, key, path):
         want = (self.facts.get('sha256') or {}).get(key)
-        if want and sha256(path) != want:
-            raise Stop(f'{path.name} 损坏或被改过。请向分发人员重新要一份。', f'{path.name} is damaged or was changed. Ask your coordinator for a new copy.')
+        if want:
+            seen = _file_key(path) if key == 'video' else None
+            got = sha256(path)
+            if seen:
+                self._remember_video(got, seen)          # read anyway: the pose comparison need not read it again
+            if got != want:
+                raise Stop(f'{path.name} 损坏或被改过。请向分发人员重新要一份。', f'{path.name} is damaged or was changed. Ask your coordinator for a new copy.')
+
+    def video_digest(self):
+        """The video's sha256, read once per file: state.json keeps it with the size and time the file had then, and a video written
+        again has another. Touches no Blender data, so any thread may ask"""
+        seen = _file_key(self.video)
+        known = self.state.get('video_digest') or {}
+        if seen and known.get('key') == seen and SHA_RE.fullmatch(str(known.get('sha256', ''))):
+            return known['sha256']
+        return self._remember_video(sha256(self.video), seen)
+
+    def _remember_video(self, digest, seen):
+        """Keep it only when the file is still as it was before it was read, and only in a shot that is already being worked on"""
+        if seen and _file_key(self.video) == seen and self.work_dir.is_dir():
+            with contextlib.suppress(OSError):
+                self.save_state(video_digest={'key': seen, 'sha256': digest})
+        return digest
 
     def verify_video(self):
         """The video is the one the coordinator sent: nothing may alter it"""

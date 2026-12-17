@@ -115,30 +115,6 @@ h1 { font-family: var(--display); font-weight: 800; font-stretch: 70%; }
 }
 .site-bar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .site-bar-right form { margin: 0; }
-.site-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: var(--ctl-h);
-    padding: 0 14px;
-    border: 1px solid var(--c-line-strong);
-    border-radius: var(--r);
-    background: var(--c-surface);
-    color: var(--c-text-2);
-    font: inherit;
-    font-size: var(--fs-sm);
-    font-weight: 600;
-    line-height: 1;
-    text-decoration: none;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
-}
-.site-btn:hover { background: var(--c-hover); color: var(--c-text); text-decoration: none; }
-.site-btn.is-primary { border-color: var(--c-act); background: var(--c-act); color: var(--c-act-ink); }
-.site-btn.is-primary:hover { border-color: var(--c-act-hover); background: var(--c-act-hover); color: var(--c-act-ink); }
-.site-btn .ic { width: 16px; height: 16px; }
 
 @media (max-width: 860px) {
     .site-bar { flex-wrap: wrap; gap: 0 12px; padding: 10px 16px 6px; }
@@ -244,7 +220,6 @@ h1 { font-family: var(--display); font-weight: 800; font-stretch: 70%; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
-.site-btn .ic-logout { display: none; }
 
 /* ---------- Loading icon: an ink and a yellow arc spinning around the company logo ---------- */
 .m3d-loader { position: relative; display: inline-block; flex: none; width: 56px; height: 56px; }
@@ -301,14 +276,10 @@ html:has(.sb) { scrollbar-gutter: stable; }
 .sb-close .ic, .sb-open .ic { width: 19px; height: 19px; }
 .sb-nav { flex: 1; min-height: 0; padding: 8px 10px 16px; overflow-y: auto; }
 .m3d-confirm { width: min(420px, 92vw); padding: 20px; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-surface); color: var(--c-text); }
-.m3d-confirm:has(.m3d-confirm-ok.is-danger) { border-top: 6px solid var(--c-bad); }
+.m3d-confirm:has(.btn-danger) { border-top: 6px solid var(--c-bad); }
 .m3d-confirm::backdrop { background: rgb(10 10 10 / .45); }
 .m3d-confirm p { margin: 0 0 18px; font-size: var(--fs); line-height: 1.6; overflow-wrap: anywhere; white-space: pre-line; }
 .m3d-confirm-btns { display: flex; gap: 8px; }
-.m3d-confirm-btns button { min-height: 36px; padding: 0 16px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); color: var(--c-text); font: 600 var(--fs-sm)/1 var(--font); cursor: pointer; }
-.m3d-confirm-btns button:hover { border-color: var(--c-ink); }
-.m3d-confirm-btns .m3d-confirm-ok { border-color: var(--c-act); background: var(--c-act); color: var(--c-act-ink); }
-.m3d-confirm-btns .m3d-confirm-ok.is-danger { border-color: var(--c-bad); background: var(--c-bad); color: var(--c-bad-ink, #fff); }
 .sb-link { display: flex; align-items: center; min-height: 36px; padding: 0 10px; border-radius: var(--r); color: var(--c-text-2); font-size: var(--fs); font-weight: 500; text-decoration: none;}
 .sb-link > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-link:hover { background: var(--c-hover); color: var(--c-ink); text-decoration: none; }
@@ -379,87 +350,11 @@ input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
 /* =========================================================================
    Shared component layer: each area (dispatch / workbench / account / admin / public pages) used to have its own buttons, tags and titles.
    One spec overrides them here (html prefix raises specificity, applied after area styles) so the whole site matches:
-   - Buttons: primary = dark solid; secondary = white with outline; danger = red outline; small buttons 30px tall
+   - Buttons: moved to desk.css (.btn)
    - Tags: 4px radius, 12px, weight 600
    - Pages: content max width 1280, shared padding; page title 26px DIN
    ========================================================================= */
-/* One button: .btn (secondary), .btn.is-primary, .btn.is-danger, .btn.is-sm. New code uses these; the older names
-   (.dp-btn, .ac-btn, .og-send, .og-dl, .site-btn, .sh-btn) stay as aliases in the same rules, because each area sheet
-   still adds its own touches to them (review item 136). .rp-btn and .dl-btn keep their own look in repairer/deliverer.css.
-   The briefs (.br-btn) and profile (.pf-btn) buttons joined them on 2026-12-15 (roadmap U-01); a small one keeps its size. */
-html .br-btn.is-small { min-height: 30px; padding: 0 10px; font-size: var(--fs-xs); }
-html .dp-btn, html .og-send, html .og-dl, html .ac-btn, html .br-btn, html .pf-btn, html .site-btn, html .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-height: var(--ctl-h);
-    padding: 0 14px;
-    border: 1px solid var(--c-ink);
-    border-radius: var(--r);
-    box-shadow: none;
-    font-family: var(--font);
-    font-size: var(--fs-sm);
-    font-weight: 600;
-    line-height: 1.1;
-    text-decoration: none;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
-}
-/* Primary button */
-html .dp-btn, html .og-send, html .ac-btn.is-primary, html .br-btn.is-primary, html .pf-btn.is-primary, html .site-btn.is-primary, html .sh-btn.is-primary, html .btn.is-primary {
-    border-color: var(--c-act);
-    background: var(--c-act);
-    color: var(--c-act-ink);
-}
-html .dp-btn:hover, html .og-send:hover, html .ac-btn.is-primary:hover, html .br-btn.is-primary:hover, html .pf-btn.is-primary:hover, html .site-btn.is-primary:hover, html .sh-btn.is-primary:hover, html .btn.is-primary:hover {
-    border-color: var(--c-act-hover);
-    background: var(--c-act-hover);
-    color: var(--c-act-ink);
-    text-decoration: none;
-}
-/* Secondary button */
-html .dp-btn.ghost, html .og-send.ghost, html .og-dl, html .og-dl.ghost, html .ac-btn, html .br-btn, html .pf-btn, html .site-btn, html .btn {
-    border-color: var(--c-ink);
-    background: var(--c-surface);
-    color: var(--c-text);
-}
-html .dp-btn.ghost:hover, html .og-send.ghost:hover, html .og-dl:hover, html .ac-btn:hover, html .br-btn:hover, html .pf-btn:hover, html .site-btn:hover, html .btn:hover {
-    border-color: var(--c-ink);
-    background: var(--c-ink);
-    color: var(--c-on-ink);
-    text-decoration: none;
-}
-/* Dangerous action */
-html .dp-btn.bad, html .ac-btn.is-danger, html .br-btn.is-danger, html .pf-btn.is-danger, html .btn.is-danger {
-    border-color: var(--c-bad);
-    background: var(--c-surface);
-    color: var(--c-bad);
-}
-html .dp-btn.bad:hover, html .ac-btn.is-danger:hover, html .br-btn.is-danger:hover, html .pf-btn.is-danger:hover, html .btn.is-danger:hover { background: var(--c-bad); color: #fff; }
-/* Disabled */
-/* the row buttons (.sh-btn, also the primary and red ones) and the assign form's button look disabled too: a greyed Assign
-   that still looked blue read as broken (12-10 end-to-end test) */
-html .dp-btn:disabled, html .og-send:disabled, html .ac-btn:disabled, html .br-btn:disabled, html .pf-btn:disabled, html .btn:disabled,
-html .sh-btn:disabled, html .sh-btn:disabled:hover, html .dp-assign button:disabled, html .dp-assign button:disabled:hover {
-    border-color: var(--c-line);
-    background: var(--c-subtle);
-    color: var(--c-faint);
-    cursor: not-allowed;
-}
-/* ...and stay so under the pointer: the primary, red and ghost hovers above have one class more than the rule just above, so a
-   disabled primary or red button lit up on hover */
-html .dp-btn:disabled:hover, html .dp-btn.ghost:disabled:hover, html .dp-btn.bad:disabled:hover,
-html .og-send:disabled:hover, html .og-send.ghost:disabled:hover,
-html .ac-btn:disabled:hover, html .br-btn:disabled:hover, html .pf-btn:disabled:hover, html .ac-btn.is-primary:disabled:hover, html .br-btn.is-primary:disabled:hover, html .pf-btn.is-primary:disabled:hover, html .ac-btn.is-danger:disabled:hover, html .br-btn.is-danger:disabled:hover, html .pf-btn.is-danger:disabled:hover,
-html .btn:disabled:hover, html .btn.is-primary:disabled:hover, html .btn.is-danger:disabled:hover, html .sh-btn.is-primary:disabled:hover {
-    border-color: var(--c-line);
-    background: var(--c-subtle);
-    color: var(--c-faint);
-}
-/* Small buttons in table rows */
-html .sh-btn, html .btn.is-sm { min-height: 30px; padding: 0 10px; border-radius: var(--r); font-size: var(--fs-xs); font-weight: 600; }
+/* Buttons: one set, .btn and its modifiers, in desk.css */
 
 /* Tags */
 html .dp-pill, html .dp-tag, html .ac-status, html .aa-role, html .cl-state, html .badge {
@@ -587,8 +482,6 @@ html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap
 .m3d-modal::backdrop { background: rgb(0 0 0 / .5); }
 .m3d-modal-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--c-line); }
 .m3d-modal-title { min-width: 0; overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
-.m3d-modal-close { flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r); background: none; color: var(--c-text); font-size: 24px; line-height: 1; cursor: pointer; }
-.m3d-modal-close:hover { background: var(--c-hover); }
 .m3d-modal-body { min-height: 0; padding: 16px 20px 20px; overflow: auto; overscroll-behavior: contain; }
 @media (max-width: 640px) {
     .m3d-modal, .m3d-modal.is-wide { width: 100vw; max-height: 100dvh; height: 100dvh; border: 0; border-radius: 0; }
@@ -601,8 +494,6 @@ html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap
 .rm-modal::backdrop { background: rgb(0 0 0 / .75); }
 .rm-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 6px 12px; }
 .rm-modal-title { overflow: hidden; font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
-.rm-modal-close { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r); background: none; color: var(--c-text); font-size: 24px; line-height: 1; cursor: pointer; }
-.rm-modal-close:hover { background: var(--c-hover); }
 .rm-modal-image { display: block; width: 100%; height: auto; max-height: calc(100vh - 90px); object-fit: contain; background: #000; }
 
 /* Profile popup */
@@ -618,10 +509,6 @@ html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap
 .pf-form textarea { resize: vertical; min-height: 76px; }
 .pf-form input:focus, .pf-form textarea:focus { border-color: var(--c-ink); outline: none; box-shadow: var(--ring); }
 .pf-save { display: flex; align-items: center; gap: 12px; }
-.pf-btn { height: var(--ctl-h); padding: 0 16px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); color: var(--c-text); font: 600 var(--fs-sm)/1 var(--font); cursor: pointer; }
-.pf-btn.is-primary { border-color: var(--c-act); background: var(--c-act); color: var(--c-act-ink); }
-.pf-btn.is-primary:hover { background: var(--c-act-hover); }
-.pf-btn:disabled { opacity: .6; cursor: default; }
 .pf-msg { color: var(--c-muted); font-size: var(--fs-sm); }
 .pf-msg.is-bad { color: var(--c-bad); }
 /* Profile window: sections on the left (profile, email, password…), the section's content on the right */
@@ -654,7 +541,6 @@ html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap
 .pm-dl dt { color: var(--c-muted); }
 .pm-dl dd { margin: 0; }
 .pm-link { display: inline-flex; align-items: center; justify-self: start; text-decoration: none; }
-.pf-btn.is-danger { border-color: var(--c-bad); background: var(--c-bad); color: #fff; }
 .pm-dlg .ac-status { display: inline-block; padding: 1px 8px; border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 600; }
 /* Notices and devices */
 .pm-checks fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -1006,7 +892,7 @@ html body .dp-empty .dp-empty-links { margin-top: 14px; }
 .nt-dot { position: absolute; top: 50%; left: -14px; width: 7px; height: 7px; margin-top: -3px; border-radius: 50%; background: var(--c-ink); }
 .nt-note { color: var(--c-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-list time { color: var(--c-muted); font-size: 12px; }
-.nt-more { display: block; margin: 6px auto 10px; padding: 4px 12px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.nt-more.btn { display: flex; width: fit-content; margin: 6px auto 10px; }
 .nt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 14px; border-top: 1px solid var(--c-line); color: var(--c-text-2); font-size: var(--fs-xs); }
 .nt-foot small { color: var(--c-muted); }
 /* Phones: the panel is a sheet over the whole screen */
@@ -1446,7 +1332,6 @@ a.scope-btn:hover { text-decoration: none; }
 @media (max-width: 760px) {
     .call-lobby .call-tool { min-height: 40px; }
     .call-dock .call-mini { width: 40px; height: 40px; }
-    .rm-modal-close { width: 40px; height: 40px; }
 }
 
 /* The open section's pages, as tabs above the page (areas/shell/sections.ts) */
@@ -1528,8 +1413,6 @@ html[data-theme="dark"] {
     --c-bad-line: #7a3a3e;
     --ring: 0 0 0 2px #f2d64b;
 }
-/* a red button turns dark-text on hover: white on the lighter dark-theme red is too faint */
-html[data-theme="dark"] :is(.dp-btn.bad:hover, .ac-btn.is-danger:hover, .btn.is-danger:hover) { color: #0a0a0a; }
 /* the company wordmark is dark blue on transparent: on the dark sidebar it sits on a light plate, colours unchanged */
 html[data-theme="dark"] .brand img { padding: 3px 6px; border-radius: var(--r); background: #f2f2f1; box-sizing: content-box; }
 /* fills an area sheet fixes in light colours, behind text that follows the theme: themed fills in dark */

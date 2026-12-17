@@ -61,7 +61,7 @@ export function Guide({ v, test, onClose }: { v: string; test: boolean; onClose:
         <section className="wk-guide js-guide" aria-labelledby="wkGuideTitle" ref={ref}>
             <div className="wk-guide-head">
                 <h2 id="wkGuideTitle">{t('page.org-work.howItWorks')}</h2>
-                <button type="button" className="wk-guide-close js-guide-close" aria-label={t('page.org-work.hideThisGuide')} title={t('page.org-work.hideThisGuide')} onClick={onClose}>✕</button>
+                <button type="button" className="btn btn-quiet btn-icon js-guide-close" aria-label={t('page.org-work.hideThisGuide')} title={t('page.org-work.hideThisGuide')} onClick={onClose}>✕</button>
             </div>
             <ol className="wk-steps">{steps.map(([a, b]) => <li key={a}><b>{a}</b><span>{b}</span></li>)}</ol>
             <p className="wk-guide-foot">

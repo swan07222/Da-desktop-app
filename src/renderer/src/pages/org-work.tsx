@@ -162,7 +162,7 @@ export default function Tasks(props: Props) {
                             <span className="sr-only">{words.search}</span>
                             <input type="search" placeholder={words.search} value={q} onChange={(e) => setQ(e.target.value)} />
                         </label>
-                        <button type="button" className="ac-btn" onClick={() => void go(tasksHref(s.nav) || here, { keep: true })}><Ic name="undo" />{words.refresh}</button>
+                        <button type="button" className="btn" onClick={() => void go(tasksHref(s.nav) || here, { keep: true })}><Ic name="undo" />{words.refresh}</button>
                         <Menu label="⋯" title={words.listMore} align="right" items={[
                             { label: words.fetchAll(mineToFetch.length), icon: 'download', disabled: fetching || !mineToFetch.length, onClick: () => void fetchAll() }
                         ]} />
@@ -304,7 +304,7 @@ function Detail({ org, id, v, onPreview, onClose }: { org: string; id: string; v
         <aside className="dk-split-detail" aria-label={words.taskDetail}>
             <div className="dk-detail-head">
                 <h2>{r ? `${r.code} · ${r.name}` : id}</h2>
-                <button type="button" className="dk-x" aria-label={words.close} onClick={onClose}><Ic name="x" /></button>
+                <button type="button" className="btn btn-quiet btn-icon" aria-label={words.close} onClick={onClose}><Ic name="x" /></button>
             </div>
             {failed && <p className="dk-empty">{words.loadFailed}</p>}
             {r && (
@@ -316,7 +316,7 @@ function Detail({ org, id, v, onPreview, onClose }: { org: string; id: string; v
                     </p>
                     <div className="dk-actions">
                         {!inView && (own ? <NextStep r={r} /> : (r.sub || r.state === 'fix') && <StudioButton org={org} taskId={r.id} code={r.code} mode={r.sub && r.state !== 'fix' ? 'review' : 'fix'} primary />)}
-                        <button type="button" className="og-dl ghost" onClick={() => void askAboutShot(r.id)}><Ic name="chat" />{words.askAbout}</button>
+                        <button type="button" className="btn" onClick={() => void askAboutShot(r.id)}><Ic name="chat" />{words.askAbout}</button>
                     </div>
                     <RowFacts r={r} org={org} />
                     {r.video && (
@@ -359,15 +359,15 @@ function LinkOffline({ org }: { org: string }) {
             {m.link.length > 0 && (
                 <div className="dk-banner is-info" role="status">
                     <span>{words.linkOffline(m.link.length)} <small>{m.link.map((x) => `${x.package} → ${x.code}`).join(', ')}</small></span>
-                    <button type="button" className="ac-btn is-primary" onClick={() => void link()}>{words.linkOfflineBtn}</button>
-                    <button type="button" className="ac-btn" onClick={() => setM({ ...m, link: [] })}>{words.later}</button>
+                    <button type="button" className="btn btn-primary" onClick={() => void link()}>{words.linkOfflineBtn}</button>
+                    <button type="button" className="btn" onClick={() => setM({ ...m, link: [] })}>{words.later}</button>
                 </div>
             )}
             {m.ask.map((x) => (
                 <div key={x.package} className="dk-banner is-info" role="status">
                     <span>{words.askUpload(x.code || x.package)}</span>
-                    <button type="button" className="ac-btn is-primary" onClick={() => void answer(x, true)}>{words.uploadPassedZip}</button>
-                    <button type="button" className="ac-btn" onClick={() => void answer(x, false)}>{words.notNow}</button>
+                    <button type="button" className="btn btn-primary" onClick={() => void answer(x, true)}>{words.uploadPassedZip}</button>
+                    <button type="button" className="btn" onClick={() => void answer(x, false)}>{words.notNow}</button>
                 </div>
             ))}
         </>

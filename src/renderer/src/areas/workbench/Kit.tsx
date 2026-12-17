@@ -12,7 +12,7 @@ export function Kit({ link = true }: { link?: boolean }) {
                 <p>{t('workbench.Kit.what')}</p>
                 <p>{t('workbench.Kit.needs')}</p>
             </div>
-            {link && <a className="og-send og-addon-btn" href={KIT_URL} download="model3d-packing-kit.zip">{t('workbench.Kit.download')}</a>}
+            {link && <a className="btn btn-primary og-addon-btn" href={KIT_URL} download="model3d-packing-kit.zip">{t('workbench.Kit.download')}</a>}
         </div>
     );
 }

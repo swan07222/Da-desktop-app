@@ -39,8 +39,6 @@
 @keyframes wk-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .wk-tr-text { font-size: var(--fs-xs); color: var(--c-faint); font-variant-numeric: tabular-nums; }
 .wk-tr.is-failed .wk-tr-text { color: var(--c-bad-line); }
-.wk-tr-btn { flex: 0 0 auto; padding: 3px 9px; border: 1px solid rgba(148, 163, 184, .35); border-radius: var(--r); background: none; color: var(--c-line-strong); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
-.wk-tr-btn:hover { border-color: var(--c-red); color: #fff; }
 .wk-tr-bar span, .wk-tr.is-up .wk-tr-bar span, .wk-tr.is-done .wk-tr-bar span { background: #ecebe6; }
 .wk-tr.is-down .wk-tr-ico, .wk-tr.is-up .wk-tr-ico { color: #ecebe6; }
 .wk-tr.is-done .wk-tr-ico { background: #ecebe6; color: #0a0a0a; }

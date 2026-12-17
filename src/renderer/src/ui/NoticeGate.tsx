@@ -78,11 +78,11 @@ export function NoticeGate() {
                     <div className="nb-gate-text">{item.body}</div>
                     <div className="nb-gate-foot">
                         {must
-                            ? <button type="button" className="nb-gate-btn is-primary" disabled={busy} onClick={() => void act(`/notices/${item.id}/ack.json`)}>{t('ui.NoticeGate.confirm')}</button>
-                            : <button type="button" className="nb-gate-btn is-primary" disabled={busy} onClick={() => void act(`/notices/${item.id}/seen`)}>{t('ui.NoticeGate.readIt')}</button>}
+                            ? <button type="button" className="btn btn-primary nb-gate-main" disabled={busy} onClick={() => void act(`/notices/${item.id}/ack.json`)}>{t('ui.NoticeGate.confirm')}</button>
+                            : <button type="button" className="btn btn-primary nb-gate-main" disabled={busy} onClick={() => void act(`/notices/${item.id}/seen`)}>{t('ui.NoticeGate.readIt')}</button>}
                         {/* put away first, or the page it opens stays under this window */}
-                        <a className="nb-gate-btn" href={`/notices#n-${item.id}`} onClick={() => { if (must) putOff(item.id); else void act(`/notices/${item.id}/seen`); }}>{t('ui.NoticeGate.history')}</a>
-                        {must && <button type="button" className="nb-gate-later" onClick={() => putOff(item.id)}>{t('ui.NoticeGate.later')}</button>}
+                        <a className="btn" href={`/notices#n-${item.id}`} onClick={() => { if (must) putOff(item.id); else void act(`/notices/${item.id}/seen`); }}>{t('ui.NoticeGate.history')}</a>
+                        {must && <button type="button" className="btn btn-quiet" onClick={() => putOff(item.id)}>{t('ui.NoticeGate.later')}</button>}
                         {must && <span className="nb-gate-note">{t('ui.NoticeGate.forYourGroup')}</span>}
                     </div>
                 </Dialog>
