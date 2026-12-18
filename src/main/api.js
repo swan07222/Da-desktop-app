@@ -87,11 +87,16 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
     let access = '';
     let account = null;
     let refreshing = null;
+    // bumped by every sign-out: a refresh that set out before it never saves its tokens after it
+    let generation = 0;
 
     const clientHeaders = () => ({
         'X-M3D-Client': `desktop/${version}`,
         'User-Agent': `Model3D-Desktop/${version} (${os})`,
-        'Accept-Language': lang() === 'en' ? 'en' : 'zh-CN'
+        'Accept-Language': lang() === 'en' ? 'en' : 'zh-CN',
+        // The site picks the page language from this cookie only (request-lang.js), never from Accept-Language: without it
+        // every page comes back Chinese and undoes the switch to English. It is the only cookie the app sends.
+        Cookie: `m3d_lang=${lang() === 'en' ? 'en' : 'zh'}`
     });
 
     /**
@@ -142,20 +147,26 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
     }
 
     function forget() {
+        generation += 1;
         access = '';
         account = null;
+        refreshing = null;
         store.clear();
     }
 
     /** Swap the kept refresh token for new tokens. False when the sign-in is over; throws ApiError(0) when offline */
     function refresh() {
-        refreshing ||= (async () => {
+        if (refreshing) return refreshing;
+        const started = generation;
+        const run = (async () => {
             const token = store.load()?.refresh;
             if (!token) return false;
             const r = await raw('/api/v1/auth/refresh', {
                 method: 'POST', auth: false, anyway: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: token })
             });
             const body = await bodyOf(r);
+            // signed out while it ran: its answer belongs to a session that is over
+            if (started !== generation) return false;
             if (r.status === 401 || r.status === 400) {
                 forget();
                 return false;
@@ -163,8 +174,9 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             if (!r.ok || !body || !body.accessToken) throw errorOf(r.status, body);
             keep(body);
             return true;
-        })().finally(() => { refreshing = null; });
-        return refreshing;
+        })().finally(() => { if (refreshing === run) refreshing = null; });
+        refreshing = run;
+        return run;
     }
 
     /** A signed-in request: refreshes once on 401 (or a redirect to the sign-in page) and sends it again */
@@ -325,10 +337,12 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         },
         /** Sign out: the site voids the session at once; signed out here in any case */
         async logout() {
-            try {
-                if (access) await raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000 });
-            } catch (_) { /* signed out here anyway */ }
+            // signed out here first, so nothing still on its way (a refresh) can sign back in; then the site is told
+            const token = access;
             forget();
+            try {
+                if (token) await raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000, auth: false, anyway: true, headers: { Authorization: `Bearer ${token}` } });
+            } catch (_) { /* signed out here anyway */ }
         },
         forget
     };

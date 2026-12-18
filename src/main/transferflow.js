@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const { app, Notification, shell, dialog, powerSaveBlocker } = require('electron');
 const { sitePath } = require('../rules');
 const { ApiError } = require('./api');
-const { download, uploadResult, finishVerdict, Stopped, PieceError, safeName } = require('./files');
+const { download, uploadResult, finishVerdict, Stopped, PieceError } = require('./files');
 const { createTransfers } = require('./transfers');
 const { hintOf } = require('./hints');
 const { need, failed, errorText } = require('./helpers');
@@ -71,13 +71,18 @@ function createTransferFlow(ctx) {
     }
     function runDownload({ urlPath, dir, name, fallbackName, meta = {}, key = crypto.randomBytes(6).toString('hex') }) {
         // tried again: the same address into the same folder (a new key, so it is remembered for the next sign-in again)
-        const again = () => runDownload({ urlPath, dir, name, fallbackName, meta });
-        const t = transferStart('down', name || fallbackName || 'download', { ...meta, pendingKey: key }, again);
+        // the same file already coming: not a second transfer on the same .part file
+        const going = [...transferList.values()].find((x) => x.info.kind === 'down' && x.info.urlPath === urlPath && x.info.dir === dir && ['queued', 'running', 'retry'].includes(x.info.state));
+        if (going) { forgetPending(key); return { id: going.info.id }; }
+        const again = () => { forgetPending(key); return runDownload({ urlPath, dir, name, fallbackName, meta }); };
+        const t = transferStart('down', name || fallbackName || 'download', { ...meta, pendingKey: key, urlPath, dir }, again);
         rememberPending(key, { urlPath, dir, name, fallbackName, meta });
+        let partFile = '';
         t.turn().then(() => download(api, {
             path: urlPath, dir, name, fallbackName, signal: t.signal,
             // the site's name for it: kept, so after a restart the part file is found again
             onName: (n) => { if (!name) rememberPending(key, { urlPath, dir, name: n, fallbackName, meta }); t.update({ name: n }); },
+            onPart: (p) => { partFile = p; },
             onProgress: (received, total) => t.update({ received, total, pct: total ? Math.min(99, Math.floor((received / total) * 100)) : 0, state: 'running', text: '' }),
             onRetry: (seconds) => t.update({ state: 'retry', text: String(seconds), resumes: true })
         })).then((file) => {
@@ -86,16 +91,29 @@ function createTransferFlow(ctx) {
             transferNote(true, T().downloaded, path.basename(file), file);
         }, (err) => {
             const stopped = err instanceof Stopped || (err && err.stopped);
+            // stopped because the session ended (not by the person): kept, and carried on at this account's next sign-in
+            const kept = stopped && keepOnStop.delete(key);
             // stopped by the person: forgotten; cut off by quitting or by the network: tried again at the next sign-in
-            if (stopped || !(err instanceof ApiError && err.status === 0)) forgetPending(key);
+            if (!kept && (stopped || !(err instanceof ApiError && err.status === 0))) forgetPending(key);
+            // stopped by the person: the half file goes too
+            if (stopped && !kept && partFile) fs.promises.rm(partFile, { force: true }).catch(() => {});
             t.update({ state: stopped ? 'stopped' : 'failed', ...(stopped ? { text: '' } : failed(err)) });
             if (!stopped) transferNote(false, T().downloadFailed, `${t.info.name}: ${errorText(err)}`);
         }).finally(() => t.done());
         return { id: t.id };
     }
+    // downloads stopped by a forced sign-out: their part and entry are kept for the same account's next sign-in
+    const keepOnStop = new Set();
+    function stopForSignOut() {
+        for (const x of transferList.values()) {
+            if (x.info.kind === 'down' && x.info.pendingKey && ['queued', 'running', 'retry'].includes(x.info.state)) keepOnStop.add(x.info.pendingKey);
+        }
+        transferList.cancelAll();
+    }
+    const accountId = () => { try { const a = api.account(); return a && a.id ? String(a.id) : ''; } catch (_) { return ''; } };
     function rememberPending(key, v) {
         const all = settings.get('pendingDownloads', {});
-        all[key] = { ...v, at: Date.now() };
+        all[key] = { ...v, account: accountId(), at: Date.now() };
         settings.set('pendingDownloads', all);
     }
     function forgetPending(key) {
@@ -109,7 +127,9 @@ function createTransferFlow(ctx) {
         const all = settings.get('pendingDownloads', {});
         for (const [key, v] of Object.entries(all)) {
             const ok = v && typeof v === 'object' && sitePath('file', String(v.urlPath || '')) && typeof v.dir === 'string' && fs.existsSync(v.dir)
-                && Date.now() - Number(v.at || 0) < 7 * 86400e3 && ![...transferList.values()].some((t) => t.info.pendingKey === key);
+                && Date.now() - Number(v.at || 0) < 7 * 86400e3 && ![...transferList.values()].some((t) => t.info.pendingKey === key)
+                // only the account that started it (another person signing in on this PC does not get it)
+                && (!v.account || v.account === accountId());
             if (!ok) { forgetPending(key); continue; }
             runDownload({ urlPath: v.urlPath, dir: v.dir, name: v.name ? safeName(String(v.name), 'download') : '', fallbackName: safeName(String(v.fallbackName || ''), 'download'), meta: { ...(v.meta || {}), resumed: true }, key });
         }
@@ -153,7 +173,7 @@ function createTransferFlow(ctx) {
         return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
     }
 
-    return { transferList, transfers, transferStart, transferNote, startDownload, runDownload, forgetPending, resumePending, startUpload, pickFile };
+    return { transferList, transfers, transferStart, transferNote, startDownload, runDownload, forgetPending, resumePending, stopForSignOut, startUpload, pickFile };
 }
 
 module.exports = { createTransferFlow };

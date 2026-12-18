@@ -44,7 +44,9 @@ test('requests carry the desktop client headers, no Origin, no cookies, and foll
     const h = fetch.calls[0].headers;
     assert.equal(h['X-M3D-Client'], 'desktop/2.3.4');
     assert.match(h['User-Agent'], /^Model3D-Desktop\/2\.3\.4/);
-    assert.equal(Object.keys(h).some((k) => /^(origin|cookie)$/i.test(k)), false);
+    assert.equal(Object.keys(h).some((k) => /^origin$/i.test(k)), false);
+    // the only cookie is the language one (the site reads the page language from it)
+    assert.match(String(h.cookie ?? h.Cookie ?? ''), /^m3d_lang=(zh|en)$/);
     assert.equal(fetch.calls[0].redirect, 'manual');
     assert.deepEqual(JSON.parse(fetch.calls[0].body), { email: 't@x.test', password: 'pw' });
 });

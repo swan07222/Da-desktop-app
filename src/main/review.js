@@ -1,6 +1,6 @@
 'use strict';
 
-// A task's latest Blender work from the website, into Model3D Studio (channel studio.review), for any signed-in role:
+// A task's latest Blender work from the website, into 延边天科 Studio (channel studio.review), for any signed-in role:
 //   - mode 'review': a read-only copy. It goes to jobs/.incoming/review-<12 hex of org/task>/<shot>, the folder Studio already
 //     lists apart from the shots and opens read-only ("Inspect", desk.peek): it can never be taken for the tasker's own shot,
 //     and the next review of the same task replaces it. Studio opens it through app/settings/open.json { package:
@@ -175,7 +175,7 @@ function createReview({ api, studio, root, download, lang = () => 'zh' }) {
             if (!url) throw said(400, 'bad-request', '这不是本网站的文件地址。', 'Not a file address of this site.');
         }
         if (!api.signedIn()) throw said(401, 'offline-mode', '请先登录。', 'Sign in first.');
-        if (!studio.state().python) throw said(409, 'no-studio', '没有安装 Model3D Studio。', 'Model3D Studio is not installed.');
+        if (!studio.state().python) throw said(409, 'no-studio', '没有安装 延边天科 Studio。', '延边天科 Studio is not installed.');
         await studio.setup().catch(() => {});
         fs.mkdirSync(jobs, { recursive: true });
 

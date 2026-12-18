@@ -5,11 +5,12 @@
 // search, the last screen remembered, and Blender closing brings the window back to that task.
 // Every screen renders its own <main id="main"> inside.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { call, on } from '../../bridge';
+import { call, on, type UpdateStatus } from '../../bridge';
 import { mentioned } from '../chat/store';
-import { startLive } from '../../core/live';
+import { startLive, useLive } from '../../core/live';
 import { go } from '../../core/router';
 import { toast } from '../../ui/overlay';
+import { errorText } from '../../desk/errorText';
 import { useShared } from '../../core/hooks';
 import { isAppPage, openOutside } from '../../core/router';
 import { useStore } from '../../core/store';
@@ -17,7 +18,7 @@ import { Avatar, cx, Ic } from '../../ui/bits';
 import { SkipLink, TestSite } from './PublicTop';
 import { account, session, signOutAsk } from '../../desk/session';
 import { SearchBox } from '../../desk/Search';
-import { useTasksDot } from '../../desk/taskIndex';
+import { tasksDot, useTasksDot } from '../../desk/taskIndex';
 import { canWatch, useCanWatch } from '../../desk/teamNow';
 import { canReview, useCanReview } from '../../desk/review';
 import { w } from '../../desk/words';
@@ -106,10 +107,35 @@ function Account({ name, email, me }: { name: string; email: string; me: Paramet
     );
 }
 
+/** A new version of the app: downloading in the background, then ready (it also installs by itself when the window is away) */
+function UpdateBanner() {
+    const t = w();
+    const [u, setU] = useState<UpdateStatus | null>(null);
+    const [later, setLater] = useState('');
+    useEffect(() => {
+        void call<{ update: UpdateStatus | null }>('app.info').then((i) => setU(i?.update || null)).catch(() => {});
+        return on('update', (x: UpdateStatus) => setU(x));
+    }, []);
+    const v = u?.latest?.version || '';
+    if (!u || !v) return null;
+    if (u.state === 'downloading') return <p className="dk-banner dk-update" role="status">{t.updateDownloading(v, u.percent)}</p>;
+    if (u.state !== 'ready' || later === v) return null;
+    return (
+        <p className="dk-banner dk-update" role="status">
+            <span>{t.updateReadyBanner(v)}</span>
+            <button type="button" className="btn btn-primary btn-small" onClick={() => void call('app.installUpdate').catch((e) => toast.error(errorText(e)))}>{t.updateRestartNow}</button>
+            {!u.required && <button type="button" className="btn btn-small" onClick={() => setLater(v)}>{t.updateLater}</button>}
+        </p>
+    );
+}
+
 /** Rail and screen of every signed-in page. */
 export function Shell({ children }: { children: ReactNode }) {
     const s = useShared();
     const ses = useStore(session);
+    // a shot changed or returned while I look at another screen: the rail's dot (cleared when Tasks opens). Here, not in
+    // the Tasks screen, which is not mounted then
+    useLive('work', () => { if (!/\/work(\/|$)/.test(location.pathname)) tasksDot.set(true); });
     const watch = useCanWatch();
     // Review (team leaders, reviewers, admins): when a review desk of the site lets this person in
     const reviews = useCanReview();
@@ -153,8 +179,8 @@ export function Shell({ children }: { children: ReactNode }) {
             <TestSite />
             <SkipLink />
             <div className="dk-app">
-                <nav className="dk-rail" aria-label="Model3D">
-                    <img className="dk-rail-logo" src="/static/img/logo-64.webp" alt="Model3D" width={32} height={32} />
+                <nav className="dk-rail" aria-label="延边天科">
+                    <img className="dk-rail-logo" src="/static/img/logo-64.webp" alt="延边天科" width={32} height={32} />
                     {items.map((it) => (
                         <a key={it.key} className={cx('dk-rail-item', it.on && 'is-on')} href={it.href} aria-current={it.on ? 'page' : undefined} title={it.name}>
                             <Ic name={it.icon} />
@@ -168,6 +194,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 </nav>
                 <div className="dk-pane">
                     {!online && <p className="dk-banner dk-offline-note" role="status">{t.siteAway}</p>}
+                    <UpdateBanner />
                     {children}
                 </div>
                 <SearchBox tasks={tasks} />

@@ -114,8 +114,8 @@ def too_old(facts):
     """A Stop when the site wants a newer tool or another QC version than this one has, else None"""
     need, have = facts.get('min_tool_version'), OWN.get('tool')
     if need and have and _numbers(need) > _numbers(have):
-        return Stop(f'这个镜头需要 Model3D 离线工具 {need} 或更新版本，这个工具是 {have}。请在离线作业页下载新版。',
-                    f'This shot needs Model3D Offline Studio {need} or newer; this one is {have}. Download the new one from the offline page.')
+        return Stop(f'这个镜头需要 延边天科 Studio {need} 或更新版本，这个工具是 {have}。请在离线作业页下载新版。',
+                    f'This shot needs 延边天科 Studio {need} or newer; this one is {have}. Download the new one from the offline page.')
     need, have = facts.get('qc_version'), OWN.get('qc')
     if need and have and _numbers(need) != _numbers(have):
         return Stop(f'网站用 QC {need} 检查，这个工具里是 QC {have}，结果会不一样。请在离线作业页下载相配的工具。',
@@ -389,21 +389,24 @@ def import_zip(file, jobs_dir):
             if single and repair:
                 repairs.add(single)
             # A batch may itself be called batch-1.zip. Its contents take precedence.
-            if single and any('/' not in i.filename and i.filename.lower().endswith('.zip') and
-                              NAME_RE.fullmatch(split_name(i.filename)[0]) for i in archive.infolist()):
+            # Inner shot ZIPs may sit in a folder of the batch ('Test/T006_p1_t006-1.zip', as the website's review download has them)
+            zips = [i for i in archive.infolist() if not i.is_dir() and i.filename.lower().endswith('.zip')]
+            if single and any('/' not in i.filename and NAME_RE.fullmatch(split_name(i.filename)[0]) for i in zips):
                 single = None
             plan = _plan(archive, single)
             free = shutil.disk_usage(jobs_dir).free - 512 * 1024 ** 2
             if not single:
-                for item in archive.infolist():
-                    if '/' in item.filename or not item.filename.lower().endswith('.zip'):
-                        continue
-                    package, repair = split_name(item.filename)
-                    if not NAME_RE.fullmatch(package):
-                        continue
+                for item in zips:
+                    package, repair = split_name(item.filename.rsplit('/', 1)[-1])
                     # ZipExtFile is seekable. Keep both archives open until extraction.
                     stream = stack.enter_context(archive.open(item))
-                    inner = stack.enter_context(zipfile.ZipFile(stream))
+                    try:
+                        inner = stack.enter_context(zipfile.ZipFile(stream))
+                    except zipfile.BadZipFile:
+                        continue
+                    package = _single_name(inner, package)       # 'T006_p1_t006-1.zip': the shot is the meta.json id, p1_t006-1
+                    if not package:
+                        continue
                     nested = _plan(inner, package)
                     if set(nested) != {package}:
                         raise Stop('内层 ZIP 的镜头名不一致。', 'The nested ZIP does not match its shot name.', item.filename)

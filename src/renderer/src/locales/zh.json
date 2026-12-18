@@ -23,14 +23,16 @@
         "clients": "客户",
         "others": "其他",
         "direct": "私信",
-        "messages": "消息"
+        "messages": "消息",
+        "groups": "群聊"
       },
       "noChatsMatch": "没有名称匹配的聊天",
       "searching": "正在搜索…",
       "searchFailed": "搜索失败，请重试。",
       "noMessagesMatch": "没有匹配的消息",
       "moreResults": "更多结果",
-      "suggestWho": "不知道问谁？可以先找："
+      "suggestWho": "不知道问谁？可以先找：",
+      "systemGroup": "群聊"
     },
     "Composer": {
       "attach": "附件",
@@ -70,7 +72,14 @@
       "sayHello": "和 {name} 打个招呼吧",
       "helloHint": "写一条消息，或从下面选一句开始：",
       "discard": "丢弃",
-      "discardUnsentQ": "丢弃这条消息？它还没有发出去。"
+      "discardUnsentQ": "丢弃这条消息？它还没有发出去。",
+      "reply": "回复",
+      "copy": "复制",
+      "copied": "已复制",
+      "deleteForMe": "删除（仅自己）",
+      "deleteForMeQ": "从你的聊天记录中删除这条消息？其他人仍然能看到。",
+      "replyingTo": "回复 {name}",
+      "recallHint": "撤回会让所有人都看不到。发送后 10 分钟内可以修改或撤回。"
     },
     "dialogs": {
       "addPeople": "添加成员",
@@ -88,7 +97,23 @@
       "hideConversation": "隐藏对话",
       "hideConversationQ": "隐藏这个对话？",
       "hideHint": "只对你隐藏，对方仍能看到。有新消息时会重新出现。",
-      "couldNotHide": "无法隐藏对话，请重试。"
+      "couldNotHide": "无法隐藏对话，请重试。",
+      "newGroup": "新建群聊",
+      "inviteToGroup": "邀请进群",
+      "groupName": "群名称",
+      "groupNameHint": "例如：第三场景小组",
+      "pickedCount": "已选 {n} 人",
+      "invite": "邀请",
+      "createGroup": "创建群聊",
+      "groupInfo": "群信息",
+      "rename": "改名",
+      "membersCount": "{n} 位成员",
+      "you": "你",
+      "groupOwner": "群主",
+      "remove": "移出",
+      "leaveGroup": "退出群聊",
+      "invitePeople": "邀请成员",
+      "invited": "已邀请"
     },
     "parts": {
       "today": "今天",

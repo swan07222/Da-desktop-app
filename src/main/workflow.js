@@ -113,8 +113,8 @@ function createWorkFlow(ctx) {
         if (there) {
             const now = studio.running() ? studio.readNow() : null;
             if (now && now.package === there.package) {
-                const e = new ApiError(409, 'studio-open', 'Close Model3D Studio first: this shot came back to fix and a new copy is needed.');
-                e.zh = '请先关闭 Model3D Studio：这个镜头被退回修改，需要下载新的副本。';
+                const e = new ApiError(409, 'studio-open', 'Close 延边天科 Studio first: this shot came back to fix and a new copy is needed.');
+                e.zh = '请先关闭 延边天科 Studio：这个镜头被退回修改，需要下载新的副本。';
                 e.en = e.message;
                 throw e;
             }
@@ -135,7 +135,6 @@ function createWorkFlow(ctx) {
         await mayDownload(base);
         const jobsDir = path.join(studioRoot, 'jobs');
         fs.mkdirSync(jobsDir, { recursive: true });
-        const before = new Set(studio.list().shots.map((x) => x.package));
         const own = Boolean(row && (row.state === 'fix' || row.state === 'review'));
         // the name Studio expects: <shot>.zip, or <shot>-repair.zip for a fix (the site's row says which)
         const zipName = row && typeof row.zip === 'string' && /^[a-z0-9]+(?:_[a-z0-9]+)*-\d+(?:-repair)?\.zip$/.test(row.zip) ? row.zip : '';
@@ -152,11 +151,15 @@ function createWorkFlow(ctx) {
         t.turn().then(() => (own ? fetchTo(`${base}/download`) : fetchTo(`${base}/package`).catch((e) => {
             if (e instanceof ApiError && e.status === 404) return fetchTo(`${base}/download`);
             throw e;
-        }))).then(async (file) => {
-            const unpacked = studio.state().python ? await studio.helper('unpack') : { ok: false, en: 'Model3D Studio is not installed.', zh: '没有安装 Model3D Studio。' };
+        }))).then((file) => unpackOne(async () => {
+            // one unpack at a time, and the shots there just before it: a shot another download brings is not taken for this one
+            const before = new Set(studio.list().shots.map((x) => x.package));
+            const unpacked = studio.state().python ? await studio.helper('unpack') : { ok: false, en: '延边天科 Studio is not installed.', zh: '没有安装 延边天科 Studio。' };
+            return { file, before, unpacked };
+        })).then(async ({ file, before, unpacked }) => {
             const shots = studio.list().shots;
             const stem = path.basename(file).replace(/\.zip$/i, '').replace(/-repair$/i, '').replace(/ \(\d+\)$/, '');
-            const fresh = shots.filter((x) => !before.has(x.package));
+            const fresh = shots.filter((x) => !before.has(x.package) && !x.site);
             const pkg = NAME_RE.test(stem) && shots.some((x) => x.package === stem) ? stem : fresh.length === 1 ? fresh[0].package : '';
             if (!pkg) {
                 const why = !unpacked.ok ? unpacked[lang()] || unpacked.en : (unpacked.errors || []).map((e) => e[lang()] || e.en).join(' ') || 'no shot in the ZIP';
@@ -177,6 +180,14 @@ function createWorkFlow(ctx) {
             if (!stopped) transferNote(false, T().toStudioFailed, `${t.info.name}: ${errorText(err)}`);
         }).finally(() => t.done());
         return { id: t.id };
+    }
+
+    // Studio's unpack takes every ZIP in jobs/: two at once would each see the other's shot as new
+    let unpacking = Promise.resolve();
+    function unpackOne(work) {
+        const run = unpacking.then(work, work);
+        unpacking = run.catch(() => {});
+        return run;
     }
 
     const org = () => {

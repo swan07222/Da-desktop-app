@@ -266,9 +266,9 @@ export const errorKey = (m: string) => (['presenting', 'device', 'full', 'captio
 export function copyLink(code: string) {
     // the site's own address (the window's origin is app://m3d, which nobody else can open)
     void call<AppInfo>('app.info').then((info) => (info?.site || '').replace(/\/+$/, ''), () => '').then((site) => {
-        if (!site) { toast.error(t('calls.meet.copyLink')); return; }
+        if (!site) { toast.error(t('common.thatDidNotWorkPlease')); return; }
         const url = `${site}/meet/${encodeURIComponent(code)}`;
-        navigator.clipboard?.writeText(url).then(() => toast(t('calls.meet.linkCopied')), () => window.prompt(t('calls.meet.copyLink'), url));
+        navigator.clipboard?.writeText(url).then(() => toast(t('calls.meet.linkCopied')), () => toast.error(t('common.thatDidNotWorkPlease')));
     });
 }
 

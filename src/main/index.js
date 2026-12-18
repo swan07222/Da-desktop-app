@@ -123,7 +123,8 @@ if (!app.requestSingleInstanceLock()) {
         get unread() { return ctx.unreadNow(); },
         get studioError() { return studioError; },
         get quitting() { return quitting; },
-        set quitting(v) { quitting = v; }
+        set quitting(v) { quitting = v; },
+        inCall: false
     };
     // each module adds its functions to ctx; a later one may use an earlier one's
     Object.assign(ctx, createStudioOpen(ctx));
@@ -174,6 +175,9 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     function signedOut() {
+        // a forced sign-out too: nothing of this account's queue may run now; downloads part-way keep their part file and are
+        // carried on at this account's next sign-in (Sign out and a new site address forget them: handlers/auth, settings)
+        ctx.stopForSignOut();
         live.stop();
         nowShare.stop();
         chatCache.clear();
@@ -214,7 +218,7 @@ if (!app.requestSingleInstanceLock()) {
     function createWindow() {
         const bounds = settings.get('bounds', { width: 1280, height: 820 });
         win = new BrowserWindow({
-            ...bounds, minWidth: 960, minHeight: 620, show: false, icon: icon(), title: 'Model3D', autoHideMenuBar: true,
+            ...bounds, minWidth: 960, minHeight: 620, show: false, icon: icon(), title: '延边天科', autoHideMenuBar: true,
             backgroundColor: '#f5f6f8',
             webPreferences: {
                 preload: path.join(__dirname, '..', 'preload.js'),
@@ -229,8 +233,12 @@ if (!app.requestSingleInstanceLock()) {
             if (!win.isMaximized() && !win.isMinimized()) settings.set('bounds', win.getBounds());
             settings.set('maximized', win.isMaximized());
         };
-        win.on('resize', remember);
-        win.on('move', remember);
+        // dragging fires dozens of events a second: one write when it settles
+        let rememberTimer = null;
+        const rememberSoon = () => { clearTimeout(rememberTimer); rememberTimer = setTimeout(() => { try { remember(); } catch (_) { /* the file may be busy: next time */ } }, 500); };
+        win.on('resize', rememberSoon);
+        win.on('move', rememberSoon);
+        win.on('close', () => { clearTimeout(rememberTimer); try { remember(); } catch (_) { /* as above */ } });
         win.on('focus', () => { win.flashFrame(false); checkUnread(); live.poke(); });
         // Closing hides it: messages keep coming. Quit from the tray
         win.on('close', (e) => {
@@ -268,7 +276,7 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     /** Busy: Studio (Blender) is open, or a transfer is queued or moving (an update waits; quitting asks) */
-    const busyNow = () => studio.running() || transferList.busy();
+    const busyNow = () => studio.running() || transferList.busy() || ctx.inCall === true;
     /** One line for the tray: online or not, unread messages, transfers, Studio */
     function statusLine() {
         const t = T();
@@ -283,7 +291,7 @@ if (!app.requestSingleInstanceLock()) {
     function quitApp() {
         const moving = transferList.list().filter((i) => ['queued', 'running', 'retry'].includes(i.state)).length;
         if (moving) {
-            const pick = dialog.showMessageBoxSync({ type: 'warning', buttons: [T().quitAnyway, T().keepRunning], defaultId: 1, cancelId: 1, title: 'Model3D', message: T().quitWhileMoving(moving) });
+            const pick = dialog.showMessageBoxSync({ type: 'warning', buttons: [T().quitAnyway, T().keepRunning], defaultId: 1, cancelId: 1, title: '延边天科', message: T().quitWhileMoving(moving) });
             if (pick !== 0) return;
         }
         quitting = true;
@@ -294,7 +302,7 @@ if (!app.requestSingleInstanceLock()) {
             { label: T().open, click: show },
             { label: statusLine(), click: show },
             { type: 'separator' },
-            ...(updates && updates.ready() ? [{ label: T().restartUpdate, click: () => { quitting = true; updates.install(); } }] : []),
+            ...(updates && updates.ready() ? [{ label: T().restartUpdate, click: () => { updates.install(); } }] : []),
             { label: T().checkUpdates, click: () => { show(); send('open', { screen: 'settings' }); updates && updates.check(true); } },
             { label: T().startAtLogin, type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] }) },
             { type: 'separator' },
@@ -344,16 +352,19 @@ if (!app.requestSingleInstanceLock()) {
             texts: T, icon,
             onChange: (status) => { send('update', status); if (tray) tray.setContextMenu(trayMenu()); },
             beforeInstall: () => { quitting = true; },
-            busy: busyNow
+            busy: busyNow,
+            // away: the window hidden to the tray (a minimised window may still be in use)
+            idle: () => !win || win.isDestroyed() || !win.isVisible(),
+            installFailed: () => { quitting = false; }
         });
         tray = new Tray(nativeImage.createFromPath(path.join(APP_DIR, 'build', 'tray.png')));
-        tray.setToolTip('Model3D');
+        tray.setToolTip('延边天科');
         tray.setContextMenu(trayMenu());
         tray.on('click', show);
         updates.start();
         setInterval(() => checkUnread(), UNREAD_MS);
     }).catch((err) => {
-        dialog.showErrorBox('Model3D', String(err && err.stack || err));
+        dialog.showErrorBox('延边天科', String(err && err.stack || err));
         app.exit(1);
     });
 }

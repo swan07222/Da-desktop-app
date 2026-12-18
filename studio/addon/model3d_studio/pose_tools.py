@@ -29,10 +29,13 @@ def is_standard(rig):
 
 # ---------- Values and keys ----------
 
+SHIFTED = ('head', 'upper_arm.L', 'upper_arm.R')    # a rebuilt person may move these on their parent too: a head about its middle, a shrug
+
+
 def channels(rig):
-    """What a pose of this person is made of. A head that also has a place of its own (older people) keeps it"""
-    head = any(c.data_path == 'pose.bones["head"].location' for c in curves(rig))
-    return CHANNELS + ([('head', 'location')] if head else [])
+    """What a pose of this person is made of. A head or a shoulder that also has a place of its own (older people) keeps it"""
+    own = {c.data_path for c in curves(rig)}
+    return CHANNELS + [(b, 'location') for b in SHIFTED if f'pose.bones["{b}"].location' in own]
 
 
 def values(rig):
@@ -246,7 +249,7 @@ class _Body:
         home = self._home(bone)
         pb = self.rig.pose.bones[bone]
         rot = turn @ _rest(self.rig, bone).to_quaternion() if turn is not None else home.to_quaternion()
-        place = at if at is not None else home @ (pb.location if bone == 'head' else Vector())
+        place = at if at is not None else home @ (pb.location if bone in SHIFTED else Vector())
         self.m[bone] = Matrix.LocRotScale(place, rot, None)
         basis = home.inverted() @ self.m[bone]
         if bone in PLACED:
@@ -257,7 +260,7 @@ class _Body:
     def limb(self, upper, lower, end, at, forward):
         """Bend a limb so that its end is at a point; forward: the front of the limb, so the side it does not fold to"""
         u, l = LIMBS[upper], LIMBS[lower]
-        start = self._home(u).translation
+        start = self._home(u) @ (self.rig.pose.bones[u].location if u in SHIFTED else Vector())     # a shrugged shoulder
         a = (_rest(self.rig, l).translation - _rest(self.rig, u).translation).length
         b = self.rig.data.bones[l].length
         way = at - start

@@ -10,7 +10,7 @@ const BY_CODE = {
     'password-needed': ['请先在浏览器里为账号设置密码，然后回来重试。', 'Set a password for your account in the browser first, then try again.'],
     'two-factor-needed': ['管理员账号需要先开启两步验证（在浏览器里打开账号页）。', 'Admin accounts need two-step sign-in first (open your account page in the browser).'],
     'no-studio': ['在“设置”里重新安装本应用，Studio 会一起装好。', 'Reinstall the app from Settings; Studio comes with it.'],
-    'studio-open': ['先关闭 Model3D Studio，再试一次。', 'Close Model3D Studio first, then try again.'],
+    'studio-open': ['先关闭 延边天科 Studio，再试一次。', 'Close 延边天科 Studio first, then try again.'],
     'no-zip': ['在 Studio 里检查这个镜头，通过后再上传。', 'Check this shot in Studio; upload it once the check passes.'],
     'not-checked': ['在 Studio 里检查这个镜头，或确认要上传未检查的文件。', 'Check this shot in Studio, or confirm you want to upload it unchecked.'],
     'not-yours': ['这个任务已经不归你了。你的工作保留在 Studio 里；请联系组长。', 'This task is no longer yours. Your work stays in Studio; ask your team leader.'],

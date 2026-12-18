@@ -287,3 +287,69 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 /* Review (desk/ReviewPage.tsx): the status tabs, and the row's buttons on the right */
 .dk-tabs { display: flex; gap: 6px; margin: 4px 0 14px; flex-wrap: wrap; }
 .dk-review-table .dk-row-actions .btn + .btn { margin-left: 6px; }
+
+/* ---------- chat: pictures, quotes, message menu, side widths (the app's own rules, over the site's) ---------- */
+/* A shared picture: its own size (never a bubble that collapses or stretches), no dark frame around it */
+.dk-app .ch-bubble.is-photo { padding: 3px; border-color: var(--c-line); background: var(--c-surface); color: var(--c-text); line-height: 0; }
+.dk-app .ch-row.is-mine .ch-bubble.is-photo { border-color: var(--c-line); background: var(--c-surface); color: var(--c-text); }
+.dk-app .ch-photo { display: block; min-width: 96px; min-height: 64px; border-radius: 6px; overflow: hidden; background: var(--c-subtle); }
+.dk-app .ch-photo img { display: block; width: auto; height: auto; max-width: 280px; max-height: 280px; min-width: 96px; border-radius: 6px; object-fit: contain; }
+.dk-app .ch-bubble.is-photo .ch-meta { padding: 3px 6px 1px; line-height: 1.4; }
+.dk-app .ch-row.is-mine .ch-bubble.is-photo .ch-meta { color: var(--c-faint); }
+.dk-app .dk-app .ch-bubble { min-width: 0; }
+.dk-app .ch-row .ch-bubble { max-width: min(72%, 520px); }
+/* A reply: the words replied to, above the message */
+.dk-app .ch-quote { margin: 0 0 5px; padding: 4px 8px; border-left: 3px solid var(--c-act); border-radius: 4px; background: rgba(127, 127, 127, .14); font-size: var(--fs-xs); line-height: 1.4; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The menu of a message: always opens next to it, over the list */
+.dk-app .ch-act-menu { min-width: 168px; padding: 4px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); box-shadow: var(--shadow-pop); color: var(--c-text); }
+.dk-app .ch-act-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dk-app .ch-act-menu button:hover { background: var(--c-hover); }
+.dk-app .ch-act-menu .is-danger { color: var(--c-bad); }
+.dk-app .ch-act-menu .ic { width: 16px; height: 16px; }
+.ic-reply { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 8V4l-7 7 7 7v-4c6 0 9 2 11 6 0-7-3-12-11-12z'/%3E%3C/svg%3E"); }
+.ic-copy { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='11' height='11' rx='2'/%3E%3Cpath d='M5 15V6a2 2 0 0 1 2-2h9'/%3E%3C/svg%3E"); }
+
+/* The side parts keep their width: the rail, the conversation list and the detail panel never grow or shrink with their content */
+.dk-app { grid-template-columns: 76px minmax(0, 1fr); }
+.dk-rail { box-sizing: border-box; width: 76px; min-width: 76px; max-width: 76px; scrollbar-width: none; }
+.dk-rail::-webkit-scrollbar { display: none; }
+.dk-rail-item { box-sizing: border-box; }
+.dk-pane { scrollbar-gutter: stable; }
+body.ch-body .dk-pane { scrollbar-gutter: auto; }
+.dk-app .ch-shell { grid-template-columns: 320px minmax(0, 1fr); }
+.dk-app .ch-side { width: 320px; min-width: 0; }
+.dk-split { grid-template-columns: minmax(0, 1fr) 360px; }
+
+/* ---------- group chats ---------- */
+.ch-newgroup { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
+.ch-pick-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.ch-pick-row:hover { background: var(--c-hover); }
+.ch-pick-row input[type=checkbox] { flex: none; width: 16px; height: 16px; margin: 0; }
+.ch-pick-row .ch-person-text { flex: 1; min-width: 0; }
+.ch-pick-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ch-pick-foot small { color: var(--c-muted); }
+.ch-rename { display: flex; gap: 8px; }
+.ch-rename input { flex: 1; min-width: 0; }
+.ch-info-count { font-size: var(--fs-sm); color: var(--c-muted); }
+.btn.is-danger { color: var(--c-bad); }
+
+/* ---------- update banner ---------- */
+.dk-update { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 16px; background: var(--c-act); color: var(--c-act-ink); border-bottom: 1px solid var(--c-line); font-size: var(--fs-sm); }
+.dk-update span { flex: 1; }
+
+/* ---------- shared pictures and shot cards ---------- */
+.dk-app .ch-bubble.is-photo { border: 1px solid var(--c-line); border-radius: 10px; box-shadow: none; }
+.dk-app .ch-photo, .dk-app .ch-photo img { border-radius: 8px; }
+.dk-app .ch-photo img { max-width: min(320px, 100%); max-height: 300px; background: var(--c-subtle); }
+.dk-app .ch-photo:hover img { filter: brightness(.96); }
+.dk-app .ch-shot { min-width: 260px; max-width: 340px; padding: 8px; gap: 12px; border-radius: 10px; border-color: var(--c-line); transition: border-color .12s, background .12s; }
+.dk-app .ch-shot:hover { background: var(--c-subtle); }
+.dk-app .ch-shot-thumb { width: 84px; height: 54px; border-radius: 6px; }
+.dk-app .ch-shot-text b { font-size: var(--fs-md, 14px); }
+.dk-app .ch-shot-open { font-size: 16px; }
+.dk-app .ch-file { border-radius: 10px; }
+.dk-app .ch-act-menu { box-shadow: 0 6px 20px rgba(0, 0, 0, .14); }
+
+/* the message menu: one anchor (chat.css sets bottom, base.css top: both made it collapse into a thin empty box) */
+.dk-app .ch-act-menu { top: auto; bottom: calc(100% + 2px); height: auto; width: max-content; overflow: visible; }
+.dk-app .ch-row:first-of-type .ch-act-menu { top: calc(100% + 2px); bottom: auto; }

@@ -1,3 +1,4 @@
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -150,6 +151,23 @@ class Jobs(unittest.TestCase):
         self.assertFalse(errors)
         self.assertEqual([(j.package, j.fix) for j in found], [(P, False), (P + '9', True)])
         self.assertTrue((self.dir / P / 'meta' / 'meta.json').is_file())
+
+    def test_review_download_with_website_named_zips_in_a_folder(self):
+        # the website's review download: 'Test/T006_<shot>.zip' and 'Test/T007_<shot>-repair.zip' in one ZIP
+        def inner(files):
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, 'w') as z:
+                for n, d in files.items():
+                    z.writestr(n, d)
+            return data.getvalue()
+        meta = json.dumps({'id': P})
+        self.zip({'Test/T006_' + P + '.zip': inner({'meta/meta.json': meta, 'target/original.mp4': b'v', 'model_3d/x.blend': b'b'}),
+                  'Test/T007_' + P + '9-repair.zip': inner({'meta/meta.json': meta.replace(P, P + '9'), 'target/original.mp4': b'v'})},
+                 'review-approved-2026-12-17.zip')
+        found, errors = jobs.load_all(self.dir)
+        self.assertFalse(errors)
+        self.assertEqual(sorted((j.package, j.fix) for j in found), [(P, False), (P + '9', True)])
+        self.assertTrue((self.dir / P / 'model_3d' / 'x.blend').is_file())
 
     def test_prefixed_zip_without_meta_still_says_why(self):
         self.zip({'target/original.mp4': b'v'}, f'T006_{P}.zip')

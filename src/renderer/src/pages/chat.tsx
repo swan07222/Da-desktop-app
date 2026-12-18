@@ -9,7 +9,7 @@ import { Shell } from '../areas/shell/Shell';
 import { ChatList, FoundRow, useSearch } from '../areas/chat/ChatList';
 import { Composer } from '../areas/chat/Composer';
 import { Messages } from '../areas/chat/Messages';
-import { forgetPeople, HideDialog, PeopleDialog, roleTag, usePeople } from '../areas/chat/dialogs';
+import { forgetPeople, GroupDialog, GroupInfoDialog, HideDialog, PeopleDialog, roleTag, usePeople } from '../areas/chat/dialogs';
 import { Face, peerOf, presence, ProjectFace, Typing } from '../areas/chat/parts';
 import { TOP } from '../areas/chat/Shots';
 import { CallButton } from '../areas/calls/CallLayer';
@@ -19,7 +19,7 @@ import {
 
 type Props = { me: string; admin: boolean; open: string };
 const NOTICES = 'notices';
-type Dlg = { kind: 'people' } | { kind: 'hide'; conv: Conv } | null;
+type Dlg = { kind: 'people' } | { kind: 'hide'; conv: Conv } | { kind: 'group' } | { kind: 'info'; conv: Conv } | { kind: 'invite'; conv: Conv } | null;
 
 /** Search inside the open conversation (the server's search, only this conversation's results) */
 function FindBar({ id, onPick, onClose }: { id: string; onPick: (seq: number) => void; onClose: () => void }) {
@@ -46,17 +46,18 @@ function FindBar({ id, onPick, onClose }: { id: string; onPick: (seq: number) =>
     );
 }
 
-function Head({ conv, me, onBack, onFind, onHide }: { conv: Conv | undefined; me: string; onBack: () => void; onFind: () => void; onHide: () => void }) {
+function Head({ conv, me, onBack, onFind, onHide, onInfo }: { conv: Conv | undefined; me: string; onBack: () => void; onFind: () => void; onHide: () => void; onInfo: () => void }) {
     const people = usePeople();
     const pinned = useChat((s) => Boolean(conv && s.pins.includes(conv.id)));
     const project = conv?.type === 'project';
-    const person = conv && !project ? people?.people.find((p) => p.id === peerOf(conv, me)) : undefined;
-    const sub = !conv ? '' : project ? t('page.chat.projectChannel', { n: conv.members.length })
+    const group = conv?.type === 'group';
+    const person = conv && !project && !group ? people?.people.find((p) => p.id === peerOf(conv, me)) : undefined;
+    const sub = !conv ? '' : group ? t('chat.dialogs.membersCount', { n: conv.members.length }) : project ? t('page.chat.projectChannel', { n: conv.members.length })
         : [roleTag(person), presence(conv.online, conv.lastSeen)].filter(Boolean).join(' · ');
     return (
         <header className="ch-head">
             <button className="ch-back" type="button" aria-label={t('page.chat.backToChats')} title={t('page.chat.backToChats')} onClick={onBack}><Ic name="arrow-left" /></button>
-            {conv && (project ? <ProjectFace /> : <Face id={peerOf(conv, me)} initials={conv.initials} photo={conv.photo} online={Boolean(conv.online)} />)}
+            {conv && (project ? <ProjectFace /> : <Face id={group ? conv.id : peerOf(conv, me)} initials={conv.initials} photo={conv.photo} online={Boolean(conv.online)} />)}
             <div className="ch-head-text">
                 <b>{conv?.title}</b>
                 <small>
@@ -64,11 +65,12 @@ function Head({ conv, me, onBack, onFind, onHide }: { conv: Conv | undefined; me
                     {project && conv?.projectUrl && <> · <a href={conv.projectUrl} target={TOP}>{t('page.chat.openProject')}</a></>}
                 </small>
             </div>
-            {conv && !project && <CallButton conversationId={conv.id} otherIsClient={Boolean(person?.groups.some((g) => g.kind === 'client'))} />}
+            {conv && !project && !group && <CallButton conversationId={conv.id} otherIsClient={Boolean(person?.groups.some((g) => g.kind === 'client'))} />}
             {conv && (
                 <Menu className="row-menu ch-head-menu" summaryClass="ch-head-more" label={t('common.moreActions')} title={t('common.moreActions')} summary="⋯">
                     {(close) => (
                         <div className="row-menu-list" role="menu">
+                            {group && <button type="button" role="menuitem" onClick={() => { close(); onInfo(); }}><Ic name="chat" />{t('chat.dialogs.groupInfo')}</button>}
                             <button type="button" role="menuitem" onClick={() => { close(); onFind(); }}><Ic name="search" />{t('page.chat.searchInConversation')}</button>
                             <button type="button" role="menuitem" onClick={() => { close(); togglePin(conv.id); }}><Ic name="pin" />{pinned ? t('chat.ChatList.unpin') : t('chat.ChatList.pin')}</button>
                             <button type="button" role="menuitem" className="is-danger" onClick={() => { close(); onHide(); }}><Ic name="eye-off" />{t('chat.dialogs.hideConversation')}</button>
@@ -85,6 +87,7 @@ export default function Chat({ me, admin, open }: Props) {
     const current = useChat((s) => s.current);
     const conv = useChat((s) => s.convs.find((c) => c.id === s.current));
     const notice = useChat((s) => s.notice);
+    const convs = useChat((s) => s.convs);
     const loaded = useChat((s) => Boolean(s.msgs[s.current]));
     const lastSeq = useChat((s) => { const l = s.msgs[s.current]; return l && l.length ? l[l.length - 1].seq : 0; });
     const connected = useConnected();
@@ -186,7 +189,7 @@ export default function Chat({ me, admin, open }: Props) {
                 )}
                 {current && (
                     <>
-                        <Head conv={conv} me={me} onBack={() => go('')} onFind={() => setFind(true)} onHide={() => conv && setDlg({ kind: 'hide', conv })} />
+                        <Head conv={conv} me={me} onBack={() => go('')} onFind={() => setFind(true)} onHide={() => conv && setDlg({ kind: 'hide', conv })} onInfo={() => conv && setDlg({ kind: 'info', conv })} />
                         {find && <FindBar id={current} onClose={() => setFind(false)} onPick={(seq) => void openConv(current, seq)} />}
                         <Messages key={current} id={current} me={me} title={conv?.title || ''} />
                     </>
@@ -195,7 +198,10 @@ export default function Chat({ me, admin, open }: Props) {
                 {current && <Composer key={`w${current}`} id={current} title={conv?.title || ''} />}
                 {drop && <div className="ch-drop">{t('page.chat.dropToAttachTheFile')}</div>}
             </section>
-            {dlg?.kind === 'people' && <PeopleDialog admin={admin} onClose={() => setDlg(null)} onPick={(id) => { setDlg(null); go(id); }} />}
+            {dlg?.kind === 'people' && <PeopleDialog admin={admin} onClose={() => setDlg(null)} onPick={(id) => { setDlg(null); go(id); }} onGroup={() => setDlg({ kind: 'group' })} />}
+            {dlg?.kind === 'group' && <GroupDialog onClose={() => setDlg(null)} onDone={(id) => { setDlg(null); go(id); }} />}
+            {dlg?.kind === 'invite' && <GroupDialog convId={dlg.conv.id} have={dlg.conv.members.map((m) => m.id)} onClose={() => setDlg(null)} onDone={() => { setDlg(null); toast(t('chat.dialogs.invited')); }} />}
+            {dlg?.kind === 'info' && <GroupInfoDialog conv={convs.find((c) => c.id === dlg.conv.id) || dlg.conv} me={me} onClose={() => setDlg(null)} onInvite={() => setDlg({ kind: 'invite', conv: dlg.conv })} onLeft={() => { setDlg(null); go(''); }} />}
             {dlg?.kind === 'hide' && (
                 <HideDialog conv={dlg.conv} onClose={() => setDlg(null)} onDone={() => {
                     setDlg(null);

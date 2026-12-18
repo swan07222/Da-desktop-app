@@ -6,7 +6,7 @@
 //     { org, taskId, url, mode }: 'fix' editable, 'review' read-only (src/main/review.js).
 // Opening asks first when Blender is open on another shot (never two Blenders), and says "Opening Blender…" until Studio runs.
 // A failure says the main process's own words ({ zh, en }); a sign-in gate (password, two-step) offers the website.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { call, on, type Transfer } from '../bridge';
 import { openOutside } from '../core/router';
 import { cx, Ic } from '../ui/bits';
@@ -70,10 +70,38 @@ export async function openInStudio(pkg: string, taskId: string, set: (s: string)
 
 type Out = { ok: boolean; package: string; kept?: boolean; zh?: string; en?: string };
 
+// Transfers that ended, by id: one can end before its starter learns its id (a shot already in Studio is linked and opened
+// at once), and the button would wait for an event that went by
+const finished = new Map<string, Transfer>();
+let keeping = false;
+function keepFinished() {
+    if (keeping) return;
+    keeping = true;
+    on('transfer', (x: Transfer) => {
+        if (x.state !== 'done' && x.state !== 'failed' && x.state !== 'stopped') return;
+        finished.set(x.id, x);
+        if (finished.size > 50) finished.delete(finished.keys().next().value as string);
+    });
+}
+
 /** One transfer of the main process (download into Studio, upload from Studio): its progress on the button */
 function useTransfer(set: (s: string) => void, prefix: () => string) {
-    const mine = useRef('');
-    useEffect(() => on('transfer', (x: Transfer) => {
+    keepFinished();
+    const handle = useRef<(x: Transfer) => void>(() => {});
+    // mine.current = id: this button follows that transfer (one that ended already is answered at once)
+    const mine = useMemo(() => {
+        let id = '';
+        return {
+            get current() { return id; },
+            set current(v: string) {
+                id = v;
+                const done = v ? finished.get(v) : undefined;
+                if (done) queueMicrotask(() => handle.current(done));
+            }
+        };
+    }, []);
+    useEffect(() => on('transfer', (x: Transfer) => handle.current(x)), []);
+    handle.current = (x: Transfer) => {
         if (!mine.current || x.id !== mine.current) return;
         if (x.state === 'queued') { set(w().queued); return; }
         if (x.state === 'running' || x.state === 'retry') { set(`${prefix()} ${x.pct || 0}%`); return; }
@@ -89,7 +117,7 @@ function useTransfer(set: (s: string) => void, prefix: () => string) {
         else if (x.result) { if (x.result.good || x.result.waiting) toast(x.result.waiting ? w().uploadChecking : w().uploadPassed); else toast.error(x.result.text || w().uploadRefused); }
         else if (x.state === 'done' && x.text) toast(x.text);
         void loadStudio();
-    }), [set, prefix]);
+    };
     return mine;
 }
 

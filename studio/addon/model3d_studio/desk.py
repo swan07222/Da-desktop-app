@@ -516,7 +516,8 @@ def dispatch(action, arg, context):
         flow._load(j.blend)
         flow.fit(context.scene, flow.facts)
         actors = [
-            dict(object=p.name, kind='standard' if p.kind == 'standard' else 'kept', **{'from': p.name})
+            # chosen by the tasker: these are not rebuilt when the shot opens again
+            dict(object=p.name, kind='standard' if p.kind == 'standard' else 'kept', **{'from': p.name}, **({} if p.kind == 'standard' else {'retained': True}))
             for p in people.find(people.scenedoc(flow.bundle), context.scene)
         ]
         j.save_state(people=actors)

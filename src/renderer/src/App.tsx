@@ -24,6 +24,21 @@ import { errorText } from './desk/errorText';
 const offlineShared = (): Shared => ({ lang: getLang(), path: location.pathname, testSite: false, me: null, nav: [], navGroup: '', navHit: false, chatUnread: 0 });
 setOfflineShared(offlineShared);
 
+/** A forced sign-out: nothing of the last account stays for the next one (what signOut() clears too) */
+async function forgetAccountState() {
+    const [{ forgetTeamNow }, { forgetReview }, { taskIndex, tasksDot }] = await Promise.all([import('./desk/teamNow'), import('./desk/review'), import('./desk/taskIndex')]);
+    forgetTeamNow(); forgetReview(); taskIndex.set({ org: '', rows: {} }); tasksDot.set(false);
+    await leaveCall();
+}
+
+/** Signed out: a call still running ends (the microphone off), and is not joined again at the next sign-in */
+export async function leaveCall() {
+    try {
+        const { calls } = await import('./areas/calls/callStore');
+        if (calls().get().active) await calls().leave();
+    } catch { /* no call */ }
+}
+
 let routerOn = false;
 function router() {
     if (routerOn) return;
@@ -134,7 +149,7 @@ export function App() {
         router();
         mirrorTransfers();
         const offs = [
-            on('signed-out', () => { first = null; session.set({ kind: 'offline', screen: 'studio' }); history.replaceState({ m3d: 1 }, '', '/desk/studio'); }),
+            on('signed-out', () => { first = null; void forgetAccountState(); session.set({ kind: 'offline', screen: 'studio' }); history.replaceState({ m3d: 1 }, '', '/desk/studio'); }),
             on('open', (d: { screen?: string; id?: string; taskId?: string; package?: string; next?: string }) => {
                 const online = session.get().kind === 'online';
                 // Blender closed on a task: back to that task, its next step ready (the Tasks screen picks it)

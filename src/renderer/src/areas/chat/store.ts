@@ -13,7 +13,7 @@ export type Conv = {
     id: string; type: string; title: string; initials: string; photo: string; members: Member[];
     seq: number; last: Last | null;
     unread: number; typing: string[]; peerRead: number;
-    online?: boolean; lastSeen?: string | null; projectId?: string; projectUrl?: string;
+    online?: boolean; lastSeen?: string | null; projectId?: string; projectUrl?: string; owner?: string;
 };
 type SystemInfo = { kind: 'delivery' | 'approved' | 'changes' | string; by?: string; note?: string; shot?: string; auto?: boolean; url: string };
 type MsgFile = { name: string; size: number; image: boolean; expired?: boolean };
@@ -28,7 +28,7 @@ export const isListed = (c: { type: string }) => c.type !== 'project';
 /** A shot as the reader may see it (GET /chat/api/shots) */
 export type Shot = { id: string; projectId: string; projectTitle: string; code: string; status: string; label: string; thumbnail: string | null; url: string };
 /** cid: made here once per message, sent again on a retry so the server keeps one copy */
-export type Pending = { key: number; conv: string; at: string; text: string; file: File | null; shots: Shot[]; progress: number; failed: boolean; cid: string; mentions?: string[] };
+export type Pending = { after?: number; key: number; conv: string; at: string; text: string; file: File | null; shots: Shot[]; progress: number; failed: boolean; cid: string; mentions?: string[] };
 export type Draft = { text: string; file: File | null; shots: Shot[] };
 /** The message being edited in the box; saved: what the box held before */
 type Editing = { conv: string; seq: number; saved: string };
@@ -106,8 +106,8 @@ function errorText(code: string, data?: unknown) {
 }
 /** Signed out: the whole window signs in (the chat may be in the corner's frame) and comes back to the page it was on */
 const signIn = () => {
-    const w = window.top ?? window;
-    w.location.href = `/login?next=${encodeURIComponent(w.location.pathname + w.location.search)}`;
+    // the main process says 'signed-out' and the window draws the sign-in; going to /login would show a "Not found" page
+    window.dispatchEvent(new Event('m3d:signed-out-hint'));
 };
 export function reason(err: unknown) {
     if (!(err instanceof ApiError)) return actionFailed();
@@ -139,6 +139,8 @@ export function setDraft(id: string, change: Partial<Draft>) {
     if (state().editing?.conv === id) return; // the text of a message being edited is not a draft
     try { if (draft.text) sessionStorage.setItem(draftKey(id), draft.text); else sessionStorage.removeItem(draftKey(id)); } catch { /* kept in memory only */ }
 }
+/** What is typed in a conversation's box now */
+export const draftText = (id: string) => state().drafts[id]?.text || '';
 export function useDraft(id: string) { return useChat((s) => s.drafts[id]) || NO_DRAFT; }
 export function stageFile(id: string, file: File | null) {
     if (file && file.size > MAX_FILE) { set({ notice: t('chat.store.fileIsTooLarge', { name: file.name }) }); return; }
@@ -228,6 +230,10 @@ export async function openConv(id: string, seq = 0) {
             list = merge(list, after.messages);
             more = d.hasMore;
         }
+        // the pages already loaded (older ones too) stay: a search hit among them is still there to scroll to
+        // only when the two touch: with a gap (many messages came while this chat was closed and not followed) the newest page
+        // replaces the old ones, so loading older ones fills the gap instead of leaving it unseen
+        if (!needOlder && have?.length && (!list.length || list[0].seq <= have[have.length - 1].seq + 1)) { list = merge(have, list); more = state().more[id] ?? more; }
         set({
             msgs: { ...state().msgs, [id]: list }, more: { ...state().more, [id]: more }, convs: withConv(d.conversation),
             ...(id === state().current ? { toEnd: state().toEnd + 1, opened: state().opened + 1 } : {})
@@ -441,7 +447,10 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
     const key = (keys += 1);
     const v = version(id);
     const shotIds = shots.map((s) => s.id);
-    set({ pending: [...state().pending, { key, conv: id, at: new Date().toISOString(), text, file, shots, progress: 0, failed: false, cid, mentions }], toEnd: state().toEnd + 1 });
+    // the newest message loaded when it was sent (none loaded yet: unknown, so no older message is taken for this one)
+    const loaded = state().msgs[id];
+    const after = loaded ? loaded.reduce((n, m) => Math.max(n, m.seq), 0) : undefined;
+    set({ pending: [...state().pending, { after, key, conv: id, at: new Date().toISOString(), text, file, shots, progress: 0, failed: false, cid, mentions }], toEnd: state().toEnd + 1 });
     const sent = (msg: Msg) => {
         const list = state().msgs[id] || [];
         // one got through: the connection is back
@@ -509,7 +518,11 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
  * A file sent by the main process itself: picked there (chat.sendFile), or a picture of Studio's window (chat.studioShot).
  * The message joins the list when it is in; a failure says the main process's words
  */
+const sendingBy = new Set<string>();
 export async function sendBy(id: string, channel: 'chat.sendFile' | 'chat.studioShot') {
+    // one picked file or screenshot at a time per conversation: a second click would send it twice
+    if (sendingBy.has(id)) return;
+    sendingBy.add(id);
     const cid = newCid();
     try {
         const d = await call<{ cancelled?: boolean; message?: Msg }>(channel, id, cid);
@@ -521,6 +534,8 @@ export async function sendBy(id: string, channel: 'chat.sendFile' | 'chat.studio
         }
     } catch (e) {
         if (id === state().current) set({ notice: bridgeWords(e as { zh?: string; en?: string }) || errorText(String((e as { message?: string })?.message || '')) });
+    } finally {
+        sendingBy.delete(id);
     }
 }
 

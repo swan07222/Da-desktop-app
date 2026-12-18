@@ -15,7 +15,7 @@ export type Channel =
     | 'site.visit' | 'site.call' | 'site.download'
     | 'work.toStudioAll' | 'work.size' | 'studio.matchTasks' | 'studio.link' | 'studio.askedUpload' | 'studio.updateCheck' | 'studio.updateFromSite' | 'chat.pin'
     | 'chat.studioShot' | 'meet.available' | 'auth.logoutCheck' | 'app.setLast' | 'app.setPcName' | 'app.setReportErrors' | 'app.reportError' | 'app.goBack'
-    | 'me.scores' | 'team.day' | 'team.dayCsv' | 'review.list';
+    | 'me.scores' | 'team.day' | 'team.dayCsv' | 'review.list' | 'app.setInCall';
 
 export type EventName = 'live' | 'live-state' | 'net' | 'unread' | 'transfer' | 'update' | 'signed-out' | 'open' | 'chat-file' | 'brief-sample' | 'studio' | 'studio-now'
     | 'team-now' | 'chat-list' | 'chat-messages' | 'studio-opening' | 'chat-mention';

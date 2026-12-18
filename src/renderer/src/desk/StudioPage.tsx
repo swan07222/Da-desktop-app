@@ -1,7 +1,7 @@
 // The Studio home: the shots on this PC and what to do with them (open in Studio, add from a USB stick or a shared folder, copy
 // to a USB stick), practice, the guide and the self-test. The same page signed out (the offline tasker) and signed in (next to
 // the workbench), where it also says what the team leader can see.
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { call, type NowShared, type StudioAdded, type StudioShot } from '../bridge';
 import { cx, Ic } from '../ui/bits';
 import { confirm, Modal, toast } from '../ui/overlay';
@@ -66,7 +66,8 @@ function UsbPicker({ pkg, onClose }: { pkg: string; onClose: () => void }) {
     const t = w();
     const [drives, setDrives] = useState<string[] | null>(null);
     const [busy, setBusy] = useState(false);
-    if (drives === null && !busy) void run(() => call<string[]>('studio.drives'), setBusy).then((d) => setDrives(d || []));
+    // biome-ignore lint/correctness/useExhaustiveDependencies: looks the drives up when the list is empty (first time, and "try again")
+    useEffect(() => { if (drives === null) void run(() => call<string[]>('studio.drives'), setBusy).then((d) => setDrives(d || [])); }, [drives]);
     const copy = async (drive: string) => {
         const out = await run(() => call<{ ok: boolean; done?: { package: string }[]; folder?: string; zh?: string; en?: string }>('studio.handIn', drive, pkg), setBusy);
         if (!out) return;
@@ -138,7 +139,7 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                         { label: t.selftest, icon: 'shield', disabled: !state?.python || busy, onClick: () => void tool('studio.selftest') },
                         { label: t.studioUpdate, icon: 'upload', disabled: !state?.python || busy || state?.running, onClick: () => void tool('studio.update') },
                         { label: t.goBack, icon: 'undo', disabled: !state?.python || busy || state?.running, onClick: () => void tool('studio.goBack') },
-                        { label: t.openFolder, icon: 'folder', onClick: () => void call('studio.folder', '') }
+                        { label: t.openFolder, icon: 'folder', onClick: () => void call('studio.folder', '').catch((e) => toast.error(errorText(e))) }
                     ]} />
                 </div>
             </header>

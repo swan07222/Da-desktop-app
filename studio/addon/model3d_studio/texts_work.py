@@ -21,7 +21,7 @@ TEXTS = {
     'ground': ('室外地面', 'Ground'), 'ramp': ('坡道', 'Ramp'), 'sofa': ('沙发', 'Sofa'), 'counter': ('柜台', 'Counter'), 'car': ('汽车', 'Car'), 'tree': ('树', 'Tree'),
     'make_room_about': ('在人物周围做地面和墙。相机前面不放墙。', 'Makes a floor and walls around the people. No wall in front of the camera.'), 'room_width': ('宽（米）', 'Width (m)'), 'room_depth': ('深（米）', 'Depth (m)'), 'room_height': ('高（米）', 'Height (m)'),
     'door': ('门', 'Door'), 'window': ('窗', 'Window'), 'thing_size': ('宽 {w} 米，深 {d} 米，高 {h} 米', '{w} m wide, {d} m deep, {h} m high'), 'turn_left': ('左转', 'Turn left'), 'turn_right': ('右转', 'Turn right'),
-    'thing_about': ('拖动大圆圈换地方，拖旁边的小圆圈转方向，拖顶角的小圆圈整体放大缩小，拖方块改一边的大小。', 'Drag the big circle to move it, the small one beside it to turn it, the small one at the top corner to scale it, a square to change one side.'), 'next_thing': ('添加别的物体', 'Add another thing'), 'hint_thing': ('点别的物体可以选它。按 Ctrl+Z 可以撤销。', 'Click another thing to choose it. Ctrl+Z goes back.'),
+    'thing_about': ('拖动红、绿、蓝箭头（X、Y、Z）沿一个方向移动；拖大圆圈放到别处的地面上，拖旁边的小圆圈转方向，拖顶角的小圆圈整体放大缩小，拖方块改一边的大小。', 'Drag the red, green or blue arrow (X, Y, Z) to slide it one way; the big circle to put it on another spot of the floor, the small one beside it to turn it, the small one at the top corner to scale it, a square to change one side.'), 'next_thing': ('添加别的物体', 'Add another thing'), 'hint_thing': ('点别的物体可以选它。按 Ctrl+Z 可以撤销。', 'Click another thing to choose it. Ctrl+Z goes back.'),
     'copy_thing': ('再放一个', 'Make a copy'), 'drop_thing': ('删除', 'Remove'),
     # camera
     'lines_1': ('1. 黄线：对准伸向远处的边，例如侧墙和地面的交线。', '1. Yellow lines: put them on edges that go away from you, such as the foot of a side wall.'),
@@ -89,6 +89,7 @@ TEXTS = {
     'did_thing_down': ('东西往下放了 {cm} 厘米，放在下面的面上。', 'The thing goes down {cm} cm onto the surface under it.'),
     'did_place_person': ('第 {frames} 帧的人物在地面上移动了 {cm} 厘米。', 'Frames {frames}: the person moves {cm} cm along the floor.'),
     'thing_moves': ('这个东西有动画或挂在别的东西上，不能这样移动。', 'This thing is animated or attached to something, so it cannot be moved this way.'),
+    'choose_thing_first': ('请先在画面里点选一个东西。', 'Click a thing in the picture first.'),
     'no_closed': ('这个东西不是封闭的模型，检查不会算它穿模。', 'This thing is not a closed model, so the check does not count clipping with it.'),
     'nothing_inside': ('现在没有穿模。', 'Nothing is inside it now.'),
     'too_deep': ('进得太深，自动移不开。请用圆圈手动改姿势，或者把东西挪开。', 'It goes in too deep to move out by itself. Change the pose with the circles, or move the thing.'),

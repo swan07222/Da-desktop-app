@@ -160,7 +160,24 @@ class M3DS_GT_handle(bpy.types.Gizmo):
     def _place(self):
         return self.matrix_basis.translation.xy, look.px(self.radius) * (1.3 if self.is_highlight else 1)
 
+    def _arrow(self):
+        """(start, tip, colour) of an X, Y or Z arrow on screen"""
+        (x, y), _ = self._place()
+        return Vector(self.origin), Vector((x, y)), AXIS_COLOURS[self.bone[-1]]
+
     def draw(self, context):
+        if self.bone.startswith('arrow:'):
+            start, tip, colour = self._arrow()
+            gpu.state.blend_set('ALPHA')
+            hot = self.is_highlight or self.held
+            way = (tip - start).normalized()
+            side = Vector((-way.y, way.x)) * look.px(7 if hot else 6)
+            back = tip - way * look.px(16 if hot else 14)
+            _line([start, back], (*colour, 1), look.px(4 if hot else 3))
+            _fill([tip, back + side, back - side], (*colour, 1))
+            _text(tip.x + way.x * look.px(8) - look.px(4), tip.y + way.y * look.px(8) - look.px(6), self.bone[-1].upper(), 13, (1, 1, 1, 1), (*[c * .5 for c in colour], .9))
+            gpu.state.blend_set('NONE')
+            return
         (x, y), r = self._place()
         gpu.state.blend_set('ALPHA')
         wm = context.window_manager
@@ -183,11 +200,20 @@ class M3DS_GT_handle(bpy.types.Gizmo):
         gpu.state.blend_set('NONE')
 
     def test_select(self, context, location):
+        if self.bone.startswith('arrow:'):          # the whole arrow, as in Blender
+            start, tip, _ = self._arrow()
+            p, d = Vector(location), tip - start
+            k = max(0, min(1, (p - start).dot(d) / max(d.length_squared, 1e-6)))
+            return 0 if (start + d * k - p).length <= look.px(8) and k > .15 else -1
         (x, y), r = self._place()
         return 0 if math.hypot(location[0] - x, location[1] - y) <= r + look.px(4) else -1
 
     def _start(self, context, xy):
         region, view = context.region, context.region_data
+        if self.bone.startswith('arrow:'):
+            from . import work
+            o = work.picked()
+            return AxisDrag(o, self.bone[-1], region, view, xy) if o else None
         if self.bone.startswith('line'):
             return LineDrag(self.bone, region, view, xy)
         if self.bone.startswith('thing'):
@@ -317,6 +343,99 @@ class ThingDrag:
             work.step('Change thing')
 
 
+AXIS_COLOURS = {'x': (.93, .25, .32), 'y': (.48, .8, .16), 'z': (.2, .52, .96)}     # Blender's own colours for X, Y and Z
+
+
+def middle_of(o):
+    """The middle of a thing in the room, where its arrows start"""
+    if o.type == 'MESH':
+        lo, hi = scene_tools.box_of(o)
+        return o.matrix_world @ ((lo + hi) / 2)
+    return o.matrix_world.translation.copy()
+
+
+class AxisDrag:
+    """Blender's X, Y and Z arrows: the thing slides along one axis of the room. A thing that moves by itself (the camera, a bag) has its
+    whole path moved ("Whole shot", the default), or only this frame and the ones next to it ("Near frames")"""
+
+    def __init__(self, o, axis, region, view, xy):
+        self.o, self.index, self.region, self.view = o, 'xyz'.index(axis), region, view
+        self.way = Vector([1.0 if i == self.index else 0.0 for i in range(3)])
+        self.centre = middle_of(o)
+        self.grip = self._along(xy)
+        self.by, self.moved = 0.0, False
+        scene = bpy.context.scene
+        self.frame = scene.frame_current
+        self.whole = bpy.context.window_manager.m3ds_span == 'whole'
+        self.keyed = [c for c in scene_tools.curves(o) if c.data_path == 'location' and c.array_index == self.index]
+        # how the keys were: every move is worked out from them again, so that cancelling (and dragging back) is exact
+        self.snap = [[(k.co.x, k.co.y, k.handle_left.x, k.handle_left.y, k.handle_right.x, k.handle_right.y) for k in c.keyframe_points] for c in self.keyed]
+        self.base = o.location[self.index]
+        self.added = []
+
+    def _along(self, xy):
+        eye, way = region_2d_to_origin_3d(self.region, self.view, xy), region_2d_to_vector_3d(self.region, self.view, xy)
+        n = way.cross(self.way).cross(way)
+        return (eye - self.centre).dot(n) / self.way.dot(n) if abs(self.way.dot(n)) > 1e-4 else 0.0
+
+    def _restore(self):
+        for c in self.added:                              # the key put in at this frame
+            for k in list(c.keyframe_points):
+                if abs(k.co.x - self.frame) < 1e-6:
+                    c.keyframe_points.remove(k)
+                    break
+        self.added = []
+        for c, keys in zip(self.keyed, self.snap):
+            for k, (x, y, lx, ly, rx, ry) in zip(c.keyframe_points, keys):
+                k.co.x, k.co.y, k.handle_left.x, k.handle_left.y, k.handle_right.x, k.handle_right.y = x, y, lx, ly, rx, ry
+
+    def _shift(self, metres):
+        """The thing is `metres` from where it was: its whole path moved, or (Near frames) only this frame, the keys within 12 frames of it by less and less"""
+        if not self.keyed:
+            self.o.location[self.index] = self.base + metres
+        else:
+            self._restore()
+            for c, keys in zip(self.keyed, self.snap):
+                here = c.evaluate(self.frame)
+                has = False
+                for k in c.keyframe_points:
+                    w = 1.0 if self.whole else max(0.0, 1 - abs(k.co.x - self.frame) / 12)
+                    has = has or abs(k.co.x - self.frame) < 1e-6
+                    k.co.y += metres * w
+                    k.handle_left.y += metres * w
+                    k.handle_right.y += metres * w
+                if not self.whole and not has and metres:
+                    c.keyframe_points.insert(self.frame, here + metres, options={'FAST'})
+                    self.added.append(c)
+                c.update()
+        scene = bpy.context.scene
+        scene.frame_set(scene.frame_current)          # a moved path shows at once
+
+    def move(self, xy, fine=False):
+        by = self._along(xy) - self.grip
+        by = by if fine else round(by / scene_tools.GRID) * scene_tools.GRID
+        if by != self.by:
+            self._shift(by)
+            self.by, self.moved = by, True
+
+    def cancel(self):
+        self._shift(0.0)
+        self.by = 0.0
+
+    def done(self):
+        from . import guard, work
+        if not (self.moved and self.by):
+            return
+        # keys that moved: never on a protected pose, and (Near frames) never across a cut
+        if self.keyed:
+            frames = [k.co.x for c in self.keyed for k in c.keyframe_points] + [self.frame]
+            first, last = (min(frames), max(frames)) if self.whole else (self.frame - 12, self.frame + 12)
+            if guard.conflict(int(first), int(last), cross=not self.whole):
+                self.cancel()
+                return work.tell('protected_motion')
+        work.step('Move ' + self.o.name + ' along ' + 'XYZ'[self.index])
+
+
 class LineDrag:
     """The end of a line, or a dot, that the camera is matched with"""
 
@@ -377,7 +496,8 @@ class M3DS_GGT_handles(_Handles, bpy.types.GizmoGroup):
 
     @classmethod
     def poll(cls, context):
-        return _free_hands() and context.window_manager.m3ds_tab == 'people' and person()[1] is not None
+        # only the standard rig: another rig has bones with the same names that are not at the body, so circles there mislead
+        return _free_hands() and context.window_manager.m3ds_tab == 'people' and pose_tools.is_standard(person()[1])
 
     def setup(self, context):
         self.handles = []
@@ -443,6 +563,38 @@ class M3DS_GGT_thing(_Handles, bpy.types.GizmoGroup):
                 if key == 'turn':
                     at = at + Vector((look.px(48), 0))
                 g.matrix_basis = Matrix.Translation((*at, 0))
+
+
+class M3DS_GGT_arrows(_Handles, bpy.types.GizmoGroup):
+    bl_idname = 'M3DS_GGT_arrows'
+    bl_label = 'X, Y and Z arrows'
+
+    @classmethod
+    def poll(cls, context):
+        from . import work
+        return _free_hands() and context.window_manager.m3ds_tab in ('room', 'camera') and work.picked() is not None
+
+    def setup(self, context):
+        self.handles = []
+        for axis in 'xyz':
+            self.add('arrow:' + axis, 8)
+
+    def draw_prepare(self, context):
+        from . import work
+        o = work.picked()
+        region, view = context.region, context.region_data
+        centre = middle_of(o) if o else None
+        start = location_3d_to_region_2d(region, view, centre) if centre is not None else None
+        for g in self.handles:
+            g.hide = True
+            if start is None:
+                continue
+            ahead = location_3d_to_region_2d(region, view, centre + Vector([.1 if 'xyz'[i] == g.bone[-1] else 0 for i in range(3)]))
+            if ahead is None or (ahead - start).length < 1:
+                continue                                # this axis points at the eye: no arrow to hold
+            g.origin = start
+            g.matrix_basis = Matrix.Translation((*(start + (ahead - start).normalized() * look.px(80)), 0))
+            g.hide = False
 
 
 class M3DS_GGT_lines(_Handles, bpy.types.GizmoGroup):
@@ -706,9 +858,11 @@ def back_to_camera():
     from . import ui
     wm = bpy.context.window_manager
     if wm.m3ds_view != 'camera':
-        wm.m3ds_view = 'camera'
+        wm.m3ds_view = 'camera'                      # its update goes through the camera
     else:
-        ui.through_camera(True)
+        ui.through_camera(True)                      # the tab says "camera" already but the view was turned by hand
+    for area in wm.windows[0].screen.areas:
+        area.tag_redraw()
 
 
 def _frame_text(scene):
@@ -1409,7 +1563,7 @@ def _draw_time():
     gpu.state.blend_set('NONE')
 
 
-classes = (M3DS_GT_handle, M3DS_GT_button, M3DS_GGT_handles, M3DS_GGT_thing, M3DS_GGT_lines, M3DS_GGT_view, M3DS_OT_overlay, M3DS_OT_problem, M3DS_OT_loop,
+classes = (M3DS_GT_handle, M3DS_GT_button, M3DS_GGT_handles, M3DS_GGT_thing, M3DS_GGT_arrows, M3DS_GGT_lines, M3DS_GGT_view, M3DS_OT_overlay, M3DS_OT_problem, M3DS_OT_loop,
            M3DS_OT_loop_stop, M3DS_OT_light, M3DS_OT_keys, M3DS_OT_range)
 _keymaps = []
 

@@ -5,7 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFile } = require('child_process');
 const { createNowShare } = require('./nowshare');
 
 function createStudioOpen(ctx) {
@@ -77,13 +77,17 @@ function createStudioOpen(ctx) {
         clearInterval(openingTimer);
         const since = Date.now();
         const openFile = path.join(studio.settings, 'open.json');
-        openingTimer = setInterval(() => {
+        let looking = false; // one look at a time: tasklist can take seconds on a busy PC
+        const timer = setInterval(async () => {
+            if (looking) return;
+            looking = true;
+            try {
             let ready = false;
             if (out && out.started && out.pid) {
-                if (!studio.running()) { clearInterval(openingTimer); send('studio-opening', { package: target, state: 'failed' }); return; }
+                if (!studio.running()) { clearInterval(timer); send('studio-opening', { package: target, state: 'failed' }); return; }
                 try {
                     // the window title is "N/A" until Blender's window is there
-                    const line = execFileSync('tasklist', ['/V', '/FI', `PID eq ${out.pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+                    const line = await new Promise((resolve, reject) => execFile('tasklist', ['/V', '/FI', `PID eq ${out.pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
                     const cells = line.trim().split('","');
                     ready = cells.length > 8 && !/^N\/A"?$/i.test(cells[cells.length - 1].replace(/"$/, ''));
                 } catch (_) { ready = false; }
@@ -91,9 +95,13 @@ function createStudioOpen(ctx) {
                 // Blender was open already: ready once Studio took the shot (it removes open.json)
                 ready = !target || !fs.existsSync(openFile);
             }
-            if (ready) { clearInterval(openingTimer); send('studio-opening', { package: target, state: 'ready' }); return; }
-            if (Date.now() - since > 180_000) { clearInterval(openingTimer); send('studio-opening', { package: target, state: 'slow' }); }
+            // another shot was opened while tasklist ran: this watcher is over and says nothing
+            if (timer !== openingTimer) { clearInterval(timer); return; }
+            if (ready) { clearInterval(timer); send('studio-opening', { package: target, state: 'ready' }); return; }
+            if (Date.now() - since > 180_000) { clearInterval(timer); send('studio-opening', { package: target, state: 'slow' }); }
+            } finally { looking = false; }
         }, 1500);
+        openingTimer = timer;
     }
 
     /** Studio's now.json changed (studio.watch): kept, shared, sent to the window */

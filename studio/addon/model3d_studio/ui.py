@@ -497,7 +497,26 @@ class M3DS_OT_play(Told, bpy.types.Operator):
     bl_idname, bl_label, bl_options = 'm3ds.play', 'Play', {'INTERNAL'}
 
     def execute(self, context):
-        return bpy.ops.screen.animation_play()
+        # Play or stop, from whichever strip the button is in: the timeline is the one that plays, and every strip is drawn again so
+        # the button's words (Play / Stop) follow at once, also when the playing stops by itself
+        window = context.window_manager.windows[0]
+        area = look.areas(window).get('time')
+        region = next((r for r in area.regions if r.type == 'WINDOW'), None) if area else None
+        try:
+            if region:
+                with context.temp_override(window=window, area=area, region=region):
+                    if window.screen.is_animation_playing:
+                        bpy.ops.screen.animation_cancel(restore_frame=False)
+                    else:
+                        bpy.ops.screen.animation_play()
+            elif window.screen.is_animation_playing:
+                bpy.ops.screen.animation_cancel(restore_frame=False)
+            else:
+                bpy.ops.screen.animation_play()
+        finally:
+            for a in window.screen.areas:
+                a.tag_redraw()
+        return {'FINISHED'}
 
 
 def unblock_text(why):
@@ -583,6 +602,8 @@ def through_camera(on):
         return
     view = area.spaces.active.region_3d
     if on:
+        if bpy.context.scene.camera is None:
+            return
         view.view_perspective = 'CAMERA'
         region = next(r for r in area.regions if r.type == 'WINDOW')
         with bpy.context.temp_override(window=bpy.context.window_manager.windows[0], area=area, region=region):
@@ -1353,7 +1374,7 @@ def related(cards_):
 def coordinator_text(m, card, also=()):
     """One problem in words for the coordinator, in both languages, with the tool's own words: pasted into a message, nothing is typed by hand"""
     v = flow.bundle.version
-    lines = [f"Model3D Studio {v.get('tool', '')} / checker {v.get('qc', '')}"]
+    lines = [f"延边天科 Studio {v.get('tool', '')} / checker {v.get('qc', '')}"]
     if flow.job:
         lines.append(f'Shot: {flow.job.package}')
     lines += [f'Problem: {card.id}', f'EN: {card.title[1]} - {card.text[1]}', f'ZH: {card.title[0]} - {card.text[0]}']
@@ -1534,7 +1555,9 @@ def checking(layout, context, m):
         paragraph(box, context, t('starting_about'), inset=20)
     box.label(text=t('time_passed', time=f"{p['seconds'] // 60}:{p['seconds'] % 60:02d}"), translate=False)
     if p['stage'] == 'render' and p.get('eta'):
-        layout.label(text=pick(['预计剩余', 'Estimated remaining']) + f" ~{p['eta']} s", translate=False)
+        eta = int(p['eta'])
+        left = f'{eta} s' if eta < 90 else pick([f'{round(eta / 60)} 分钟', f'{round(eta / 60)} min'])
+        layout.label(text=pick(['预计剩余 ', 'About ']) + left + pick(['', ' left']), translate=False)
     if p['kind'] in ('open', 'check', 'quick', 'fix', 'import', 'frame'):
         paragraph(layout, context, t('cancel_safe'))
         if flow.cancelling():

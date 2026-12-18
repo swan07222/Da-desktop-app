@@ -57,8 +57,8 @@ export function ReviewPage() {
                                             onClick={() => openOutside(`${x.desk === 'team' ? '/team/review' : '/reviewer'}/tasks/${encodeURIComponent(x.taskId)}`)}>
                                             <Ic name="link" />{t.website}
                                         </button>
-                                        {x.file && <StudioButton org="" taskId={x.taskId} code={x.code} url={x.url} mode="review" />}
-                                        {x.file && <StudioButton org="" taskId={x.taskId} code={x.code} url={x.url} mode="fix" />}
+                                        {x.file && <StudioButton org={x.org} taskId={x.taskId} code={x.code} url={x.url} mode="review" />}
+                                        {x.file && <StudioButton org={x.org} taskId={x.taskId} code={x.code} url={x.url} mode="fix" />}
                                     </td>
                                 </tr>
                             ))}

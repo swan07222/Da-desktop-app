@@ -100,6 +100,10 @@ def story():
         yield .4
         picture('1-to-hand-in')
         press('m3ds.hand_in', root=str(stick) + '\\', package='')
+        for _ in range(300):                # copied in a thread (flow.hand_in): wait until it is done
+            if flow.handing() is None and not flow._handing:
+                break
+            yield .1
         expect('the ZIP is on the stick, checked', (stick / U.HAND_IN / first['zip'].name).read_bytes() == first['zip'].read_bytes())
         expect('handed in leaves the list', all(u['package'] != first['package'] for u in m.uploads) and m.handed, m.handed)
         yield .4
@@ -139,24 +143,37 @@ def story():
         return
     yield from ready()
     yield .8
-    expect('shot open', m.step == 2 and flow.job is not None, m.trouble, m.lacks)
+    for _ in range(100):                    # a shot (not the practice) goes on by itself to its problems: the landing timer
+        if m.practice or (m.step == 3 and flow._landing is None and m.progress is None):
+            break
+        yield .2
+    yield from ready()
+    expect('shot open', m.step >= 2 and flow.job is not None, m.trouble, m.lacks)
     if flow.job is None:
         return
     s = bpy.context.scene
     say('scene', s.frame_start, s.frame_end, s.render.resolution_x, s.render.resolution_y, s.render.fps, s.render.fps_base, 'video', flow.facts)
-    say('people', [(p.object, p.kind, p.name) for p in m.people], 'ready', m.ready)
+    say('people', [(p.object, p.kind, p.name) for p in m.people], 'ready', m.ready, 'step', m.step)
     expect('nothing undone before Prepare', all(p.object in bpy.data.objects for p in m.people))
     expect('through the camera', look.areas()['view'].spaces.active.region_3d.view_perspective == 'CAMERA')
-    picture('2-prepare')
-    for i, p in enumerate(m.people):
-        press('m3ds.ask', n=i)
-        wm.m3ds_who = f'Person {i + 1}'
-        yield .5
-        picture(f'2-named-{i + 1}')
-    yield 1.5
-    expect('names kept with the job', (flow.job.state.get('links') or {}) == m.names(), m.names())
-    # the main button of Prepare finds what is left to fix first (a quick check, or the last full one when it still holds)
-    press('m3ds.do', what='begin_work')
+    if m.practice:
+        picture('2-prepare')
+        for i, p in enumerate(m.people):
+            press('m3ds.ask', n=i)
+            wm.m3ds_who = f'Person {i + 1}'
+            yield .5
+            picture(f'2-named-{i + 1}')
+        yield 1.5
+        expect('names kept with the job', (flow.job.state.get('links') or {}) == m.names(), m.names())
+        # the main button of Prepare finds what is left to fix first (a quick check, or the last full one when it still holds)
+        press('m3ds.do', what='begin_work')
+    else:
+        expect('every person can be posed', all(p.kind != 'kept' for p in m.people), [(p.object, p.kind) for p in m.people],
+               [(x.get('off'), x.get('far')) for x in flow.job.state.get('people') or []])
+        expect('every person named without asking',m.all_named() and not m.same_names(), m.names())
+        expect('Identify skipped: on Fix', m.step == 3, m.step, m.lacks)
+        yield 1.5
+        expect('names kept with the job', (flow.job.state.get('links') or {}) == m.names(), flow.job.state.get('links'), m.names())
     yield from ready()
     yield .6
     expect('problems shown first', m.showing_cards and (m.quick is not None or m.result is not None) and m.trouble is None, m.step, m.trouble, [(c.level, c.id) for c in m.cards])
@@ -234,7 +251,14 @@ def story():
         with bpy.data.libraries.load(str(copy)) as (held, _):
             expect('video not in the file', not any(n.startswith(flow.VIDEO) for n in held.images), held.images)
     if stop_at == 'work':
-        for tab, drawer in [('people','precision'),('people','contact'),('people','time'),('camera','framing'),('room','surface')]:
+        # the people tools pose a person on the standard rig; a kept person has them greyed out, so they are tried on one that is not
+        from model3d_studio import pose_tools
+        posable = next((i for i, p in enumerate(m.people) if pose_tools.is_standard(pic.rig_of(bpy.data.objects.get(p.object)))), None)
+        if posable is not None:
+            press('m3ds.ask', n=posable)
+        say('person for the tools', posable)
+        drawers = [('people','precision'),('people','contact')] if posable is not None else []
+        for tab, drawer in [*drawers, ('people','time'),('camera','framing'),('room','surface')]:
             wm.m3ds_tab = tab
             press('m3ds.desk', action='drawer', arg=drawer)
             yield .55
@@ -258,6 +282,7 @@ def story():
             if drawer == 'contact':
                 press('m3ds.desk', action='measure')
                 expect('both feet measured', set(m.measure) == set('LR'), m.trouble)
+        yield from arrows(wm, s, m)
         wm.m3ds_tab = 'people'
         m.drawer = ''
         if m.practice:
@@ -308,6 +333,68 @@ def story():
         press('m3ds.card', n=i, open='')
         yield .4
         picture(f'4-card-{i + 1}')
+
+
+def arrows(wm, s, m):
+    """Blender's X, Y and Z arrows: a thing of the starter file chosen from People, then the camera, each moved along one axis"""
+    from model3d_studio import scene_tools as ST, work as W, work_buttons as WB
+    from bpy_extras.view3d_utils import location_3d_to_region_2d
+    wm.m3ds_tab = 'people'
+    wm.m3ds_view = 'free'
+    yield .8
+    area = look.areas()['view']
+    region = next(r for r in area.regions if r.type == 'WINDOW')
+    view = area.spaces.active.region_3d
+
+    def shown(o):
+        at = location_3d_to_region_2d(region, view, pic.middle_of(o))
+        return at is not None and 100 < at.x < region.width - 100 and 100 < at.y < region.height - 100
+    things = [o for o in s.objects if o.type == 'MESH' and ST.draggable(o) and not o.name.startswith(('ground', 'M3DS'))]
+    thing = next((o for o in things if shown(o)), things[0] if things else None)
+    if thing is None:
+        say('no thing of the starter file in this shot: only the camera is moved')
+    else:
+        WB.choose(thing)
+        expect('a click on it from People opens Room on it', wm.m3ds_tab == 'room' and W.picked() == thing, wm.m3ds_tab, m.thing, thing.name)
+        expect('it is outlined', thing.select_get())
+    space = area.spaces.active
+    expect('the floor grid and the X and Y lines show', space.overlay.show_floor and space.overlay.show_axis_x and space.overlay.show_axis_y)
+    yield .5
+    picture('3-arrows-thing')
+    for o, axis in ((thing, 'x'), (s.camera, 'z')):
+        if o is None:
+            continue
+        if o == s.camera:
+            wm.m3ds_tab = 'camera'
+            yield .5
+            expect('Camera: the arrows hold the camera', W.picked() == s.camera, W.picked())
+            picture('3-arrows-camera')
+        before, keyed = o.matrix_world.translation.copy(), bool(ST.curves(o))
+        start = location_3d_to_region_2d(region, view, pic.middle_of(o))
+        ahead = location_3d_to_region_2d(region, view, pic.middle_of(o) + Vector([.5 if a == axis else 0 for a in 'xyz']))
+        if start is None or ahead is None:
+            say('arrow off screen', o.name, axis)
+            continue
+        drag = pic.AxisDrag(o, axis, region, view, tuple(start))
+        drag.move(tuple(ahead))
+        drag.done()
+        moved = o.matrix_world.translation - before
+        i = 'xyz'.index(axis)
+        expect(f'{o.name} moved along {axis.upper()} only', abs(moved[i]) > .2 and all(abs(moved[k]) < 1e-4 for k in range(3) if k != i), tuple(round(v, 3) for v in moved), 'keyed' if keyed else '')
+        if keyed:
+            other = s.frame_end if s.frame_current != s.frame_end else s.frame_start
+            now = s.frame_current
+            s.frame_set(other)
+            at_other = o.matrix_world.translation.copy()
+            drag.cancel()
+            s.frame_set(other)
+            expect('its whole path moved, the movement kept', abs((at_other - o.matrix_world.translation)[i] - moved[i]) < 1e-3)
+            s.frame_set(now)
+        else:
+            drag.cancel()
+        expect('undone', (o.matrix_world.translation - before).length < 1e-4)
+    wm.m3ds_view = 'camera'
+    yield .4
 
 
 def edit(wm, s, m):

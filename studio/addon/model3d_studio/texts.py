@@ -8,7 +8,7 @@ language = 'zh'
 LANGUAGES = {'zh': '中文', 'en': 'English'}
 
 TEXTS = {
-    'product': ('Model3D Studio', 'Model3D Studio'),
+    'product': ('延边天科 Studio', '延边天科 Studio'),
     'step_1': ('选择', 'Choose'), 'step_2': ('识别', 'Identify'), 'step_3': ('修改', 'Fix'), 'step_4': ('完成', 'Finish'),
     'finding_n': ('问题 {n} / {of}', 'Issue {n} of {of}'),
     'related_notes': ('相关提示 {n} 条，见详情', 'Related notes in Details ({n})'),
@@ -146,7 +146,7 @@ TEXTS = {
     'check_work': ('检查我的工作', 'Check my work'),
     'room_about': ('选一个物体，再点地面放下。', 'Choose a thing, then click on the floor.'),
     'floor': ('地面', 'Floor'), 'wall': ('墙', 'Wall'), 'box': ('方块', 'Box'), 'stairs': ('楼梯', 'Stairs'), 'table': ('桌子', 'Table'), 'chair': ('椅子', 'Chair'), 'bed': ('床', 'Bed'), 'more': ('更多…', 'More…'), 'make_room': ('做一个房间', 'Make a room'),
-    'camera_about': ('让地面和墙的线对齐原片。', 'Line up the floor and walls with the video.'), 'match_lines': ('用线对齐', 'Match with lines'), 'move_camera': ('移动相机', 'Move camera'), 'save_camera': ('保存相机', 'Save camera'),
+    'camera_about': ('让地面和墙的线对齐原片。在自由视角里拖红、绿、蓝箭头（X、Y、Z）可以移动相机，它的整条路线一起移动。', 'Line up the floor and walls with the video. In Free view, drag the red, green or blue arrow (X, Y, Z) to move the camera; its whole path moves with it.'), 'match_lines': ('用线对齐', 'Match with lines'), 'move_camera': ('移动相机', 'Move camera'), 'save_camera': ('保存相机', 'Save camera'),
     # 4 check
     'not_checked': ('还没有检查', 'Not checked yet'), 'not_checked_about': ('检查会渲染每一帧，需要几分钟。', 'The check draws every frame. It takes a few minutes.'),
     'was_cancelled': ('检查已取消，没有新结果。', 'The check was cancelled. There is no new result.'), 'stale': ('检查后又有改动。下面是旧的结果。', 'The work changed after this check. These are the old results.'),

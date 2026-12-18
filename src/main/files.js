@@ -30,8 +30,19 @@ async function headHash(file) {
 
 /** A name Windows accepts for a file (the site's names may hold characters it does not) */
 function safeName(name, fallback = 'file') {
-    const clean = String(name || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/[. ]+$/, '').trim().slice(0, 180);
-    return clean || fallback;
+    // cut first, then trim: a cut may end in a dot or a space again, which Windows drops from the name
+    const clean = String(name || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim().slice(0, 180).replace(/[. ]+$/, '').trim();
+    // Windows treats these as devices (con.txt, nul, com1 ...): the write would go nowhere
+    return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(clean) ? `_${clean}` : clean || fallback;
+}
+
+/**
+ * The part file of a download: its name and a short hash of the site address it comes from, so two files of the same name
+ * (two chats' "image.png") never write or resume the same part
+ */
+function partPath(dir, name, urlPath) {
+    const tag = require('crypto').createHash('sha256').update(String(urlPath || '')).digest('hex').slice(0, 10);
+    return path.join(dir, `${name}.${tag}.part`);
 }
 
 /** dir/name, or dir/name (1).ext … when that file is there already */
@@ -59,14 +70,15 @@ const retryable = (status) => status === 0 || status === 408 || status === 429 |
  * comes; resumes it after a drop (the site serves Range for stored files; a ZIP made on the fly starts again).
  * onProgress(received, total); onVersion(v): the site's X-M3D-Version. Resolves with the saved file's path; throws Stopped or ApiError
  */
-async function download(api, { path: urlPath, dir, name = '', fallbackName = 'download', signal, onProgress = () => {}, onRetry = () => {}, onName = () => {}, onVersion = () => {}, wait = sleep, sha256 = '' }) {
+async function download(api, { path: urlPath, dir, name = '', fallbackName = 'download', signal, onProgress = () => {}, onRetry = () => {}, onName = () => {}, onPart = () => {}, onVersion = () => {}, wait = sleep, sha256 = '' }) {
     // the whole file's SHA-256, when the caller knows it or the site says it (X-Content-SHA256, Repr-Digest or Digest):
     // checked once it is all on disk, and a file that differs is removed
     let expect = /^[0-9a-f]{64}$/i.test(String(sha256)) ? String(sha256).toLowerCase() : '';
-    let part = name ? path.join(dir, `${safeName(name)}.part`) : '';
+    let part = name ? partPath(dir, safeName(name), urlPath) : '';
     let finalName = name ? safeName(name) : '';
     let have = 0;
     if (part) {
+        onPart(part);
         try { have = (await fsp.stat(part)).size; } catch (_) { have = 0; }
     }
     let tries = 0;
@@ -87,9 +99,14 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
         }
         let failed = r ? 0 : -1;
         if (r && r.status === 416 && have > 0) {
-            // all of it is on disk already
             signal?.removeEventListener('abort', stop);
-            break;
+            // all of it is on disk already: only believed when a checksum will confirm it. Otherwise the part may belong to
+            // another (longer) file with the same name: start again from nothing
+            if (expect) break;
+            try { await r.arrayBuffer(); } catch (_) { /* gone */ }
+            await fsp.rm(part, { force: true }).catch(() => {});
+            have = 0;
+            continue;
         }
         if (r && r.status !== 200 && r.status !== 206) {
             signal?.removeEventListener('abort', stop);
@@ -107,13 +124,28 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
             const version = String(r.headers.get('x-m3d-version') || '').trim();
             if (/^[\w.:-]{1,60}$/.test(version)) onVersion(version);
             if (!finalName) finalName = safeName(dispositionName(r.headers.get('content-disposition')), safeName(fallbackName, 'download'));
-            if (!part) { part = path.join(dir, `${finalName}.part`); onName(finalName); }
+            if (!part) { part = partPath(dir, finalName, urlPath); onName(finalName); onPart(part); }
             const resumed = r.status === 206;
             if (!resumed) have = 0;
+            // a 206 must go on from exactly where the part ends: anything else would stitch two pieces wrongly
+            const start = /^\s*bytes\s+(\d+)-/i.exec(r.headers.get('content-range') || '');
+            if (resumed && (!start || Number(start[1]) !== have)) {
+                signal?.removeEventListener('abort', stop);
+                try { await r.body?.cancel(); } catch (_) { /* gone */ }
+                await fsp.rm(part, { force: true }).catch(() => {});
+                have = 0;
+                continue;
+            }
             const length = Number(r.headers.get('content-length')) || 0;
             const range = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || '');
             const total = range ? Number(range[1]) : length ? have + length : 0;
-            const fh = await fsp.open(part, resumed ? 'a' : 'w');
+            let fh;
+            try { fh = await fsp.open(part, resumed ? 'a' : 'w'); } catch (e) {
+                // antivirus or a lock on the file: a plain error, and the answer is not left half read
+                signal?.removeEventListener('abort', stop);
+                try { await r.body?.cancel(); } catch (_) { /* gone */ }
+                throw new ApiError(500, 'file-write', `Could not write ${path.basename(part)}: ${e && e.code ? e.code : 'error'}`);
+            }
             let idle = null;
             const kick = () => { clearTimeout(idle); idle = setTimeout(stop, IDLE_MS); };
             try {
@@ -229,6 +261,9 @@ async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fie
             onBack: () => on.back?.(),
             onRetry: (seconds) => on.retry?.(seconds)
         });
+        // Studio may have saved the shot again while it was sending: the pieces would then be from two versions
+        const now = await fh.stat();
+        if (now.size !== stat.size || Math.floor(now.mtimeMs) !== Math.floor(stat.mtimeMs)) throw new ApiError(409, 'file-changed', 'The ZIP changed while it was being sent. Check the shot again and upload it again.');
     } finally {
         await fh.close();
     }
@@ -243,4 +278,4 @@ function finishVerdict(end) {
     return { waiting, good };
 }
 
-module.exports = { download, digestOf, fileSha256, uploadResult, headHash, safeName, freePath, dispositionName, finishVerdict, Stopped, PieceError, ZIP_RE };
+module.exports = { download, partPath, digestOf, fileSha256, uploadResult, headHash, safeName, freePath, dispositionName, finishVerdict, Stopped, PieceError, ZIP_RE };

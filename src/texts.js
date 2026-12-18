@@ -4,30 +4,30 @@
 // The window's words are in src/renderer/src/i18n.ts.
 const TEXTS = {
     zh: {
-        open: '打开 Model3D', checkUpdates: '检查更新', startAtLogin: '开机启动', quit: '退出',
+        open: '打开 延边天科', checkUpdates: '检查更新', startAtLogin: '开机启动', quit: '退出',
         unread: (n) => `${n} 条未读消息`, restartUpdate: '重启以安装更新',
-        updateReady: '新版本已下载', updateReadyBody: (v) => `Model3D ${v} 将在下次启动时安装。`,
-        updateRequired: '需要更新', updateRequiredBody: (v) => `此版本已不再受支持，正在安装 Model3D ${v}。`,
+        updateReady: '新版本已下载', updateReadyBody: (v) => `延边天科 ${v} 将在下次启动时安装。`,
+        updateRequired: '需要更新', updateRequiredBody: (v) => `此版本已不再受支持，正在安装 延边天科 ${v}。`,
         downloaded: '下载完成', downloadFailed: '下载失败', uploaded: '上传完成', uploadFailed: '上传失败',
-        stillRunning: 'Model3D 仍在后台运行', stillRunningBody: '新消息会在这里提醒您。右键托盘图标可退出。',
+        stillRunning: '延边天科 仍在后台运行', stillRunningBody: '新消息会在这里提醒您。右键托盘图标可退出。',
         newNotice: '新通知', newMessage: '新消息', file: '文件', chooseFolder: '选择保存位置', chooseZip: '选择做好的 ZIP 交付包',
         chooseFile: '选择文件', zip: 'ZIP 文件', allFiles: '所有文件',
         chooseShots: '选择镜头文件夹', chooseShotZips: '选择镜头 ZIP', chooseStudioUpdate: '选择 Studio 更新包 (studio-update-x.y.z.zip)',
-        studioSetup: '正在安装 Model3D Studio…', studioSetupFailed: 'Model3D Studio 安装失败', toStudio: '已下载到 Studio', toStudioFailed: '下载到 Studio 失败',
+        studioSetup: '正在安装 延边天科 Studio…', studioSetupFailed: '延边天科 Studio 安装失败', toStudio: '已下载到 Studio', toStudioFailed: '下载到 Studio 失败',
         offlineTasker: '离线模式', online: '在线', offline: '网站连不上', transfers: (n) => `${n} 个传输中`, studioOpen: 'Studio 已打开',
         quitAnyway: '仍然退出', keepRunning: '继续在后台运行', quitWhileMoving: (n) => `还有 ${n} 个下载或上传没有完成。现在退出，下次登录时下载会接着进行，上传需要重新开始。`
     },
     en: {
-        open: 'Open Model3D', checkUpdates: 'Check for updates', startAtLogin: 'Start with Windows', quit: 'Quit',
+        open: 'Open 延边天科', checkUpdates: 'Check for updates', startAtLogin: 'Start with Windows', quit: 'Quit',
         unread: (n) => `${n} unread message${n === 1 ? '' : 's'}`, restartUpdate: 'Restart to update',
-        updateReady: 'Update downloaded', updateReadyBody: (v) => `Model3D ${v} installs the next time it starts.`,
-        updateRequired: 'Update required', updateRequiredBody: (v) => `This version is no longer supported. Installing Model3D ${v}.`,
+        updateReady: 'Update downloaded', updateReadyBody: (v) => `延边天科 ${v} installs the next time it starts.`,
+        updateRequired: 'Update required', updateRequiredBody: (v) => `This version is no longer supported. Installing 延边天科 ${v}.`,
         downloaded: 'Download complete', downloadFailed: 'Download failed', uploaded: 'Upload complete', uploadFailed: 'Upload failed',
-        stillRunning: 'Model3D is still running', stillRunningBody: 'New messages show here. Right-click the tray icon to quit.',
+        stillRunning: '延边天科 is still running', stillRunningBody: 'New messages show here. Right-click the tray icon to quit.',
         newNotice: 'New notice', newMessage: 'New message', file: 'File', chooseFolder: 'Choose where to save', chooseZip: 'Choose the finished ZIP pack',
         chooseFile: 'Choose a file', zip: 'ZIP files', allFiles: 'All files',
         chooseShots: 'Choose shot folders', chooseShotZips: 'Choose shot ZIPs', chooseStudioUpdate: 'Choose the Studio update (studio-update-x.y.z.zip)',
-        studioSetup: 'Setting up Model3D Studio…', studioSetupFailed: 'Model3D Studio could not be set up', toStudio: 'Downloaded to Studio', toStudioFailed: 'Download to Studio failed',
+        studioSetup: 'Setting up 延边天科 Studio…', studioSetupFailed: '延边天科 Studio could not be set up', toStudio: 'Downloaded to Studio', toStudioFailed: 'Download to Studio failed',
         offlineTasker: 'Offline mode', online: 'Online', offline: 'Site unreachable', transfers: (n) => `${n} transfer${n === 1 ? '' : 's'} running`, studioOpen: 'Studio open',
         quitAnyway: 'Quit anyway', keepRunning: 'Keep running', quitWhileMoving: (n) => `${n} download${n === 1 ? '' : 's'} or upload${n === 1 ? '' : 's'} not finished. If you quit now, downloads carry on at the next sign-in; uploads start again.`
     }

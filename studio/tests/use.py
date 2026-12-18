@@ -65,10 +65,16 @@ def prepare(tool, ns):
     for dest in (folder / 'start.blend', folder / 'work' / (folder.name + '.blend')):
         shutil.copyfile(app / 'sample/start.blend', dest)
     if ns.shot != 'practice':
-        shot = (build / 'jobs' / ns.shot).resolve()
-        if not shot.is_dir() or shot.parent != (build / 'jobs').resolve() or shot.name != ns.shot:
+        jobs = Path(ns.jobs).resolve() if ns.jobs else (build / 'jobs').resolve()
+        shot = (jobs / ns.shot).resolve()
+        if not shot.is_dir() or shot.parent != jobs or shot.name != ns.shot:
             raise ValueError('Expected the name of one shot folder')
-        shutil.copytree(shot, tool / 'jobs' / shot.name, symlinks=True)
+        if ns.fresh:                     # as it came: the starter file and the video, none of the work (a shot never opened)
+            (tool / 'jobs' / shot.name).mkdir(parents=True)
+            shutil.copyfile(shot / 'start.blend', tool / 'jobs' / shot.name / 'start.blend')
+            shutil.copytree(shot / 'target', tool / 'jobs' / shot.name / 'target')
+        else:
+            shutil.copytree(shot, tool / 'jobs' / shot.name, symlinks=True)
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
@@ -79,6 +85,8 @@ if __name__ == '__main__':
     ap.add_argument('--size', default='1366x768')
     ap.add_argument('--lang', default='en')
     ap.add_argument('--built', action='store_true', help='use the built folder as it is (the add-on in it may be older than the source)')
+    ap.add_argument('--fresh', action='store_true', help='copy only the starter file and the video of the shot: opened for the first time')
+    ap.add_argument('--jobs', default='', help='the jobs folder to take the shot from (copied, never changed); default: the built folder\'s')
     ns = ap.parse_args()
     out = Path(ns.out).resolve()
     out.mkdir(parents=True, exist_ok=True)

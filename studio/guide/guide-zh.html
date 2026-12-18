@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Model3D 离线工具 使用指南</title>
+<title>延边天科 Studio 使用指南</title>
 <style>
 body { font: 16px/1.6 "Microsoft YaHei", "Segoe UI", sans-serif; margin: 0; background: #f4f4f2; color: #222; }
 main { max-width: 980px; margin: 0 auto; padding: 24px 20px 60px; }
@@ -9,7 +9,7 @@ nav a, .other { color: #2d6fd2; margin-right: 14px; } figure { margin: 18px 0 26
 img { width: 100%; height: auto; border: 1px solid #ccc; border-radius: 4px; display: block; }
 figcaption, p { margin: 8px 0; max-width: 46em; }
 </style></head><body><main>
-<h1>Model3D 离线工具 使用指南</h1><p>工具版本 0.7.0 · <a class="other" href="guide-en.html">English</a></p>
+<h1>延边天科 Studio 使用指南</h1><p>工具版本 0.7.5 · <a class="other" href="guide-en.html">English</a></p>
 <nav><a href="#s0">开始之前</a><a href="#s1">1 选择</a><a href="#s2">2 识别</a><a href="#s3">要改的地方</a><a href="#s4">3 修改</a><a href="#s5">4 完成</a><a href="#s6">帮助</a><a href="#s7">常见问题</a></nav>
 <h2 id="s0">开始之前</h2>
 <p>把整个工具文件夹放在短路径，例如 D:\Model3D，至少留 5 GB 空间。不需要联网，也不需要管理员权限。</p>
@@ -18,8 +18,8 @@ figcaption, p { margin: 8px 0; max-width: 46em; }
 <h2 id="s1">1 选择</h2>
 <figure><img src="pics/zh-1-choose.jpg" alt="" loading="lazy"><figcaption>右边列出你的镜头和进度。最上面的彩色横条总是告诉你现在该做什么。第一次使用时可以先做五分钟练习：要按的按钮会变成蓝色，带一只小手。返修的镜头会显示审核员的要求。</figcaption></figure>
 <h2 id="s2">2 识别</h2>
-<figure><img src="pics/zh-2-question.jpg" alt="" loading="lazy"><figcaption>工具自动检查画面尺寸和速度、原片、相机、地面和人物。描边的人是谁？在下面写出他在原片里的样子，例如“穿红大衣的男人”。</figcaption></figure>
-<figure><img src="pics/zh-2-answered.jpg" alt="" loading="lazy"><figcaption>每个人都写好后，点“保存并查找问题”。</figcaption></figure>
+<figure><img src="pics/zh-2-question.jpg" alt="" loading="lazy"><figcaption>工具自动检查画面尺寸和速度、原片、相机、地面和人物。每个人按颜色自动起名，例如“red person”（红色人物），然后直接进入“修改”。只有缺少相机或地面等时才会停在这一步。你也可以在这里改名，例如“穿红大衣的男人”。</figcaption></figure>
+<figure><img src="pics/zh-2-answered.jpg" alt="" loading="lazy"><figcaption>如果是你自己回到这一步，点“保存并查找问题”回到“修改”。任何人物都可以：由部件组成的人物，或带其他工具骨骼的人物（Rigify、Mixamo、Unreal、Biped、VRoid、Daz），都会重建到工具自己的骨骼上，可以用圆圈改姿势。原来的文件保存为 before-preparation.blend。</figcaption></figure>
 <h2 id="s3">要改的地方</h2>
 <figure><img src="pics/zh-3-found-first.jpg" alt="" loading="lazy"><figcaption>镜头大部分已经做好，所以工具先在几秒钟内找出还要改的地方。每个问题一张卡片：蓝色按钮是安全的修改，会先给你预览；“带我去看”跳到那一帧并放大问题的位置，那里会闪黄色的圈（“看整个画面”可以缩回）。同一处的其他提醒写在同一张卡片里。返修的镜头，审核员的要求也显示在这里。</figcaption></figure>
 <h2 id="s4">3 修改</h2>
@@ -35,7 +35,7 @@ figcaption, p { margin: 8px 0; max-width: 46em; }
 <figure><img src="pics/zh-tools-framing.jpg" alt="" loading="lazy"><figcaption>先锁定相机，检查多个人物是否偏向同一方向。用划像查看当前帧。匹配相机时要先解锁并检查开头、当前帧和结尾。</figcaption></figure>
 <figure><img src="pics/zh-04-pose-sit.jpg" alt="" loading="lazy"><figcaption>“常用姿势”里有站、坐、走、跑等现成的姿势，选一个再拖动圆圈改细节。</figcaption></figure>
 <figure><img src="pics/zh-06-preview.jpg" alt="" loading="lazy"><figcaption>“脚贴地面”等改动会先给你预览：对照原片，满意就点“保留”，不满意点“不要”。只改说明里写的帧。</figcaption></figure>
-<figure><img src="pics/zh-08-room.jpg" alt="" loading="lazy"><figcaption>在“场景”里选一个物体，再点地面放下。“做一个房间”可以一次做好地面和墙。</figcaption></figure>
+<figure><img src="pics/zh-08-room.jpg" alt="" loading="lazy"><figcaption>点画面里的任何物体，比如墙、门或椅子，即使在“人物”里也会打开“场景”并选中它。像 Blender 一样拖红、绿、蓝箭头（X、Y、Z）沿一个方向移动，或者点地面把它放过去。在“相机”里，自由视角中的箭头可以移动相机，它的整条路线一起移动。地面上的网格和红、绿线是 Blender 的 X 和 Y。“做一个房间”可以一次做好地面和墙。</figcaption></figure>
 <figure><img src="pics/zh-09-lines.jpg" alt="" loading="lazy"><figcaption>在“相机”里用线对齐：把黄线、蓝线和圆点拖到原片里对应的位置，再点“按这些线放相机”。</figcaption></figure>
 <figure><img src="pics/zh-10-earlier.jpg" alt="" loading="lazy"><figcaption>“以前的版本”可以回到较早保存的工作。现在的工作会先存成一个版本，不会丢。</figcaption></figure>
 <figure><img src="pics/zh-3-work.jpg" alt="" loading="lazy"><figcaption>“快速检查”几秒钟就能找出悬空、穿地面和跳动，不用渲染。完整检查前先用它。</figcaption></figure>

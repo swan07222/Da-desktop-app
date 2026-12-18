@@ -1,6 +1,6 @@
 // One-click translation of a chat message (main process chat.translate → the site's translator), and the "always translate"
 // setting (Settings): messages not in my language are translated as they appear. The original stays; the translation is under it.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { call } from '../bridge';
 import { getLang } from '../core/i18n';
 import { createStore, useStore } from '../core/store';
@@ -22,21 +22,27 @@ const cache = new Map<string, string>();
 
 export function Translate({ conv, seq, text }: { conv: string; seq: number; text: string }) {
     const auto = useStore(autoTranslate);
-    const key = `${conv}:${seq}:${getLang()}`;
+    // the text is part of the key: an edited message is translated again, not shown with the old translation
+    const key = `${conv}:${seq}:${getLang()}:${text}`;
     const [out, setOut] = useState(cache.get(key) || '');
+    useEffect(() => { setOut(cache.get(key) || ''); setErr(''); }, [key]);
     const [busy, setBusy] = useState(false);
     const [err, setErr] = useState('');
+    // the text shown now: an answer for an older text (edited meanwhile) is kept for that text, not shown for this one
+    const current = useRef(key);
+    current.current = key;
     const run = async () => {
-        if (busy || out) return;
+        if (busy || cache.get(key)) return;
+        const asked = key;
         setBusy(true);
         setErr('');
         try {
             const r = await call<{ text?: string; data?: { text?: string } }>('chat.translate', conv, seq, getLang());
             const t = r?.text ?? r?.data?.text ?? '';
-            cache.set(key, t);
-            setOut(t);
+            cache.set(asked, t);
+            if (current.current === asked) setOut(t);
         } catch (e) {
-            setErr(said(e as { zh?: string; en?: string }) || w().translateFailed);
+            if (current.current === asked) setErr(said(e as { zh?: string; en?: string }) || w().translateFailed);
         } finally { setBusy(false); }
     };
     // biome-ignore lint/correctness/useExhaustiveDependencies: once per message, when the setting is on

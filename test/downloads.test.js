@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const { createApi } = require('../src/main/api');
-const { download } = require('../src/main/files');
+const { download, partPath } = require('../src/main/files');
 const { sitePath } = require('../src/rules');
 
 const ACCOUNT = { id: 'a1', status: 'active', roles: ['tasker_online'], orgId: 'g' };
@@ -93,7 +93,7 @@ test('a download resumes from the part on disk (Range)', async (t) => {
     const api = appFor(site);
     const dir = tmp(t);
     await api.login('a@x.test', 'pw');
-    fs.writeFileSync(path.join(dir, 'brief.pdf.part'), 'brief');
+    fs.writeFileSync(partPath(dir, 'brief.pdf', '/briefs/b1/file/docs/0?dl=1'), 'brief');
     const file = await download(api, { path: '/briefs/b1/file/docs/0?dl=1', dir, name: 'brief.pdf' });
     assert.equal(fs.readFileSync(file, 'utf8'), 'brief bytes');
     assert.equal(site.seen.at(-1).path, '/briefs/b1/file/docs/0?dl=1');

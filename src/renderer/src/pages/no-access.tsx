@@ -11,9 +11,9 @@ export default function NoAccess({ area, active, viewOnly, superOnly }: { area: 
                     {active ? (
                         <>
                             <p>{superOnly ? t('page.no-access.superOnly') : viewOnly ? t('page.no-access.adminViewOnly') : t('page.no-access.ifYouNeedAccessMessage')}</p>
-                            <div className="ac-actions"><a className="btn btn-primary" href="/start">{t('page.no-access.goToMyWorkspaces')}</a><a className="btn" href="/chat">{t('page.no-access.messageAnAdmin')}</a></div>
+                            <div className="ac-actions"><a className="btn btn-primary" href="/desk/studio">{t('page.no-access.goToMyWorkspaces')}</a><a className="btn" href="/chat">{t('page.no-access.messageAnAdmin')}</a></div>
                         </>
-                    ) : <p>{t('page.no-access.yourAccountIsntActiveYet')} <a href="/start">{t('page.no-access.seeStatus')}</a></p>}
+                    ) : <p>{t('page.no-access.yourAccountIsntActiveYet')} <a href="/desk/studio">{t('page.no-access.seeStatus')}</a></p>}
                 </section>
             </main>
         </Shell>

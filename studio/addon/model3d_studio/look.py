@@ -264,7 +264,7 @@ def _view(space):
     space.shading.show_cavity = not _light
     o = space.overlay
     o.show_cursor = o.show_relationship_lines = o.show_object_origins = o.show_text = o.show_extras = o.show_bones = False
-    o.show_floor = o.show_axis_x = o.show_axis_y = False
+    o.show_floor = o.show_axis_x = o.show_axis_y = True        # Blender's floor grid and its red X and green Y lines, to move things by
     o.show_outline_selected = True
 
 

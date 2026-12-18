@@ -21,7 +21,7 @@ export function OfflineTop({ screen }: { screen: string }) {
     return (
         <header className="site-bar shell-top is-solo dk-top">
             <Brand href="/desk/studio" className="top-brand" />
-            <nav className="dk-top-nav" aria-label="Model3D">
+            <nav className="dk-top-nav" aria-label="延边天科">
                 <a className={cx('dk-top-link', screen === 'studio' && 'is-on')} href="/desk/studio" aria-current={screen === 'studio' ? 'page' : undefined}><Ic name="cube" />{t.studio}</a>
                 <a className={cx('dk-top-link', screen === 'settings' && 'is-on')} href="/desk/settings" aria-current={screen === 'settings' ? 'page' : undefined}><Ic name="sliders" />{t.settings}</a>
             </nav>
@@ -36,7 +36,9 @@ export function OfflineTop({ screen }: { screen: string }) {
 
 function Frame({ children }: { children: ReactNode }) {
     const { me } = useShared();
-    return me ? <Shell>{children}</Shell> : <>{children}</>;
+    const ses = useStore(session);
+    // the rail shows whenever someone is signed in, even when the page object was made before the account was known
+    return me || ses.kind === 'online' ? <Shell>{children}</Shell> : <>{children}</>;
 }
 
 export function DeskStudio() {

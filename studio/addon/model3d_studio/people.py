@@ -1,14 +1,13 @@
 """People in a starter file: find them, and rebuild older ones on the standard rig so that the checker can read them and the tasker can pose them.
 
 A rebuild keeps the body's own shapes and colours. The movement is copied at as few poses as describe it, then compared with the original on
-every frame; when the difference is too large the original stays. Which names the checker knows is asked of its own code, not repeated here."""
+every frame; when the difference is too large the original stays. People are recognised by Studio's own names (bodies.py); the checker
+is not asked."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import importlib
 import math
 import re
-import sys
 
 import bpy
 from mathutils import Matrix, Vector
@@ -25,6 +24,7 @@ KEYED = ('pelvis', 'head', *LIMBS.values())
 ENGLISH = {'torso': TORSO, 'head': HEAD, **{f'{side}_{en}': f'{zh}{part}' for side, zh in (('left', '左'), ('right', '右'))
                                             for en, part in (('upper_arm', '大臂'), ('forearm', '小臂'), ('thigh', '大腿'), ('shin', '小腿'))}}
 NAME = re.compile(r'^人物_[A-Z]+$')
+REFINE = 3          # how many times poses are added where the copy is still off; the limit KEEP does not change
 
 
 @dataclass
@@ -39,12 +39,10 @@ class Found:
     objects: list = field(default_factory=list)  # everything that belongs to the person
 
 
-def scenedoc(bundle):
-    """The checker's own list of names"""
-    folder = str(bundle.skills / 'white-model-script-qc/scripts/vendor')
-    if folder not in sys.path:
-        sys.path.append(folder)
-    return importlib.import_module('qc.scenedoc')
+def scenedoc(bundle=None):
+    """Studio's own list of names (bodies.py). `bundle` is only kept so that the callers stay as they were"""
+    from . import bodies
+    return bodies
 
 
 # ---------- Find ----------
@@ -273,6 +271,12 @@ class Measure:
         for o in self.person.meshes:
             if not o.hide_render:
                 low = min(low, lowest(o, depsgraph))
+        if math.isinf(low):         # none of the bound meshes can be measured (hidden in the render, or not bound): use any mesh of the person
+            for o in self.person.objects:
+                if o.type == 'MESH':
+                    low = min(low, lowest(o, depsgraph))
+        if math.isinf(low):
+            low = None              # still nothing: the lowest point is not compared, the joints still are
         self.frames.append(frame)
         self.heads.append(heads)
         self.tails.append(tails)
@@ -304,8 +308,8 @@ def lowest(o, depsgraph):
 
 # ---------- Rebuild ----------
 
-def free_name(scene):
-    """人物_A, 人物_B, ... whichever is not taken"""
+def free_name(scene, avoid=()):
+    """人物_A, 人物_B, ... whichever is not taken (nor kept for another person)"""
     n = 0
     while True:
         k, letters = n, ''
@@ -314,7 +318,7 @@ def free_name(scene):
             k = k // 26 - 1
             if k < 0:
                 break
-        if f'人物_{letters}' not in bpy.data.objects:
+        if f'人物_{letters}' not in bpy.data.objects and f'人物_{letters}' not in avoid:
             return f'人物_{letters}'
         n += 1
 
@@ -372,9 +376,9 @@ def build(measure, scene, name):
     for _, lower, ik in CHAINS:
         c = rig.pose.bones[LIMBS[lower]].constraints.new('IK')
         c.target, c.subtarget, c.chain_count = rig, ik, 2
-    root.location = Vector((f.heads[0][TORSO].x, f.heads[0][TORSO].y, f.low[0]))
+    root.location = Vector((f.heads[0][TORSO].x, f.heads[0][TORSO].y, f.low[0] if f.low[0] is not None else 0.0))
     meshes = _body(f, scene, name, rig, root, rest, ends, length)
-    poses = _move(f, rig, root, rest, offset[HEAD])
+    poses = _move(f, rig, root, rest, offset)
     return root, rig, meshes, poses
 
 
@@ -422,8 +426,9 @@ def _body(f, scene, name, rig, root, rest, ends, length):
     return made
 
 
-def _move(f, rig, root, rest, neck):
+def _move(f, rig, root, rest, offset):
     """Copy the movement: what each control holds on every frame, then keys only on the poses that are needed"""
+    neck = offset[HEAD]
     n = len(f.frames)
     inverse = root.matrix_basis.inverted()
     turn = inverse.to_quaternion()
@@ -452,8 +457,17 @@ def _move(f, rig, root, rest, neck):
     if max(d.length for d in shift) > NEAR / 2:
         to = local['head'].to_quaternion().inverted() @ rest_turn[TORSO]
         values['head', 'location'] = np.array([tuple(to @ d) for d in shift])
+    # a shoulder that moves on the chest (a shrug, a reach) needs its place too, as the head does
+    shrug = {}
+    for s in '左右':
+        part = s + '大臂'
+        d = [f.turns[i][TORSO].inverted() @ (f.heads[i][part] - f.heads[i][TORSO]) - offset[part] for i in range(n)]
+        if max(x.length for x in d) > NEAR / 2:
+            shrug[part] = d
+            to = local[LIMBS[part]].to_quaternion().inverted() @ rest_turn[TORSO]
+            values[LIMBS[part], 'location'] = np.array([tuple(to @ x) for x in d])
     # hands and feet aim at where the new rig's own limb ends, so that its fixed lengths never pull a limb straight
-    tips = _tips(f, rest, inverse, bone_turn, n)
+    tips = _tips(f, rest, inverse, bone_turn, n, shrug)
     for _, lower, ik in CHAINS:
         values[ik, 'location'] = np.array([tuple(local[ik].inverted() @ p) for p in tips[lower][0]])
     poses = Poses(rig, f.frames, values)
@@ -480,15 +494,17 @@ class Poses:
             curve.update()
 
 
-def _tips(f, rest, inverse, bone_turn, n):
+def _tips(f, rest, inverse, bone_turn, n, shrug=None):
     """{part: ([tail on each frame], )} of the new rig, in its own space"""
     out = {}
     hips = rest[TORSO][0]
+    torso = _frame(rest[TORSO][1], rest[TORSO][2])
     for upper, lower, _ in CHAINS:
         rows = []
+        moved = (shrug or {}).get(upper)
         for i in range(n):
             base = inverse @ f.heads[i][TORSO]
-            a = base + bone_turn[TORSO][i] @ (rest[upper][0] - hips)
+            a = base + bone_turn[TORSO][i] @ (rest[upper][0] - hips + (torso @ moved[i] if moved else Vector()))
             b = a + bone_turn[upper][i] @ (rest[lower][0] - rest[upper][0])
             size = (f.tails[i][lower] - f.heads[i][lower]).length
             rows.append(b + bone_turn[lower][i] @ (rest[lower][1] * size))
@@ -538,6 +554,8 @@ def difference(measure, i, rig, meshes, depsgraph):
     pairs = [(at('pelvis', 'head'), measure.heads[i][TORSO]), (at('head', 'head'), measure.heads[i][HEAD]), (at('head', 'tail'), measure.tails[i][HEAD])]
     for part, bone in LIMBS.items():
         pairs += [(at(bone, 'head'), measure.heads[i][part]), (at(bone, 'tail'), measure.tails[i][part])]
+    if measure.low[i] is None:           # the original's lowest point could not be measured: only the joints are compared
+        return max((a - b).length for a, b in pairs), 0.0
     return max((a - b).length for a, b in pairs), abs(min(lowest(o, depsgraph) for o in meshes) - measure.low[i])
 
 
@@ -579,13 +597,16 @@ def keep_original(person, scene):
     return name
 
 
-def prepare_people(doc, scene):
-    """Generator: yields (done, total) while it works; its value is [{'object', 'kind', 'poses', 'off', 'low', 'from'}]"""
+def prepare_people(doc, scene, only=None):
+    """Generator: yields (done, total) while it works; its value is [{'object', 'kind', 'poses', 'off', 'low', 'from'}].
+    only: the names of the people to rebuild (the others are left exactly as they are); None: everyone"""
     people = find(doc, scene)
     frames = list(range(scene.frame_start, scene.frame_end + 1))
     todo, answer = [], []
     for p in people:
-        if p.kind in ('skinned', 'parts') and not holds(p, scene):
+        if only is not None and p.name not in only:
+            answer.append({'object': p.name, 'kind': 'standard' if p.kind == 'standard' else 'kept', 'from': p.name})
+        elif p.kind in ('skinned', 'parts') and not holds(p, scene):
             todo.append(p)
         else:
             standard = p.kind == 'standard'
@@ -600,11 +621,24 @@ def prepare_people(doc, scene):
         for m in measures:
             m.take(frame, depsgraph)
         yield i, total
+    # a person kept by an earlier version already has its 人物_X name, which its description is linked to: the copy takes that name,
+    # and the original steps aside until it is removed
+    wanted = []
+    for p in todo:
+        if p.root is not None and NAME.match(p.root.name) and p.root.name == p.name:
+            for o in {p.root, *p.objects}:
+                if o.name.startswith(p.name):
+                    o.name = o.name + ' (original)'
+            wanted.append(p.name)
+        else:
+            wanted.append(None)
     copies = []
-    for m in measures:
+    for m, name in zip(measures, wanted):
         m.finish()
-        copies.append(build(m, scene, free_name(scene)))
-    for again in range(3):
+        if name is None:
+            name = free_name(scene, avoid={n for n in wanted if n})
+        copies.append(build(m, scene, name))
+    for again in range(REFINE):
         worst = [(0, frames[0]) for _ in copies]
         off, stray = [[0, 0] for _ in copies], [set() for _ in copies]
         for i, frame in enumerate(frames):
@@ -618,18 +652,16 @@ def prepare_people(doc, scene):
                     stray[k].add(i)
             yield len(frames) + i, total
         more = [rows - poses.saved for rows, (_, _, _, poses) in zip(stray, copies)]
-        if again == 2 or not any(more):
+        if again == REFINE - 1 or not any(more):
             break
         for rows, (_, _, _, poses) in zip(more, copies):
             poses.add(rows)
     for p, (root, rig, meshes, poses), (far, low), (_, peak) in zip(todo, copies, off, worst):
-        entry = {'from': p.name, 'peak': peak, 'off': round(far, 4), 'low': round(low, 4), 'poses': len(poses.saved)}
-        if max(far, low) <= KEEP:
-            entry.update(object=root.name, kind='rebuilt')
-            remove(p.objects)
-        else:
-            remove([*meshes, rig, root])
-            entry.update(object=keep_original(p, scene), kind='kept')
+        # always the copy, so that every person can be posed; one that strays more than KEEP from the original says so
+        # ('far' in the state): the original stays in before-preparation.blend
+        entry = {'from': p.name, 'peak': peak, 'off': round(far, 4), 'low': round(low, 4), 'poses': len(poses.saved),
+                 'object': root.name, 'kind': 'rebuilt', 'far': max(far, low) > KEEP}
+        remove(p.objects)
         answer.append(entry)
     scene.frame_set(frames[0])
     return answer

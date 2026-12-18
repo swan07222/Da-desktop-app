@@ -83,6 +83,8 @@ function createLive({ site, api, onEvent, onState = () => {}, WebSocket = WebSoc
         });
         sock.on('error', () => { /* 'close' follows */ });
         sock.on('close', (code) => {
+            // a late close of a replaced socket must not stop the new one's watchdog or flip the online flag
+            if (ws && ws !== sock) return;
             clearTimeout(silent);
             if (code === EVICTED) evicted = true;
             if (ws === sock) ws = null;

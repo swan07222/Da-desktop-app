@@ -23,14 +23,16 @@
         "clients": "Clients",
         "others": "Others",
         "direct": "Direct messages",
-        "messages": "Messages"
+        "messages": "Messages",
+        "groups": "Groups"
       },
       "noChatsMatch": "No chats match that name",
       "searching": "Searching…",
       "searchFailed": "Search did not work. Try again.",
       "noMessagesMatch": "No messages match",
       "moreResults": "More results",
-      "suggestWho": "Not sure who to ask? Start here:"
+      "suggestWho": "Not sure who to ask? Start here:",
+      "systemGroup": "Group"
     },
     "Composer": {
       "attach": "Attach",
@@ -70,7 +72,14 @@
       "sayHello": "Say hello to {name}",
       "helloHint": "Write a message, or start with one of these:",
       "discard": "Discard",
-      "discardUnsentQ": "Discard this message? It was not sent."
+      "discardUnsentQ": "Discard this message? It was not sent.",
+      "reply": "Reply",
+      "copy": "Copy",
+      "copied": "Copied",
+      "deleteForMe": "Delete for me",
+      "deleteForMeQ": "Remove this message from your view? Other people still see it.",
+      "replyingTo": "Replying to {name}",
+      "recallHint": "Recall removes it for everyone. You can edit or recall for 10 minutes after sending."
     },
     "dialogs": {
       "addPeople": "Add people",
@@ -88,7 +97,23 @@
       "hideConversation": "Hide conversation",
       "hideConversationQ": "Hide this conversation?",
       "hideHint": "Hides it only for you; the other person still sees it. It comes back if a new message arrives.",
-      "couldNotHide": "Could not hide the conversation. Try again."
+      "couldNotHide": "Could not hide the conversation. Try again.",
+      "newGroup": "New group chat",
+      "inviteToGroup": "Invite to group",
+      "groupName": "Group name",
+      "groupNameHint": "For example: Scene 3 crew",
+      "pickedCount": "{n} selected",
+      "invite": "Invite",
+      "createGroup": "Create group",
+      "groupInfo": "Group info",
+      "rename": "Rename",
+      "membersCount": "{n} members",
+      "you": "you",
+      "groupOwner": "Group owner",
+      "remove": "Remove",
+      "leaveGroup": "Leave group",
+      "invitePeople": "Invite people",
+      "invited": "Invitation sent"
     },
     "parts": {
       "today": "Today",

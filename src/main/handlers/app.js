@@ -15,7 +15,7 @@ module.exports = (ctx) => {
             if (ctx.win && !ctx.win.isDestroyed() && ctx.win.isVisible() && ctx.win.isFocused()) return false;
             if (ctx.win && !ctx.win.isDestroyed()) ctx.win.flashFrame(true);
             if (!notifyOn() || !Notification.isSupported()) return false;
-            const n = new Notification({ title: str(title, 120) || 'Model3D', body: str(body, 200), icon: icon() });
+            const n = new Notification({ title: str(title, 120) || '延边天科', body: str(body, 200), icon: icon() });
             n.on('click', () => { if (ctx.win && !ctx.win.isDestroyed()) { ctx.win.show(); ctx.win.focus(); } });
             n.show();
             return true;
@@ -38,7 +38,10 @@ module.exports = (ctx) => {
         },
         /** pressed in Settings: signed out, the one request the app makes */
         'app.checkUpdate': async () => (ctx.updates ? ctx.updates.check(true) : null),
-        'app.installUpdate': () => { if (ctx.updates && ctx.updates.ready()) { ctx.quitting = true; return ctx.updates.install(); } return false; },
+        // install() sets quitting itself (beforeInstall) only when it really installs: a busy app keeps hiding to the tray
+        'app.installUpdate': () => (ctx.updates && ctx.updates.ready() ? ctx.updates.install() : false),
+        /** The window is in a call (or not): an update never restarts the app under a call */
+        'app.setInCall': (on) => { ctx.inCall = on === true; return true; },
         'app.openExternal': (url) => {
             const href = externalUrl(url, settings.site());
             need(href, 'not a web address');

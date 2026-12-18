@@ -471,7 +471,7 @@ function MicCheck() {
     const stop = useRef<() => void>(() => {});
     const starting = useRef(false);
     const gone = useRef(false);
-    useEffect(() => () => { gone.current = true; stop.current(); }, []);
+    useEffect(() => { gone.current = false; return () => { gone.current = true; stop.current(); }; }, []);
     const start = async () => {
         if (starting.current) return; // a second click before the browser answers: one microphone stream only
         starting.current = true;

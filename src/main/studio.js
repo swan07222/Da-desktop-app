@@ -1,6 +1,6 @@
 'use strict';
 
-// Model3D Studio inside the app (MERGE.md): the Blender add-on where shots are fixed and checked, carried by the installer in
+// 延边天科 Studio inside the app (MERGE.md): the Blender add-on where shots are fixed and checked, carried by the installer in
 // resources/studio/app and set up in Documents\Model3D Studio (jobs, finished, tmp, help, models, app). The app and Studio talk
 // through files only: the shots in jobs/ (and jobs/<package>/work/site.json for shots from the website), app/settings/open.json
 // (the app asks Studio to open a shot), app/settings/now.json (what the tasker is doing, written by Studio), the job state files
@@ -135,7 +135,7 @@ function checkFacts(facts, pkg) {
 function tooOld(facts, own) {
     const need = facts.min_tool_version;
     if (need && own.tool && compareNumbers(numbers(need), numbers(own.tool)) > 0) {
-        return { zh: `这个镜头需要 Model3D 离线工具 ${need} 或更新版本，这个工具是 ${own.tool}。`, en: `This shot needs Model3D Studio ${need} or newer; this one is ${own.tool}.` };
+        return { zh: `这个镜头需要 延边天科 Studio ${need} 或更新版本，这个工具是 ${own.tool}。`, en: `This shot needs 延边天科 Studio ${need} or newer; this one is ${own.tool}.` };
     }
     const qc = facts.qc_version;
     if (qc && own.qc && compareNumbers(numbers(qc), numbers(own.qc)) !== 0) {
@@ -364,6 +364,10 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
 
     /** The folders, and app/ from the installer when its version.json differs (settings kept, the old version to app/previous) */
     function setup(progress = () => {}) {
+        // an unwritable folder is an error answer (shown, the rest of the app still starts), never a throw at startup
+        try { return setupNow(progress); } catch (e) { return Promise.reject(e); }
+    }
+    function setupNow(progress) {
         for (const d of FOLDERS) fs.mkdirSync(path.join(root, d), { recursive: true });
         fs.mkdirSync(settings, { recursive: true });
         const want = sourceVersion();
@@ -371,7 +375,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         let have = '';
         try { have = fs.readFileSync(path.join(app, 'version.json'), 'utf8'); } catch (_) { have = ''; }
         if (have === want) return Promise.resolve({ changed: false });
-        if (running()) return Promise.reject(new StudioError('studio-open', '请先关闭 Model3D Studio，再重新打开本应用以完成更新。', 'Close Model3D Studio, then open the app again to finish its update.'));
+        if (running()) return Promise.reject(new StudioError('studio-open', '请先关闭 延边天科 Studio，再重新打开本应用以完成更新。', 'Close 延边天科 Studio, then open the app again to finish its update.'));
         installing ||= install(have ? safeParse(have) || {} : null, safeParse(want) || {}, progress).finally(() => { installing = null; });
         return installing;
     }
@@ -422,7 +426,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         const previous = path.join(app, 'previous');
         const spare = path.join(app, '.update-spare');
         if (fs.existsSync(journal) || fs.existsSync(undo) || fs.existsSync(spare)) {
-            throw new StudioError('interrupted', '检测到中断的更新。请先打开一次 Model3D Studio。', 'An interrupted Studio update needs recovery: open Model3D Studio once first.');
+            throw new StudioError('interrupted', '检测到中断的更新。请先打开一次 延边天科 Studio。', 'An interrupted Studio update needs recovery: open 延边天科 Studio once first.');
         }
         const moved = [];
         const record = (committed = false) => {
@@ -452,7 +456,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
             }
             try { if (fs.readdirSync(undo).length === 0) fs.rmdirSync(undo); } catch (_) { /* gone */ }
             try { fs.rmSync(journal, { force: true }); } catch (_) { /* kept for recover.py */ }
-            throw new StudioError('swap', 'Studio 更新没有完成，原来的版本保留着。请关闭 Model3D Studio 后重新打开本应用。', 'The Studio update did not finish; the version before is kept. Close Model3D Studio and open the app again.', String(err.message || err));
+            throw new StudioError('swap', 'Studio 更新没有完成，原来的版本保留着。请关闭 延边天科 Studio 后重新打开本应用。', 'The Studio update did not finish; the version before is kept. Close 延边天科 Studio and open the app again.', String(err.message || err));
         }
         fs.rmSync(spare, { recursive: true, force: true });
         fs.rmSync(staging, { recursive: true, force: true });
@@ -588,7 +592,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
     /** studio-helper.py with Studio's Python: one line of JSON back */
     async function helper(command, ...args) {
         const py = python();
-        if (!py) throw new StudioError('no-studio', '没有安装 Model3D Studio。', 'Model3D Studio is not installed.');
+        if (!py) throw new StudioError('no-studio', '没有安装 延边天科 Studio。', '延边天科 Studio is not installed.');
         const code = fs.readFileSync(HELPER, 'utf8');
         const { stdout } = await run(py, ['-I', '-s', '-c', code, root, command, ...args], { cwd: root, env: pyEnv(), timeout: 30 * 60e3 });
         const line = String(stdout).trim().split(/\r?\n/).pop() || '';
@@ -598,7 +602,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
     /** studio.py COMMAND (selftest, update, go-back): its own words, line by line */
     async function studioPy(...args) {
         const py = python();
-        if (!py) throw new StudioError('no-studio', '没有安装 Model3D Studio。', 'Model3D Studio is not installed.');
+        if (!py) throw new StudioError('no-studio', '没有安装 延边天科 Studio。', '延边天科 Studio is not installed.');
         const r = await run(py, ['-s', path.join(app, 'studio.py'), ...args], { cwd: root, env: pyEnv(), timeout: 30 * 60e3, okCodes: [0, 1] });
         return { ok: r.code === 0, lines: String(r.stdout || '').split(/\r?\n/).filter((l) => l.trim()).slice(-200) };
     }
@@ -639,7 +643,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
     async function open(pkg = '', at = null) {
         if (pkg && !NAME_RE.test(pkg) && !REVIEW_RE.test(pkg) && pkg !== 'practice') throw new StudioError('no-shot', '没有这个镜头。', 'There is no such shot.');
         if (installing) await installing;
-        if (!isFile(blender())) throw new StudioError('no-studio', '没有安装 Model3D Studio。', 'Model3D Studio is not installed.');
+        if (!isFile(blender())) throw new StudioError('no-studio', '没有安装 延边天科 Studio。', '延边天科 Studio is not installed.');
         if (pkg) {
             const where = NAME_RE.test(pkg) && at && typeof at === 'object' ? placeOf(at, pkg) : {};
             writeJsonAtomic(path.join(settings, 'open.json'), { package: pkg, at: new Date().toISOString(), ...where });

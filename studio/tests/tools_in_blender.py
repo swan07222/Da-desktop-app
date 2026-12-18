@@ -232,9 +232,15 @@ def posing(wm, s, m):
         yield .2
     wm.m3ds_how = 'move'
     s.frame_set(20)
-    # clicks on locked things change nothing
+    # a click on a thing of the room, from People, opens Room on it (as every wall and chair of a starter file can be moved)
     yield from click(on_screen(Vector((1.35, .9, .74))))
-    expect('a click on the table says it is locked', said() == 'locked', said(), [o.name for o in bpy.context.selected_objects])
+    from model3d_studio import work as W
+    expect('a click on the table opens Room on it', wm.m3ds_tab == 'room' and W.picked() is not None and W.picked().name == 'table_top',
+           wm.m3ds_tab, [o.name for o in bpy.context.selected_objects])
+    picture_of('03-table-arrows')
+    W.choose_thing(None)
+    wm.m3ds_tab = 'people'
+    yield .2
     wm.m3ds_ghosts = True
     yield .4
     picture_of('03-ghosts')

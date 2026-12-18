@@ -67,9 +67,10 @@
       "include": "build/installer.nsh",
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Model3D",
+      "shortcutName": "延边天科",
       "language": "2052",
-      "multiLanguageInstaller": true
+      "multiLanguageInstaller": true,
+      "uninstallDisplayName": "延边天科"
     },
     "mac": {
       "target": [

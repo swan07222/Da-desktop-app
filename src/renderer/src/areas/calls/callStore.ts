@@ -522,7 +522,18 @@ export function calls(): CallStore {
     } catch { /* another site's frame: not ours */ }
     if (!local) {
         local = createCallStore(liveKit);
-        if (window.top === window) window.__m3dCalls = local;
+        if (window.top === window) {
+            window.__m3dCalls = local;
+            // the main process holds a ready update back while a call runs (it would quit the app under it)
+            let inCall = false;
+            const store = local;
+            store.subscribe(() => {
+                const now = Boolean(store.get().active);
+                if (now === inCall) return;
+                inCall = now;
+                try { void window.m3d?.invoke('app.setInCall', now).catch(() => {}); } catch { /* no bridge (tests) */ }
+            });
+        }
     }
     return local;
 }

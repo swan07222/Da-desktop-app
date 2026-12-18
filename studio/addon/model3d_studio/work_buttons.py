@@ -244,7 +244,8 @@ def choose(o):
         if not m.showing_cards:
             flow.ask(here[o.name])
     elif m.step == 3 and o:
-        if wm.m3ds_tab == 'room' and scene_tools.movable(o):
+        if scene_tools.draggable(o):          # a wall, a door, a chair: Room opens on it, from any tab
+            wm.m3ds_tab = 'room'
             work.choose_thing(o)
         else:
             work.tell('locked')

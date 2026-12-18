@@ -24,28 +24,30 @@ export function systemLabel(kind: string) {
     if (kind === 'delivery') return t('chat.ChatList.systemDelivery');
     if (kind === 'approved') return t('chat.ChatList.systemApproved');
     if (kind === 'changes') return t('chat.ChatList.systemChanges');
+    if (kind === 'group') return t('chat.ChatList.systemGroup');
     if (kind === 'call') return t('calls.chatCall');
     if (kind === 'call-missed') return t('calls.chatMissed');
     return t('chat.ChatList.systemNotice');
 }
 
-type Section = 'pinned' | 'team' | 'clients' | 'others' | 'direct';
+type Section = 'pinned' | 'groups' | 'team' | 'clients' | 'others' | 'direct';
 function sectionOf(c: Conv, me: string, pins: string[], d: Directory | null): Section {
     if (pins.includes(c.id)) return 'pinned';
+    if (c.type === 'group') return 'groups';
     if (!d) return 'direct';
     const p = d.people.find((x) => x.id === peerOf(c, me));
     if (p && d.ownTeam && p.groups.some((g) => g.key === d.ownTeam)) return 'team';
     if (p && p.groups.some((g) => g.kind === 'client')) return 'clients';
     return 'others';
 }
-const ORDER: Section[] = ['pinned', 'team', 'clients', 'others', 'direct'];
+const ORDER: Section[] = ['pinned', 'groups', 'team', 'clients', 'others', 'direct'];
 
 function Row({ c, me, on, pinned, role, onOpen, onHide }: { c: Conv; me: string; on: boolean; pinned: boolean; role: string; onOpen: () => void; onHide: () => void }) {
     const atMe = useChat((s) => Boolean(s.mentions[c.id]));
     return (
         <li className="ch-list-row" data-chat={c.id} data-type={c.type}>
             <button type="button" className={cx('ch-item', on && 'is-on', c.unread > 0 && 'is-unread')} onClick={onOpen} aria-current={on || undefined}>
-                <Face id={peerOf(c, me)} initials={c.initials} photo={c.photo} online={Boolean(c.online)} />
+                <Face id={c.type === 'group' ? c.id : peerOf(c, me)} initials={c.initials} photo={c.photo} online={Boolean(c.online)} />
                 <span className="ch-item-mid">
                     <span className="ch-item-top">
                         <b>{c.title}</b>

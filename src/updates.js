@@ -26,7 +26,7 @@ const BUSY_WAIT_MS = 30_000;
  * site(): the site's address; release(): GET /api/v1/app/release for this version (through the app's API client);
  * texts(), icon(); onChange(status): tell the window and the tray; beforeInstall(): the app is about to quit for it
  */
-function createUpdates({ site, release, texts, icon, onChange, beforeInstall, may = () => true, busy = () => false, installers = path.join(app.getPath('userData'), 'installers') }) {
+function createUpdates({ site, release, texts, icon, onChange, beforeInstall, installFailed = () => {}, may = () => true, busy = () => false, idle = () => false, installers = path.join(app.getPath('userData'), 'installers') }) {
     let status = { state: 'idle', version: app.getVersion(), latest: null, required: false, percent: 0, error: '', checkedAt: 0 };
     let downloaded = '';
     const short = (err) => String(err?.message || err).split('\n')[0].slice(0, 200);
@@ -45,7 +45,12 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, ma
     autoUpdater.on('update-not-available', () => set({ state: 'none' }));
     autoUpdater.on('update-available', (info) => set({ state: 'downloading', percent: 0, latest: { ...(status.latest || {}), version: info.version } }));
     autoUpdater.on('download-progress', (p) => set({ state: 'downloading', percent: Math.floor(p.percent || 0) }));
-    autoUpdater.on('error', (err) => set({ state: 'error', error: short(err) }));
+    let installing = false;
+    autoUpdater.on('error', (err) => {
+        set({ state: 'error', error: short(err) });
+        // quitAndInstall did not happen: the app goes on as before (closing the window hides it again)
+        if (installing) { installing = false; installFailed(); }
+    });
     autoUpdater.on('update-downloaded', (info) => {
         downloaded = info.version;
         keepInstaller(installers, info.downloadedFile, info.version);
@@ -57,6 +62,14 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, ma
             note(texts().updateReady, texts().updateReadyBody(info.version));
         }
     });
+    // A ready update installs by itself once the person is away (the window hidden or minimised) and nothing is busy: the next time
+    // they look, the new version is there. While the window is in use it only says so (a banner with "Restart now")
+    let autoTried = '';
+    setInterval(() => {
+        if (!downloaded || autoTried === downloaded || !idle() || busy()) return;
+        autoTried = downloaded; // once per version: a failed install is not retried every minute
+        install();
+    }, 60_000).unref();
 
     let waitTimer = null;
     function install() {
@@ -70,7 +83,10 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, ma
         }
         set({ waiting: false });
         beforeInstall();
-        setImmediate(() => autoUpdater.quitAndInstall(false, true));
+        installing = true;
+        setImmediate(() => {
+            try { autoUpdater.quitAndInstall(false, true); } catch (err) { set({ state: 'error', error: short(err) }); installing = false; installFailed(); }
+        });
         return true;
     }
 

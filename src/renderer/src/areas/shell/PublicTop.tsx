@@ -72,7 +72,7 @@ export function PublicTop({ back = true, signOut: out = false }: { back?: boolea
             <SkipLink />
             <Brand className="dl-brand" />
             <div className="dl-top">
-                {back && <a className="dl-back" href="/desk/studio"><Ic name="arrow-left" />Model3D Studio</a>}
+                {back && <a className="dl-back" href="/desk/studio"><Ic name="arrow-left" />延边天科 Studio</a>}
                 <LangToggle />
                 {out && <button className="lang-btn" type="button" onClick={signOutClean}><Ic name="logout" />{t('ui.Shell.signOut')}</button>}
             </div>

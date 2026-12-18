@@ -64,7 +64,10 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
     const [busy, setBusy] = useState(false);
     const [site, setSite] = useState('');
     const [pc, setPc] = useState('');
-    useEffect(() => { void call<AppInfo>('app.info').then((i) => { setInfo(i); setUpdate(i.update); setSite(i.site); if (i.pcName !== undefined) setPc(i.pcName); }); }, []);
+    useEffect(() => {
+        void call<AppInfo>('app.info').then((i) => { setInfo(i); setUpdate(i.update); setSite(i.site); if (i.pcName !== undefined) setPc(i.pcName); })
+            .catch((e) => toast.error(errorText(e)));
+    }, []);
     useEffect(() => on('update', (u: UpdateStatus) => setUpdate(u)), []);
     const fail = (e: unknown) => toast.error(errorText(e));
     const check = async () => {
@@ -135,7 +138,7 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
                 <div className="dk-row">
                     <span>{t.appVersion} {info.version}<br /><small data-update-state={update?.state || ''}>{updateText(update)}</small></span>
                     {update?.state === 'ready'
-                        ? <button type="button" className="btn btn-primary" onClick={() => void call('app.installUpdate')}>{t.restart}</button>
+                        ? <button type="button" className="btn btn-primary" onClick={() => void call('app.installUpdate').catch(fail)}>{t.restart}</button>
                         : <button type="button" className="btn" disabled={busy || update?.state === 'checking' || update?.state === 'downloading'} onClick={() => void check()}>{t.checkUpdates}</button>}
                 </div>
                 {!signedIn && <p className="dk-note">{t.updateNote}</p>}

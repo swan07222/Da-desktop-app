@@ -4,12 +4,12 @@ import { t } from '../../core/i18n';
 import { fmtBytes } from '../../core/format';
 import { useNow } from '../../core/hooks';
 import { cx, Ic } from '../../ui/bits';
-import { confirm, Dialog } from '../../ui/overlay';
+import { confirm, Dialog, toast } from '../../ui/overlay';
 import { systemLabel } from './ChatList';
 import { clock, dayKey, dayLabel, Face } from './parts';
 import { ShotCard, ShotChip, TOP } from './Shots';
 import {
-    discardPending, editPending, loadOlder, loadReplies, recallMsg, retry, setDraft, SHOT_CODE, startEdit, useChat, wantShots,
+    cancelEdit, discardPending, editPending, loadOlder, loadReplies, recallMsg, retry, setDraft, SHOT_CODE, startEdit, draftText, useChat, wantShots,
     type Msg, type Pending, type Shot
 } from './store';
 
@@ -17,6 +17,25 @@ const NONE: Msg[] = [];
 const NO_CODES: Record<string, Shot | null> = {};
 const near = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight < 120;
 const GROUP_MS = 5 * 60000;
+
+// ---- messages removed from my own view only (the others still see them): kept on this PC, per account and conversation
+// (another person signing in on this PC sees everything); the list from before it was per account is still read
+const hiddenKey = (me: string, conv: string) => `m3d.hidden.${me}.${conv}`;
+const readHidden = (me: string, conv: string): number[] => {
+    try {
+        const v = JSON.parse(localStorage.getItem(hiddenKey(me, conv)) || localStorage.getItem(`m3d.hidden.${conv}`) || '[]');
+        return Array.isArray(v) ? v.filter((x) => typeof x === 'number') : [];
+    } catch { return []; }
+};
+const saveHidden = (me: string, conv: string, seqs: number[]) => {
+    try { localStorage.setItem(hiddenKey(me, conv), JSON.stringify(seqs.slice(-2000))); localStorage.removeItem(`m3d.hidden.${conv}`); } catch { /* not kept */ }
+};
+
+// ---- a reply is a first line "「Name: the words replied to」" in the message: the site needs no change, and the bubble draws it as a quote
+const QUOTE = /^「([^\n]{1,240})」\n/;
+const quoteOf = (text: string) => { const m = QUOTE.exec(text); return m ? { quote: m[1], body: text.slice(m[0].length) } : { quote: '', body: text };
+};
+const excerpt = (m: Msg) => (m.text ? quoteOf(m.text).body : m.file ? m.file.name : '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
 /** Addresses in a message become links (only http and https); known shot codes become chips. */
 function Rich({ text, codes }: { text: string; codes: Record<string, Shot | null> }) {
@@ -51,10 +70,12 @@ type Item = { key: string; from: string; at: Date; msg?: Msg; sending?: Pending 
 type BubbleProps = {
     conv: string; item: Item; mine: boolean; read: boolean; codes: Record<string, Shot | null>; shots: Record<string, Shot | null>;
     canChange: boolean; menu: boolean; hit: boolean; onMenu: (seq: number) => void; onImage: () => void; onPhoto: (src: string, name: string) => void;
+    onReply: (m: Msg) => void; onHide: (seq: number) => void;
 };
 
-const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canChange, menu, hit, onMenu, onImage, onPhoto }: BubbleProps) {
+const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canChange, menu, hit, onMenu, onImage, onPhoto, onReply, onHide }: BubbleProps) {
     const { msg, sending } = item;
+    const { quote, body } = quoteOf(msg ? msg.text : sending!.text);
     const text = msg ? msg.text : sending!.text;
     const file = msg?.file;
     const href = msg ? `/chat/files/${conv}/${msg.seq}` : '';
@@ -62,7 +83,7 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
     const press = useRef<ReturnType<typeof setTimeout>>(undefined);
     const expired = Boolean(file && (file.expired || msg?.fileExpired));
     const photo = Boolean(file?.image && !expired && !text && !cards.length);
-    const longPress = canChange ? {
+    const longPress = msg ? {
         onTouchStart: () => { press.current = setTimeout(() => onMenu(msg!.seq), 500); },
         onTouchEnd: () => clearTimeout(press.current),
         onTouchMove: () => clearTimeout(press.current)
@@ -80,9 +101,10 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
         );
     }
     return (
-        <div className={cx('ch-row', mine && 'is-mine', hit && 'is-hit', menu && 'has-menu')} data-seq={msg?.seq} {...longPress}>
+        <div className={cx('ch-row', mine && 'is-mine', hit && 'is-hit', menu && 'has-menu')} data-seq={msg?.seq} {...longPress}
+            onContextMenu={msg ? (e) => { e.preventDefault(); onMenu(msg.seq); } : undefined}>
             <div className={cx('ch-bubble', photo && 'is-photo')} title={clock(item.at)}>
-                {sending?.file && <span className="ch-file is-up"><span className="ch-file-ext">{extOf(sending.file.name) || <Ic name="clip" />}</span><span className="ch-file-name"><b>{sending.file.name}</b><small>{sending.progress}%</small></span></span>}
+                {sending?.file && <span className="ch-file is-up"><span className="ch-file-ext">{extOf(sending.file.name) || <Ic name="clip" />}</span><span className="ch-file-name"><b>{sending.file.name}</b><small>{sending.progress ? `${sending.progress}%` : t('chat.Messages.sending')}</small></span></span>}
                 {file && expired && (
                     <span className="ch-file is-gone"><span className="ch-file-ext"><Ic name="clock" /></span><span className="ch-file-name"><b>{file.name}</b><small>{t('chat.Messages.fileExpired')}</small></span></span>
                 )}
@@ -98,8 +120,9 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
                         <Ic name="download" className="ch-file-dl" />
                     </a>
                 )}
-                {text && <div className="ch-text"><Rich text={text} codes={codes} /></div>}
-                {text && msg && !mine && <Translate conv={conv} seq={msg.seq} text={text} />}
+                {quote && <div className="ch-quote">{quote}</div>}
+                {body && <div className="ch-text"><Rich text={body} codes={codes} /></div>}
+                {body && msg && !mine && <Translate conv={conv} seq={msg.seq} text={body} />}
                 {cards.length > 0 && <div className="ch-shots">{cards.map((s) => <ShotCard key={s.id} s={s} />)}</div>}
                 {(msg?.editedAt || mine) && (
                     <span className="ch-meta">
@@ -112,16 +135,31 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
                 )}
                 {sending?.failed && <Unsent p={sending} />}
             </div>
-            {canChange && msg && (
+            {msg && (
                 <div className="ch-actions">
                     <button type="button" className="ch-act-btn" aria-label={t('chat.Messages.messageActions')} title={t('chat.Messages.messageActions')} aria-expanded={menu} onClick={() => onMenu(menu ? 0 : msg.seq)}>⋯</button>
                     {menu && (
-                        <div className="row-menu-list ch-act-menu" role="menu">
-                            {msg.text && !file && <button type="button" role="menuitem" onClick={() => { onMenu(0); startEdit(conv, msg); }}><Ic name="pencil" />{t('chat.Messages.edit')}</button>}
-                            <button type="button" role="menuitem" className="is-danger" onClick={() => {
+                        <div className="row-menu-list ch-act-menu" role="menu" ref={(el) => {
+                            // opens upward; when there is no room above (the first message), it opens downward
+                            if (!el) return;
+                            el.style.top = 'auto'; el.style.bottom = 'calc(100% + 2px)';
+                            const top = el.closest('.ch-msgs')?.getBoundingClientRect().top ?? 0;
+                            if (el.getBoundingClientRect().top < top + 4) { el.style.top = 'calc(100% + 2px)'; el.style.bottom = 'auto'; }
+                        }}>
+                            <button type="button" role="menuitem" onClick={() => { onMenu(0); onReply(msg); }}><Ic name="reply" />{t('chat.Messages.reply')}</button>
+                            {msg.text && <button type="button" role="menuitem" onClick={() => {
+                                onMenu(0);
+                                void navigator.clipboard.writeText(quoteOf(msg.text).body).then(() => toast(t('chat.Messages.copied')), () => toast.error(t('common.thatDidNotWorkPlease')));
+                            }}><Ic name="copy" />{t('chat.Messages.copy')}</button>}
+                            {canChange && msg.text && !file && <button type="button" role="menuitem" onClick={() => { onMenu(0); startEdit(conv, msg); }}><Ic name="pencil" />{t('chat.Messages.edit')}</button>}
+                            {canChange && <button type="button" role="menuitem" className="is-danger" title={t('chat.Messages.recallHint')} onClick={() => {
                                 onMenu(0);
                                 void confirm(t('chat.Messages.recallQ'), { ok: t('chat.Messages.recall'), danger: true }).then((yes) => { if (yes) void recallMsg(conv, msg.seq); });
-                            }}><Ic name="undo" />{t('chat.Messages.recall')}</button>
+                            }}><Ic name="undo" />{t('chat.Messages.recall')}</button>}
+                            <button type="button" role="menuitem" className="is-danger" onClick={() => {
+                                onMenu(0);
+                                void confirm(t('chat.Messages.deleteForMeQ'), { ok: t('chat.Messages.deleteForMe'), danger: true }).then((yes) => { if (yes) onHide(msg.seq); });
+                            }}><Ic name="trash" />{t('chat.Messages.deleteForMe')}</button>
                         </div>
                     )}
                 </div>
@@ -180,13 +218,27 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     const [hit, setHit] = useState(0);
     const [photo, setPhoto] = useState<{ src: string; name: string } | null>(null);
     const now = useNow(15000);
+    const [hidden, setHidden] = useState<number[]>(() => readHidden(me, id));
+    useEffect(() => { setHidden(readHidden(me, id)); }, [me, id]);
+    // the conversation open now (onHide stays the same function for the bubbles, but saves to this one, not the first)
+    const where = useRef({ me, id });
+    where.current = { me, id };
+    const onHide = useRef((seq: number) => setHidden((h) => { const next = [...h, seq]; saveHidden(where.current.me, where.current.id, next); return next; })).current;
+    const onReply = (m: Msg) => {
+        // the words replied to go on top of what is being typed (never into a message being edited), and the box takes the focus
+        cancelEdit();
+        const draft = draftText(id);
+        const name = m.from === me ? '' : `${m.fromName || ''}: `;
+        setDraft(id, { text: `「${name}${excerpt(m)}」\n${quoteOf(draft).body}` });
+        setTimeout(() => window.dispatchEvent(new Event('m3d:compose')));
+    };
 
     const items = useMemo<Item[]>(() => [
-        ...list.map((m) => ({ key: `m${m.seq}`, from: m.from, at: new Date(m.at), msg: m })),
+        ...list.filter((m) => !hidden.includes(m.seq)).map((m) => ({ key: `m${m.seq}`, from: m.from, at: new Date(m.at), msg: m })),
         // a text still "sending" whose message the live push already brought (same text, from me, not older): shown once
-        ...pending.filter((p) => p.conv === id && !(!p.failed && !p.file && p.text && list.some((m) => m.from === me && m.text === p.text && Date.parse(m.at) >= Date.parse(p.at) - 60_000)))
+        ...pending.filter((p) => p.conv === id && !(!p.failed && !p.file && p.text && list.some((m) => m.from === me && m.text === p.text && m.seq > (p.after ?? Infinity))))
             .map((p) => ({ key: `p${p.key}`, from: me, at: new Date(p.at), sending: p }))
-    ], [list, pending, id, me]);
+    ], [list, pending, id, me, hidden]);
 
     // shot cards and shot codes in what is shown
     useEffect(() => {
@@ -283,7 +335,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                                     read={Boolean(m) && mine && peerRead >= m!.seq}
                                     canChange={Boolean(m && mine && m.changeUntil && Date.parse(m.changeUntil) > now && !m.recalled)}
                                     menu={Boolean(m) && menu === m!.seq} hit={Boolean(m) && hit === m!.seq}
-                                    onMenu={setMenu} onImage={onImage} onPhoto={onPhoto} />
+                                    onMenu={setMenu} onImage={onImage} onPhoto={onPhoto} onReply={onReply} onHide={onHide} />
                             </>
                         )}
                     </Fragment>

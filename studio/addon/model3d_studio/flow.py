@@ -21,7 +21,7 @@ from bpy.app.handlers import persistent
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
-from . import cards, checks, helpfile, jobs, look, model, nowfile, people, selftest, setup_scene, texts, update, upload, versions
+from . import cards, checks, colours, helpfile, jobs, look, model, nowfile, people, selftest, setup_scene, texts, update, upload, versions
 from .bundle import Bundle
 from .packcheck import Cancelled, Stop, Tools, new_folder, remove_folder
 
@@ -674,6 +674,31 @@ def _prepare(result):
             task.tell('people', done, total)
             yield
         changed = changed or any(p['object'] != p['from'] for p in known)
+    elif any(p.get('kind') == 'kept' and not p.get('retained') for p in known):
+        # a person an earlier version kept as it was could not be posed; Studio never changed it, so it is rebuilt now, under its own name.
+        # Only those: everyone else stays as they are, and people the tasker chose to keep as they were (desk "retain") too
+        rebuild = {p['object'] for p in known if p.get('kind') == 'kept' and not p.get('retained')}
+        work = people.prepare_people(people.scenedoc(bundle), scene, only=rebuild)
+        while True:
+            if task.stop.is_set():
+                raise Cancelled()
+            try:
+                done, total = next(work)
+            except StopIteration as end:
+                # by the name each had before (its 'from' here): a rebuilt person may have a new name
+                again = {p['from']: p for p in end.value}
+                break
+            task.tell('people', done, total)
+            yield
+        mended = []
+        for p in known:
+            new = again.get(p['object'])
+            if p.get('kind') == 'kept' and new and new['kind'] == 'rebuilt':
+                mended.append({**new, 'from': p['from']})
+                changed = True
+            else:
+                mended.append(p)
+        known = mended
     scene.frame_set(scene.frame_start)
     if changed:
         try:
@@ -685,19 +710,49 @@ def _prepare(result):
     j.save_state(people=known)
     job, facts = j, video
     m.practice = j.package == PRACTICE and j.folder.is_relative_to(bundle.settings)
-    _opened(known)
+    _opened(known, fresh=True)
     if not m.practice:
         m.resume = j.package
         keep(last_shot=j.package)
 
 
-def _opened(known):
+def _default_names(m, scene):
+    """A person nobody has named yet gets the colour of their character ("red person"), so that nobody is asked. Without a colour
+    (or with two the same) the name is "person 1", "person 2". The practice is left alone: it teaches the naming"""
+    global _names_at
+    todo = [p for p in m.people if not p.name]
+    if not todo or m.practice:
+        return ''
+    try:
+        found = {f.name: f for f in people.find(people.scenedoc(bundle), scene)}
+        words = [colours.name_of(c) if (c := colours.dominant(found[p.object].objects) if p.object in found else None) else None for p in todo]
+    except Exception:           # no colours is not a fault: the numbered names below are used
+        words = [None] * len(todo)
+    taken = {p.name.casefold() for p in m.people if p.name}
+    names = colours.unique(words) if all(words) else []
+    numbered = False
+    if not names or len(set(n.casefold() for n in names)) != len(names) or taken & {n.casefold() for n in names}:
+        names, numbered = [], True    # no colour, or two the same: "person 1", "person 2" by their place in the list, so that nobody is asked
+        for p in todo:
+            name = f'person {m.people.index(p) + 1}'
+            while name.casefold() in taken:
+                name += ' (2)'
+            taken.add(name.casefold())
+            names.append(name)
+    for p, name in zip(todo, names):
+        p.name = name
+    _names_at = time.monotonic()
+    return 'numbers' if numbered else 'colours'
+
+
+def _opened(known, fresh=False):
     """Fill the Prepare screen from the open file"""
     global _saved_at
     m, scene = model.now, bpy.context.scene
     links = job.state.get('links') or {}
     m.people = [model.Person(p['object'], str(links.get(p['object'], '')), p['kind']) for p in known]
     m.known = {p.object: p for p in m.people}
+    named = _default_names(m, scene)
     m.page, m.thing, m.said, m.preview, m.compare, m.lines, m.copied = '', '', None, None, None, None, None
     kept = any(p.kind == 'kept' for p in m.people)
     floor = all(floor_below(scene, p.objects) for p in people.find(people.scenedoc(bundle), scene))
@@ -717,6 +772,23 @@ def _opened(known):
     ask(next((i for i, p in enumerate(m.people) if not p.name), 0))
     refresh()
     bpy.app.timers.register(_look_through, first_interval=.2)
+    # only when the shot is first opened (not back from the original, or after keeping people as they were), and never on
+    # "person 1" names nobody confirmed: those are for the tasker to check on Identify
+    if fresh and named != 'numbers':
+        _skip_identify(m)
+
+
+def _skip_identify(m):
+    """The shot opens on its problems, as "Save and find problems" would: every person has a name already (the colour of the
+    character, see _default_names) and nothing stops the work (no people, camera or floor, or a person the tool cannot read).
+    Otherwise Identify stays, with what is wrong. The practice keeps its own steps."""
+    global _landing
+    if m.practice or m.peek or _landing is not None or not m.people or not m.all_named():
+        return
+    if {'no_people', 'no_camera', 'no_floor', 'kept'} & set(m.lacks) or getattr(m, 'unknown_people', []):
+        return
+    _landing = {'package': job.package, 'card': None, 'frame': None, 'since': time.monotonic(), 'began': False}
+    _land_soon()
 
 
 def ask(i):
@@ -999,11 +1071,6 @@ def _checked(result):
     m = model.now
     last_result()
     m.cancelled = result['outcome'] == checks.CANCELLED
-    asked = {p.object for p in m.people}
-    for who in result.get('characters') or []:          # the checker sees a person the tool did not ask about
-        if who not in asked and who in bpy.data.objects:
-            m.people.append(model.Person(who, '', 'kept'))
-            job.save_state(people=[*(job.state.get('people') or []), {'object': who, 'kind': 'kept', 'from': who}])
     refresh()
     model.now.progress = None
     if m.practice and result['outcome'] == checks.PASSED:

@@ -24,6 +24,8 @@ export async function loadWords(next: Lang) {
 export async function changeLang(next: Lang) {
     const v = await call<Lang>('app.setLang', next).catch(() => next);
     await loadWords(v);
+    // the contacts list (roles, groups) is cached in the old language
+    void import('../areas/chat/dialogs').then((m) => m.forgetPeople()).catch(() => {});
     langTick.set(langTick.get() + 1);
     window.dispatchEvent(new Event('m3d:lang'));
     // signed in: the page again, in the other language (the site keeps the account's language)
@@ -54,6 +56,8 @@ export async function signOut() {
     forgetTeamNow();
     const { forgetReview } = await import('./review');
     forgetReview();
+    const { leaveCall } = await import('../App');
+    await leaveCall();
     await call('auth.logout').catch(() => {});
     session.set({ kind: 'offline', screen: 'studio' });
     if (location.pathname !== '/desk/studio') history.replaceState({ m3d: 1 }, '', '/desk/studio');

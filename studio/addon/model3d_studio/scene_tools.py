@@ -186,6 +186,14 @@ def movable(o):
     return o.type == 'MESH' and o.name not in people_names() and not curves(o) and o.parent is None and o.library is None
 
 
+def draggable(o):
+    """What the X, Y and Z arrows may move: anything of the room that is not part of a person, also the camera, a light, and things that
+    move by themselves (then their whole path moves). Every wall, door and piece of furniture of the starter file is one"""
+    if o is None or o.library is not None or o.parent is not None or o.type not in ('MESH', 'CAMERA', 'LIGHT', 'EMPTY', 'CURVE'):
+        return False
+    return o.name not in people_names() and o.visible_get() and not o.name.startswith('WGT')    # a rig's hidden handle shapes are not things
+
+
 def box_of(o):
     """(lowest corner, highest corner) in the thing's own axes"""
     c = [Vector(p) for p in o.bound_box]

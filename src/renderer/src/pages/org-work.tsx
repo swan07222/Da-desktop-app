@@ -6,12 +6,11 @@
 // Fix in Studio) and a ⋯ menu for the rare actions; every list keeps itself fresh the site's way (useRows: changes, uploads,
 // moves between tabs). Rare actions for the whole list (download all my to-do tasks) are in the ⋯ at the top.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { call } from '../bridge';
+import { call, on, type Transfer } from '../bridge';
 import { getJson, post, ApiError } from '../core/api';
 import { startDownload } from '../core/downloads';
 import { fmtClock, fmtTime } from '../core/format';
 import { useEvent, useShared, useStable } from '../core/hooks';
-import { useLive } from '../core/live';
 import { t } from '../core/i18n';
 import { go, openOutside } from '../core/router';
 import type { Paged, PageObject } from '../core/types';
@@ -19,7 +18,7 @@ import { cx, Flash, Ic } from '../ui/bits';
 import { toast } from '../ui/overlay';
 import { SeekContext, ShotHistory } from '../ui/review';
 import { askAboutShot } from '../areas/chat/ask';
-import { Shell, tasksHref } from '../areas/shell/Shell';
+import { Shell } from '../areas/shell/Shell';
 import { OverlayDialog, type Compare } from '../areas/workbench/Overlay';
 import { WorkError, type Head } from '../areas/workbench/parts';
 import { Row, RowFacts, type RowData } from '../areas/workbench/Row';
@@ -141,6 +140,47 @@ export default function Tasks(props: Props) {
         } catch (e) { showError(e); } finally { setFetching(false); }
     };
 
+    // tasks whose upload runs now (from here or a row's own button): not offered again until it ends
+    const [uploading, setUploading] = useState<Set<string>>(() => new Set());
+    useEffect(() => on('transfer', (x: Transfer) => {
+        if (x.kind !== 'up' || !x.taskId) return;
+        const going = x.state === 'queued' || x.state === 'running' || x.state === 'retry';
+        setUploading((s) => {
+            if (going === s.has(x.taskId!)) return s;
+            const next = new Set(s);
+            if (going) next.add(x.taskId!); else next.delete(x.taskId!);
+            return next;
+        });
+    }), []);
+    // another work group (the selector): the picked task and the other tabs were the old group's
+    const shownOrg = useRef(org.id);
+    useEffect(() => {
+        if (shownOrg.current === org.id) return;
+        shownOrg.current = org.id;
+        setPicked('');
+        setParts({});
+        setUploading(new Set());
+    }, [org.id]);
+
+    // Upload all finished: my tasks whose ZIP passed the check in Studio and was not handed in yet (never a returned task's old copy)
+    const ready = [...new Map([...(tab === 'todo' ? props.rows : parts.todo?.rows) ?? [], ...(tab === 'fix' ? props.rows : parts.fix?.rows) ?? []].map((r) => [r.id, r])).values()]
+        .map((r) => ({ r, shot: r.claim === 'mine' && !r.trialOf ? shotOfTask(inStudio, r.id) : null }))
+        .filter((x) => x.shot?.zip && !x.shot.handedIn && !(x.r.state === 'fix' && !x.shot.fix) && !uploading.has(x.r.id));
+    const [sending, setSending] = useState(false);
+    const sendAll = async () => {
+        setSending(true);
+        let n = 0;
+        for (const { r, shot } of ready) {
+            try {
+                await call('work.fromStudio', r.id, shot!.package);
+                n += 1;
+                setUploading((s) => new Set(s).add(r.id));
+            } catch (e) { showError(e); }
+        }
+        if (n) toast(words.uploadAllStarted(n));
+        setSending(false);
+    };
+
     return (
         <Shell>
             <main id="main" className="dk-main dk-tasks">
@@ -162,7 +202,8 @@ export default function Tasks(props: Props) {
                             <span className="sr-only">{words.search}</span>
                             <input type="search" placeholder={words.search} value={q} onChange={(e) => setQ(e.target.value)} />
                         </label>
-                        <button type="button" className="btn" onClick={() => void go(tasksHref(s.nav) || here, { keep: true })}><Ic name="undo" />{words.refresh}</button>
+                        <button type="button" className="btn" onClick={() => void go(location.pathname + location.search, { keep: true })}><Ic name="undo" />{words.refresh}</button>
+                        <button type="button" className="btn btn-primary" disabled={sending || !ready.length} title={ready.length ? words.uploadAllTitle : words.uploadAllNone} onClick={() => void sendAll()}><Ic name="upload" />{words.uploadAll(ready.length)}</button>
                         <Menu label="⋯" title={words.listMore} align="right" items={[
                             { label: words.fetchAll(mineToFetch.length), icon: 'download', disabled: fetching || !mineToFetch.length, onClick: () => void fetchAll() }
                         ]} />
@@ -205,8 +246,6 @@ function Section({ tab, title, n, part, org, member, production, query, open, mo
     const words = w();
     const list = useRows(org, tab, part?.rows ?? NO_ROWS, tab !== 'approved', production);
     useEffect(() => { putTasks(org, tab, list.rows); }, [org, tab, list.rows]);
-    // a shot returned to me while I look elsewhere: the rail's dot (cleared when Tasks opens)
-    useLive('work', () => { if (!location.pathname.endsWith('/work') && !/\/work\//.test(location.pathname)) tasksDot.set(true); });
     const downloading = useRef(new Set<string>());
     const onDownload = useStable(async (r: RowData, href: string, name: string, task: boolean) => {
         if (task && !member) { toast.error(needSignIn()); return; }
@@ -229,7 +268,8 @@ function Section({ tab, title, n, part, org, member, production, query, open, mo
     });
     const onRefresh = useStable(list.refresh);
     const shown = list.rows.filter((r) => matches(r, query));
-    const total = Math.max(n, list.rows.length);
+    // the live counts once the server sent them (a row that moved on leaves this count), else the page's
+    const total = list.counts?.[tab] ?? Math.max(n, list.rows.length);
     return (
         <details className={cx('dk-section', `is-${tab}`, picked && list.rows.some((r) => r.id === picked) && 'has-picked')} open={open} data-picked={picked || undefined}>
             <summary className="dk-section-head">
@@ -345,14 +385,14 @@ function LinkOffline({ org }: { org: string }) {
         let n = 0;
         for (const x of m.link) { try { await call('studio.link', x.package, x.taskId, x.code); n += 1; } catch (e) { showError(e); } }
         if (n) toast(words.linked(n));
-        setM({ ...m, link: [] });
+        setM((was) => was && { ...was, link: [] });
     };
     const answer = async (x: Match['ask'][number], up: boolean) => {
         try {
             await call('studio.askedUpload', x.package);
             if (up) await call('work.fromStudio', x.taskId, x.package);
         } catch (e) { showError(e); }
-        setM({ ...m, ask: m.ask.filter((y) => y.package !== x.package) });
+        setM((was) => was && { ...was, ask: was.ask.filter((y) => y.package !== x.package) });
     };
     return (
         <>
@@ -360,7 +400,7 @@ function LinkOffline({ org }: { org: string }) {
                 <div className="dk-banner is-info" role="status">
                     <span>{words.linkOffline(m.link.length)} <small>{m.link.map((x) => `${x.package} → ${x.code}`).join(', ')}</small></span>
                     <button type="button" className="btn btn-primary" onClick={() => void link()}>{words.linkOfflineBtn}</button>
-                    <button type="button" className="btn" onClick={() => setM({ ...m, link: [] })}>{words.later}</button>
+                    <button type="button" className="btn" onClick={() => setM((was) => was && { ...was, link: [] })}>{words.later}</button>
                 </div>
             )}
             {m.ask.map((x) => (

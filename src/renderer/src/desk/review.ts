@@ -22,13 +22,20 @@ export function canReview(): Promise<boolean> {
     return asking;
 }
 
+let reviewAsk = 0;
 export async function loadReview(status: ReviewStatus = reviewList.get().status) {
+    // only the newest question counts: a slow answer for another tab must not replace the list now shown
+    const mine = (reviewAsk += 1);
     try {
         const r = await call<{ allowed: boolean; items: ReviewItem[] }>('review.list', status);
+        if (mine !== reviewAsk) return;
         reviewList.set({ allowed: Boolean(r?.allowed), status, items: r?.items || [], error: '', loadedAt: Date.now() });
     } catch (e) {
-        reviewList.set({ ...reviewList.get(), status, error: errorText(e) });
+        if (mine !== reviewAsk) return;
+        // another tab that did not load: not the old tab's rows under the new tab's name
+        const was = reviewList.get();
+        reviewList.set({ ...was, status, items: was.status === status ? was.items : [], error: errorText(e) });
     }
 }
 
-export const forgetReview = () => reviewList.set({ allowed: null, status: 'pending', items: [], error: '', loadedAt: 0 });
+export const forgetReview = () => { reviewAsk += 1; reviewList.set({ allowed: null, status: 'pending', items: [], error: '', loadedAt: 0 }); };

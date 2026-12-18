@@ -344,6 +344,17 @@ def chosen():
     return o if o and S.movable(o) else None
 
 
+def picked():
+    """What the X, Y and Z arrows move: on Camera the camera, else the thing chosen in the picture (also one that moves by itself)"""
+    if bpy.context.window_manager.m3ds_tab == 'camera':
+        camera = bpy.context.scene.camera
+        # a locked camera is not moved by any button, the arrows included
+        return camera if S.draggable(camera) and not bpy.context.window_manager.studio_lock else None
+    m = model.now
+    o = bpy.data.objects.get(m.thing) if m.thing else None
+    return o if S.draggable(o) else None
+
+
 def choose_thing(o):
     from . import ui
     model.now.thing = o.name if o else ''

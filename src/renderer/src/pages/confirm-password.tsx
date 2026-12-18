@@ -1,6 +1,7 @@
 import { t } from '../core/i18n';
 import { AuthPage, useAnswers } from '../areas/account/auth';
 import { ErrorBox, Form, Submit } from '../ui/form';
+import { signOutAsk } from '../desk/session';
 
 type Props = { action: string; error: string; hasPassword: boolean; username: string; fields: { name: string; value: string }[] };
 
@@ -34,10 +35,11 @@ export default function ConfirmPassword(p: Props) {
             ) : (
                 <>
                     <p className="dl-sub">{t('page.confirm-password.youHaveNoPasswordYet')}</p>
-                    <form className="dl-form" method="post" action="/logout"><button type="submit" className="btn btn-primary">{t('ui.Shell.signOut')}</button></form>
+                    {/* the app's own sign-out (a form posted to /logout would only reload the window, still signed in) */}
+                    <div className="dl-form"><button type="button" className="btn btn-primary" onClick={() => void signOutAsk()}>{t('ui.Shell.signOut')}</button></div>
                 </>
             )}
-            <p className="dl-note"><a href="/start">{t('common.cancel')}</a></p>
+            <p className="dl-note"><a href="/desk/studio">{t('common.cancel')}</a></p>
         </AuthPage>
     );
 }

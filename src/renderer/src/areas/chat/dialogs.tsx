@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getJson, post } from '../../core/api';
 import { t } from '../../core/i18n';
 import { Dialog } from '../../ui/overlay';
+import { Ic } from '../../ui/bits';
 import { Face } from './parts';
 import { hideConv, loadFailed, loadList, reason, type Conv } from './store';
 
@@ -66,7 +67,7 @@ function groupsOf(d: Directory, q: string) {
     return list.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
 }
 
-export function PeopleDialog({ admin, onClose, onPick }: { admin: boolean; onClose: () => void; onPick: (id: string) => void }) {
+export function PeopleDialog({ admin, onClose, onPick, onGroup }: { admin: boolean; onClose: () => void; onPick: (id: string) => void; onGroup?: () => void }) {
     const [data, setData] = useState<Directory | null>(null);
     const [error, setError] = useState('');
     const [failed, setFailed] = useState(false);
@@ -107,6 +108,7 @@ export function PeopleDialog({ admin, onClose, onPick }: { admin: boolean; onClo
                 <Head id="chatPeopleTitle" title={t('chat.dialogs.newMessage')} onClose={onClose} />
                 <Notice text={error} />
                 {failed && <button className="btn" type="button" onClick={load}>{t('chat.dialogs.retryLoadingContacts')}</button>}
+                {onGroup && <button type="button" className="btn ch-newgroup" onClick={onGroup}><Ic name="plus" />{t('chat.dialogs.newGroup')}</button>}
                 <input ref={input} className="ch-search" type="search" placeholder={label} aria-label={label} value={filter} onChange={(e) => setFilter(e.target.value)} />
                 <ul className="ch-people">
                     {data && !groups.length && (data.people.length ? <li className="ch-people-none">{t('chat.dialogs.noOneMatchesThatName')}</li> : (
@@ -172,6 +174,125 @@ export function HideDialog({ conv, onClose, onDone }: { conv: Conv; onClose: () 
                     <button ref={ok} className="btn btn-danger" type="submit" disabled={busy} aria-describedby="chatHideHint">{t('chat.dialogs.hideConversation')}</button>
                 </footer>
             </form>
+        </Dialog>
+    );
+}
+
+const json = { headers: { 'content-type': 'application/json' } };
+
+/** Pick people for a group: a new one (with its name), or more for one that exists (`convId`; `have` are already in it) */
+export function GroupDialog({ convId, have = [], onClose, onDone }: { convId?: string; have?: string[]; onClose: () => void; onDone: (id: string) => void }) {
+    const { people, failed, retry } = usePeopleList();
+    const [name, setName] = useState('');
+    const [filter, setFilter] = useState('');
+    const [picked, setPicked] = useState<string[]>([]);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const first = useRef<HTMLInputElement>(null);
+    useEffect(() => { first.current?.focus(); }, []);
+    const q = filter.trim().toLowerCase();
+    const list = (people?.people || []).filter((p) => !have.includes(p.id) && (!q || p.name.toLowerCase().includes(q) || p.group.toLowerCase().includes(q)));
+    const need = convId ? 1 : 2;
+    const ready = picked.length >= need && (convId || name.trim());
+    const toggle = (id: string) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
+    async function submit(e: React.FormEvent) {
+        e.preventDefault();
+        if (busy || !ready) return;
+        setBusy(true);
+        setError('');
+        try {
+            if (convId) {
+                await post(`/chat/api/c/${convId}/members`, JSON.stringify({ members: picked }), json);
+                onDone(convId);
+            } else {
+                const d = await post<{ id: string }>('/chat/api/groups', JSON.stringify({ name: name.trim(), members: picked }), json);
+                onDone(d.id);
+            }
+            void loadList().catch(() => {});
+        } catch (err) {
+            setError(reason(err));
+            setBusy(false);
+        }
+    }
+    const title = convId ? t('chat.dialogs.inviteToGroup') : t('chat.dialogs.newGroup');
+    return (
+        <Dialog className="ch-dlg" labelledBy="chatGroupTitle" onClose={onClose}>
+            <form className="ch-dlg-box" onSubmit={submit}>
+                <Head id="chatGroupTitle" title={title} onClose={onClose} />
+                <Notice text={error} />
+                {!convId && (
+                    <label>{t('chat.dialogs.groupName')}
+                        <input ref={first} type="text" maxLength={60} value={name} placeholder={t('chat.dialogs.groupNameHint')} onChange={(e) => setName(e.target.value)} />
+                    </label>
+                )}
+                {failed && <button className="btn" type="button" onClick={retry}>{t('chat.dialogs.retryLoadingContacts')}</button>}
+                <input ref={convId ? first : undefined} className="ch-search" type="search" placeholder={t('chat.dialogs.searchTeamsOrNames')} aria-label={t('chat.dialogs.searchTeamsOrNames')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+                <ul className="ch-people ch-pick">
+                    {people && !list.length && <li className="ch-people-none">{t('chat.dialogs.noOneMatchesThatName')}</li>}
+                    {list.map((p) => (
+                        <li key={p.id}>
+                            <label className="ch-person ch-pick-row">
+                                <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} />
+                                <Face id={p.id} initials={p.initials} photo={p.photo} />
+                                <span className="ch-person-text"><b>{p.name}</b><small>{[p.roles, p.group].filter(Boolean).join(' · ')}</small></span>
+                            </label>
+                        </li>
+                    ))}
+                </ul>
+                <footer className="ch-pick-foot">
+                    <small>{t('chat.dialogs.pickedCount', { n: picked.length })}</small>
+                    <button className="btn btn-primary" type="submit" disabled={busy || !ready}>{convId ? t('chat.dialogs.invite') : t('chat.dialogs.createGroup')}</button>
+                </footer>
+            </form>
+        </Dialog>
+    );
+}
+
+/** A group's members: the owner removes people, anyone invites, renames or leaves */
+export function GroupInfoDialog({ conv, me, onClose, onInvite, onLeft }: { conv: Conv; me: string; onClose: () => void; onInvite: () => void; onLeft: () => void }) {
+    const [name, setName] = useState(conv.title);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const owner = conv.owner === me;
+    async function act(path: string, body: unknown, after?: () => void) {
+        if (busy) return;
+        setBusy(true);
+        setError('');
+        try {
+            await post(path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? undefined : json);
+            await loadList().catch(() => {});
+            after?.();
+        } catch (err) {
+            setError(reason(err));
+        }
+        setBusy(false);
+    }
+    return (
+        <Dialog className="ch-dlg" labelledBy="chatInfoTitle" onClose={onClose}>
+            <div className="ch-dlg-box">
+                <Head id="chatInfoTitle" title={t('chat.dialogs.groupInfo')} onClose={onClose} />
+                <Notice text={error} />
+                <form className="ch-rename" onSubmit={(e) => { e.preventDefault(); if (name.trim() && name.trim() !== conv.title) void act(`/chat/api/c/${conv.id}/rename`, { name: name.trim() }); }}>
+                    <input type="text" maxLength={60} value={name} aria-label={t('chat.dialogs.groupName')} onChange={(e) => setName(e.target.value)} />
+                    <button className="btn" type="submit" disabled={busy || !name.trim() || name.trim() === conv.title}>{t('chat.dialogs.rename')}</button>
+                </form>
+                <b className="ch-info-count">{t('chat.dialogs.membersCount', { n: conv.members.length })}</b>
+                <ul className="ch-people ch-pick">
+                    {conv.members.map((m) => (
+                        <li key={m.id} className="ch-person ch-pick-row">
+                            <Face id={m.id} initials={(m.name || '?').slice(0, 1).toUpperCase()} photo={m.photo} online={Boolean(m.online)} />
+                            <span className="ch-person-text"><b>{m.name}{m.id === me ? ` (${t('chat.dialogs.you')})` : ''}</b>{m.id === conv.owner && <small>{t('chat.dialogs.groupOwner')}</small>}</span>
+                            {owner && m.id !== me && (
+                                <button type="button" className="btn btn-small" disabled={busy} onClick={() => void act(`/chat/api/c/${conv.id}/members/${m.id}/remove`, undefined)}>{t('chat.dialogs.remove')}</button>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+                <footer className="ch-pick-foot">
+                    <button className="btn is-danger" type="button" disabled={busy} onClick={() => void act(`/chat/api/c/${conv.id}/leave`, undefined, onLeft)}>{t('chat.dialogs.leaveGroup')}</button>
+                    <button className="btn btn-primary" type="button" onClick={onInvite}>{t('chat.dialogs.invitePeople')}</button>
+                </footer>
+            </div>
         </Dialog>
     );
 }

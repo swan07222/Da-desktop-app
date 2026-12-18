@@ -47,6 +47,8 @@ module.exports = (ctx) => {
             } catch (_) { ok = false; }
             if (!ok) throw new ApiError(0, 'not-model3d', 'not a Model3D site');
             if (site !== settings.site()) {
+                ctx.transferList.cancelAll();
+                settings.set('pendingDownloads', {});
                 await api.logout();
                 signedOut();
             }
