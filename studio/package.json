@@ -1,6 +1,6 @@
 {
   "name": "model3d-offline-studio",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "private": true,
   "scripts": {
     "offline-studio": "python build.py --zip",
