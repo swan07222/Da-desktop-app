@@ -1,7 +1,8 @@
 'use strict';
 
-// Bundles the window into src/renderer/dist: esbuild makes one app.js of src/renderer/src (every screen and its words
-// inside: nothing is fetched), and the style sheets are laid out the way the website serves its own:
+// Bundles the window into src/renderer/dist: esbuild makes app.js of src/renderer/src (an ES module) and splits what is
+// loaded later into dist/c/*.js (the call library, pages loaded by import()): the window starts with what its first screen
+// needs. Everything is in the app; nothing is fetched from the network. And the style sheets are laid out the way the website serves its own:
 //   dist/styles.css            css/base.css (every screen; the website's look: colours, fonts)
 //   dist/static/css/<name>.css the other website sheets in css/ (chat, org, account, auth), linked per screen (core/App.tsx)
 //   dist/window.css            the React parts' sheets (app.css, transfers.css) and the app's own layout (css/desk.css), last
@@ -72,29 +73,16 @@ const viteGlob = {
     }
 };
 
-/**
- * three.js (the workbench's 3D model viewer) when this repository has it; else a stand-in that fails to load, and the viewer
- * says it cannot open (the rest of the page works)
- */
-const optionalThree = {
-    name: 'optional-three',
-    setup(build) {
-        let have = true;
-        try { require.resolve('three', { paths: [ROOT] }); } catch (_) { have = false; }
-        if (have) return;
-        build.onResolve({ filter: /^three(\/|$)/ }, (args) => ({ path: args.path, namespace: 'no-three' }));
-        build.onLoad({ filter: /.*/, namespace: 'no-three' }, () => ({ contents: 'throw new Error("The 3D viewer is not in this build (three.js)");', loader: 'js' }));
-    }
-};
-
 async function buildRenderer({ dev = false } = {}) {
     fs.rmSync(OUT, { recursive: true, force: true });
     fs.mkdirSync(OUT, { recursive: true });
     const result = await esbuild.build({
-        entryPoints: [path.join(SRC, 'main.tsx')],
-        outfile: path.join(OUT, 'app.js'),
+        entryPoints: { app: path.join(SRC, 'main.tsx') },
+        outdir: OUT,
+        chunkNames: 'c/[name]-[hash]',
         bundle: true,
-        format: 'iife',
+        format: 'esm',
+        splitting: true,
         platform: 'browser',
         target: ['chrome140'],
         jsx: 'automatic',
@@ -104,7 +92,7 @@ async function buildRenderer({ dev = false } = {}) {
         // the sheets the React parts import are put into window.css below
         loader: { '.css': 'empty' },
         define: { 'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production') },
-        plugins: [viteGlob, optionalThree],
+        plugins: [viteGlob],
         logLevel: 'warning'
     });
     if (result.errors.length) throw new Error('The window did not build');
@@ -118,7 +106,7 @@ async function buildRenderer({ dev = false } = {}) {
     }
     // the React parts' own sheets (app.css first, as the site links it last of all), then the app's
     const parts = listFiles(SRC).filter((f) => f.endsWith('.css') && path.basename(f) !== 'app.css').sort();
-    fs.writeFileSync(path.join(OUT, 'window.css'), [path.join(SRC, 'app.css'), ...parts, path.join(css, 'desk.css')].map(sheet).join('\n'));
+    fs.writeFileSync(path.join(OUT, 'window.css'), [path.join(SRC, 'app', 'app.css'), ...parts, path.join(css, 'desk.css')].map(sheet).join('\n'));
     for (const dir of ['img', 'fonts']) fs.cpSync(path.join(R, dir), path.join(OUT, dir), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'build', 'icon.png'), path.join(OUT, 'icon.png'));
     return OUT;

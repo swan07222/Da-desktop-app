@@ -49,6 +49,10 @@ const APP_USER_MODEL_ID = require('../../package.json').build.appId;
 // The window's pages come from app://m3d/ (the built files in src/renderer/dist), never from the network
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: false, stream: true } }]);
 
+// development only: MODEL3D_USER_DATA is another data folder, so a test run works beside the installed app (its own sign-in,
+// settings and single-instance lock). The installed app ignores it
+if (!app.isPackaged && process.env.MODEL3D_USER_DATA) app.setPath('userData', path.resolve(process.env.MODEL3D_USER_DATA));
+
 if (!app.requestSingleInstanceLock()) {
     app.quit();
 } else {

@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SRC = path.join(__dirname, '..', 'src', 'renderer', 'src');
-const LOCALES = path.join(SRC, 'locales');
+const LOCALES = path.join(SRC, 'shared', 'i18n', 'locales');
 
 function files(dir) {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

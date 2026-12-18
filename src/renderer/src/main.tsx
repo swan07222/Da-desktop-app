@@ -1,8 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
-import { installNet } from './core/net';
-import { startTheme } from './desk/theme';
+import { App } from './app/Root';
+import { installNet } from './app/net';
+import { startTheme } from './features/settings/theme';
 
 // the site's fetch / XMLHttpRequest calls go through the main process (core/net.ts) before any page runs
 installNet();

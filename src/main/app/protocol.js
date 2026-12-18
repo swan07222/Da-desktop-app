@@ -15,7 +15,7 @@ const CALL_JOIN = /^\/(chat\/api\/c\/[^/]+\/call|chat\/api\/calls\/[^/]+\/join|m
 const MEDIA_ASKS = ['media', 'display-capture', 'speaker-selection'];
 const HEADERS = { 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' };
 const MEDIA_TYPE = /^(image\/(png|jpeg|gif|webp|avif|bmp)|video\/(mp4|webm|quicktime))(;|$)/i;
-const UI_FILE = /^\/(index\.html|app\.js|styles\.css|icon\.png|fonts\/|img\/|static\/(img|fonts)\/|desk\/)/;
+const UI_FILE = /^\/(index\.html|app\.js|styles\.css|window\.css|icon\.png|c\/|fonts\/|img\/|static\/(img|fonts|css)\/|desk\/)/;
 
 function createProtocol(ctx) {
     const { api } = ctx;
@@ -40,6 +40,20 @@ function createProtocol(ctx) {
      * an app page (/g/work, /chat …) is the window itself again (index.html, after a reload), and the pictures and videos the
      * site's pages show (src/main/shared/rules.js sitePath 'media') are fetched from the site here, signed in, and passed on
      */
+    /** a window file's stat, or null when there is no such file */
+    async function fileStat(file) {
+        try { const s = await fs.promises.stat(file); return s.isFile() ? s : null; } catch (_) { return null; }
+    }
+    // the window's files, kept in memory while unchanged (the same few are asked for on every start and reload)
+    const uiCache = new Map();
+    async function readUi(file, st) {
+        const had = uiCache.get(file);
+        if (had && had.mtimeMs === st.mtimeMs && had.size === st.size) return had.data;
+        const data = await fs.promises.readFile(file);
+        uiCache.set(file, { mtimeMs: st.mtimeMs, size: st.size, data });
+        return data;
+    }
+
     async function serveUi(request) {
         let u;
         try { u = new URL(request.url); } catch (_) { return new Response('Not found', { status: 404 }); }
@@ -51,17 +65,18 @@ function createProtocol(ctx) {
         let file = path.normalize(path.join(UI_DIR, rel));
         // the site's pages and the app's own (/desk/…) are all the one window (index.html, after a reload); a file the window
         // carries (app.js, styles.css, fonts, pictures) is always that file
-        const carried = rel && file.startsWith(UI_DIR + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile();
+        const carried = rel && file.startsWith(UI_DIR + path.sep) && Boolean(await fileStat(file));
         if (rel && !carried && !media && (sitePath('page', u.pathname) || /^\/desk\/[a-z]+$/.test(u.pathname))) {
             rel = 'index.html';
             file = path.join(UI_DIR, rel);
         }
-        if (!rel || !file.startsWith(UI_DIR + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+        const st = rel && file.startsWith(UI_DIR + path.sep) ? await fileStat(file) : null;
+        if (!st) {
             // a picture of the site's the app does not carry (examples on the workbench): from the site, signed in only
             return media ? serveMedia(request, media) : new Response('Not found', { status: 404 });
         }
         const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
-        return new Response(fs.readFileSync(file), { headers: { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', ...HEADERS } });
+        return new Response(await readUi(file, st), { headers: { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', ...HEADERS } });
     }
     async function serveMedia(request, p) {
         if (!api.account() && !api.accessToken()) return new Response('', { status: 404 });

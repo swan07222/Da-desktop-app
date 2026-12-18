@@ -42,8 +42,7 @@ test('every channel has exactly one handler, and no handler is outside the list'
 });
 
 test('the renderer\'s types name the same channels and events', () => {
-    // the window's source moved from src/renderer/src to src/renderer/app (the window agent's rewrite, 2026-12-17)
-    const ts = read(fs.existsSync(path.join(root, 'src/renderer/app/bridge.ts')) ? 'src/renderer/app/bridge.ts' : 'src/renderer/src/bridge.ts');
+    const ts = read('src/renderer/src/shared/lib/bridge.ts');
     const union = (name) => {
         const m = new RegExp(`export type ${name} =([^;]+);`).exec(ts);
         return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);

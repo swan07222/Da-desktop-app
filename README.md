@@ -23,28 +23,38 @@ Only the screens the account's roles allow are shown.
 
 ## How it is built
 
-- `src/main/` — the main process does all network calls (Node fetch and a WebSocket):
-  - `api.js` — the website's API client: `X-M3D-Client: desktop/<version>` and `User-Agent: Model3D-Desktop/<version>`, no
-    Origin and no cookies; tokens in JSON bodies; one refresh for all requests on a 401; pages as JSON (`X-M3D-Page: 1`).
-  - `session-store.js` — the refresh token, encrypted with Windows (safeStorage) in the app's user data. The access token
-    is kept in memory only.
-  - `live.js` — the live socket (`/live/ws`, Bearer token): new messages, notices and workbench changes; reconnects by itself.
-  - `pieces.js`, `files.js` — resumable uploads (the same protocol as the website's own upload pages) and downloads.
-  - `channels.js`, `index.js` — the window, tray, notifications, updates, and the list of calls the window may make.
+- `src/main/` — the main process does all network calls (Node fetch and a WebSocket). `index.js` starts the app (window,
+  tray, taskbar ID, crash log); the rest is in folders by job:
+  - `net/` — `api.js` (the website's API client: `X-M3D-Client: desktop/<version>`, no Origin and no cookies, one refresh for
+    all requests on a 401), `session-store.js` (the refresh token, encrypted with Windows safeStorage; the access token stays
+    in memory) and `live.js` (the live socket `/live/ws`, reconnects by itself);
+  - `app/` — settings, the list of window channels, the `app://` protocol, alerts and badge, start at sign-in, error reports;
+  - `handlers/` — one file per group of window calls;
+  - `transfers/` — resumable uploads (`pieces.js`, the website's own protocol), downloads (`files.js`) and the transfer queue;
+  - `studio/` — sets up and opens Ybtianke Studio (Blender) and reads its results; Blender gets the app's taskbar ID
+    (`MODEL3D_APP_ID`) so Studio's windows group with the app on the Windows taskbar;
+  - `work/`, `team/`, `chat/` — tasks, team status and message caches; `updates/` — app and Studio updates;
+    `shared/` — small helpers used by several folders.
 - `src/preload.js` — the window's only way out: `window.m3d.invoke(channel, …)` for the listed channels, and events.
-- `src/renderer/` — the window: React 19 + TypeScript, bundled with esbuild into `src/renderer/dist` (not in git). Strict
-  CSP: the window loads nothing from the network; it runs sandboxed with context isolation and no Node.
-  The window is the app's own layout, not a copy of the website (there is no sync script any more):
-  - signed out: the Studio home and Settings (`src/desk/StudioPage.tsx`, `SettingsPage.tsx`), sign-in as a modal;
-  - signed in: a rail on the left (`src/areas/shell/Shell.tsx`) with Messages (`pages/chat.tsx`), Tasks
-    (`pages/org-work.tsx`: Returned to fix, To do, Uploaded, Done, and the picked task on the right), Studio, Meetings
-    (only when the site has them), Team now for leaders and admins (`desk/TeamNowPage.tsx`) and Settings;
-  - every other website page opens in the browser ("Open website"); `src/core/router.ts` lists the pages drawn in the app;
-  - styles: the website's colours and fonts (`css/base.css` and the page CSS copied from the site) plus `css/desk.css`.
-  - `src/bridge.ts` names exactly the channels and events of `src/preload.js` (`test/bridge.test.js`); channels the
-    window is ready for before the main process has them are `PendingChannel` / `PendingEvent` there.
+- `src/renderer/` — the window: React 19 + TypeScript, bundled by esbuild into `src/renderer/dist` (not in git) as an ES
+  module: `app.js` starts the window and each screen's code loads in its own chunk (`dist/c/`) when first opened. Strict
+  CSP: the window loads nothing from the network; it runs sandboxed with context isolation and no Node. `src/renderer/src/`:
+  - `app/` — start-up (`Root.tsx`), the page host and router (`router.ts` lists the pages drawn in the app), offline state;
+  - `shared/lib/` — the bridge to main, API calls, stores, hooks, live events, formatting; `shared/ui/` — buttons, forms,
+    dialogs, menus, the transfers dock; `shared/i18n/` — texts and the `locales/` files;
+  - `features/` — one folder per part of the app: `session` (sign-in), `shell` (the rail and top bar), `chat`, `calls`
+    (meetings), `notices`, `tasks` (Returned to fix, To do, Uploaded, Done and the picked task), `studio`, `team`
+    (Team now), `review` and `settings`. A feature uses `shared/` and its own files; it reaches other features only
+    through their stores;
+  - signed out: the Studio home and Settings, sign-in as a modal; signed in: the rail with Messages, Tasks, Studio,
+    Meetings (when the site has them), Team now for leaders and admins, and Settings. Every other website page opens in
+    the browser;
+  - styles: the website's colours and fonts (`css/base.css` and page CSS copied from the site) plus `css/desk.css`;
+  - `shared/lib/bridge.ts` names exactly the channels and events of `src/preload.js` (`test/bridge.test.js`).
 - `src/main/updates/updates.js` — electron-updater (generic feed on the website) plus `GET /api/v1/app/release`.
 - `src/main/app/settings.js` — the site address (built in, or entered on first start) and the app's settings.
+- Development: `npm start`. Set `MODEL3D_USER_DATA` to another folder to run it beside the installed app (packaged builds
+  ignore it).
 
 `DESIGN.md` has the design notes and the list of website routes the app uses.
 

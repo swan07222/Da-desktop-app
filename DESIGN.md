@@ -13,7 +13,11 @@ every install).
   - `src/main/transfers/files.js`: downloads to disk with progress and resume; uploads in pieces from a file path.
   - updates (`electron-updater`, `/app/download/windows/`), tray, native notifications, unread badge.
 - **Window**: React + TypeScript bundled by esbuild (`src/renderer/` → `src/renderer/dist/`), strict CSP, talks to main
-  only through `window.m3d` (preload, contextBridge).
+  only through `window.m3d` (preload, contextBridge). The bundle is an ES module split by screen (`app.js` plus `dist/c/`
+  chunks); folders `app/` (start-up, router), `shared/` (lib, ui, i18n) and `features/<part>/`.
+- **One app on the taskbar**: the app sets its AppUserModelID (`build.appId`) and passes it to Blender as
+  `MODEL3D_APP_ID`; the Studio add-on (`taskbar.py`) sets it on Blender's process and windows, with the app's exe as the
+  relaunch command, so Windows groups Studio under the app's icon instead of showing Blender as a second app.
 
 ## Website API used
 - Sign-in: `POST /api/v1/auth/login {email,password}`, two-step `/api/v1/auth/two-factor`, email code

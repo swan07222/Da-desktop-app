@@ -1,0 +1,201 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { t } from '../../shared/i18n/i18n';
+import { w } from '../../shared/i18n/words';
+import { cx, Ic, IconButton } from '../../shared/ui/bits';
+import { toast } from '../../shared/ui/overlay';
+import {
+    attachShot, cancelEdit, chatState, sendBy, detachShot, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping, setDraft, SHOT_CODE, stageFile,
+    useChat, useDraft, wantShots
+} from './store';
+
+const MAX = 4000;
+const WARN = 3600;
+
+export function Composer({ id, title }: { id: string; title: string }) {
+    const draft = useDraft(id);
+    const opened = useChat((s) => s.opened);
+    const editing = useChat((s) => (s.editing?.conv === id ? s.editing : null));
+    const replies = useChat((s) => s.replies);
+    const codes = useChat((s) => s.codes[id]);
+    const [chips, setChips] = useState(false); // the quick replies, behind their small button
+    // @mentions: typing "@" and a few letters offers the conversation's members
+    const members = useChat((s) => s.convs.find((c) => c.id === id)?.members);
+    const [at, setAt] = useState<{ q: string; from: number } | null>(null);
+    const [atPick, setAtPick] = useState(0);
+    const atList = at ? (members || []).filter((m) => m.name.toLowerCase().includes(at.q.toLowerCase())).slice(0, 6) : [];
+    const lookForAt = (el: HTMLTextAreaElement) => {
+        const before = el.value.slice(0, el.selectionStart ?? el.value.length);
+        const m = /(^|\s)@([^\s@]{0,20})$/.exec(before);
+        setAt(m ? { q: m[2], from: before.length - m[2].length - 1 } : null);
+        setAtPick(0);
+    };
+    const putAt = (name: string) => {
+        if (!at) return;
+        const el = text.current!;
+        const end = el.selectionStart ?? el.value.length;
+        const next = `${el.value.slice(0, at.from)}@${name} ${el.value.slice(end)}`;
+        setDraft(id, { text: next });
+        setAt(null);
+        requestAnimationFrame(() => { const p = at.from + name.length + 2; el.focus(); el.setSelectionRange(p, p); });
+    };
+    const text = useRef<HTMLTextAreaElement>(null);
+    const pick = useRef<HTMLInputElement>(null);
+    const attach = useRef<HTMLButtonElement>(null);
+    const typingAt = useRef(0);
+
+    useEffect(() => loadReplies(), []);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: resizes the box when the text changes (a trigger)
+    useLayoutEffect(() => {
+        const el = text.current!;
+        el.style.height = '38px';
+        if (el.scrollHeight > 38) el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
+    }, [draft.text]);
+    // Opening or starting a conversation puts the cursor in the message box
+    useEffect(() => { if (opened) text.current?.focus({ preventScroll: true }); }, [opened]);
+    useEffect(() => {
+        const go = () => { const el = text.current; if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); } };
+        window.addEventListener('m3d:compose', go); // a quick reply was picked
+        return () => window.removeEventListener('m3d:compose', go);
+    }, []);
+    useEffect(() => { if (editing) text.current?.focus(); }, [editing]);
+    const stopTyping = () => { if (typingAt.current) { typingAt.current = 0; sendTyping(id, false); } };
+    // biome-ignore lint/correctness/useExhaustiveDependencies: stops typing once, when the composer goes
+    useEffect(() => stopTyping, []);
+
+    // shot codes typed: "Attach shot T001" when this person may open it
+    const typed = [...new Set((draft.text.match(SHOT_CODE) || []).map((c) => c.toUpperCase()))].slice(0, 10);
+    const typedKey = typed.join(',');
+    // (typedKey stands for typed in the dependencies)
+    // biome-ignore lint/correctness/useExhaustiveDependencies: typedKey stands for typed, which is a new array each render
+    useEffect(() => { if (typed.length && !editing) wantShots(id, [], typed); }, [typedKey, id, editing]);
+    const offers = editing ? [] : typed.map((c) => codes?.[c]).filter((s) => s && !draft.shots.some((x) => x.id === s.id)).slice(0, 3);
+
+    function type(value: string) {
+        setDraft(id, { text: value });
+        if (editing) return;
+        if (!value.trim()) stopTyping();
+        else if (Date.now() - typingAt.current > 2000) { typingAt.current = Date.now(); sendTyping(id, true); }
+    }
+    function submit(e: React.FormEvent) {
+        e.preventDefault();
+        const value = draft.text.trim();
+        if (editing) { if (value) void saveEdit(value); return; }
+        if (!value && !draft.file && !draft.shots.length) return;
+        setDraft(id, { text: '', shots: [] });
+        stageFile(id, null);
+        stopTyping();
+        // @Name in the text: those members are told (at most 20)
+        // the whole name only: "@Li" is not a mention of "Lin" (the name ends at a space, punctuation or the end)
+        const named = (name: string) => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s,.!?;:，。！？；：、)）])`, 'u').test(value);
+        const mentions = (members || []).filter((m) => m.name && named(m.name)).map((m) => m.id).slice(0, 20);
+        send(id, value, draft.file, draft.shots, undefined, mentions);
+    }
+    function addReply(r: string) {
+        const now = chatState().drafts[id]?.text || '';
+        setDraft(id, { text: now.trim() ? `${now.replace(/\s+$/, '')} ${r}` : r });
+        setChips(false);
+        text.current?.focus();
+    }
+    const write = t('chat.Composer.writeAMessage');
+    const left = MAX - draft.text.length;
+    return (
+        <div className={cx('ch-composer', editing && 'is-editing')}>
+            {editing && (
+                <div className="ch-editing">
+                    <Ic name="pencil" /><span>{t('chat.Composer.editingMessage')}</span>
+                    <button type="button" onClick={() => { cancelEdit(); text.current?.focus(); }}>{t('chat.Composer.cancelEsc')}</button>
+                </div>
+            )}
+            {draft.file && !editing && (
+                <div className="ch-file-draft ch-attach-draft">
+                    {draft.file.type.startsWith('image/') ? <FileThumb file={draft.file} /> : <Ic name="clip" />}<span>{draft.file.name}</span>
+                    <IconButton label={t('chat.Composer.removeAttachment')} onClick={() => { stageFile(id, null); attach.current?.focus(); }} />
+                </div>
+            )}
+            {(draft.shots.length > 0 || offers.length > 0) && !editing && (
+                <div className="ch-shot-bar">
+                    {draft.shots.map((s) => (
+                        <span key={s.id} className={cx('ch-shot-chip is-attached', `is-${s.status}`)} title={`${s.projectTitle} · ${s.label}`}>
+                            <i aria-hidden="true" />{s.code}
+                            <button type="button" aria-label={t('chat.Composer.removeShot', { code: s.code })} onClick={() => detachShot(id, s.id)}><Ic name="x" /></button>
+                        </span>
+                    ))}
+                    {offers.map((s) => s && (
+                        <button key={s.id} type="button" className="ch-offer" disabled={draft.shots.length >= MAX_SHOTS} onClick={() => attachShot(id, s)} title={s.projectTitle}>
+                            ＋ {t('chat.Composer.attachShot', { code: s.code })}
+                        </button>
+                    ))}
+                </div>
+            )}
+            {chips && !editing && replies && replies.length > 0 && (
+                <div className="ch-chips ch-replies" id={`chatReplies-${id}`} role="group" aria-label={t('chat.Composer.quickReplies')}>
+                    {replies.map((r) => <button key={r} type="button" className="ch-chip" onClick={() => addReply(r)}>{r}</button>)}
+                </div>
+            )}
+            {atList.length > 0 && (
+                <ul className="dk-at-list" role="listbox" aria-label="@">
+                    {atList.map((m, i) => (
+                        <li key={m.id} role="option" aria-selected={i === atPick}>
+                            <button type="button" className={i === atPick ? 'is-on' : ''} onMouseDown={(e) => { e.preventDefault(); putAt(m.name); }}>@{m.name}</button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            <form className="ch-compose" onSubmit={submit}>
+                <input ref={pick} type="file" hidden aria-label={t('chat.Composer.attach')} onChange={(e) => { const f = e.target.files?.[0]; if (f) stageFile(id, f); e.target.value = ''; }} />
+                {!editing && (
+                    <button ref={attach} className="ch-attach" type="button" title={t('chat.Composer.attachAFileOrImage')} onClick={() => void sendBy(id, 'chat.sendFile')}>
+                        <Ic name="clip" /><span className="sr-only">{t('chat.Composer.attach')}</span>
+                    </button>
+                )}
+                {!editing && (
+                    <button className="ch-attach dk-shot-btn" type="button" title={w().studioShot} onClick={() => void sendBy(id, 'chat.studioShot')}>
+                        <Ic name="cube" /><span className="sr-only">{w().studioShot}</span>
+                    </button>
+                )}
+                {!editing && replies && replies.length > 0 && (
+                    <button className={cx('ch-attach', chips && 'is-on')} type="button" title={t('chat.Composer.quickReplies')} aria-expanded={chips}
+                        aria-controls={`chatReplies-${id}`} onClick={() => setChips(!chips)}>
+                        <Ic name="chat" /><span className="sr-only">{t('chat.Composer.quickReplies')}</span>
+                    </button>
+                )}
+                <textarea ref={text} rows={1} maxLength={MAX} placeholder={write} aria-describedby="chatComposeHint"
+                    aria-label={t('chat.Composer.message', { title }).trim()} value={draft.text}
+                    onChange={(e) => { type(e.target.value); lookForAt(e.target); }} onBlur={() => { stopTyping(); setTimeout(() => setAt(null), 150); }}
+                    onKeyDown={(e) => {
+                        if (atList.length) {
+                            if (e.key === 'ArrowDown') { e.preventDefault(); setAtPick((n) => Math.min(atList.length - 1, n + 1)); return; }
+                            if (e.key === 'ArrowUp') { e.preventDefault(); setAtPick((n) => Math.max(0, n - 1)); return; }
+                            if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) { e.preventDefault(); putAt(atList[atPick]?.name || atList[0].name); return; }
+                            if (e.key === 'Escape') { e.preventDefault(); setAt(null); return; }
+                        }
+                        if (e.key === 'Escape' && editing) { e.preventDefault(); cancelEdit(); return; }
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); }
+                    }}
+                    onPaste={(e) => {
+                        const f = e.clipboardData.files[0];
+                        if (!f || editing) return;
+                        e.preventDefault();
+                        stageFile(id, f);
+                        if (e.clipboardData.files.length > 1) toast(t('page.chat.oneFileAtATime', { name: f.name }));
+                    }} />
+                <button className="ch-send" type="submit">{editing ? t('chat.Composer.save') : t('chat.Composer.send')}</button>
+            </form>
+            <div className="ch-hint" id="chatComposeHint">
+                <span className="ch-hint-keys">{editing ? t('chat.Composer.escToCancel') : t('chat.Composer.enterToSend')}</span>
+                {draft.text.length > WARN && <span className={cx('ch-count', left < 100 && 'is-low')}>{t('chat.Composer.charsLeft', { n: left })}</span>}
+            </div>
+        </div>
+    );
+}
+
+/** A pasted or picked picture, shown small before it is sent */
+function FileThumb({ file }: { file: File }) {
+    const [url, setUrl] = useState('');
+    useEffect(() => {
+        const u = URL.createObjectURL(file);
+        setUrl(u);
+        return () => URL.revokeObjectURL(u);
+    }, [file]);
+    return url ? <img className="ch-attach-thumb" src={url} alt="" /> : null;
+}
