@@ -17,7 +17,7 @@ const crypto = require('crypto');
 const { spawn: nodeSpawn, execFile } = require('child_process');
 
 const NAME_RE = /^[a-z0-9]+(?:_[a-z0-9]+)*-\d+$/;
-/** A read-only review copy (src/main/review.js): jobs/.incoming/review-<12 hex>/<shot>, which Studio lists apart and opens read-only */
+/** A read-only review copy (src/main/studio/review.js): jobs/.incoming/review-<12 hex>/<shot>, which Studio lists apart and opens read-only */
 const REVIEW_RE = /^review-[0-9a-f]{12}\/[a-z0-9]+(?:_[a-z0-9]+)*-\d+$/;
 const VIDEO_TYPES = ['.mp4', '.mov', '.mkv', '.avi', '.m4v'];
 const SHA_RE = /^[0-9a-f]{64}$/;
@@ -107,11 +107,6 @@ function compareNumbers(a, b) {
         if (d) return d;
     }
     return 0;
-}
-/** 'p1_t001-1-repair.zip' → ['p1_t001-1', true] (packcheck.split_name) */
-function splitName(name) {
-    const base = path.basename(String(name)).replace(/\.(zip|blend)$/i, '');
-    return base.endsWith('-repair') ? [base.slice(0, -7), true] : [base, false];
 }
 
 // ---------- One shot, the way Studio reads it (jobs.py Job) ----------
@@ -304,7 +299,7 @@ const listKey = (n) => (n ? [n.package, n.checking, n.active, n.check && [n.chec
  * root: Documents\Model3D Studio; source: the Studio app folder the installer carries (resources/studio/app), '' when this
  * build has none; spawn / run: child processes (tests pass stubs); onChange(kind): the shots or now.json changed
  */
-function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {} }) {
+function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {}, window = {} }) {
     const app = path.join(root, 'app');
     const settings = path.join(app, 'settings');
     const shaCache = new Map();
@@ -495,21 +490,32 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
      */
     const unpackErrors = new Map();
     let unpacking = null;
-    function unpack() {
-        if (unpacking) return unpacking;
-        unpacking = (async () => {
-            const jobs = path.join(root, 'jobs');
-            const stamps = {};
-            for (const n of list().zips) {
+    let lock = Promise.resolve();
+    /** Work on jobs/ one at a time: Studio's unpack takes every ZIP there, so two at once would each see the other's shot as new */
+    function exclusive(work) {
+        const run = lock.then(work, work);
+        lock = run.catch(() => {});
+        return run;
+    }
+    /** Studio's unpack, now: the helper's whole answer, with errors for every ZIP it could not take. Call it inside exclusive() */
+    async function unpackNow() {
+        const jobs = path.join(root, 'jobs');
+        const stamps = {};
+        for (const n of list().zips) {
+            try {
                 const s = fs.statSync(path.join(jobs, n), { bigint: true });
                 stamps[n] = [Number(s.size), s.mtimeNs];
-            }
-            const r = await helper('unpack');
-            const errors = r.ok ? r.errors || [] : Object.keys(stamps).map((zip) => ({ zip, ...r }));
-            for (const n of Object.keys(stamps)) unpackErrors.delete(n);
-            for (const e of errors) if (e.zip && stamps[e.zip]) unpackErrors.set(e.zip, { zh: e.zh, en: e.en, stamp: stamps[e.zip] });
-            return errors;
-        })().finally(() => { unpacking = null; });
+            } catch (_) { /* taken away meanwhile */ }
+        }
+        const r = await helper('unpack');
+        const errors = r.ok ? r.errors || [] : Object.keys(stamps).map((zip) => ({ zip, ...r }));
+        for (const n of Object.keys(stamps)) unpackErrors.delete(n);
+        for (const e of errors) if (e.zip && stamps[e.zip]) unpackErrors.set(e.zip, { zh: e.zh, en: e.en, stamp: stamps[e.zip] });
+        return { ...r, errors };
+    }
+    function unpack() {
+        if (unpacking) return unpacking;
+        unpacking = exclusive(unpackNow).then((r) => r.errors).finally(() => { unpacking = null; });
         return unpacking;
     }
 
@@ -662,6 +668,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
             BLENDER_SYSTEM_SCRIPTS: path.join(app, 'scripts'), BLENDER_USER_RESOURCES: path.join(settings, 'blender'),
             PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', TEMP: path.join(root, 'tmp'), TMP: path.join(root, 'tmp')
         });
+        if (window.id) Object.assign(env, { MODEL3D_APP_ID: window.id, MODEL3D_APP_EXE: window.exe || '', MODEL3D_APP_NAME: window.name || '' });
         const c = spawn(blender(), BLENDER_ARGS, { cwd: root, env, stdio: 'ignore', windowsHide: false, detached: false });
         child = c;
         if (keep.set && c.pid) keep.set('studioPid', c.pid);
@@ -692,13 +699,13 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
     }
 
     /** Watch now.json (and jobs/, finished/ for the list); fs.watch with a slow poll behind it, since watches can miss */
+    let watchTimers = { now: null, shots: null };
     function watch(onNow) {
         stopWatching();
-        let timer = null;
-        let shotsTimer = null;
+        const t = watchTimers;
         const look = () => {
-            clearTimeout(timer);
-            timer = setTimeout(() => {
+            clearTimeout(t.now);
+            t.now = setTimeout(() => {
                 const now = readNow();
                 if (same(now, lastNow)) return;
                 const before = lastNow;
@@ -709,7 +716,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
                 if (before !== undefined && !same(listKey(before), listKey(now))) shots();
             }, 150);
         };
-        const shots = () => { clearTimeout(shotsTimer); shotsTimer = setTimeout(() => onChange('shots'), 500); };
+        const shots = () => { clearTimeout(t.shots); t.shots = setTimeout(() => onChange('shots'), 500); };
         for (const [dir, fn] of [[settings, (_e, f) => { if (!f || String(f).startsWith('now.json')) look(); }], [path.join(root, 'jobs'), shots], [path.join(root, 'finished'), shots]]) {
             try { fs.mkdirSync(dir, { recursive: true }); watchers.push(fs.watch(dir, { persistent: false }, fn)); } catch (_) { /* the poll below */ }
         }
@@ -722,10 +729,13 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         watchers = [];
         clearInterval(poll);
         poll = null;
+        clearTimeout(watchTimers.now);
+        clearTimeout(watchTimers.shots);
+        watchTimers = { now: null, shots: null };
     }
 
     return {
-        root, app, settings, state, setup, list, listFresh, unpack, add, siteOf, setSite, open, running, readNow, watch, stopWatching, helper, studioPy,
+        root, app, settings, state, setup, list, listFresh, unpack, unpackNow, exclusive, add, siteOf, setSite, open, running, readNow, watch, stopWatching, helper, studioPy,
         finishedZip(pkg) {
             const shot = list().shots.find((s) => s.package === pkg);
             return shot && shot.zip ? path.join(root, 'finished', shot.zip.name) : '';
@@ -776,4 +786,4 @@ function runFile(file, args, { cwd, env, timeout = 60e3, okCodes = [0] } = {}) {
     });
 }
 
-module.exports = { createStudio, cleanNow, parseJson, same, splitName, NAME_RE, REVIEW_RE, StudioError, STEPS };
+module.exports = { createStudio, cleanNow, parseJson, same, NAME_RE, REVIEW_RE, StudioError, STEPS };

@@ -1,4 +1,4 @@
-// Model3D Studio as the window sees it (src/main/studio.js through the bridge): the shots in Documents\Model3D Studio, whether
+// Model3D Studio as the window sees it (src/main/studio/studio.js through the bridge): the shots in Documents\Model3D Studio, whether
 // Studio is installed and open, and what it says the tasker is doing (now.json) and what of that the site has.
 import { useEffect } from 'react';
 import { call, on, type NowShared, type StudioList, type StudioState } from '../bridge';

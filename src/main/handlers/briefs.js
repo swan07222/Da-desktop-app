@@ -4,9 +4,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const { validId } = require('../../rules');
-const { safeName } = require('../files');
-const { fileForm } = require('../helpers');
+const { validId } = require('../shared/rules');
+const { safeName } = require('../transfers/files');
+const { fileForm } = require('../shared/helpers');
 
 module.exports = (ctx) => {
     const { api, send, pickFile, startDownload, need, str } = ctx;

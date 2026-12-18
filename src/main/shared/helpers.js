@@ -5,7 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { ApiError } = require('./api');
+const { ApiError } = require('../net/api');
 const { hintOf } = require('./hints');
 
 const need = (ok, what = 'bad request') => { if (!ok) throw new ApiError(400, 'bad-request', what); };

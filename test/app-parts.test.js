@@ -11,19 +11,19 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
-const { createTransfers } = require('../src/main/transfers');
-const { createTeamNow } = require('../src/main/teamnow');
-const { createChatCache, sortConversations } = require('../src/main/chatcache');
-const { createReporter, scrub } = require('../src/main/reporter');
-const { hintOf } = require('../src/main/hints');
-const { keepInstaller, previousInstaller, keptInstallers } = require('../src/installers');
-const { createNowShare } = require('../src/main/nowshare');
-const { createApi, ApiError } = require('../src/main/api');
-const { download, digestOf, uploadResult } = require('../src/main/files');
-const { sitePath } = require('../src/rules');
-const { chatDataForm, CHAT_FILE_MAX } = require('../src/main/chatform');
-const { createSettings } = require('../src/settings');
-const { createStudio } = require('../src/main/studio');
+const { createTransfers } = require('../src/main/transfers/transfers');
+const { createTeamNow } = require('../src/main/team/teamnow');
+const { createChatCache, sortConversations } = require('../src/main/chat/chatcache');
+const { createReporter, scrub } = require('../src/main/app/reporter');
+const { hintOf } = require('../src/main/shared/hints');
+const { keepInstaller, previousInstaller, keptInstallers } = require('../src/main/updates/installers');
+const { createNowShare } = require('../src/main/studio/nowshare');
+const { createApi, ApiError } = require('../src/main/net/api');
+const { download, digestOf, uploadResult } = require('../src/main/transfers/files');
+const { sitePath } = require('../src/main/shared/rules');
+const { chatDataForm, CHAT_FILE_MAX } = require('../src/main/chat/chatform');
+const { createSettings } = require('../src/main/app/settings');
+const { createStudio } = require('../src/main/studio/studio');
 
 const tmp = (t, prefix = 'm3d-parts-') => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 const tick = () => new Promise((r) => setImmediate(r));
@@ -371,8 +371,10 @@ test('a pasted image: the same multipart message as a picked file, with text, sh
 
 test('the main process writes no log lines (they could hold the site address, a token or a file\'s contents)', () => {
     const dir = path.join(__dirname, '..', 'src');
-    const files = [...fs.readdirSync(path.join(dir, 'main')).map((n) => path.join(dir, 'main', n)), ...fs.readdirSync(dir).map((n) => path.join(dir, n))]
+    // every file of the main process, in all its folders, and the preload
+    const files = [...fs.readdirSync(path.join(dir, 'main'), { recursive: true }).map((n) => path.join(dir, 'main', n)), ...fs.readdirSync(dir).map((n) => path.join(dir, n))]
         .filter((p) => p.endsWith('.js'));
+    assert.ok(files.length > 30, 'the main process files were found');
     for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /console\.(log|info|warn|error|debug)\(/, f);
-    assert.match(fs.readFileSync(path.join(dir, 'updates.js'), 'utf8'), /autoUpdater\.logger = null/);
+    assert.match(fs.readFileSync(path.join(dir, 'main', 'updates', 'updates.js'), 'utf8'), /autoUpdater\.logger = null/);
 });

@@ -1,12 +1,12 @@
 'use strict';
 
-// The live task situation (src/main/nowshare.js): now.json mapped to POST /api/v1/app/now through site.json, sent on a change
+// The live task situation (src/main/studio/nowshare.js): now.json mapped to POST /api/v1/app/now through site.json, sent on a change
 // and at most once a minute, a heartbeat only while working, { studioOpen: false } when Studio closes, nothing while signed
 // out, and a 404 (the route not on the site yet) ignored quietly.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createNowShare, bodyOf } = require('../src/main/nowshare');
+const { createNowShare, bodyOf } = require('../src/main/studio/nowshare');
 
 function rig({ status = 200, signed = true } = {}) {
     let t = 1_000_000;

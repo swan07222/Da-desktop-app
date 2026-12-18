@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createApi, ApiError } = require('../src/main/api');
+const { createApi, ApiError } = require('../src/main/net/api');
 
 const SITE = 'https://platform.test';
 

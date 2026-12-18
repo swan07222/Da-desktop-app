@@ -5,9 +5,10 @@
 const fs = require('fs');
 const path = require('path');
 const { app, nativeTheme } = require('electron');
-const { cleanSite } = require('../../settings');
-const { validId } = require('../../rules');
-const { ApiError } = require('../api');
+const { cleanSite } = require('../app/settings');
+const { validId } = require('../shared/rules');
+const { setStartAtLogin } = require('../app/login');
+const { ApiError } = require('../net/api');
 
 module.exports = (ctx) => {
     const { api, settings, studio, lang, notifyOn, signedOut, setViewing, refreshTray, need, str } = ctx;
@@ -59,6 +60,6 @@ module.exports = (ctx) => {
         'app.setTheme': (v) => { const t = v === 'light' || v === 'dark' ? v : 'system'; settings.set('theme', t); nativeTheme.themeSource = t; return t; },
         'app.setLang': (v) => { settings.set('lang', v === 'en' ? 'en' : 'zh'); refreshTray(); return lang(); },
         'app.setNotify': (v) => { settings.set('notify', Boolean(v)); return notifyOn(); },
-        'app.setStartAtLogin': (v) => { app.setLoginItemSettings({ openAtLogin: Boolean(v), args: ['--hidden'] }); return app.getLoginItemSettings().openAtLogin; },
+        'app.setStartAtLogin': (v) => setStartAtLogin(Boolean(v)),
     };
 };

@@ -3,8 +3,9 @@
 // The window asks: app.* (info, alerts, error reports, updates, the browser, the file manager, retry)
 
 const { app, Notification, shell } = require('electron');
-const { builtInSite } = require('../../settings');
-const { externalUrl } = require('../../rules');
+const { builtInSite } = require('../app/settings');
+const { externalUrl } = require('../shared/rules');
+const { startAtLogin } = require('../app/login');
 
 module.exports = (ctx) => {
     const { api, settings, live, reporter, transferList, lang, icon, notifyOn, activeAccount, busyNow, need, str, said, APP_DIR } = ctx;
@@ -22,17 +23,18 @@ module.exports = (ctx) => {
         },
         'app.info': () => ({
             version: app.getVersion(), site: settings.site(), builtIn: Boolean(builtInSite(APP_DIR).siteUrl), lang: lang(), notify: notifyOn(),
-            startAtLogin: app.getLoginItemSettings().openAtLogin, packaged: app.isPackaged, online: ctx.online, unread: ctx.unread, live: live.online(),
+            startAtLogin: startAtLogin(), packaged: app.isPackaged, online: ctx.online, unread: ctx.unread, live: live.online(),
             update: ctx.updates ? ctx.updates.status() : null, signedIn: activeAccount(), kept: api.signedIn(),
             last: settings.get('last', { screen: '', id: '' }), pcName: settings.get('pcName', ''), reportErrors: settings.get('reportErrors', false) === true
         }),
         /** An error in the window, reported when reports are on ({ message, stack }) */
         'app.reportError': async (o) => reporter.report('window', { message: str(o && o.message, 1000), stack: str(o && o.stack, 4000) }),
         /** Go back to the previous app version (its kept installer runs; the app quits): { version } or null when none is kept */
-        'app.goBack': () => {
+        'app.goBack': async () => {
             if (!ctx.updates) return null;
             if (busyNow()) throw said(409, 'busy', '请先关闭 Studio 并等传输完成。', 'Close Studio and let the transfers finish first.');
-            const out = ctx.updates.goBack();
+            const out = await ctx.updates.goBack();
+            if (out && out.failed) throw said(500, 'installer', '无法启动上一个版本的安装程序。', 'The previous version\'s installer could not start.');
             if (out && out.version) ctx.quitting = true;
             return out;
         },

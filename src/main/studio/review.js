@@ -15,8 +15,9 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
-const { ApiError } = require('./api');
-const { validId, sitePath } = require('../rules');
+const { ApiError } = require('../net/api');
+const { said } = require('../shared/helpers');
+const { validId, sitePath } = require('../shared/rules');
 
 const MODES = ['review', 'fix'];
 const SHOT_RE = /^[a-z0-9]+(?:_[a-z0-9]+)*-\d+$/;
@@ -26,13 +27,6 @@ const PROJECT_OF = /^(p-\d{8}-[0-9a-f]{6,16})-[^/]+$/;
 /** Answers that mean "not through this address, try the next" */
 const NEXT = new Set([400, 403, 404, 409, 410]);
 
-/** Words the window shows when it does not work: { zh, en } on an ApiError */
-function said(status, code, zh, en) {
-    const e = new ApiError(status, code, en);
-    e.zh = zh;
-    e.en = en;
-    return e;
-}
 
 const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch (_) { return false; } };
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch (_) { return false; } };
@@ -43,7 +37,7 @@ const blendIn = (folder) => {
 };
 
 /**
- * api: src/main/api.js; studio: src/main/studio.js; root: Studio's folder (Documents\Model3D Studio); download: files.js
+ * api: src/main/net/api.js; studio: src/main/studio/studio.js; root: Studio's folder (Documents\Model3D Studio); download: files.js
  * download (tests pass a stub); lang(): 'zh' | 'en'
  */
 function createReview({ api, studio, root, download, lang = () => 'zh' }) {

@@ -2,7 +2,7 @@
 
 // Every kind of download the window starts, against a fake site on a real local port, through the real api.js (fetch,
 // Bearer, no Origin) and files.js: task ZIPs and packs, results, chat files, brief files; the site's gates (no password yet,
-// two-step sign-in) said in words; the site's addresses the window may name (src/rules.js sitePath).
+// two-step sign-in) said in words; the site's addresses the window may name (src/main/shared/rules.js sitePath).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,9 +10,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
-const { createApi } = require('../src/main/api');
-const { download, partPath } = require('../src/main/files');
-const { sitePath } = require('../src/rules');
+const { createApi } = require('../src/main/net/api');
+const { download, partPath } = require('../src/main/transfers/files');
+const { sitePath } = require('../src/main/shared/rules');
 
 const ACCOUNT = { id: 'a1', status: 'active', roles: ['tasker_online'], orgId: 'g' };
 

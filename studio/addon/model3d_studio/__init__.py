@@ -4,7 +4,8 @@ import os
 
 def register():
     import bpy
-    from . import flow, icons, picture, ui, work_buttons
+    from . import flow, icons, picture, taskbar, ui, work_buttons
+    taskbar.claim_process()      # one taskbar button with the desktop app that started Studio
     icons.register()
     ui.register()
     work_buttons.register()
@@ -24,7 +25,9 @@ def _leave(*_):
 
 def _start():
     import bpy
-    from . import flow, look, sample, ui
+    from . import flow, look, sample, taskbar, ui
+    taskbar.claim_windows()
+    bpy.app.timers.register(taskbar.claim_windows_later, first_interval=2)      # windows Blender opens a little later
     look.SIZE = (flow.settings().get('text_size') if flow.settings().get('text_size') in look.SIZES else 100) / 100
     look.set_look()
     flow.bundle.temp.mkdir(exist_ok=True)

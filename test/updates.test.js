@@ -15,7 +15,7 @@ const fakes = {
 };
 const load = Module._load;
 Module._load = function (name, ...rest) { return name in fakes ? fakes[name] : load.call(this, name, ...rest); };
-const { createUpdates } = require('../src/updates');
+const { createUpdates } = require('../src/main/updates/updates');
 Module._load = load;
 
 const tick = () => new Promise((r) => setImmediate(r));

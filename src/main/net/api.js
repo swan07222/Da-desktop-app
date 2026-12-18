@@ -3,7 +3,7 @@
 // The website's API, called from the main process only (Node fetch): the window never talks to the network itself.
 // Requests count as the desktop app on the site (modules/accounts/app-client.js): X-M3D-Client and the app's user agent, no
 // Origin header (Node's fetch sends none) and no cookies. Tokens come in JSON bodies: the access token stays in memory, the
-// refresh token is kept by `store` (encrypted with safeStorage, src/main/session-store.js). A request answered 401 (or sent
+// refresh token is kept by `store` (encrypted with safeStorage, src/main/net/session-store.js). A request answered 401 (or sent
 // on to the sign-in page, the way the site's pages answer a signed-out visitor) refreshes once, one refresh for all requests
 // at a time, and is sent again.
 // Kept apart from Electron so it can be tested with a stub fetch (test/api.test.js).
@@ -87,7 +87,7 @@ function errorOf(status, body) {
  * fetch: the fetch to use (tests pass a stub); site(): the site's address; version: the app's version; lang(): 'zh' | 'en';
  * store: { load(): { refresh, account } | null, save(value), clear() }; onSignedOut(): the sign-in ended (refused refresh)
  */
-function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Windows', lang = () => 'zh', store, onSignedOut = () => {} }) {
+function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Windows', lang = () => 'zh', store, onSignedOut = () => {}, onReached = () => {} }) {
     let access = '';
     let account = null;
     let refreshing = null;
@@ -119,11 +119,13 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         }
         const timer = timeoutMs ? setTimeout(stop, timeoutMs) : null;
         try {
-            return await doFetch(base + path, {
+            const res = await doFetch(base + path, {
                 method, body, redirect: 'manual', signal: ctrl.signal,
                 headers: { ...clientHeaders(), Accept: 'application/json', ...(auth && access ? { Authorization: `Bearer ${access}` } : {}), ...headers },
                 ...(body && typeof body.getReader === 'function' ? { duplex: 'half' } : {})
             });
+            try { onReached(); } catch (_) { /* only a signal */ }
+            return res;
         } catch (e) {
             if (signal?.aborted) throw new ApiError(0, 'aborted');
             throw new ApiError(0, 'network', e && e.name === 'AbortError' ? 'timeout' : String(e?.message || e));

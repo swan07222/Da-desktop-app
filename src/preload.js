@@ -2,7 +2,7 @@
 
 // The window's only way out (window.m3d): a fixed list of calls answered by the main process (src/main/index.js), and the
 // events it sends. No Node, no file or network access in the window: it runs with contextIsolation and sandbox.
-// The lists match src/main/channels.js (test/bridge.test.js checks it).
+// The lists match src/main/app/channels.js (test/bridge.test.js checks it).
 const { contextBridge, ipcRenderer } = require('electron');
 
 const CHANNELS = [

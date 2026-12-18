@@ -5,10 +5,10 @@
 const fs = require('fs');
 const path = require('path');
 const { dialog, shell } = require('electron');
-const { compareVersions, validId } = require('../../rules');
-const { download, Stopped } = require('../files');
-const { NAME_RE } = require('../studio');
-const { failed } = require('../helpers');
+const { compareVersions, validId } = require('../shared/rules');
+const { download, Stopped } = require('../transfers/files');
+const { NAME_RE } = require('../studio/studio');
+const { failed } = require('../shared/helpers');
 
 module.exports = (ctx) => {
     const { api, settings, studio, studioRoot, review, send, T, lang, openShot, lookAtStudio, nowState, org, transferStart, need, str, said } = ctx;
@@ -67,7 +67,7 @@ module.exports = (ctx) => {
         'studio.now': () => nowState(),
         /**
          * A task's latest Blender work into Studio for any signed-in role: { org?, taskId, url?, mode?: 'review' | 'fix' }.
-         * review: a read-only copy, opened read-only; fix: a working shot linked to the task, opened editable (src/main/review.js).
+         * review: a read-only copy, opened read-only; fix: a working shot linked to the task, opened editable (src/main/studio/review.js).
          * org: the task's work group; left out by an admin or project reviewer who has none
          */
         'studio.review': async (o) => {

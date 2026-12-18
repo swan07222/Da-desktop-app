@@ -64,7 +64,7 @@ const FILE = /\/(download|download-all|repair-download|package|result|comparison
 /** Addresses that look like files but are pages (the list inside a submitted ZIP) or pictures shown in the page */
 const NOT_FILE = /\/result\/(contents|white)$|\/(delivery)\/(abandoned|unfinished)$|^\/(client|dispatch)\/projects\/[^/]+\/delivery$/;
 const isFile = (pathname: string, search = '') => /[?&](download|dl)=1(&|$)/.test(search) || (FILE.test(pathname) && !NOT_FILE.test(pathname));
-/** A same-site path the window may ask for: plain parts only (src/rules.js checks the same in the main process) */
+/** A same-site path the window may ask for: plain parts only (src/main/shared/rules.js checks the same in the main process) */
 const SAFE = /^(\/[A-Za-z0-9_.:@~-]{1,160})+\/?$|^\/$/;
 const clean = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 export const isAppPage = (pathname: string) => {

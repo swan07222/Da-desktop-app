@@ -4,9 +4,9 @@
 // messages pushed to the window when a chat changes
 
 const { app, Notification, nativeImage } = require('electron');
-const { badgeText, validId } = require('../rules');
-const { sortConversations } = require('./chatcache');
-const { str } = require('./helpers');
+const { badgeText, validId } = require('../shared/rules');
+const { sortConversations } = require('../chat/chatcache');
+const { str } = require('../shared/helpers');
 
 function createAlerts(ctx) {
     const { api, settings, teamNow, chatCache, send, T, icon, notifyOn } = ctx;
@@ -110,14 +110,18 @@ function createAlerts(ctx) {
         } catch (_) { /* the window shows it anyway */ }
     }
 
-    function setUnread(n) {
+    let shownUnread = -1;
+    function setUnread(n, again = false) {
+        const before = shownUnread;
         unread = n;
         send('unread', { total: n });
         if (!ctx.win || ctx.win.isDestroyed()) return;
+        if (n === before && !again) return;
+        shownUnread = n;
         const text = badgeText(n);
         if (process.platform === 'win32') {
             ctx.win.setOverlayIcon(n ? badgeImage(text) : null, n ? T().unread(n) : '');
-            if (n && !ctx.win.isFocused()) ctx.win.flashFrame(true);
+            if (n > before && !ctx.win.isFocused()) ctx.win.flashFrame(true);
         } else {
             app.setBadgeCount(n);
         }

@@ -3,7 +3,7 @@ import { call, on } from '../bridge';
 
 /**
  * The site's live events, the way its pages use them (website app/src/core/live.ts). The main process keeps the one live
- * connection (src/main/live.js) and passes each event on ('live' { event, data }); its state comes as 'live-state'.
+ * connection (src/main/net/live.js) and passes each event on ('live' { event, data }); its state comes as 'live-state'.
  */
 type Handler = (data: Record<string, unknown>) => void;
 type Reply = { ref: number; ok: boolean; error?: string } & Record<string, unknown>;

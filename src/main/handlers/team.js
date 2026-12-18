@@ -2,8 +2,8 @@
 
 // The window asks: team.*, me.scores and review.list (team leaders, reviewers, the tasker's own scores)
 
-const { reviewList } = require('../reviewlist');
-const { DAY_RE } = require('../helpers');
+const { reviewList } = require('../team/reviewlist');
+const { DAY_RE } = require('../shared/helpers');
 
 module.exports = (ctx) => {
     const { api, teamNow, startDownload, need } = ctx;

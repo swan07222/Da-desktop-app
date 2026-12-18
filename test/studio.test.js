@@ -1,6 +1,6 @@
 'use strict';
 
-// Studio inside the app (src/main/studio.js) on a temporary folder of fake shots: the list reads Studio's own files the way
+// Studio inside the app (src/main/studio/studio.js) on a temporary folder of fake shots: the list reads Studio's own files the way
 // Studio does (jobs.py, upload.py), shots are added from folders and ZIPs, the app folder is set up from the installer's copy
 // (settings kept, the old version to app/previous), and "Open in Studio" starts Blender with the shot asked for.
 
@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
-const { createStudio, cleanNow, parseJson, same } = require('../src/main/studio');
+const { createStudio, cleanNow, parseJson, same } = require('../src/main/studio/studio');
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'm3d studio '));

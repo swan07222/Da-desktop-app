@@ -64,7 +64,7 @@ export type Transfer = {
 export type SignInAnswer = { account?: Account; pendingToken?: string };
 export type CodeStep = { verifyToken: string; sentTo: string };
 
-// ---------- Model3D Studio (src/main/studio.js) ----------
+// ---------- Model3D Studio (src/main/studio/studio.js) ----------
 
 export type Words = { zh: string; en: string };
 export type StudioShot = {

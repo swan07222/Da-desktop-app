@@ -1,11 +1,11 @@
 'use strict';
 
-// The app's installers kept for going back a version (src/updates.js): <userData>/installers/Model3D-Setup-x.y.z.exe, the
+// The app's installers kept for going back a version (src/main/updates/updates.js): <userData>/installers/Model3D-Setup-x.y.z.exe, the
 // KEEP newest. No Electron here, so it can be tested.
 
 const fs = require('fs');
 const path = require('path');
-const { compareVersions } = require('./rules');
+const { compareVersions } = require('../shared/rules');
 
 const KEEP = 2;
 const INSTALLER_RE = /^Model3D-Setup-(\d+\.\d+\.\d+)\.exe$/;

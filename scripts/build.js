@@ -18,7 +18,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { cleanSite } = require('../src/settings');
+const { cleanSite } = require('../src/main/app/settings');
 const { buildRenderer } = require('./build-renderer');
 
 const root = path.join(__dirname, '..');

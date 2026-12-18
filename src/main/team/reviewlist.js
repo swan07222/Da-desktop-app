@@ -6,8 +6,8 @@
 // allowed. Each row carries the address of its upload (the desk's own package route, which never claims the shot), for
 // studio.review. Kept apart from Electron so it can be tested with a stub API.
 
-const { ApiError } = require('./api');
-const { validId } = require('../rules');
+const { ApiError } = require('../net/api');
+const { validId } = require('../shared/rules');
 
 const STATUSES = ['pending', 'approved', 'rejected', 'all'];
 const DESKS = [
@@ -18,7 +18,7 @@ const DESKS = [
 const text = (v, n = 200) => (typeof v === 'string' ? v.slice(0, n) : '');
 
 /**
- * api: src/main/api.js; status: 'pending' (default) | 'approved' | 'rejected' | 'all'
+ * api: src/main/net/api.js; status: 'pending' (default) | 'approved' | 'rejected' | 'all'
  * → { allowed, desks: ['reviewer' | 'team'], items: [{ taskId, code, name, project, worker, org, state, revision, at, desk,
  * file, canReview, busyBy, url }] }. Signed out: not allowed, and nothing is asked of the network
  */

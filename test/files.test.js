@@ -6,8 +6,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { uploadResult, download, finishVerdict, safeName, dispositionName, partPath } = require('../src/main/files');
-const { PieceError } = require('../src/main/pieces');
+const { uploadResult, download, finishVerdict, safeName, dispositionName, partPath } = require('../src/main/transfers/files');
+const { PieceError } = require('../src/main/transfers/pieces');
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });

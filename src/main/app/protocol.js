@@ -5,9 +5,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const { sitePath } = require('../rules');
+const { sitePath } = require('../shared/rules');
 
-const UI_DIR = path.join(__dirname, '..', 'renderer', 'dist');
+const UI_DIR = path.join(__dirname, '..', '..', 'renderer', 'dist');
 // connect-src: for calls only (LiveKit's media server, wss:/https:); onBeforeRequest below lets through only the server a
 // call's join answer named, so the window still reaches nothing else
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src wss: https:; media-src 'self' blob: mediastream:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -38,7 +38,7 @@ function createProtocol(ctx) {
     /**
      * app://m3d/<file>: the built window files (src/renderer/dist), with the strict content policy. Two more kinds of address:
      * an app page (/g/work, /chat …) is the window itself again (index.html, after a reload), and the pictures and videos the
-     * site's pages show (src/rules.js sitePath 'media') are fetched from the site here, signed in, and passed on
+     * site's pages show (src/main/shared/rules.js sitePath 'media') are fetched from the site here, signed in, and passed on
      */
     async function serveUi(request) {
         let u;

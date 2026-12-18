@@ -7,12 +7,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { app, Notification, shell, dialog, powerSaveBlocker } = require('electron');
-const { sitePath } = require('../rules');
-const { ApiError } = require('./api');
-const { download, uploadResult, finishVerdict, Stopped, PieceError } = require('./files');
+const { sitePath } = require('../shared/rules');
+const { ApiError } = require('../net/api');
+const { download, uploadResult, finishVerdict, safeName, Stopped, PieceError } = require('./files');
 const { createTransfers } = require('./transfers');
-const { hintOf } = require('./hints');
-const { need, failed, errorText } = require('./helpers');
+const { hintOf } = require('../shared/hints');
+const { need, failed, errorText } = require('../shared/helpers');
 
 function createTransferFlow(ctx) {
     const { api, settings, send, T, icon, notifyOn } = ctx;

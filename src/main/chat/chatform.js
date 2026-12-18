@@ -3,9 +3,9 @@
 // The multipart body of one chat message with a file the window pasted or dropped (channel chat.sendData): the same form
 // chat.sendFile posts (cid, text, the file), plus shots and @mentions. Kept apart from Electron so it can be tested.
 
-const { ApiError } = require('./api');
-const { validId } = require('../rules');
-const { safeName } = require('./files');
+const { ApiError } = require('../net/api');
+const { validId } = require('../shared/rules');
+const { safeName } = require('../transfers/files');
 
 /** The largest file a chat message may carry (the site's own cap, chat.js MAX_FILE) */
 const CHAT_FILE_MAX = 50 * 1024 * 1024;

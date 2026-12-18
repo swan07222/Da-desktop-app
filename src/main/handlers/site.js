@@ -2,15 +2,15 @@
 
 // The window asks: site.* (the site's own pages and JSON calls, and files from them)
 
-const { sitePath } = require('../../rules');
-const { ApiError, errorOf, bodyOf, redirectPath } = require('../api');
-const { safeName } = require('../files');
-const { CALL_JOIN } = require('../protocol');
+const { sitePath } = require('../shared/rules');
+const { ApiError, errorOf, bodyOf, redirectPath } = require('../net/api');
+const { safeName } = require('../transfers/files');
+const { CALL_JOIN } = require('../app/protocol');
 
 module.exports = (ctx) => {
     const { api, settings, checkUnread, allowMedia, startDownload, need, str } = ctx;
     return {
-        // ---------- The site's own pages, shown in the window (only the addresses src/rules.js sitePath lists) ----------
+        // ---------- The site's own pages, shown in the window (only the addresses src/main/shared/rules.js sitePath lists) ----------
         /**
          * A page's data (GET), or a form sent from a page (POST, urlencoded text) and the page it leads to. Redirects are
          * followed while they stay on app pages; one elsewhere answers { external: path } (the window opens it in the browser)

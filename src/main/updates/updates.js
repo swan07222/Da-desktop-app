@@ -17,8 +17,8 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { app, Notification } = require('electron');
 const { autoUpdater } = require('electron-updater');
-const { compareVersions } = require('./rules');
-const { keptInstallers, keepInstaller, previousInstaller } = require('./installers');
+const { compareVersions } = require('../shared/rules');
+const { keepInstaller, previousInstaller } = require('./installers');
 
 const EVERY_MS = 4 * 3600e3;
 const BUSY_WAIT_MS = 30_000;
@@ -142,10 +142,18 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
             if (busy()) return { busy: true };
             const prev = previousInstaller(installers, app.getVersion());
             if (!prev) return null;
-            beforeInstall();
-            spawn(prev.file, [], { detached: true, stdio: 'ignore' }).unref();
-            setImmediate(() => app.quit());
-            return { version: prev.version };
+            return new Promise((resolve) => {
+                let child;
+                try { child = spawn(prev.file, [], { detached: true, stdio: 'ignore' }); } catch (_) { resolve({ failed: true }); return; }
+                // the app quits only once the installer runs: one that cannot start (antivirus, file gone) leaves the app open
+                child.once('error', () => resolve({ failed: true }));
+                child.once('spawn', () => {
+                    child.unref();
+                    beforeInstall();
+                    resolve({ version: prev.version });
+                    setImmediate(() => app.quit());
+                });
+            });
         }
     };
 }

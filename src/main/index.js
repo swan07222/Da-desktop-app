@@ -2,12 +2,12 @@
 
 // Model3D desktop app: its own window and screens (src/renderer, React), connected to the website through its API only.
 // No web page of the site is shown and nothing runs a local server: this main process makes every network call
-// (src/main/api.js, live.js, files.js) and the window asks for what it needs through a small bridge (src/preload.js →
+// (src/main/net/api.js, live.js, files.js) and the window asks for what it needs through a small bridge (src/preload.js →
 // src/main/handlers/*.js, one file per area, registered below). What a browser tab cannot do is here too: the tray (closing
 // keeps it running, so messages still come), native notifications, the unread count on the taskbar, downloads and uploads
 // that resume, and updates from the site.
 // One app with Model3D Studio inside (MERGE.md): signed out it is the offline tasker (the Studio home, no network at all);
-// signed in it is also chat, calls and meetings, shots to and from Studio, and the live task situation (src/main/nowshare.js).
+// signed in it is also chat, calls and meetings, shots to and from Studio, and the live task situation (src/main/studio/nowshare.js).
 
 // This file: start-up, the shared things the handlers use (ctx), the IPC loop, the window, the tray.
 
@@ -15,33 +15,36 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { app, nativeTheme, BrowserWindow, Tray, Menu, Notification, shell, ipcMain, nativeImage, dialog, protocol, safeStorage, session, desktopCapturer } = require('electron');
-const { createSettings, builtInSite } = require('../settings');
-const { externalUrl } = require('../rules');
-const { createUpdates } = require('../updates');
-const textsFor = require('../texts');
-const { createApi, ApiError } = require('./api');
-const { createSessionStore } = require('./session-store');
-const { createLive } = require('./live');
-const { download, PieceError } = require('./files');
-const { CHANNELS } = require('./channels');
-const { createStudio } = require('./studio');
-const { createReview } = require('./review');
-const { hintOf } = require('./hints');
-const { createTeamNow } = require('./teamnow');
-const { createChatCache } = require('./chatcache');
-const { createReporter } = require('./reporter');
-const { need, str, said } = require('./helpers');
-const { createStudioOpen } = require('./studioopen');
-const { createAlerts } = require('./alerts');
-const { createTransferFlow } = require('./transferflow');
-const { createWorkFlow } = require('./workflow');
-const { MEDIA_ASKS, createProtocol } = require('./protocol');
+const { createSettings, builtInSite } = require('./app/settings');
+const { externalUrl } = require('./shared/rules');
+const { createUpdates } = require('./updates/updates');
+const textsFor = require('./app/texts');
+const { createApi, ApiError } = require('./net/api');
+const { createSessionStore } = require('./net/session-store');
+const { createLive } = require('./net/live');
+const { download, PieceError } = require('./transfers/files');
+const { CHANNELS } = require('./app/channels');
+const { createStudio } = require('./studio/studio');
+const { createReview } = require('./studio/review');
+const { hintOf } = require('./shared/hints');
+const { createTeamNow } = require('./team/teamnow');
+const { createChatCache } = require('./chat/chatcache');
+const { createReporter } = require('./app/reporter');
+const { need, str, said } = require('./shared/helpers');
+const { createStudioOpen } = require('./studio/studioopen');
+const { createAlerts } = require('./app/alerts');
+const { createTransferFlow } = require('./transfers/transferflow');
+const { createWorkFlow } = require('./work/workflow');
+const { MEDIA_ASKS, createProtocol } = require('./app/protocol');
+const { startAtLogin, setStartAtLogin } = require('./app/login');
 
 // The window's calls, one file per area: each exports (ctx) => ({ 'channel.name': handler, … })
 const HANDLERS = ['app', 'settings', 'auth', 'chat', 'work', 'studio', 'team', 'briefs', 'site', 'transfer'].map((n) => require(`./handlers/${n}`));
 
 const APP_DIR = path.join(__dirname, '..', '..');
 const UNREAD_MS = 60_000;
+// Windows groups taskbar buttons by this ID: the installer's shortcuts (package.json build.appId), the app and Studio share it
+const APP_USER_MODEL_ID = require('../../package.json').build.appId;
 
 // The window's pages come from app://m3d/ (the built files in src/renderer/dist), never from the network
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: false, stream: true } }]);
@@ -68,19 +71,26 @@ if (!app.requestSingleInstanceLock()) {
     const studioSource = process.env.MODEL3D_STUDIO_APP
         || (app.isPackaged ? path.join(process.resourcesPath, 'studio', 'app') : path.join(APP_DIR, 'studio', 'dist', 'Model3D-Offline-Studio', 'app'));
     let studioError = null;
+    let blenderSeen = { pid: 0, is: false, at: 0 };
     const studio = createStudio({
         root: studioRoot,
         source: fs.existsSync(path.join(studioSource, 'version.json')) ? studioSource : '',
         onChange: () => send('studio', { changed: true }),
         onExit: () => lookAtStudio(),
+        // Studio's windows join the app's taskbar button (studio/addon/model3d_studio/taskbar.py)
+        window: { id: APP_USER_MODEL_ID, exe: app.isPackaged ? process.execPath : '', name: 'Ybtianke' },
         keep: {
             get: (k, d) => settings.get(k, d),
             set: (k, v) => settings.set(k, v),
             /** a Studio started by an app that has quit since: still there when its id is a running blender.exe */
             isBlender: (pid) => {
+                if (blenderSeen.pid === pid && Date.now() - blenderSeen.at < 10_000) return blenderSeen.is;
+                let is = false;
                 try {
-                    return /blender\.exe/i.test(execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }));
-                } catch (_) { return false; }
+                    is = /blender\.exe/i.test(execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }));
+                } catch (_) { /* not there */ }
+                blenderSeen = { pid, is, at: Date.now() };
+                return is;
             }
         }
     });
@@ -89,7 +99,9 @@ if (!app.requestSingleInstanceLock()) {
     const api = createApi({
         site: () => settings.site(), version: app.getVersion(), lang, store,
         os: process.platform === 'win32' ? 'Windows' : process.platform,
-        onSignedOut: () => signedOut()
+        onSignedOut: () => signedOut(),
+        // any answer from the site (a cached chat list or a local call is not one) ends the offline banner
+        onReached: () => setOnline(true)
     });
     const review = createReview({ api, studio: { ...studio, open: (pkg) => openShot(pkg) }, root: studioRoot, download, lang });
     const chatCache = createChatCache(app.getPath('userData'), safeStorage);
@@ -100,8 +112,19 @@ if (!app.requestSingleInstanceLock()) {
         version: app.getVersion(), os: process.platform === 'win32' ? 'Windows' : process.platform, home: app.getPath('home')
     });
     const activeAccountSafe = () => { try { return activeAccount(); } catch (_) { return false; } };
-    process.on('uncaughtException', (err) => { reporter.report('main', err).catch(() => {}); });
-    process.on('unhandledRejection', (err) => { reporter.report('main', err).catch(() => {}); });
+    // an error nothing caught: written to logs/main.log in the app's data (the last 1 MB), and reported when reporting is on
+    const crashLog = path.join(app.getPath('userData'), 'logs', 'main.log');
+    const crashed = (kind) => (err) => {
+        const line = `${new Date().toISOString()} ${kind} ${err && err.stack ? err.stack : String(err)}\n`;
+        try {
+            fs.mkdirSync(path.dirname(crashLog), { recursive: true });
+            if ((fs.statSync(crashLog, { throwIfNoEntry: false })?.size || 0) > 1024 * 1024) fs.renameSync(crashLog, `${crashLog}.old`);
+            fs.appendFileSync(crashLog, line);
+        } catch (_) { /* nowhere to write */ }
+        reporter.report('main', err).catch(() => {});
+    };
+    process.on('uncaughtException', crashed('uncaught'));
+    process.on('unhandledRejection', crashed('unhandled-rejection'));
     const live = createLive({
         site: () => settings.site(), api,
         onEvent: (event, data) => liveEvent(event, data),
@@ -192,7 +215,6 @@ if (!app.requestSingleInstanceLock()) {
     // ---------- What the window may ask (src/preload.js lists the same channels; src/main/handlers/*.js answer them) ----------
     const handlers = Object.assign({}, ...HANDLERS.map((make) => make(ctx)));
 
-    const LOCAL_CHANNEL = /^(studio|transfer|app|settings)\./;
     // Every channel the preload lists has a handler here and nothing else is answered (test/bridge.test.js checks both lists)
     for (const name of CHANNELS) {
         const fn = handlers[name];
@@ -201,8 +223,6 @@ if (!app.requestSingleInstanceLock()) {
             if (!win || e.sender !== win.webContents || !String(e.senderFrame?.url || '').startsWith('app://m3d/')) return { ok: false, error: { status: 403, code: 'forbidden', message: 'forbidden' } };
             try {
                 const value = await fn(...args);
-                // only an answer that came from the site says it is back (local calls such as studio.list run every few seconds)
-                if (!LOCAL_CHANNEL.test(name) && name !== 'app.setSite' && name !== 'auth.logout') setOnline(true);
                 return { ok: true, value: value === undefined ? null : value };
             } catch (err) {
                 const status = err instanceof ApiError || err instanceof PieceError ? err.status : 500;
@@ -310,7 +330,7 @@ if (!app.requestSingleInstanceLock()) {
             { type: 'separator' },
             ...(updates && updates.ready() ? [{ label: T().restartUpdate, click: () => { updates.install(); } }] : []),
             { label: T().checkUpdates, click: () => { show(); send('open', { screen: 'settings' }); updates && updates.check(true); } },
-            { label: T().startAtLogin, type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] }) },
+            { label: T().startAtLogin, type: 'checkbox', checked: startAtLogin(), click: (item) => setStartAtLogin(item.checked) },
             { type: 'separator' },
             { label: T().quit, click: quitApp }
         ]);
@@ -328,7 +348,7 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     app.whenReady().then(() => {
-        if (process.platform === 'win32') app.setAppUserModelId('cn.model3d.desktop');
+        if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
         protocol.handle('app', ctx.serveUi);
         // The camera, the microphone and the screen for calls, to the app's own window (app://m3d) only, and no other
         // permission (notifications come from this process)

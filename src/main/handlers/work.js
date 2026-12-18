@@ -4,9 +4,9 @@
 
 const crypto = require('crypto');
 const path = require('path');
-const { validId } = require('../../rules');
-const { safeName } = require('../files');
-const { NAME_RE } = require('../studio');
+const { validId } = require('../shared/rules');
+const { safeName } = require('../transfers/files');
+const { NAME_RE } = require('../studio/studio');
 
 const TABS = { todo: '', fix: '/fix', review: '/review', approved: '/approved', final: '/final' };
 

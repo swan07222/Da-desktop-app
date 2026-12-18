@@ -3,7 +3,7 @@
 //     Upload (the passed ZIP from Studio) → Waiting for review → Done. Returned shots start at Fix.
 //   - StudioButton "Fix" / "Review": the own task goes into Studio through work.toStudio (it opens Studio when done; a shot of
 //     this task already in Studio is opened as it is); anyone else's (team leader, reviewer, admin) through studio.review
-//     { org, taskId, url, mode }: 'fix' editable, 'review' read-only (src/main/review.js).
+//     { org, taskId, url, mode }: 'fix' editable, 'review' read-only (src/main/studio/review.js).
 // Opening asks first when Blender is open on another shot (never two Blenders), and says "Opening Blender…" until Studio runs.
 // A failure says the main process's own words ({ zh, en }); a sign-in gate (password, two-step) offers the website.
 import { useEffect, useMemo, useRef, useState } from 'react';

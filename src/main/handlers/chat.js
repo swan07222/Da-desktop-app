@@ -5,12 +5,12 @@
 const fs = require('fs');
 const path = require('path');
 const { desktopCapturer } = require('electron');
-const { validId } = require('../../rules');
-const { ApiError } = require('../api');
-const { safeName } = require('../files');
-const { sortConversations } = require('../chatcache');
-const { chatDataForm, CHAT_FILE_MAX } = require('../chatform');
-const { fileForm } = require('../helpers');
+const { validId } = require('../shared/rules');
+const { ApiError } = require('../net/api');
+const { safeName } = require('../transfers/files');
+const { sortConversations } = require('../chat/chatcache');
+const { chatDataForm, CHAT_FILE_MAX } = require('../chat/chatform');
+const { fileForm } = require('../shared/helpers');
 
 const IMAGE_MAX = 8 * 1024 * 1024;
 

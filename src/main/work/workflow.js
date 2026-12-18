@@ -5,11 +5,11 @@
 
 const fs = require('fs');
 const path = require('path');
-const { validId } = require('../rules');
-const { ApiError } = require('./api');
-const { download, Stopped, safeName } = require('./files');
-const { NAME_RE } = require('./studio');
-const { need, str, said, failed, errorText } = require('./helpers');
+const { validId } = require('../shared/rules');
+const { ApiError } = require('../net/api');
+const { download, Stopped, safeName } = require('../transfers/files');
+const { NAME_RE } = require('../studio/studio');
+const { need, str, said, failed, errorText } = require('../shared/helpers');
 
 function createWorkFlow(ctx) {
     const { api, studio, studioRoot, send, lang, T, openShot, transfers, transferStart, transferNote, startUpload } = ctx;
@@ -151,10 +151,10 @@ function createWorkFlow(ctx) {
         t.turn().then(() => (own ? fetchTo(`${base}/download`) : fetchTo(`${base}/package`).catch((e) => {
             if (e instanceof ApiError && e.status === 404) return fetchTo(`${base}/download`);
             throw e;
-        }))).then((file) => unpackOne(async () => {
+        }))).then((file) => studio.exclusive(async () => {
             // one unpack at a time, and the shots there just before it: a shot another download brings is not taken for this one
             const before = new Set(studio.list().shots.map((x) => x.package));
-            const unpacked = studio.state().python ? await studio.helper('unpack') : { ok: false, en: 'Ybtianke Studio is not installed.', zh: '没有安装 Ybtianke Studio。' };
+            const unpacked = studio.state().python ? await studio.unpackNow() : { ok: false, en: 'Ybtianke Studio is not installed.', zh: '没有安装 Ybtianke Studio。' };
             return { file, before, unpacked };
         })).then(async ({ file, before, unpacked }) => {
             const shots = studio.list().shots;
@@ -185,14 +185,6 @@ function createWorkFlow(ctx) {
             if (!stopped) transferNote(false, T().toStudioFailed, `${t.info.name}: ${errorText(err)}`);
         }).finally(() => t.done());
         return { id: t.id };
-    }
-
-    // Studio's unpack takes every ZIP in jobs/: two at once would each see the other's shot as new
-    let unpacking = Promise.resolve();
-    function unpackOne(work) {
-        const run = unpacking.then(work, work);
-        unpacking = run.catch(() => {});
-        return run;
     }
 
     const org = () => {

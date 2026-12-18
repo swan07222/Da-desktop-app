@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { CHANNELS, EVENTS } = require('../src/main/channels');
+const { CHANNELS, EVENTS } = require('../src/main/app/channels');
 
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -55,7 +55,7 @@ test('the renderer\'s types name the same channels and events', () => {
 test('the window is locked down: sandbox, context isolation, no node, strict CSP', () => {
     const main = read('src/main/index.js');
     // the app:// address, the content policy and what the window may load live in protocol.js
-    const proto = read('src/main/protocol.js');
+    const proto = read('src/main/app/protocol.js');
     assert.match(main, /sandbox:\s*true/);
     assert.match(main, /contextIsolation:\s*true/);
     assert.match(main, /nodeIntegration:\s*false/);

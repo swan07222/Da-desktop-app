@@ -10,22 +10,25 @@ const path = require('path');
 function createSessionStore(dir, safeStorage) {
     const file = path.join(dir, 'session.bin');
     let memory = null;
+    let none = false;      // looked, and there is no kept sign-in: not read again until one is saved
     const canEncrypt = () => {
         try { return safeStorage.isEncryptionAvailable(); } catch (_) { return false; }
     };
     return {
         load() {
             if (memory) return memory;
-            if (!canEncrypt()) return null;
+            if (none || !canEncrypt()) return null;
             try {
                 memory = JSON.parse(safeStorage.decryptString(fs.readFileSync(file)));
                 return memory;
             } catch (_) {
+                none = true;
                 return null;
             }
         },
         save(value) {
             memory = value;
+            none = false;
             if (!canEncrypt()) return;
             try {
                 fs.mkdirSync(dir, { recursive: true });
@@ -36,6 +39,7 @@ function createSessionStore(dir, safeStorage) {
         },
         clear() {
             memory = null;
+            none = true;
             try { fs.rmSync(file, { force: true }); } catch (_) { /* gone */ }
         }
     };

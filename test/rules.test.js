@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { externalUrl, validId, badgeText, compareVersions } = require('../src/rules');
-const { createSettings, cleanSite } = require('../src/settings');
+const { externalUrl, validId, badgeText, compareVersions } = require('../src/main/shared/rules');
+const { createSettings, cleanSite } = require('../src/main/app/settings');
 
 const SITE = 'https://platform.test';
 

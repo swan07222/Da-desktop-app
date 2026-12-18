@@ -1,6 +1,6 @@
 'use strict';
 
-// studio.review (src/main/review.js): a task's latest Blender work into Studio, read-only ('review') or as a working shot
+// studio.review (src/main/studio/review.js): a task's latest Blender work into Studio, read-only ('review') or as a working shot
 // linked to the task ('fix'), with a stub site, a stub download and a stub Studio (its import makes the shot folder).
 
 const test = require('node:test');
@@ -8,8 +8,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createReview } = require('../src/main/review');
-const { ApiError } = require('../src/main/api');
+const { createReview } = require('../src/main/studio/review');
+const { ApiError } = require('../src/main/net/api');
 
 const PKG = 'p1_t003-1';
 
@@ -147,7 +147,7 @@ test('fix: a shot already in Studio opens as it is; a newer upload replaces it o
 
 test('Blender has another shot open: the answer asks to switch instead of opening over it', async (t) => {
     const s = setup(t, { answers: { '/g/work/tasks/t3/result': 200 } });
-    const review = require('../src/main/review').createReview({
+    const review = require('../src/main/studio/review').createReview({
         api: { signedIn: () => true, get: async () => ({}), authed: async () => new Response('zip', { status: 200, headers: { etag: '"v1"' } }), gate: () => null },
         studio: { ...s.studioStub, open: async () => ({ askSwitch: true, current: 'other_shot-1', started: false }) },
         root: s.root, download: s.download
@@ -176,7 +176,7 @@ test('an admin or project reviewer with no work group: review and fix through th
 });
 
 test('review.list: the two review desks as one list, each row with its own package address; a desk that refuses is left out', async () => {
-    const { reviewList } = require('../src/main/reviewlist');
+    const { reviewList } = require('../src/main/team/reviewlist');
     const asked = [];
     const pages = {
         '/reviewer?status=pending': { page: 'reviewer', props: { items: [{ id: 'p-1-SH030', code: 'SH030', name: 'SH030', project: 'Film', worker: 'Tom', state: 'pending', revision: 1, zip: true, canReview: true }] } },

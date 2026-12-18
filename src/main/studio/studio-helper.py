@@ -1,4 +1,4 @@
-# Run by the Model3D app (src/main/studio.js) with Studio's own Python: python -I -s -c <this file> ROOT COMMAND [ARG...]
+# Run by the Model3D app (src/main/studio/studio.js) with Studio's own Python: python -I -s -c <this file> ROOT COMMAND [ARG...]
 # It uses Studio's own modules (ROOT/app/addon/model3d_studio), so hand-in, the upload mark and the USB list work exactly as in
 # Studio. Answers one line of JSON on stdout: {"ok": true, ...} or {"ok": false, "zh": ..., "en": ..., "details": ...}.
 #   drives                     the USB sticks plugged in now

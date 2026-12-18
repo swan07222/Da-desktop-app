@@ -10,7 +10,7 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const { ApiError, bodyOf, errorOf } = require('./api');
+const { ApiError, bodyOf, errorOf } = require('../net/api');
 const { sendPieces, sleep, sha256Hex, Stopped, PieceError, WAITS, MAX_TRIES, HEAD_BYTES } = require('./pieces');
 
 const ZIP_RE = /\.zip$/i;
@@ -29,6 +29,8 @@ async function headHash(file) {
 }
 
 /** A name Windows accepts for a file (the site's names may hold characters it does not) */
+const PROGRESS_MS = 200;      // the least time between two progress reports of a download
+
 function safeName(name, fallback = 'file') {
     // cut first, then trim: a cut may end in a dot or a space again, which Windows drops from the name
     const clean = String(name || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim().slice(0, 180).replace(/[. ]+$/, '').trim();
@@ -148,6 +150,7 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
             }
             let idle = null;
             const kick = () => { clearTimeout(idle); idle = setTimeout(stop, IDLE_MS); };
+            let shown = Date.now();
             try {
                 kick();
                 onProgress(have, total);
@@ -156,7 +159,8 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
                     have += chunk.length;
                     if (tries) { tries = 0; }
                     kick();
-                    onProgress(have, total);
+                    const now = Date.now();
+                    if (now - shown >= PROGRESS_MS || (total && have >= total)) { shown = now; onProgress(have, total); }
                 }
                 clearTimeout(idle);
                 await fh.close();

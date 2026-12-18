@@ -43,8 +43,8 @@ Only the screens the account's roles allow are shown.
   - styles: the website's colours and fonts (`css/base.css` and the page CSS copied from the site) plus `css/desk.css`.
   - `src/bridge.ts` names exactly the channels and events of `src/preload.js` (`test/bridge.test.js`); channels the
     window is ready for before the main process has them are `PendingChannel` / `PendingEvent` there.
-- `src/updates.js` — electron-updater (generic feed on the website) plus `GET /api/v1/app/release`.
-- `src/settings.js` — the site address (built in, or entered on first start) and the app's settings.
+- `src/main/updates/updates.js` — electron-updater (generic feed on the website) plus `GET /api/v1/app/release`.
+- `src/main/app/settings.js` — the site address (built in, or entered on first start) and the app's settings.
 
 `DESIGN.md` has the design notes and the list of website routes the app uses.
 
