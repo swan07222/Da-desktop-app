@@ -178,6 +178,7 @@ if (!app.requestSingleInstanceLock()) {
         // a forced sign-out too: nothing of this account's queue may run now; downloads part-way keep their part file and are
         // carried on at this account's next sign-in (Sign out and a new site address forget them: handlers/auth, settings)
         ctx.stopForSignOut();
+        ctx.forgetMedia();
         live.stop();
         nowShare.stop();
         chatCache.clear();
@@ -228,7 +229,9 @@ if (!app.requestSingleInstanceLock()) {
         });
         win.removeMenu();
         if (settings.get('maximized', false)) win.maximize();
-        win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win.show(); });
+        const startHidden = process.argv.includes('--hidden') || settings.get('hiddenAfterUpdate', false) === true;
+        settings.set('hiddenAfterUpdate', false);
+        win.once('ready-to-show', () => { if (!startHidden) win.show(); });
         const remember = () => {
             if (!win.isMaximized() && !win.isMinimized()) settings.set('bounds', win.getBounds());
             settings.set('maximized', win.isMaximized());
@@ -351,7 +354,8 @@ if (!app.requestSingleInstanceLock()) {
             may: activeAccount,
             texts: T, icon,
             onChange: (status) => { send('update', status); if (tray) tray.setContextMenu(trayMenu()); },
-            beforeInstall: () => { quitting = true; },
+            // installed while hidden in the tray: the new version starts hidden too (the installer starts it without --hidden)
+            beforeInstall: () => { quitting = true; settings.set('hiddenAfterUpdate', !win || win.isDestroyed() || !win.isVisible()); },
             busy: busyNow,
             // away: the window hidden to the tray (a minimised window may still be in use)
             idle: () => !win || win.isDestroyed() || !win.isVisible(),

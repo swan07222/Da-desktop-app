@@ -104,14 +104,9 @@ function errorText(code: string, data?: unknown) {
     if (Object.hasOwn(known, code)) return known[code];
     return code && !/^([a-z ]+|\d+)$/.test(code) ? code : actionFailed();
 }
-/** Signed out: the whole window signs in (the chat may be in the corner's frame) and comes back to the page it was on */
-const signIn = () => {
-    // the main process says 'signed-out' and the window draws the sign-in; going to /login would show a "Not found" page
-    window.dispatchEvent(new Event('m3d:signed-out-hint'));
-};
+// A 401 needs nothing here: the main process has signed out already and says 'signed-out'; the window then draws the sign-in
 export function reason(err: unknown) {
     if (!(err instanceof ApiError)) return actionFailed();
-    if (err.status === 401) signIn();
     return errorText(err.message, err.data);
 }
 
@@ -278,7 +273,7 @@ export async function poll() {
         const last = lastSeq(id);
         set({ msgs: { ...state().msgs, [id]: [...(state().msgs[id] || []), ...d.messages.filter((m) => m.seq > last)] }, convs: withConv(d.conversation) });
     } catch (err) {
-        if (err instanceof ApiError && err.status === 401) signIn();
+        /* 401: signed out (see above); offline: the next poll tries again */
     }
 }
 
@@ -487,7 +482,6 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
         if ((status === 201 || status === 200) && d?.message) { sent(d.message); return; }
         if (status === 401) {
             if (text && !state().drafts[id]?.text) setDraft(id, { text });
-            signIn();
             return;
         }
         // no access any more: trying again is no use, the text goes back into the box

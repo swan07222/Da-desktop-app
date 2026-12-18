@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { uploadResult, download, finishVerdict, safeName, dispositionName } = require('../src/main/files');
+const { uploadResult, download, finishVerdict, safeName, dispositionName, partPath } = require('../src/main/files');
 const { PieceError } = require('../src/main/pieces');
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -135,4 +135,24 @@ test('download: a refusal is not retried; names are made safe for Windows', asyn
     assert.equal(safeName('a/b:c*?.zip'), 'a_b_c__.zip');
     assert.equal(safeName('...'), 'file');
     assert.equal(dispositionName('attachment; filename="x.zip"'), 'x.zip');
+});
+
+test('download: a 206 that starts somewhere else than the part ends is not stitched on; it starts again', async (t) => {
+    const dir = tmp(t);
+    const bytes = crypto.randomBytes(3000);
+    const part = partPath(dir, 'a.zip', '/x/download');
+    fs.writeFileSync(part, Buffer.alloc(1000, 7));   // 1000 wrong bytes left from somewhere
+    const asked = [];
+    const api = {
+        authed: async (url, opts) => {
+            const range = opts.headers.Range || '';
+            asked.push(range);
+            // the site answers from 0 although 1000 was asked for
+            if (range) return new Response(bytes, { status: 206, headers: { 'content-length': '3000', 'content-range': 'bytes 0-2999/3000' } });
+            return new Response(bytes, { status: 200, headers: { 'content-length': '3000' } });
+        }
+    };
+    const out = await download(api, { path: '/x/download', dir, name: 'a.zip', wait: async () => {} });
+    assert.deepEqual(fs.readFileSync(out), bytes);
+    assert.equal(asked[0], 'bytes=1000-');
 });

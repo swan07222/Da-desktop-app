@@ -159,8 +159,13 @@ function createWorkFlow(ctx) {
         })).then(async ({ file, before, unpacked }) => {
             const shots = studio.list().shots;
             const stem = path.basename(file).replace(/\.zip$/i, '').replace(/-repair$/i, '').replace(/ \(\d+\)$/, '');
+            // what Studio says this very ZIP made (a helper of an older Studio does not say: then the shot that is new)
+            const made = unpacked && unpacked.unpacked && Array.isArray(unpacked.unpacked[path.basename(file)])
+                ? unpacked.unpacked[path.basename(file)].filter((p) => typeof p === 'string' && shots.some((x) => x.package === p)) : null;
             const fresh = shots.filter((x) => !before.has(x.package) && !x.site);
-            const pkg = NAME_RE.test(stem) && shots.some((x) => x.package === stem) ? stem : fresh.length === 1 ? fresh[0].package : '';
+            const pkg = NAME_RE.test(stem) && shots.some((x) => x.package === stem) ? stem
+                : made ? (made.length === 1 ? made[0] : '')
+                : fresh.length === 1 ? fresh[0].package : '';
             if (!pkg) {
                 const why = !unpacked.ok ? unpacked[lang()] || unpacked.en : (unpacked.errors || []).map((e) => e[lang()] || e.en).join(' ') || 'no shot in the ZIP';
                 throw new ApiError(422, 'not-a-shot', why);

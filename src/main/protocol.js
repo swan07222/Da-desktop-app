@@ -81,7 +81,9 @@ function createProtocol(ctx) {
         }
     }
 
-    return { serveUi, mayLoad, allowMedia, isAppWindow };
+    /** Signed out: the call servers this account was let into are not open to the next one */
+    const forgetMedia = () => mediaHosts.clear();
+    return { serveUi, mayLoad, allowMedia, forgetMedia, isAppWindow };
 }
 
 module.exports = { CSP, CALL_JOIN, MEDIA_ASKS, createProtocol };

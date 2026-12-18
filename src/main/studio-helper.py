@@ -44,9 +44,12 @@ def main(command, args):
         dest.mkdir(parents=True, exist_ok=True)
         made, there = jobs.import_zip(Path(args[0]), dest)
         return {'ok': True, 'made': made, 'there': there}
-    found, errors = jobs.load_all(bundle.jobs)
+    unpacked = {}
+    found, errors = jobs.load_all(bundle.jobs, unpacked)
     if command == 'unpack':
-        return {'ok': True, 'jobs': [j.package for j in found], 'errors': [{'zip': name, **stopped(stop)} for name, stop in errors]}
+        # 'unpacked': which shots each ZIP made, so the app never has to guess which new shot came from its download
+        return {'ok': True, 'jobs': [j.package for j in found], 'unpacked': unpacked,
+                'errors': [{'zip': name, **stopped(stop)} for name, stop in errors]}
     if command == 'hand-in':
         drive = args[0].rstrip('\\/') + '\\'
         only = args[1] if len(args) > 1 else ''

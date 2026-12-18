@@ -482,8 +482,9 @@ def import_zip(file, jobs_dir):
     return made, there
 
 
-def load_all(jobs_dir):
-    """Every job in the folder, its ZIPs unpacked first: ([Job], [(ZIP name, Stop)])"""
+def load_all(jobs_dir, unpacked=None):
+    """Every job in the folder, its ZIPs unpacked first: ([Job], [(ZIP name, Stop)]).
+    unpacked: a dict that gets, for each ZIP unpacked now, the shots it made or found there already ({ZIP name: [package]})"""
     jobs_dir = Path(jobs_dir)
     jobs_dir.mkdir(parents=True, exist_ok=True)
     errors = []
@@ -494,7 +495,9 @@ def load_all(jobs_dir):
         if done.get(file.name) == mark:
             continue
         try:
-            import_zip(file, jobs_dir)
+            made, there = import_zip(file, jobs_dir)
+            if unpacked is not None:
+                unpacked[file.name] = [*made, *there]
             done[file.name] = mark
             with contextlib.suppress(OSError):
                 write_json(jobs_dir / '.unpacked.json', done)

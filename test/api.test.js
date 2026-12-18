@@ -223,3 +223,18 @@ test('signed out the app is an offline tasker: no request leaves it, except the 
     await api.raw('/api/v1/app/release');
     assert.equal(fetch.calls.length, 3);
 });
+
+test('signing out while a refresh is on its way: its answer does not sign back in', async () => {
+    const store = memoryStore({ refresh: 'R0', account: ACCOUNT });
+    let answer;
+    const { api } = make({
+        'POST /api/v1/auth/refresh': () => new Promise((r) => { answer = r; }),
+        'POST /api/v1/auth/logout': () => json(200, { ok: true })
+    }, { store });
+    const refreshing = api.refresh();
+    await new Promise((r) => setImmediate(r));
+    await api.logout();
+    answer(json(200, { ok: true, accessToken: 'LATE', refreshToken: 'R-LATE', account: ACCOUNT }));
+    assert.equal(await refreshing, false);
+    assert.equal(store.peek(), null, 'nothing kept from the late answer');
+});

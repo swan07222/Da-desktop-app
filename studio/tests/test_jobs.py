@@ -169,6 +169,18 @@ class Jobs(unittest.TestCase):
         self.assertEqual(sorted((j.package, j.fix) for j in found), [(P, False), (P + '9', True)])
         self.assertTrue((self.dir / P / 'model_3d' / 'x.blend').is_file())
 
+    def test_unpacking_says_which_shots_each_zip_made(self):
+        # the app links a download to its task by what its own ZIP made, not by which shot looks new
+        meta = json.dumps({'id': P})
+        self.zip({'meta/meta.json': meta, 'target/original.mp4': b'v', 'model_3d/x.blend': b'b'}, 'download.zip')
+        self.zip({'meta/meta.json': meta.replace(P, P + '9'), 'target/original.mp4': b'v'}, 'download (1).zip')
+        unpacked = {}
+        jobs.load_all(self.dir, unpacked)
+        self.assertEqual(unpacked, {'download.zip': [P], 'download (1).zip': [P + '9']})
+        again = {}
+        jobs.load_all(self.dir, again)
+        self.assertEqual(again, {}, 'a ZIP unpacked before is not reported again')
+
     def test_prefixed_zip_without_meta_still_says_why(self):
         self.zip({'target/original.mp4': b'v'}, f'T006_{P}.zip')
         found, errors = jobs.load_all(self.dir)

@@ -38,7 +38,11 @@ function redirectPath(r, base) {
     if (r.status < 300 || r.status >= 400) return '';
     const loc = r.headers.get('location');
     if (!loc) return '';
-    try { return new URL(loc, base).pathname + new URL(loc, base).search; } catch (_) { return ''; }
+    // only a page of this site: a redirect to another address is not this site's sign-in or password page
+    try {
+        const to = new URL(loc, base);
+        return to.origin === new URL(base).origin ? to.pathname + to.search : '';
+    } catch (_) { return ''; }
 }
 
 /** The answer's body: JSON when it says so, else text ('' when it cannot be read) */
