@@ -68,7 +68,7 @@ def read(bundle, file):
         except (KeyError, ValueError, UnicodeDecodeError) as exc:
             raise Stop('更新文件不完整，请重新复制一份。', 'The update file is not complete. Copy it again.', str(exc)) from exc
         if not signature.verify(PUBLIC_KEY, listed, signed):
-            raise Stop('更新文件的签名不对，不是正式的更新，不能使用。', 'The update file is not signed by 延边天科, so it cannot be used.')
+            raise Stop('更新文件的签名不对，不是正式的更新，不能使用。', 'The update file is not signed by Ybtianke, so it cannot be used.')
         try:
             facts = json.loads(listed.decode('utf-8'))
         except ValueError as exc:

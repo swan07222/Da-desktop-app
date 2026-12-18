@@ -124,7 +124,7 @@ function Rooms() {
                                 {r.mine && <button type="button" className="btn" onClick={() => setEditing(r)}>{t('calls.meet.edit')}</button>}
                                 {r.mine && <button type="button" className="btn" onClick={() => void remove(r)} aria-label={t('calls.meet.delete')} title={t('calls.meet.delete')}><Ic name="trash" /></button>}
                             </div>
-                            {r.history.length > 0 && <History room={r} />}
+                            {SHOW_ENDED && r.history.length > 0 && <History room={r} />}
                         </li>
                     ))}
                 </ul>
@@ -138,9 +138,12 @@ function Rooms() {
 function RoomStateTag({ r }: { r: Room }) {
     const s = roomState(r);
     if (s.kind === 'live') return <span className="meet-live">{t('calls.meet.liveNow', { n: s.people })}</span>;
+    if (!SHOW_ENDED) return null; // a meeting that has ended is not shown: no "closed since", no past meetings
     return <span className="meet-closed">{s.kind === 'closed' ? t('calls.meet.closedSince', { time: when(s.endedAt) }) : t('calls.meet.neverHeld')}</span>;
 }
 
+/** Ended meetings (the "closed since" tag and the past meetings with their notes) are left out of the list */
+const SHOW_ENDED = false;
 const HISTORY_SHOWN = 5;
 /** A room's past meetings: the latest few, and all of them on request */
 function History({ room }: { room: Room }) {

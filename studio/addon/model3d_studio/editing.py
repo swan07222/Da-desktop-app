@@ -734,8 +734,6 @@ def advanced(layout, context, m):
     wm = context.window_manager
     if not flow.job:
         return
-    if not m.cards:
-        desk.bookmarks(layout)
     if wm.m3ds_tab == 'camera':
         tabs = [('framing', 'adv_framing'), ('time', 'adv_timing')]
     elif wm.m3ds_tab == 'room':

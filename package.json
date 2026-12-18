@@ -1,7 +1,7 @@
 {
   "name": "model3d-desktop",
   "productName": "Model3D",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Model3D desktop app: its own window (React) that signs in and works through the website's API, with tray, notifications, unread count, resumable transfers and automatic updates",
   "main": "src/main/index.js",
   "private": true,
@@ -67,10 +67,10 @@
       "include": "build/installer.nsh",
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "延边天科",
+      "shortcutName": "Ybtianke",
       "language": "2052",
       "multiLanguageInstaller": true,
-      "uninstallDisplayName": "延边天科"
+      "uninstallDisplayName": "Ybtianke"
     },
     "mac": {
       "target": [

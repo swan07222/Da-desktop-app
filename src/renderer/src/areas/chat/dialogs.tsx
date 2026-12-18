@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getJson, post } from '../../core/api';
 import { t } from '../../core/i18n';
 import { Dialog } from '../../ui/overlay';
-import { Ic } from '../../ui/bits';
+import { Ic, IconButton } from '../../ui/bits';
 import { Face } from './parts';
 import { hideConv, loadFailed, loadList, reason, type Conv } from './store';
 
@@ -47,7 +47,7 @@ export const roleTag = (p: PersonRow | undefined) => (p ? p.roles.split(/, |、/
 
 const Notice = ({ text }: { text: string }) => (text ? <p className="ch-notice" role="alert">{text}</p> : null);
 function Head({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
-    return <header><b id={id}>{title}</b><button type="button" className="ch-x" aria-label={t('common.close')} onClick={onClose}>✕</button></header>;
+    return <header><b id={id}>{title}</b><IconButton label={t('common.close')} onClick={onClose} /></header>;
 }
 
 /** Team → members (leader first). The own team comes first, then other teams, groups, staff, clients. */

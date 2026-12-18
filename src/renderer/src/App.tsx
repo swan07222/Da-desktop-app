@@ -11,6 +11,7 @@ import { deskPage, go, isAppPage, onPage, setOfflineShared, startRouter, visit }
 import { useStore } from './core/store';
 import type { PageObject, Shared } from './core/types';
 import { toast } from './ui/overlay';
+import { cx } from './ui/bits';
 import { OfflineTop } from './desk/pages';
 import { SettingsPage } from './desk/SettingsPage';
 import { SignInModal, signInOpen } from './desk/SignIn';
@@ -80,6 +81,9 @@ function OfflineApp() {
 function Waiting({ account, unreachable }: { account: Account; unreachable: boolean }) {
     const t = w();
     const [busy, setBusy] = useState(false);
+    // what the site says of the account: in review (new), suspended, not approved, or closed (archived, inactive …)
+    const st = String(account.status || 'pending');
+    const kind: 'pending' | 'suspended' | 'rejected' | 'closed' = st === 'suspended' ? 'suspended' : st === 'rejected' ? 'rejected' : st === 'pending' || st === 'review' ? 'pending' : 'closed';
     // one look at a time: the 20 s timer skips while Retry's (or the last timer's) look is still running
     const running = useRef(false);
     const check = async () => {
@@ -97,7 +101,11 @@ function Waiting({ account, unreachable }: { account: Account; unreachable: bool
     }, []);
     return (
         <div className="dk-banner" role="status">
-            <span>{unreachable ? t.unreachable : t.waiting} <b>{account.name}</b>{!unreachable && <> {t.waitingNext}</>}</span>
+            <span>
+                {!unreachable && <span className={cx('dk-status', `is-${kind}`)}>{t.statusTag[kind]}</span>}{' '}
+                {unreachable ? t.unreachable : kind === 'pending' ? t.waiting : t[kind]} <b>{account.name}</b>
+                {!unreachable && <> {kind === 'pending' ? t.waitingNext : t.stoppedNext}</>}
+            </span>
             <button type="button" className="btn" disabled={busy} onClick={() => void check()}>{t.retry}</button>
             <button type="button" className="btn" onClick={() => void signOut()}>{t.signOut}</button>
         </div>

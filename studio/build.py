@@ -25,7 +25,7 @@ SKIP = re.compile(r'(^|/)__pycache__(/|$)|\.(pdb|lib)$')   # caches, and what on
 # hashed at every start; of Blender's other files only the size is looked at, or starting from a USB stick would take minutes
 KEY = re.compile(r'^(?!blender/)|^blender/(blender\.exe|python313\.dll|\d+\.\d+/python/bin/[^/]+|license/[^/]+)$')
 
-READ_ME = """延边天科 Studio  {tool}
+READ_ME = """Ybtianke Studio  {tool}
 
 1. 把镜头文件夹或批量 ZIP 放进 jobs 文件夹。
    Put shot folders or batch ZIPs into the jobs folder.

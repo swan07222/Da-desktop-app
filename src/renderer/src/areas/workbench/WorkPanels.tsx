@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../../core/i18n';
 import { fmtTime } from '../../core/format';
 import { useClock } from '../../core/hooks';
-import { cx } from '../../ui/bits';
+import { cx, Ic, IconButton } from '../../ui/bits';
 import { Dialog } from '../../ui/overlay';
 import type { Head } from './parts';
 import { leftText, type RowData } from './Row';
@@ -61,7 +61,7 @@ export function Guide({ v, test, onClose }: { v: string; test: boolean; onClose:
         <section className="wk-guide js-guide" aria-labelledby="wkGuideTitle" ref={ref}>
             <div className="wk-guide-head">
                 <h2 id="wkGuideTitle">{t('page.org-work.howItWorks')}</h2>
-                <button type="button" className="btn btn-quiet btn-icon js-guide-close" aria-label={t('page.org-work.hideThisGuide')} title={t('page.org-work.hideThisGuide')} onClick={onClose}>✕</button>
+                <IconButton className="js-guide-close" label={t('page.org-work.hideThisGuide')} onClick={onClose} />
             </div>
             <ol className="wk-steps">{steps.map(([a, b]) => <li key={a}><b>{a}</b><span>{b}</span></li>)}</ol>
             <p className="wk-guide-foot">
@@ -153,7 +153,7 @@ export function PreviewDialog({ p, onClose }: { p: Preview; onClose: () => void 
             <div className="og-modal-box">
                 <div className="og-modal-head">
                     <span className="og-modal-title">{p.title}</span>
-                    <button type="button" className="og-modal-close" aria-label={t('page.org-work.closePreview')} onClick={onClose}>✕</button>
+                    <button type="button" className="og-modal-close" aria-label={t('page.org-work.closePreview')} onClick={onClose}><Ic name="x" /></button>
                 </div>
                 <video ref={video} src={p.src} controls playsInline preload={p.at === undefined ? 'none' : 'auto'}
                     onLoadedMetadata={(e) => {

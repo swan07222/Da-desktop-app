@@ -1,45 +1,43 @@
-/* The panel with uploads and downloads is on every page (same rules as in public/org.css) */
+/* The panel with uploads and downloads, on every page. Theme tokens only (base.css), so it follows the light and the dark theme
+   and its text keeps AA contrast on its own background in both. */
 .wk-dock {
     position: fixed;
     right: 18px;
-    bottom: 56px; /* above the Messaging button (42px high at the bottom right) */
+    bottom: 18px;
     z-index: 50;
     width: min(380px, calc(100vw - 32px));
-    border: 1px solid var(--c-ink);
+    border: 1px solid var(--c-line-strong);
     border-radius: var(--r-lg);
-    background: #222325;
-    color: var(--c-line);
-    box-shadow: none;
+    background: var(--c-surface);
+    color: var(--c-text);
+    box-shadow: var(--shadow-pop);
     overflow: hidden;
 }
 .wk-dock[hidden] { display: none; }
 .wk-dock-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .wk-dock-title { font-weight: 700; }
-.wk-dock-sum { margin-left: auto; font-size: 12px; color: var(--c-faint); }
+.wk-dock-sum { margin-left: auto; font-size: 12px; color: var(--c-muted); }
 .wk-dock-caret { transform: rotate(90deg); transition: transform .15s ease; }
 .wk-dock.is-collapsed .wk-dock-caret { transform: none; }
-.wk-dock.is-collapsed .wk-dock-list { display: none; }
-/* Collapsed: a small pill above the Messaging button */
-.wk-dock.is-collapsed { width: auto; max-width: calc(100vw - 32px); border-radius: 2px; }
+.wk-dock.is-collapsed .wk-dock-list, .wk-dock.is-collapsed .wk-dock-clear { display: none; }
+/* Collapsed: a small pill in the corner */
+.wk-dock.is-collapsed { width: auto; max-width: calc(100vw - 32px); }
 .wk-dock.is-collapsed .wk-dock-head { padding: 7px 14px; }
 .wk-dock-list { max-height: 46vh; margin: 0; padding: 0 8px 8px; overflow-y: auto; list-style: none; }
-.wk-tr { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-top: 1px solid rgba(148, 163, 184, .15); }
-.wk-tr-ico { flex: 0 0 26px; height: 26px; border-radius: var(--r); display: grid; place-items: center; background: rgba(148, 163, 184, .16); font-weight: 700; }
-.wk-tr.is-up .wk-tr-ico { color: #d89a3a; }
-.wk-tr.is-down .wk-tr-ico { color: var(--c-brand); }
-.wk-tr.is-failed .wk-tr-ico { background: var(--c-red); color: #fff; }
+.wk-dock-clear { display: block; width: 100%; padding: 8px 14px; border: 0; border-top: 1px solid var(--c-line); background: var(--c-subtle); color: var(--c-text-2); font: 600 12px/1.2 var(--font); text-align: center; cursor: pointer; }
+.wk-dock-clear:hover { background: var(--c-hover); color: var(--c-text); }
+.wk-tr { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-top: 1px solid var(--c-line); }
+.wk-tr-ico { flex: 0 0 26px; height: 26px; border-radius: var(--r); display: grid; place-items: center; background: var(--c-hover); color: var(--c-text); font-weight: 700; }
+.wk-tr.is-done .wk-tr-ico { background: var(--c-ink); color: var(--c-on-ink); }
+.wk-tr.is-failed .wk-tr-ico { background: var(--c-bad); color: var(--c-surface); }
 .wk-tr-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .wk-tr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-family: var(--mono); }
-.wk-tr-bar { height: 4px; border-radius: var(--r-sm); background: rgba(148, 163, 184, .25); overflow: hidden; }
-.wk-tr-bar span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--c-brand); transition: width .2s ease; }
-.wk-tr.is-up .wk-tr-bar span { background: #d89a3a; }
-.wk-tr.is-done .wk-tr-bar span { background: var(--c-ink); }
+.wk-tr-bar { height: 4px; border-radius: var(--r-sm); background: var(--c-hover); overflow: hidden; }
+.wk-tr-bar span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--c-ink); transition: width .2s ease; }
 .wk-tr.is-failed .wk-tr-bar { display: none; }
 .wk-tr.is-indeterminate .wk-tr-bar span { width: 35% !important; animation: wk-slide 1.1s ease-in-out infinite; }
 @keyframes wk-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
-.wk-tr-text { font-size: var(--fs-xs); color: var(--c-faint); font-variant-numeric: tabular-nums; }
-.wk-tr.is-failed .wk-tr-text { color: var(--c-bad-line); }
-.wk-tr-bar span, .wk-tr.is-up .wk-tr-bar span, .wk-tr.is-done .wk-tr-bar span { background: #ecebe6; }
-.wk-tr.is-down .wk-tr-ico, .wk-tr.is-up .wk-tr-ico { color: #ecebe6; }
-.wk-tr.is-done .wk-tr-ico { background: #ecebe6; color: #0a0a0a; }
-@media (max-width: 680px) { .wk-dock { right: 8px; bottom: 52px; } }
+@media (prefers-reduced-motion: reduce) { .wk-tr.is-indeterminate .wk-tr-bar span { animation: none; width: 100% !important; opacity: .4; } .wk-tr-bar span { transition: none; } }
+.wk-tr-text { font-size: var(--fs-xs); color: var(--c-muted); font-variant-numeric: tabular-nums; }
+.wk-tr.is-failed .wk-tr-text { color: var(--c-bad); }
+@media (max-width: 680px) { .wk-dock { right: 8px; bottom: 8px; } }

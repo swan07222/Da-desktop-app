@@ -132,7 +132,7 @@ export function mirrorTransfers() {
             it = addTransfer(x.kind, x.name, () => { void window.m3d.invoke('transfer.cancel', x.id); }, { queued: x.state === 'queued' });
             mirrored.set(x.id, it);
         }
-        if (x.state === 'running' || x.state === 'retry' || x.state === 'queued') { it.progress(x.pct, howFast(x), { queued: x.state === 'queued' }); return; }
+        if (x.state === 'running' || x.state === 'retry' || x.state === 'queued') { it.progress(x.pct, howFast(x), { queued: x.state === 'queued', received: x.received, total: x.total }); return; }
         // a finished download with its file: "Show in folder" (the main process opens only files of its own transfers)
         const file = x.state === 'done' && x.kind === 'down' && x.path ? x.path : '';
         const open = file ? { label: desk().showInFolder, run: () => { void window.m3d.invoke('app.showItem', file).catch(() => {}); } } : undefined;

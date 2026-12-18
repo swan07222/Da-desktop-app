@@ -175,7 +175,7 @@ function Away({ inStudio }: { inStudio: string[] }) {
             <ul className="dk-away-list">
                 {rest.map((p) => (
                     <li key={p.id}>
-                        <span className={cx('dk-dot', p.online && 'is-on')} aria-label={p.online ? t.onlineNow : t.offlineNow} />
+                        <span className={cx('dk-live', p.online && 'is-on')} aria-label={p.online ? t.onlineNow : t.offlineNow} />
                         <b>{p.name}</b>
                         <span className="dk-muted">{p.groups.filter((g) => g.kind === 'team').map((g) => g.name).join(' · ')}</span>
                         {!p.online && p.lastSeen && <span className="dk-muted">{fmtAgo(p.lastSeen)}</span>}

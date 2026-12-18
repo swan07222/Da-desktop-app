@@ -121,7 +121,7 @@ function createAlerts(ctx) {
         } else {
             app.setBadgeCount(n);
         }
-        if (ctx.tray) { ctx.tray.setToolTip(n ? `延边天科 · ${T().unread(n)}` : '延边天科'); ctx.refreshTray(); }
+        if (ctx.tray) { ctx.tray.setToolTip(n ? `Ybtianke · ${T().unread(n)}` : 'Ybtianke'); ctx.refreshTray(); }
     }
 
     /** A small red circle with the count, for the taskbar (drawn as pixels: nativeImage cannot read SVG) */

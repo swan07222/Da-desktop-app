@@ -135,7 +135,7 @@ def make(bundle, job=None, video=False, blend=False, extra=None):
                 z.write(job.video, f'shot/target/original{Path(job.video).suffix.lower()}')
             if job is not None and blend and Path(job.blend).is_file():
                 z.write(job.blend, f'shot/work/{Path(job.folder).name}.blend')
-            z.writestr('READ-ME.txt', '延边天科 Studio help file. Folder names that could name the person were replaced with <tool folder>, <home> and <user>.\n'
+            z.writestr('READ-ME.txt', 'Ybtianke Studio help file. Folder names that could name the person were replaced with <tool folder>, <home> and <user>.\n'
                        + f"Original video included: {'yes' if video else 'no'}. Work .blend included: {'yes' if blend else 'no'}.\n"
                        + (f"Could not be read: {', '.join(left_out)}\n" if left_out else ''))
         part.replace(file)

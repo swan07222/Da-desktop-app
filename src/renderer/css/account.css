@@ -228,7 +228,7 @@ a.st-row:hover { background: var(--c-subtle); text-decoration: none; }
 
 /* Approving a request: dialog to set roles */
 .aa-dlg { width: min(460px, 92vw); padding: 18px 20px; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-surface); color: var(--c-text); }
-.aa-dlg::backdrop { background: rgb(10 10 10 / .45); }
+.aa-dlg::backdrop { background: var(--backdrop); }
 .aa-dlg-who { margin: 0 0 4px; }
 .aa-dlg-who b, .aa-dlg-who small { display: block; }
 .aa-dlg-who small { color: var(--c-muted); font-size: var(--fs-sm); }

@@ -3,12 +3,13 @@
 from .texts_work import TEXTS as _WORK
 from .texts_more import TEXTS as _MORE
 from .texts_view import TEXTS as _VIEW
+from .texts_desk import TEXTS as _DESK
 
 language = 'zh'
 LANGUAGES = {'zh': '中文', 'en': 'English'}
 
 TEXTS = {
-    'product': ('延边天科 Studio', '延边天科 Studio'),
+    'product': ('Ybtianke Studio', 'Ybtianke Studio'),
     'step_1': ('选择', 'Choose'), 'step_2': ('识别', 'Identify'), 'step_3': ('修改', 'Fix'), 'step_4': ('完成', 'Finish'),
     'finding_n': ('问题 {n} / {of}', 'Issue {n} of {of}'),
     'related_notes': ('相关提示 {n} 条，见详情', 'Related notes in Details ({n})'),
@@ -22,7 +23,7 @@ TEXTS = {
     'choose_real': ('选择真正的镜头', 'Choose a real shot'),
     'now_before': ('这是修改前的画面。点“{b}”再决定。', 'This is the original. Press “{b}” to review the fix.'),
     'new_findings': ('新增问题 {n} 个', 'New findings ({n})'),
-    'saved': ('已保存 {time}', 'Saved {time}'), 'unsaved': ('没有保存！', 'NOT SAVED!'), 'help': ('帮助', 'Help'), 'advanced': ('完整 Blender', 'Full Blender'), 'simple': ('返回简单界面', 'Back to simple view'),
+    'saved': ('已保存 {time}', 'Saved {time}'), 'unsaved': ('没有保存', 'Not saved'), 'help': ('帮助', 'Help'), 'advanced': ('完整 Blender', 'Full Blender'), 'simple': ('返回简单界面', 'Back to simple view'),
     'language': ('语言', 'Language'), 'other_language': ('English', '中文'),
     # help
     'open_guide': ('打开使用指南', 'Open the guide'), 'practice_again': ('再做一次练习', 'Practice again'),
@@ -71,7 +72,7 @@ TEXTS = {
     'fewer_tools': ('只看常用工具', 'Fewer tools'),
     'coach': ('练习第 {i}/{of} 步：', 'Practice step {i} of {of}: '),
     'now_no_shots': ('把镜头文件夹或 ZIP 放进 jobs 文件夹，然后点“重新查找”。', 'Put shot folders or ZIPs into the jobs folder, then press “Look again”.'),
-    'now_upload': ('有 {n} 个 ZIP 要复制到 U 盘（在下面的“更多”里），或者打开一个镜头。', 'Copy the finished ZIPs ({n}) to a USB stick (under More, below), or open a shot.'),
+    'now_upload': ('有 {n} 个 ZIP 要复制到 U 盘（在下面），或者打开一个镜头。', 'Copy the finished ZIPs ({n}) to a USB stick (below), or open a shot.'),
     'coach_name': ('欢迎！这是一个练习镜头。先在右边的框里写出描边的人是谁，例如“穿黑衣服的男人”，然后按回车。',
                    'Welcome! This is a practice shot. Type who the outlined person is in the box on the right, for example “man in black”, then press Enter.'),
     'coach_start_work': ('写好名字后，点蓝色的“{b}”。', 'Press the blue button “{b}”.'),
@@ -213,6 +214,7 @@ TEXTS = {
     **_WORK,
     **_MORE,
     **_VIEW,
+    **_DESK,
 }
 
 

@@ -244,6 +244,8 @@ def choose(o):
         if not m.showing_cards:
             flow.ask(here[o.name])
     elif m.step == 3 and o:
+        while o.parent is not None and o.parent.library is None:     # a part of a model: the whole model is the thing
+            o = o.parent
         if scene_tools.draggable(o):          # a wall, a door, a chair: Room opens on it, from any tab
             wm.m3ds_tab = 'room'
             work.choose_thing(o)
@@ -295,7 +297,7 @@ def _list(name, keys):
 
 def _props():
     skip = {'SKIP_SAVE'}
-    return {'models': _list('models', MODEL_GROUPS), 'place': _list('place', ('whole', 'here')), 'how': _list('how', ('move', 'height', 'depth', 'turn')), 'reach': _list('reach', ('near', 'one', 'all')), 'span': _list('span', ('whole', 'here')),
+    return {'models': _list('models', MODEL_GROUPS), 'place': _list('place', ('whole', 'here')), 'how': _list('how', ('move', 'height', 'depth', 'turn')), 'reach': _list('reach', ('near', 'one', 'all')), 'span': _list('span', ('here', 'whole')),
             'ghosts': BoolProperty(options=skip), 'from': IntProperty(min=0, max=1000000, options=skip), 'to': IntProperty(min=0, max=1000000, options=skip),
             'room': FloatVectorProperty(size=3, min=1, max=60, default=(5, 5, 2.7), precision=1, step=10, options=skip), 'door': BoolProperty(default=True, options=skip), 'window': BoolProperty(options=skip),
             **{'cam_' + key: camera_numbers.prop(key) for key in camera_numbers.CAMERA}}
@@ -348,6 +350,33 @@ class M3DS_MT_more_tools(bpy.types.Menu):
         ui_work.more_tools(self.layout, context)
 
 
+class M3DS_MT_check(bpy.types.Menu):
+    """Beside the one check button: the other check, and the last full result"""
+    bl_idname, bl_label = 'M3DS_MT_check', 'Check'
+
+    def draw(self, context):
+        from . import ui_work
+        ui_work.check_menu(self.layout, context)
+
+
+class M3DS_MT_add_object(bpy.types.Menu):
+    """Room: the simple things to place, in one menu"""
+    bl_idname, bl_label = 'M3DS_MT_add_object', 'Add object'
+
+    def draw(self, context):
+        from . import ui_work
+        ui_work.add_object_menu(self.layout, context)
+
+
+class M3DS_MT_thing(bpy.types.Menu):
+    """Room, a thing chosen: the tools used less often"""
+    bl_idname, bl_label = 'M3DS_MT_thing', 'More'
+
+    def draw(self, context):
+        from . import ui_work
+        ui_work.thing_menu(self.layout, context)
+
+
 # A side view of every ready pose, as the picture of its button
 READY_SIZE = 64
 _ready = None
@@ -369,7 +398,8 @@ def _ready_pictures():
         icon.image_pixels_float = icon.icon_pixels_float = pose_tools.ready_picture(name, READY_SIZE)
 
 
-classes = (M3DS_OT_work, M3DS_OT_place, M3DS_OT_pick, M3DS_OT_save, M3DS_OT_undo, M3DS_OT_add_model, M3DS_OT_remove_model, M3DS_MT_more_tools)
+classes = (M3DS_OT_work, M3DS_OT_place, M3DS_OT_pick, M3DS_OT_save, M3DS_OT_undo, M3DS_OT_add_model, M3DS_OT_remove_model, M3DS_MT_more_tools,
+           M3DS_MT_check, M3DS_MT_add_object, M3DS_MT_thing)
 _keymaps = []
 _made = []
 
@@ -385,6 +415,10 @@ def register():
     if config:
         view = config.keymaps.new(name='3D View', space_type='VIEW_3D')
         _keymaps.append((view, view.keymap_items.new('m3ds.pick', 'LEFTMOUSE', 'PRESS')))
+        for key in ('DEL', 'X'):              # Delete or X takes the chosen thing out of the room, on Room (Ctrl+Z brings it back)
+            item = view.keymap_items.new('m3ds.work', key, 'PRESS')
+            item.properties.what = 'drop_thing'
+            _keymaps.append((view, item))
         every = config.keymaps.new(name='Window')
         _keymaps.append((every, every.keymap_items.new('m3ds.save', 'S', 'PRESS', ctrl=True)))
         _keymaps.append((every, every.keymap_items.new('m3ds.undo', 'Z', 'PRESS', ctrl=True)))

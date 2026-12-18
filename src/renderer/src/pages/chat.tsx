@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../core/i18n';
 import { useEvent } from '../core/hooks';
 import { useConnected, useLive, usePoll } from '../core/live';
-import { cx, Ic } from '../ui/bits';
+import { cx, Ic, IconButton } from '../ui/bits';
 import { NoticeFeed, useBellLive } from '../ui/Bell';
 import { Menu, toast } from '../ui/overlay';
 import { Shell } from '../areas/shell/Shell';
@@ -31,7 +31,7 @@ function FindBar({ id, onPick, onClose }: { id: string; onPick: (seq: number) =>
             <div className="ch-find-top">
                 <input className="ch-search" type="search" autoFocus value={q} placeholder={t('page.chat.searchInConversation')} aria-label={t('page.chat.searchInConversation')}
                     onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }} />
-                <button type="button" className="ch-x" aria-label={t('common.close')} onClick={onClose}>✕</button>
+                <IconButton label={t('common.close')} onClick={onClose} />
             </div>
             {q.trim().length >= 2 && (
                 <ul className="ch-list ch-found-list">

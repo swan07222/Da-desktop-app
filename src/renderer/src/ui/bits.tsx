@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { t } from '../core/i18n';
 import { useShared } from '../core/hooks';
 import { wasQuiet } from '../core/router';
@@ -29,6 +29,11 @@ export function LinkTabs({ label, current, items, cls = 'rv' }: { label: string;
 }
 
 export const Ic = ({ name, className }: { name: string; className?: string }) => <span className={cx('ic', `ic-${name}`, className)} aria-hidden="true" />;
+
+/** The window's one icon-only button: an icon (default the cross) and the words a screen reader says. Close buttons everywhere use it. */
+export function IconButton({ label, icon = 'x', className, ...rest }: { label: string; icon?: string } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label' | 'children'>) {
+    return <button type="button" {...rest} className={cx('btn btn-quiet btn-small btn-icon', className)} aria-label={label} title={label}><Ic name={icon} /></button>;
+}
 
 export function Avatar({ person, className = 'acct-av' }: { person: Pick<Person, 'initials' | 'photo'> | null; className?: string }) {
     const photo = person?.photo;

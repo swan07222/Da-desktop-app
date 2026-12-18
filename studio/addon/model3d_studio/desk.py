@@ -21,12 +21,15 @@ from .packcheck import Stop
 from .texts import TEXTS, pick
 
 
-def op(layout, action, zh, en, arg='', icon='NONE', main=False):
+def op(layout, action, zh, en=None, arg='', icon='NONE', main=False, emboss=True):
+    """A button of the desk. zh, en: the two words, or zh alone: a key of the texts tables"""
+    if en is None:
+        zh, en = pair(zh)
     if main:                 # the one main button of the screen is larger than the rest, as ui.button's
         from .ui import MAIN
         layout = layout.row(align=True)
         layout.scale_y = MAIN
-    item = layout.operator('m3ds.desk', text=pick([zh, en]), icon=icon, translate=False, depress=main)
+    item = layout.operator('m3ds.desk', text=pick([zh, en]), icon=icon, translate=False, depress=main, emboss=emboss)
     item.action, item.arg = action, str(arg)
 
 
@@ -121,10 +124,9 @@ def search(layout, context, m):
     wm = context.window_manager
     if not m.shots or not long_list(m):
         return
-    prop(layout, 'search', *pair('search_shots'))
-    row = layout.grid_flow(row_major=True, columns=3, even_columns=True, align=True)
-    for key in ('', 'returned', 'working', 'new', 'blocked', 'ready'):
-        op(row, 'filter', *pair('filter_' + (key or 'all')), key, main=key == wm.studio_filter)
+    row = layout.row(align=True)
+    row.prop(wm, 'studio_search', text='', icon='VIEWZOOM', placeholder=pick(pair('search_shots')), translate=False)
+    row.menu('M3DS_MT_filter', text=pick(pair('filter_' + (wm.studio_filter or 'all'))), icon='FILTER', translate=False)
     if not any(matches(s) for s in m.shots):
         words(layout, *pair('no_match'))
 
@@ -161,7 +163,7 @@ def read_only_button(layout, shot):
 
 def read_only(layout, context):
     words(layout, '只读副本 · ' + model.now.peek, 'Read-only copy · ' + model.now.peek)
-    op(layout, 'back', '返回列表', 'Back to shots', icon='BACK', main=True)
+    op(layout, 'back', 'back_to_shots', icon='BACK', main=True)
 
 
 def peek(j):
@@ -249,6 +251,10 @@ def opened(known):
 
 def inventory(layout, context):
     m = model.now
+    if m.inventory:                          # what the shot declared and what was measured: for those who look
+        words(layout, *pair('declared_observed'))
+        for msg in m.inventory:
+            words(layout, msg, msg)
     for a in getattr(m, 'actors', []):
         text = f'{a["from"]} → {a["object"]} · {a["kind"]}'
         if 'off' in a:
@@ -267,28 +273,61 @@ def inventory(layout, context):
 
 
 def identify(layout, context):
+    """Identify: the frame pickers and the swap, each in one menu; what the shot declared and what was found is in Advanced tools"""
     m = model.now
     if not flow.job:
         return
-    if m.inventory:
-        words(layout, '声明与实测不同，可继续。', 'Declared → observed. You can continue.')
-        for msg in m.inventory:
-            words(layout, msg, msg)
     for e in getattr(m, 'unsupported', [])[:3]:
-        words(layout, '打包前需处理 · ' + str(e), 'Resolve before packing · ' + str(e))
+        words(layout, *pair('resolve_first', e=e))
     if m.people:
         row = layout.row(align=True)
-        op(row, 'other_frame', '换一帧', 'Another frame')
-        op(row, 'crop', '原片特写', 'Reference crop')
+        row.menu('M3DS_MT_frames', text=pick(pair('look_frames')), icon='IMAGE_DATA', translate=False)
         if len(m.people) > 1:
-            for i, p in enumerate(m.people):
-                if i != m.asked:
-                    op(layout, 'swap', f'与 {i + 1} 对调', f'Swap with {i + 1} · {p.name}', i)
-    if m.length:
-        row = layout.row(align=True)
-        for i, pair in enumerate([('开头', 'Start'), ('中间', 'Middle'), ('结尾', 'End')]):
-            op(row, 'sample', *pair, i)
+            row.menu('M3DS_MT_swap', text=pick(pair('swap_menu')), icon='ARROW_LEFTRIGHT', translate=False)
     reference(layout)
+
+
+def frames_menu(layout):
+    m = model.now
+    op(layout, 'other_frame', 'other_frame')
+    op(layout, 'crop', 'reference_crop')
+    if m.length:
+        layout.separator()
+        for i, key in enumerate(('sample_start', 'sample_middle', 'sample_end')):
+            op(layout, 'sample', key, arg=i)
+
+
+def swap_menu(layout):
+    m = model.now
+    for i, p in enumerate(m.people):
+        if i != m.asked:
+            op(layout, 'swap', *pair('swap_with', n=i + 1, name=p.name), i)
+
+
+FILTERS = ('', 'returned', 'working', 'new', 'blocked', 'ready')
+
+
+class M3DS_MT_filter(bpy.types.Menu):
+    """The six filters of the shot list in one menu"""
+    bl_idname, bl_label = 'M3DS_MT_filter', 'Filter'
+
+    def draw(self, context):
+        for key in FILTERS:
+            op(self.layout, 'filter', 'filter_' + (key or 'all'), arg=key, icon='CHECKMARK' if key == context.window_manager.studio_filter else 'NONE')
+
+
+class M3DS_MT_frames(bpy.types.Menu):
+    bl_idname, bl_label = 'M3DS_MT_frames', 'Frames'
+
+    def draw(self, context):
+        frames_menu(self.layout)
+
+
+class M3DS_MT_swap(bpy.types.Menu):
+    bl_idname, bl_label = 'M3DS_MT_swap', 'Swap'
+
+    def draw(self, context):
+        swap_menu(self.layout)
 
 
 def reference(layout):
@@ -296,7 +335,7 @@ def reference(layout):
     if getattr(m, 'reference', None):
         icon, frame = m.reference
         layout.template_icon(icon_value=icon, scale=10)
-        op(layout, 'clear_image', f'关闭 · {frame}', f'Close · {frame}')
+        op(layout, 'clear_image', *pair('close_frame', n=frame))
 
 
 def review_notes(layout, context, shot):
@@ -654,7 +693,8 @@ def register():
     import bpy.utils.previews
 
     _images = bpy.utils.previews.new()
-    bpy.utils.register_class(M3DS_OT_desk)
+    for c in (M3DS_OT_desk, M3DS_MT_frames, M3DS_MT_swap, M3DS_MT_filter):
+        bpy.utils.register_class(c)
     skip = {'SKIP_SAVE'}
     properties = {
         k: StringProperty(options=skip, default=d)
@@ -703,7 +743,8 @@ def unregister():
         _images = None
     while _props:
         delattr(bpy.types.WindowManager, _props.pop())
-    bpy.utils.unregister_class(M3DS_OT_desk)
+    for c in (M3DS_MT_filter, M3DS_MT_swap, M3DS_MT_frames, M3DS_OT_desk):
+        bpy.utils.unregister_class(c)
 
 
 def accepted(p):
@@ -753,12 +794,12 @@ def effort_panel(layout):
 
     m = model.now
     box = layout.box()
-    words(box, '仅本地 · 本次会话按类别记录操作用时与重复次数。', 'Local only. Record edit time and repeats by category for this session.')
+    words(box, *pair('effort_about'))
     if getattr(m, 'record_effort', False):
-        op(box, 'effort', '停止计时', 'Stop timing')
+        op(box, 'effort', 'effort_stop')
         for key, rows in m.effort.items():
             if rows:
                 value = f'{key} · {median(x[0] for x in rows):.1f}s · {sum(x[1] for x in rows)}/{len(rows)}'
                 words(box, '中位数和重复次数 ' + value, 'Median and repeats ' + value)
     else:
-        op(box, 'effort', '同意并开始计时', 'Opt in and start timing')
+        op(box, 'effort', 'effort_start')

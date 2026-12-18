@@ -26,16 +26,16 @@
     cursor: pointer;
     transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
-.btn:hover { border-color: var(--c-ink); background: var(--c-ink); color: var(--c-on-ink); text-decoration: none; }
+.btn:hover { border-color: var(--c-ink); background: var(--c-hover); color: var(--c-text); text-decoration: none; } /* secondary: a light hover, so it never looks like the filled main action */
 .btn .ic { flex: none; width: 16px; height: 16px; }
 .btn-primary { border-color: var(--c-act); background: var(--c-act); color: var(--c-act-ink); }
 .btn-primary:hover { border-color: var(--c-act-hover); background: var(--c-act-hover); color: var(--c-act-ink); }
 .btn-quiet { border-color: transparent; background: none; color: var(--c-text-2); }
 .btn-quiet:hover { border-color: transparent; background: var(--c-hover); color: var(--c-text); }
 .btn-danger { border-color: var(--c-bad); background: var(--c-surface); color: var(--c-bad); }
-.btn-danger:hover { border-color: var(--c-bad); background: var(--c-bad); color: #fff; }
+.btn-danger:hover { border-color: var(--c-bad); background: var(--c-bad); color: var(--c-surface); }
 /* white on the lighter dark-theme red is too faint */
-html[data-theme="dark"] .btn-danger:hover { color: #0a0a0a; }
+html[data-theme="dark"] .btn-danger:hover { color: var(--c-on-ink); }
 .btn-small { min-height: 30px; padding: 0 10px; font-size: var(--fs-xs); }
 .btn-icon { min-width: var(--ctl-h); padding: 0; font-size: 18px; line-height: 1; }
 .btn-icon.btn-small { min-width: 30px; font-size: 14px; }
@@ -134,6 +134,8 @@ body:has(.dk-app) { min-height: 0; overflow: hidden; }
 .dk-rail-me { position: relative; display: flex; justify-content: center; padding-top: 6px; }
 .dk-rail-avatar { padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .dk-rail-avatar:focus-visible { outline: none; box-shadow: var(--ring); }
+.dk-rail-avatar .acct-av { width: 44px; height: 44px; font-size: 16px; } /* the profile picture in the rail: big enough to see and to hit */
+.dk-rail-me { padding-bottom: 8px; }
 .dk-rail-pop { position: fixed; z-index: 40; left: 80px; bottom: 12px; min-width: 240px; padding: 6px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); box-shadow: var(--shadow-pop); }
 .dk-rail-who { padding: 6px 10px 8px; border-bottom: 1px solid var(--c-line); margin-bottom: 4px; }
 .dk-rail-who b, .dk-rail-who small { display: block; }
@@ -175,6 +177,13 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-section.is-fix .dk-section-n { background: var(--c-bad); color: #fff; }
 .dk-section > :not(summary) { margin-left: 14px; margin-right: 14px; }
 .dk-section .dk-empty { margin-bottom: 12px; }
+/* Tasks as tabs, like the site's page: one list under the bar */
+.dk-task-tabs { margin: 0 0 12px; gap: 4px; }
+.dk-task-tabs .wk-tab { padding: 8px 12px; border-top: 0; border-left: 0; border-right: 0; background: none; font: 600 var(--fs-sm)/1.2 var(--font); cursor: pointer; }
+.dk-task-tabs .wk-tab:focus-visible { outline: none; box-shadow: var(--ring); }
+.dk-section.is-tab { padding-top: 12px; }
+.dk-section.is-tab.is-fix { border-color: var(--c-line); }
+.dk-section[hidden] { display: none; }
 .dk-more { margin: 8px 14px 12px; }
 .wk-row { cursor: pointer; }
 .wk-row.is-picked { box-shadow: inset 3px 0 0 var(--c-act); background: var(--c-hover); }
@@ -275,8 +284,8 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-away-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--c-line); }
 .dk-away-list li { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--c-line); }
 .dk-away-list li .btn { margin-left: auto; }
-.dk-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-muted, #999); flex: none; }
-.dk-dot.is-on { background: #2e9d5b; }
+.dk-live { width: 8px; height: 8px; border-radius: 50%; background: var(--c-faint); flex: none; } /* online or not, in Team now */
+.dk-live.is-on { background: var(--c-online); }
 .ch-attach-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; border: 1px solid var(--c-line); flex: none; }
 
 /* ---------- Settings: Advanced starts folded ---------- */
@@ -322,7 +331,9 @@ body.ch-body .dk-pane { scrollbar-gutter: auto; }
 
 /* ---------- group chats ---------- */
 .ch-newgroup { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
-.ch-pick-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+/* label.ch-pick-row: must outweigh `.ch-dlg-box label { display: grid }` (chat.css), or the checkbox, face and name stack in a column */
+.ch-dlg-box label.ch-pick-row, .ch-pick-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: var(--r); font-weight: 400; cursor: pointer; }
+.ch-pick { overflow-x: hidden; }
 .ch-pick-row:hover { background: var(--c-hover); }
 .ch-pick-row input[type=checkbox] { flex: none; width: 16px; height: 16px; margin: 0; }
 .ch-pick-row .ch-person-text { flex: 1; min-width: 0; }
@@ -353,3 +364,20 @@ body.ch-body .dk-pane { scrollbar-gutter: auto; }
 /* the message menu: one anchor (chat.css sets bottom, base.css top: both made it collapse into a thin empty box) */
 .dk-app .ch-act-menu { top: auto; bottom: calc(100% + 2px); height: auto; width: max-content; overflow: visible; }
 .dk-app .ch-row:first-of-type .ch-act-menu { top: calc(100% + 2px); bottom: auto; }
+
+/* the account's state on the sign-in banner: in review (amber), suspended / not approved / closed (red) */
+.dk-status { display: inline-block; margin-right: 6px; padding: 1px 8px; border: 1px solid currentColor; border-radius: 10px; font: 700 var(--fs-xs)/18px var(--font); vertical-align: 1px; }
+.dk-status.is-pending { color: #8a5a00; background: #fff4d6; }
+.dk-status.is-suspended, .dk-status.is-rejected, .dk-status.is-closed { color: var(--c-bad); background: transparent; }
+html[data-theme="dark"] .dk-status.is-pending { color: #f2d64b; background: transparent; }
+
+/* A page inside the pane (a flex column) with margin: auto shrank to its content, so the Studio panel changed width each time a
+   status or a button's words changed (Studio opening, a check finishing). Pages take the full width up to their max-width; the
+   shots table keeps fixed columns so a longer status wraps instead of moving the others */
+.dk-pane > main, .dk-offline > main, body.og-body > main.dk-studio { width: 100%; box-sizing: border-box; align-self: center; }
+.dk-shots { table-layout: fixed; }
+.dk-shots td.dk-pkg { width: 34%; overflow-wrap: anywhere; }
+.dk-shots td.dk-state { width: 30%; }
+.dk-shots td.dk-score { width: 12%; }
+.dk-shots td.dk-row-actions { width: 24%; white-space: normal; }
+.dk-shots .dk-act { flex-wrap: wrap; }

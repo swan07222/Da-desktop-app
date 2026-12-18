@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { app } = require('electron');
+const { app, nativeTheme } = require('electron');
 const { cleanSite } = require('../../settings');
 const { validId } = require('../../rules');
 const { ApiError } = require('../api');
@@ -55,6 +55,8 @@ module.exports = (ctx) => {
             settings.setSite(site);
             return { site };
         },
+        /** light, dark or system: kept, so the next start paints the right colour before the page loads, and the native title bar follows */
+        'app.setTheme': (v) => { const t = v === 'light' || v === 'dark' ? v : 'system'; settings.set('theme', t); nativeTheme.themeSource = t; return t; },
         'app.setLang': (v) => { settings.set('lang', v === 'en' ? 'en' : 'zh'); refreshTray(); return lang(); },
         'app.setNotify': (v) => { settings.set('notify', Boolean(v)); return notifyOn(); },
         'app.setStartAtLogin': (v) => { app.setLoginItemSettings({ openAtLogin: Boolean(v), args: ['--hidden'] }); return app.getLoginItemSettings().openAtLogin; },

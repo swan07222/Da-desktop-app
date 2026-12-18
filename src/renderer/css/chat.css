@@ -63,7 +63,7 @@ body.ch-body { display: flex; flex-direction: column; height: 100vh; margin: 0; 
 .ch-av.is-sm { width: 30px; height: 30px; font-size: var(--fs-xs); align-self: flex-end; }
 
 /* Message area */
-.ch-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #f2f2f1; }
+.ch-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--c-bg); }
 .ch-blank { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--c-muted); }
 .ch-blank[hidden] { display: none; }
 .ch-blank-ic { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: var(--c-surface); color: var(--c-muted); }
@@ -124,7 +124,7 @@ body.ch-body { display: flex; flex-direction: column; height: 100vh; margin: 0; 
 
 /* Dialog */
 .ch-dlg { width: min(420px, 92vw); padding: 0; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); }
-.ch-dlg::backdrop { background: rgb(10 10 10 / .4); }
+.ch-dlg::backdrop { background: var(--backdrop); }
 .ch-dlg-box { display: flex; flex-direction: column; gap: 10px; max-height: 80vh; margin: 0; padding: 16px; }
 .ch-dlg-box header { display: flex; align-items: center; justify-content: space-between; }
 .ch-dlg-box label { display: grid; gap: 4px; font-size: var(--fs-sm); font-weight: 600; }
@@ -262,7 +262,10 @@ body.ch-embed .ch-hint { padding: 0 10px 6px; }
 
 /* Photos, files, server notices, shots */
 .ch-photo { cursor: zoom-in; }
-.ch-photo img { max-width: min(240px, 100%); max-height: 240px; object-fit: cover; }
+/* a picture's bubble is as wide as the picture: a % max-width counts as the picture's full size when the bubble sizes itself, which left
+   an empty strip beside it, so the limit is in px/vw */
+.ch-bubble.is-photo { width: fit-content; }
+.ch-photo img { width: auto; height: auto; max-width: min(320px, 50vw); max-height: 240px; object-fit: contain; }
 .ch-file { display: flex; flex-direction: row; align-items: center; gap: 10px; min-width: 200px; max-width: 320px; }
 .ch-file-ext { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--r); background: var(--c-subtle); color: var(--c-text-2); font: 700 10px/1 var(--display); }
 .ch-row.is-mine .ch-file-ext { background: #2c2d30; color: #e4e4e1; }

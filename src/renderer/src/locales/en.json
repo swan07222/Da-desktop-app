@@ -325,6 +325,7 @@
     },
     "Transfers": {
       "active": "{active} active",
+      "clearFinished": "Clear finished",
       "dismiss": "Dismiss",
       "finished": "{itemsCount} finished",
       "startingUpload": "Starting upload…",

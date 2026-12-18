@@ -21,7 +21,7 @@ export function OfflineTop({ screen }: { screen: string }) {
     return (
         <header className="site-bar shell-top is-solo dk-top">
             <Brand href="/desk/studio" className="top-brand" />
-            <nav className="dk-top-nav" aria-label="延边天科">
+            <nav className="dk-top-nav" aria-label="Ybtianke">
                 <a className={cx('dk-top-link', screen === 'studio' && 'is-on')} href="/desk/studio" aria-current={screen === 'studio' ? 'page' : undefined}><Ic name="cube" />{t.studio}</a>
                 <a className={cx('dk-top-link', screen === 'settings' && 'is-on')} href="/desk/settings" aria-current={screen === 'settings' ? 'page' : undefined}><Ic name="sliders" />{t.settings}</a>
             </nav>

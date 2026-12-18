@@ -114,8 +114,8 @@ def too_old(facts):
     """A Stop when the site wants a newer tool or another QC version than this one has, else None"""
     need, have = facts.get('min_tool_version'), OWN.get('tool')
     if need and have and _numbers(need) > _numbers(have):
-        return Stop(f'这个镜头需要 延边天科 Studio {need} 或更新版本，这个工具是 {have}。请在离线作业页下载新版。',
-                    f'This shot needs 延边天科 Studio {need} or newer; this one is {have}. Download the new one from the offline page.')
+        return Stop(f'这个镜头需要 Ybtianke Studio {need} 或更新版本，这个工具是 {have}。请在离线作业页下载新版。',
+                    f'This shot needs Ybtianke Studio {need} or newer; this one is {have}. Download the new one from the offline page.')
     need, have = facts.get('qc_version'), OWN.get('qc')
     if need and have and _numbers(need) != _numbers(have):
         return Stop(f'网站用 QC {need} 检查，这个工具里是 QC {have}，结果会不一样。请在离线作业页下载相配的工具。',

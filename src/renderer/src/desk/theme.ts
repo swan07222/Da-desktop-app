@@ -12,14 +12,19 @@ function apply() {
     document.documentElement.dataset.theme = v === 'system' ? (dark.matches ? 'dark' : 'light') : v;
 }
 
+/** The main process keeps the choice too (window colour at start, native title bar) */
+const tell = (v: Theme) => { void window.m3d?.invoke('app.setTheme', v).catch(() => {}); };
+
 export function setTheme(v: Theme) {
     try { localStorage.setItem(KEY, v); } catch { /* private */ }
     theme.set(v);
     apply();
+    tell(v);
 }
 
 /** Once at start: the chosen theme, and Windows' own when it changes */
 export function startTheme() {
     apply();
+    tell(theme.get());
     dark.addEventListener('change', apply);
 }

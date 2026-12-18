@@ -59,11 +59,11 @@ def said(layout, context):
         key, values = model.now.said
         paragraph(layout.box(), context, t(key, **values), inset=20)
         if flow.job and key in ('nothing_under', 'no_seat'):
-            desk.op(layout, 'tools', '选择或添加支撑物', 'Pick or add a support', 'room')
+            desk.op(layout, 'tools', 'pick_support', arg='room')
         elif flow.job and key in ('nothing_off', 'protected_motion', 'cannot_pose', 'range_short'):
-            desk.op(layout, 'tools', '手动调整姿势', 'Adjust pose manually', 'people')
+            desk.op(layout, 'tools', 'adjust_by_hand', arg='people')
         elif flow.job and key in ('camera_still', 'camera_locked', 'need_landmarks', 'landmarks_disagree'):
-            desk.op(layout, 'tools', '查看相机设置', 'Inspect camera', 'camera')
+            desk.op(layout, 'tools', 'inspect_camera', arg='camera')
 
 
 def tell_or(layout, context, key):
@@ -124,7 +124,7 @@ def comparing(layout, context, m):
     act(layout, 'matches', 'compare_next', main=True)
     act(layout, 'matches_not', 'compare_fix')
     desk.prop(layout,'note','备注','Note')
-    desk.op(layout,'unclear','无法判断，标记后继续','Cannot tell · flag and continue')
+    desk.op(layout,'unclear','cannot_tell')
     if len(c['frames'])>10:
         layout.label(text=pick(('组','Set'))+f" {c['i']//10+1} / {(len(c['frames'])+9)//10}",translate=False)
     if c['i']:
@@ -158,9 +158,42 @@ def step(layout, context, m):
     editing.tools(layout, context, m)
     {'people': tab_people, 'room': tab_room, 'camera': tab_camera}[wm.m3ds_tab](layout, context, m, wm)
     layout.separator()
-    act(layout, 'quick_check', 'quick_check')
-    do(layout, 'check_work', 'check', main=True)
+    check_button(layout, m)
     advanced(layout, context, m, wm)
+
+
+# ---------- One check button ----------
+
+def quick_first(m):
+    """Find problems comes first while the work changed since it was last checked; else the final check. The practice guide's
+    button always wins"""
+    from .ui import coach_target
+    return coach_target() != 'check_work' and flow.changed()
+
+
+def check_button(layout, m, main=True):
+    """The one check button of a screen, with the other check and the last full result in the small menu beside it"""
+    row = layout.row(align=True)
+    left = row.column(align=True)
+    if quick_first(m):
+        act(left, 'quick_check', 'quick_check', main=main)
+    else:
+        do(left, 'check_work', 'check', main=main and not m.to_fix)
+    arrow = row.column(align=True)
+    arrow.scale_y = 1.4 if main else 1.0
+    arrow.menu('M3DS_MT_check', text='', icon='DOWNARROW_HLT')
+
+
+def check_menu(layout, context):
+    m = model.now
+    if quick_first(m):
+        layout.operator('m3ds.do', text=t('check_work'), translate=False).what = 'check'
+    else:
+        op = layout.operator('m3ds.work', text=t('quick_check'), translate=False)
+        op.what, op.arg = 'quick_check', ''
+    if m.quick and m.result:
+        op = layout.operator('m3ds.work', text=t('full_result'), translate=False)
+        op.what, op.arg = 'full_result', ''
 
 
 def advanced(layout, context, m, wm):
@@ -195,10 +228,10 @@ def tab_people(layout, context, m, wm):
             paragraph(row, context, t('only_one', who=m.people[min(m.asked, len(m.people) - 1)].name), inset=30)
     body = layout.column()
     body.enabled = rig is not None
-    choice(body, wm, 'm3ds_how')
+    paragraph(body, context, t('drag_keys'))      # in place of the Move / Up-down / Depth / Turn buttons
     act(body, 'save_pose', 'save_pose', icon='KEYFRAME_HLT')
     g = grid(body)
-    for key in fitting_tools(m)[:4]:         # the tools for the problems left, then the most used ones: four at most. The menu has all
+    for key in shown_tools(m):               # the tools for the problems left; with none left, the four most used. The menu has all
         act(g, key, 'mirror_pose') if key == 'mirror_pose' else pages(g, (key,))
     more = body.row()
     more.scale_y = BIG
@@ -235,6 +268,16 @@ TOOL_FOR_ID = {'foot_slide': 'pin_foot', 'contact': 'feet_on_floor', 'floating':
                'penetration_implausible': 'clip_fix'}
 
 
+def shown_tools(m):
+    """The tiles over More tools: only the tools that solve the problems still to fix (two at most), or the four most used"""
+    solving = [k for k in fitting_tools(m) if k in _solving(m)]
+    return solving[:2] if solving else fitting_tools(m)[:4]
+
+
+def _solving(m):
+    return {TOOL_FOR.get(c.fix) or TOOL_FOR_ID.get(c.id) for c in m.to_fix}
+
+
 def fitting_tools(m):
     found = []
     for c in m.to_fix or m.cards:
@@ -246,31 +289,57 @@ def fitting_tools(m):
 
 def tab_room(layout, context, m, wm):
     o = work.chosen()
+    gone = work.removable() if not o else None
+    if gone:                                 # a thing that is not moved by these tools (a model of parts, one that moves): it can still go
+        box = layout.box()
+        heading(box, gone.name)
+        act(box, 'drop_thing', 'drop_thing', icon='TRASH')
+        tell_or(layout, context, 'thing_about')
+        return
     if o:
         box = layout.box()
         kind, named = o.get(scene_tools.KIND), models.name_of(flow.bundle, o) if o.get(models.MODEL) else None
         heading(box, pick(named) if named else t(kind) if kind else o.name)
         size = scene_tools.size_of(o)
         paragraph(box, context, t('thing_size', w=f'{size[0]:.2f}', d=f'{size[1]:.2f}', h=f'{size[2]:.2f}'), inset=20)
-        g = grid(box)
+        g = grid(box)                        # the everyday four; copy, place at the video and clip fix are in More
         act(g, 'turn_left', 'turn_thing', 15)
         act(g, 'turn_right', 'turn_thing', -15)
-        act(g, 'copy_thing', 'copy_thing')
-        act(g, 'drop_thing', 'drop_thing')
         act(g, 'thing_down', 'thing_down', icon='TRIA_DOWN_BAR')
-        button(g, 'thing_at_video', 'm3ds.place', kind='spot:thing')
-        pages(g, ('clip_fix',))
+        act(g, 'drop_thing', 'drop_thing', icon='TRASH')
+        row = box.row()
+        row.scale_y = BIG
+        row.menu('M3DS_MT_thing', text=t('more'), icon='TRIA_DOWN', translate=False)
         tell_or(layout, context, 'thing_about')
-        act(layout, 'ready_models', 'page', 'models', icon='ASSET_MANAGER')
         act(layout, 'next_thing', 'next_thing')
         return
     tell_or(layout, context, 'room_about')
     act(layout, 'ready_models', 'page', 'models', icon='ASSET_MANAGER', main=not any(o.get(models.MODEL) for o in context.scene.objects))
     act(layout, 'make_room', 'page', 'make_room', icon='HOME')
-    g = grid(layout)
-    for kind in ('floor', 'wall', 'box', 'stairs', 'table', 'chair', 'bed'):
-        button(g, kind, 'm3ds.place', kind=kind)
-    pages(g, ('more',))
+    row = layout.row()
+    row.scale_y = BIG
+    row.menu('M3DS_MT_add_object', text=t('add_object'), icon='ADD', translate=False)
+
+
+PLACE_KINDS = ('floor', 'wall', 'box', 'stairs', 'table', 'chair', 'bed')
+
+
+def add_object_menu(layout, context):
+    for kind in PLACE_KINDS:
+        layout.operator('m3ds.place', text=t(kind), translate=False).kind = kind
+    layout.separator()
+    op = layout.operator('m3ds.work', text=t('more'), translate=False)
+    op.what, op.arg = 'page', 'more'
+
+
+def thing_menu(layout, context):
+    op = layout.operator('m3ds.work', text=t('copy_thing'), translate=False)
+    op.what, op.arg = 'copy_thing', ''
+    layout.operator('m3ds.place', text=t('thing_at_video'), translate=False).kind = 'spot:thing'
+    op = layout.operator('m3ds.work', text=t('clip_fix'), translate=False)
+    op.what, op.arg = 'page', PAGE_OF['clip_fix']
+    op = layout.operator('m3ds.work', text=t('ready_models'), translate=False)
+    op.what, op.arg = 'page', 'models'
 
 
 def tab_camera(layout, context, m, wm):
@@ -343,8 +412,8 @@ def page_more_poses(layout, context, m, wm):
     pages(layout, ('hold',))
     paragraph(layout, context, t('shift_about'))
     g = grid(layout)
-    desk.op(g,'single','提前一帧','Earlier',-1)
-    desk.op(g,'single','延后一帧','Later',1)
+    desk.op(g,'single','frame_earlier', arg=-1)
+    desk.op(g,'single','frame_later', arg=1)
     act(layout, 'drop_pose', 'drop_pose')
     layout.separator()
     paragraph(layout, context, t('reach_about'))
@@ -407,8 +476,8 @@ def page_models(layout, context, m, wm):
         dims = ' × '.join(f'{n:.3g}' for n in m.staged[1]['size']) + ' m'
         words(layout, dims, dims)
         row = layout.row(align=True)
-        op(row, 'approve_model', '确认比例', 'Accept scale', main=True)
-        op(row, 'discard_model', '放弃', 'Discard')
+        op(row, 'approve_model', 'accept_scale', main=True)
+        op(row, 'discard_model', 'discard_model')
     if found and group != 'own':
         paragraph(layout, context, t('models_count', n=len(found)))
     g = layout.grid_flow(row_major=True, columns=3, even_columns=True, even_rows=True, align=False)
@@ -423,7 +492,7 @@ def page_models(layout, context, m, wm):
         sub = cell.row(align=True)
         op(sub, 'favorite', '', '', x['id'], 'SOLO_ON' if x['id'] in getattr(m, 'favorites', []) else 'SOLO_OFF')
         if work.chosen():
-            op(sub, 'replace', '替换', 'Replace', x['id'])
+            op(sub, 'replace', 'replace_model', arg=x['id'])
         if x['where'] == 'own':
             row.operator('m3ds.remove_model', text='', icon='X', translate=False).id = x['id']
     if group == 'own':
@@ -506,7 +575,7 @@ def page_lines(layout, context, m, wm):
     for key in ('lines_1', 'lines_2', 'lines_3'):
         paragraph(layout, context, t(key))
     _span(layout, context, wm)
-    desk.op(layout,'match','预览相机匹配','Preview camera match',main=True)
+    desk.op(layout,'match','preview_match',main=True)
     act(layout, 'lines_again', 'start_lines')
 
 
@@ -550,7 +619,6 @@ def quick(layout, context, m, card_list, status_row, sign):
     stale = flow.changed()
     if stale:
         paragraph(layout, context, t('stale'))
-        act(layout, 'quick_again', 'quick_check', main=True)
     if q.get('card'):
         box, left = layout.box(), q['left']
         level = lambda c: 'bad' if c.level == 'fail' else 'warn'
@@ -563,20 +631,13 @@ def quick(layout, context, m, card_list, status_row, sign):
             heading(box, t('new_findings', n=len(q['added'])), sign('warn'))
             for finding in q['added']:
                 paragraph(box, context, pick(finding.title), inset=20)
-    if getattr(m,'restore_fix',None) and m.restore_fix[1] == m.quick_stamp and not stale:
-        desk.op(layout,'undo_fix','撤销上次修正','Undo last fix',icon='LOOP_BACK')
+        if getattr(m, 'restore_fix', None) and m.restore_fix[1] == m.quick_stamp and not stale:     # a link in the box it undoes
+            row = box.row()
+            row.alignment = 'LEFT'
+            desk.op(row, 'undo_fix', *desk.pair('undo_fix'), icon='LOOP_BACK', emboss=False)
     said(layout, context)
     heading(layout, t('quick_0') if not m.cards else t('count_1') if n == 1 else t('count_n', n=n) if n else t('quick_notes'), sign('bad' if n else 'good'))
     card_list(layout, context, m)
     button(layout, 'manual_edit', 'm3ds.step', n=3)
     paragraph(layout, context, t('quick_about'))
-    do(layout, 'check_work', 'check', main=not n and not stale)
-    if not stale:
-        act(layout, 'quick_again', 'quick_check')
-    if m.result:
-        act(layout, 'full_result', 'full_result')
-    box = folded(layout, context.window_manager, 'm3ds_advanced', t('adv'))      # the notes on the picture and the timings: rarely needed
-    if box is not None:
-        desk.bookmarks(box)
-        if m.stats:
-            box.label(text=t('check_seconds', a=m.stats['export'], b=m.stats['geometry']), translate=False)
+    check_button(layout, m, main=stale or not n)

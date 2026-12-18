@@ -117,11 +117,6 @@ def blocked(layout, key):
     row.operator('m3ds.blocked', text=t(key), icon='INFO', translate=False).why = key
 
 
-def stub(layout, key, **options):
-    """A button whose tool is not connected yet"""
-    button(layout, key, 'm3ds.not_yet', **options)
-
-
 # ---------- Buttons ----------
 
 class Told:
@@ -442,6 +437,13 @@ class M3DS_OT_upload(Told, bpy.types.Operator):
     def description(cls, context, properties):
         return t('upload_tip_' + properties.what)
 
+    def invoke(self, context, event):
+        """Not handed in after all: asked first, as it puts the ZIP back in the list to hand in"""
+        if self.what == 'undo':
+            return context.window_manager.invoke_confirm(self, event, title=t('not_uploaded'), message=t('not_uploaded_ask'),
+                                                         confirm_text=t('not_uploaded'), translate=False)
+        return self.execute(context)
+
     def execute(self, context):
         flow.upload_action(self.what, self.package)
         redraw()
@@ -535,15 +537,6 @@ class M3DS_OT_blocked(Told, bpy.types.Operator):
     def execute(self, context):
         self.report({'INFO'}, unblock_text(self.why))
         return {'CANCELLED'}
-
-
-class M3DS_OT_not_yet(Told, bpy.types.Operator):
-    bl_idname, bl_label, bl_options = 'm3ds.not_yet', 'Not connected', {'INTERNAL'}
-    tip = 'not_yet'
-
-    def execute(self, context):
-        self.report({'INFO'}, t('not_yet'))
-        return {'FINISHED'}
 
 
 def mark(objects):
@@ -664,6 +657,7 @@ def step_tip(n):
 
 # ---------- The strips ----------
 
+
 class Strip:
     bl_space_type, bl_region_type, bl_category, bl_label, bl_options = 'VIEW_3D', 'UI', 'Tool', '', {'HIDE_HEADER'}
     role = ''
@@ -706,8 +700,8 @@ class M3DS_PT_bar(Strip, bpy.types.Panel):
             history.enabled = not (m.preview or m.peek or getattr(m, 'inspecting', False))
             history.operator('ed.undo', text='', icon='LOOP_BACK')
             history.operator('ed.redo', text='', icon='LOOP_FORWARDS')
-        end.operator('m3ds.language', text='' if big else texts.LANGUAGES[texts.language], icon='WORLD', translate=False)      # the language it is in now; the tip says what a press does
-        end.operator('m3ds.do', text=t('stuck'), icon='QUESTION', depress=m.help, translate=False).what = 'close_help' if m.help else 'help'
+        end.operator('m3ds.language', text='', icon='WORLD', translate=False)      # a sign only: the tip says what a press does; also in Help, Settings
+        end.operator('m3ds.do', text=t('help'), icon='QUESTION', depress=m.help, translate=False).what = 'close_help' if m.help else 'help'
 
 
 class M3DS_PT_side(Strip, bpy.types.Panel):
@@ -729,9 +723,7 @@ class M3DS_PT_side(Strip, bpy.types.Panel):
         from . import ui_work
         from . import desk
         if getattr(m, 'inspecting', False):
-            return desk.op(self.layout, 'return', '返回工作副本', 'Return to working copy', main=True)
-        if m.unsaved:
-            desk.op(self.layout, 'retry', '重新保存', 'Retry save')
+            return desk.op(self.layout, 'return', 'return_to_work', main=True)
         if m.peek:
             return desk.read_only(self.layout, context)
         if m.preview:
@@ -921,6 +913,7 @@ def choose(layout, context, m):
         if shot is not None and desk.matches(shot):
             shot_detail(layout, context, m, shot, sent_at.get(m.shot))
         do(layout, 'look_again', 'look_again')
+    uploads_box(layout, context, m)             # handing in is the last step of the job: on screen, not under More
     choose_more(layout, context, m, sent_at)
     if not m.first and not coached:             # once it was done, the practice is in Help
         layout.separator()
@@ -934,7 +927,7 @@ def choose_more(layout, context, m, sent_at):
     from . import desk
     if not (m.shots or m.uploads or m.handed):
         return
-    box = folded(layout, context.window_manager, 'm3ds_more', t('more_fold_n', n=len(m.uploads)) if m.uploads else t('more_fold'))
+    box = folded(layout, context.window_manager, 'm3ds_more', t('more_fold'))
     if box is None:
         return
     if m.shots:
@@ -944,7 +937,6 @@ def choose_more(layout, context, m, sent_at):
     shot = m.current
     if shot is not None and desk.matches(shot):
         desk.read_only_button(box, shot)
-    uploads_box(box, context, m)
     desk.export_list(box, m)
 
 
@@ -1081,14 +1073,13 @@ def uploads_box(layout, context, m):
     heading(box, t('to_upload', n=len(m.uploads)), sign('good'))
     paragraph(box, context, t('upload_about'), inset=20)
     usb_buttons(box, context, m)
-    for item in m.uploads:
-        name = item['zip'].name
-        col = box.column(align=True)
-        col.label(text=name, icon='FILE_ARCHIVE', translate=False)
-        row = col.row(align=True)
-        for what, key in (('show', 'upload_show'), ('done', 'upload_done')):
-            op = row.operator('m3ds.upload', text=t(key), icon='CHECKMARK' if what == 'done' else 'NONE', translate=False)
-            op.what, op.package = what, item['package']
+    for item in m.uploads:                       # one line a ZIP: its name, its folder, and done
+        row = box.row(align=True)
+        row.label(text=item['zip'].name, icon='FILE_ARCHIVE', translate=False)
+        op = row.operator('m3ds.upload', text='', icon='FILE_FOLDER', translate=False)
+        op.what, op.package = 'show', item['package']
+        op = row.operator('m3ds.upload', text=t('upload_done'), icon='CHECKMARK', translate=False)
+        op.what, op.package = 'done', item['package']
 
 
 def notes_box(layout, context, shot):
@@ -1180,8 +1171,7 @@ def prepare(layout, context, m):
         row.prop(wm, 'm3ds_who', text='', icon='HAND' if coach_target() == 'name' else 'NONE', translate=False)
     desk.identify(layout, context)
     button(layout, 'play_video', 'm3ds.play', icon='PLAY')
-    if not _coaching():         # the first practice shows only what it needs
-        layout.prop(wm, 'm3ds_side', text=t('side_by_side'), icon='ARROW_LEFTRIGHT', toggle=True, translate=False)     # the video beside the scene, to tell who is who
+    if not _coaching():         # the first practice shows only what it needs. Side by side is in the top bar
         people_tools(layout, context, m)
         checks = folded(layout, wm, 'm3ds_id_advanced', t('adv'))      # the shot checks: camera, floor, people, the original rigs
         if checks is not None:
@@ -1297,9 +1287,7 @@ def check(layout, context, m):
             paragraph(layout, context, t('quick_about'))
             if m.to_fix:
                 do(layout, 'to_problems', 'issues', text=t('to_problems', n=len(m.to_fix)), main=True)
-            do(layout, 'check_work', 'check', main=not m.to_fix)
-            if m.result:
-                ui_work.act(layout, 'full_result', 'full_result')
+            ui_work.check_button(layout, m, main=not m.to_fix)
             return
         return ui_work.quick(layout, context, m, card_list, status_row, sign)
     ui_work.said(layout, context)
@@ -1314,8 +1302,7 @@ def check(layout, context, m):
     if not outcome:
         heading(layout, t('not_checked'))
         paragraph(layout, context, t('not_checked_about'))
-        do(layout, 'check_work', 'check', main=True)
-        ui_work.act(layout, 'quick_check', 'quick_check')
+        ui_work.check_button(layout, m)
         return
     if old:
         paragraph(layout, context, t('stale'))
@@ -1347,15 +1334,24 @@ def check(layout, context, m):
     if outcome == 'passed':
         paragraph(layout, context, t('no_proof'))
     if flow.job:
-        from . import desk
-        desk.bookmarks(layout)
-        desk.op(layout,'revisit','重新对照全部姿势','Review all poses again')
+        marks(layout, context, m)
     if not (old or outcome == 'unfinished'):
         do(layout, 'check_again', 'check')
     if outcome == 'problems':
         paragraph(layout, context, t('zip_blocked'))      # a plain line, not a button: it has nothing to press
     if flow.job and outcome != 'unfinished' and not m.practice:
         finish_details(layout, context, m, result)
+
+
+def marks(layout, context, m):
+    """The tasker's own notes on frames, and looking at every pose again: one fold, closed until opened"""
+    from . import desk
+    n = sum(1 for x in m.local.get('bookmarks', []) if not x.get('done'))
+    box = folded(layout, context.window_manager, 'm3ds_marks', t('marks_fold', n=n) if n else t('marks_fold_0'))
+    if box is None:
+        return
+    desk.bookmarks(box)
+    desk.op(box, 'revisit', 'revisit')
 
 
 def related(cards_):
@@ -1374,7 +1370,7 @@ def related(cards_):
 def coordinator_text(m, card, also=()):
     """One problem in words for the coordinator, in both languages, with the tool's own words: pasted into a message, nothing is typed by hand"""
     v = flow.bundle.version
-    lines = [f"延边天科 Studio {v.get('tool', '')} / checker {v.get('qc', '')}"]
+    lines = [f"Ybtianke Studio {v.get('tool', '')} / checker {v.get('qc', '')}"]
     if flow.job:
         lines.append(f'Shot: {flow.job.package}')
     lines += [f'Problem: {card.id}', f'EN: {card.title[1]} - {card.text[1]}', f'ZH: {card.title[0]} - {card.text[0]}']
@@ -1459,10 +1455,11 @@ def draw_card(layout, context, m, i, card):
     if also:
         box.label(text=t('related_notes', n=len(also)), icon='INFO', translate=False)
     row = box.row()
-    if card.frame is not None:
-        button(row, 'show_me', 'm3ds.show')
-        if model.now.zoomed:
+    if card.frame is not None:              # one button: Show me, or the whole picture again once zoomed in
+        if model.now.zoomed and coach_target() != 'show_me':
             button(row, 'whole_picture', 'm3ds.whole')
+        else:
+            button(row, 'show_me', 'm3ds.show')
     button(row, 'how_to', 'm3ds.card', n=i, open='how')
     if m.open == 'how':
         if card.why != card.text:
@@ -1489,10 +1486,6 @@ def help_page(layout, context, m):
         heading(box, t('restart', version=m.restart), sign('good'))
         paragraph(box, context, t('restart_about'), inset=20)
         return
-    layout.label(text=t('text_size'), icon='SMALL_CAPS', translate=False)
-    row = layout.row(align=True)
-    for n in look.SIZES:
-        row.operator('m3ds.size', text=f'{n}%', depress=round(look.SIZE * 100) == n, translate=False).n = n
     row = layout.row(align=True)
     row.scale_y = BIG
     row.operator('m3ds.do', text=t('open_guide'), icon='HELP', translate=False).what = 'guide'
@@ -1500,45 +1493,63 @@ def help_page(layout, context, m):
         do(layout, 'back', 'close_help', main=True)
         return
     row.operator('m3ds.do', text=t('practice_again'), icon='PLAY', translate=False).what = 'practise'
+    # a help file for the coordinator: the one thing to do when stuck. What goes in it is folded inside
     box = layout.box()
     heading(box, t('help_file'))
     paragraph(box, context, t('help_file_about'), inset=20)
-    if flow.job:
-        box.prop(wm, 'm3ds_help_video', text=t('help_video'), translate=False)
-        box.prop(wm, 'm3ds_help_blend', text=t('help_blend'), translate=False)
-    from . import desk
-    desk.effort_panel(layout)
-    desk.op(box, 'drawer','预览求助内容','Preview help contents','help_files')
-    if m.drawer=='help_files':
-        for item in getattr(m,'help_contents',[]):
-            paragraph(box,context,item,inset=20)
-        if wm.m3ds_help_video or wm.m3ds_help_blend:
-            paragraph(box,context,' + '.join(t(k) for k,enabled in [('help_video',wm.m3ds_help_video),('help_blend',wm.m3ds_help_blend)] if enabled))
     do(box, 'make_help_file', 'help_file')
     if m.helped:
         paragraph(box, context, t('help_made', file=m.helped), inset=20)
         do(box, 'show_folder', 'help_folder')
-    box = layout.box()
-    heading(box, t('updates'))
+    inside = folded(box, wm, 'm3ds_fold_helpfile', t('help_inside'))
+    if inside is not None:
+        if flow.job:
+            inside.prop(wm, 'm3ds_help_video', text=t('help_video'), translate=False)
+            inside.prop(wm, 'm3ds_help_blend', text=t('help_blend'), translate=False)
+        for item in getattr(m, 'help_contents', []):
+            paragraph(inside, context, item, inset=20)
+    # Settings: text size and language, set once
+    box = folded(layout, wm, 'm3ds_fold_settings', t('settings'))
+    if box is not None:
+        box.label(text=t('text_size'), icon='SMALL_CAPS', translate=False)
+        row = box.row(align=True)
+        for n in look.SIZES:
+            row.operator('m3ds.size', text=f'{n}%', depress=round(look.SIZE * 100) == n, translate=False).n = n
+        box.label(text=t('language'), icon='WORLD', translate=False)
+        row = box.row(align=True)
+        for code, name in texts.LANGUAGES.items():
+            row.operator('m3ds.language', text=name, depress=code == texts.language, translate=False).code = code
+    # Updates: folded, unless one is waiting to be installed
     new = next((u for u in m.updates if u['new']), None)
     if new:
-        paragraph(box, context, t('update_ready', version=new['version']), inset=20)
-        do(box, 'install_update', 'install_update', main=True)
+        box = layout.box()
+        heading(box, t('updates'))
     else:
-        paragraph(box, context, t('no_update'), inset=20)
-    for u in m.updates:
-        if u['text']:
-            paragraph(box, context, f"{u['name']}: {pick(u['text'])}", inset=20)
-    if m.previous:
-        do(box, 'go_back_to', 'go_back', text=t('go_back_to', version=m.previous))
-    do(box, 'look_again', 'look_updates')
-    v = flow.bundle.version
-    paragraph(layout, context, t('versions', tool=v.get('tool'), qc=v.get('qc'), blender=v.get('blender'), ffmpeg=v.get('ffmpeg')))
-    paragraph(layout, context, t('keys_about'))
-    paragraph(layout, context, t('locked_inputs'))
-    layout.separator()
-    paragraph(layout, context, t('advanced_about'))
-    do(layout, 'advanced', 'advanced')
+        box = folded(layout, wm, 'm3ds_fold_updates', t('updates'))
+    if box is not None:
+        if new:
+            paragraph(box, context, t('update_ready', version=new['version']), inset=20)
+            do(box, 'install_update', 'install_update', main=True)
+        else:
+            paragraph(box, context, t('no_update'), inset=20)
+        for u in m.updates:
+            if u['text']:
+                paragraph(box, context, f"{u['name']}: {pick(u['text'])}", inset=20)
+        if m.previous:
+            do(box, 'go_back_to', 'go_back', text=t('go_back_to', version=m.previous))
+        do(box, 'look_again', 'look_updates')
+    # About: versions, keys, why inputs are locked, Full Blender, and the timing tool for the team
+    box = folded(layout, wm, 'm3ds_fold_about', t('about_fold'))
+    if box is not None:
+        v = flow.bundle.version
+        paragraph(box, context, t('versions', tool=v.get('tool'), qc=v.get('qc'), blender=v.get('blender'), ffmpeg=v.get('ffmpeg')), inset=20)
+        paragraph(box, context, t('keys_about'), inset=20)
+        paragraph(box, context, t('locked_inputs'), inset=20)
+        box.separator()
+        paragraph(box, context, t('advanced_about'), inset=20)
+        do(box, 'advanced', 'advanced')
+        from . import desk
+        desk.effort_panel(box)
 
 
 def checking(layout, context, m):
@@ -1658,7 +1669,7 @@ def named(self, context):
 
 
 classes = (M3DS_OT_step, M3DS_OT_language, M3DS_OT_size, M3DS_OT_whole, M3DS_OT_upload, M3DS_OT_hand_in, M3DS_OT_advanced, M3DS_OT_simple, M3DS_OT_shot, M3DS_OT_card, M3DS_OT_show, M3DS_OT_do, M3DS_OT_ask, M3DS_OT_pose, M3DS_OT_play,
-           M3DS_OT_blocked, M3DS_OT_not_yet, M3DS_PT_bar, M3DS_PT_side, M3DS_PT_buttons)
+           M3DS_OT_blocked, M3DS_PT_bar, M3DS_PT_side, M3DS_PT_buttons)
 
 
 _keymaps = []
@@ -1673,6 +1684,9 @@ def _keys():
             item = keymap.keymap_items.new('m3ds.pose', key, 'PRESS', repeat=True)
             item.properties.next = forward
             _keymaps.append((keymap, item))
+
+
+FOLDS = ('m3ds_marks', 'm3ds_fold_helpfile', 'm3ds_fold_settings', 'm3ds_fold_updates', 'm3ds_fold_about')     # closed until opened
 
 
 def register():
@@ -1695,6 +1709,8 @@ def register():
     wm.m3ds_id_advanced = BoolProperty(default=False, options={'SKIP_SAVE'}, update=_checks_opened)
     wm.m3ds_more = BoolProperty(default=False, options={'SKIP_SAVE'}, update=_more_changed)
     wm.m3ds_notes_more = BoolProperty(default=False, options={'SKIP_SAVE'})
+    for key in FOLDS:
+        setattr(wm, key, BoolProperty(default=False, options={'SKIP_SAVE'}))
     wm.m3ds_video = FloatProperty(default=40, min=0, max=100, precision=0, subtype='PERCENTAGE', options={'SKIP_SAVE'}, update=set_video)
     _keys()
     _blender_top = bpy.types.TOPBAR_HT_upper_bar.draw
@@ -1713,7 +1729,7 @@ def unregister():
         bpy.app.timers.unregister(_clock)
     bpy.types.TOPBAR_HT_upper_bar.draw = _blender_top
     for key in ('m3ds_who', 'm3ds_tab', 'm3ds_view', 'm3ds_video', 'm3ds_side', 'm3ds_all_tools', 'm3ds_help_video', 'm3ds_help_blend',
-                'm3ds_advanced', 'm3ds_id_advanced', 'm3ds_more', 'm3ds_notes_more'):
+                'm3ds_advanced', 'm3ds_id_advanced', 'm3ds_more', 'm3ds_notes_more', *FOLDS):
         delattr(bpy.types.WindowManager, key)
     for c in reversed(classes):
         bpy.utils.unregister_class(c)

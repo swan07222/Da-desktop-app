@@ -1,6 +1,6 @@
 'use strict';
 
-// The window asks: studio.* (延边天科 Studio on this PC: shots, open, USB hand-in, updates, review copies, linking to tasks)
+// The window asks: studio.* (Ybtianke Studio on this PC: shots, open, USB hand-in, updates, review copies, linking to tasks)
 
 const fs = require('fs');
 const path = require('path');
@@ -135,7 +135,7 @@ module.exports = (ctx) => {
          */
         'studio.updateFromSite': async () => {
             need(api.signedIn(), 'sign in first');
-            if (studio.running()) throw said(409, 'studio-open', '请先关闭 延边天科 Studio。', 'Close 延边天科 Studio first.');
+            if (studio.running()) throw said(409, 'studio-open', '请先关闭 Ybtianke Studio。', 'Close Ybtianke Studio first.');
             const current = studio.state().version || '0.0.0';
             const out = await api.get(`/api/v1/app/release?platform=studio&version=${encodeURIComponent(current)}`);
             const l = out && out.latest;

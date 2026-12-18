@@ -410,9 +410,20 @@ def turn_thing(by):
         step('Turn')
 
 
+def removable():
+    """The thing chosen, if it may be taken out: anything of the room but the camera, also a model of many parts or one that moves"""
+    m = model.now
+    o = bpy.data.objects.get(m.thing) if m.thing else None
+    return o if S.draggable(o) and o.type != 'CAMERA' and o != bpy.context.scene.camera else None
+
+
 def drop_thing():
-    o = chosen()
+    if model.now.step != 3 or bpy.context.window_manager.m3ds_tab != 'room' or not look.is_simple():   # the Delete key: only on Room
+        return
+    o = removable()
     if o:
+        for child in reversed(o.children_recursive):
+            S.remove(child)
         S.remove(o)
         choose_thing(None)
         step('Remove thing')

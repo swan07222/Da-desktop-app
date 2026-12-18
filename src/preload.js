@@ -6,7 +6,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const CHANNELS = [
-    'app.info', 'app.setSite', 'app.setLang', 'app.setNotify', 'app.setStartAtLogin', 'app.checkUpdate', 'app.installUpdate',
+    'app.info', 'app.setSite', 'app.setLang', 'app.setTheme', 'app.setNotify', 'app.setStartAtLogin', 'app.checkUpdate', 'app.installUpdate',
     'app.openExternal', 'app.showItem', 'app.retry',
     'auth.resume', 'auth.login', 'auth.twoFactor', 'auth.code', 'auth.join', 'auth.resend', 'auth.verify', 'auth.me', 'auth.logout', 'auth.canBriefs',
     'chat.list', 'chat.messages', 'chat.send', 'chat.sendFile', 'chat.read', 'chat.translate', 'chat.typing', 'chat.download', 'chat.image',

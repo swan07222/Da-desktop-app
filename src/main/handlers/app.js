@@ -15,7 +15,7 @@ module.exports = (ctx) => {
             if (ctx.win && !ctx.win.isDestroyed() && ctx.win.isVisible() && ctx.win.isFocused()) return false;
             if (ctx.win && !ctx.win.isDestroyed()) ctx.win.flashFrame(true);
             if (!notifyOn() || !Notification.isSupported()) return false;
-            const n = new Notification({ title: str(title, 120) || '延边天科', body: str(body, 200), icon: icon() });
+            const n = new Notification({ title: str(title, 120) || 'Ybtianke', body: str(body, 200), icon: icon() });
             n.on('click', () => { if (ctx.win && !ctx.win.isDestroyed()) { ctx.win.show(); ctx.win.focus(); } });
             n.show();
             return true;

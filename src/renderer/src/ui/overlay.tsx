@@ -63,7 +63,7 @@ export function Modal({ title, onClose, className = '', wide = false, children }
         <Dialog className={['m3d-modal', wide && 'is-wide', className].filter(Boolean).join(' ')} onClose={onClose} labelledBy={id}>
             <header className="m3d-modal-head">
                 <strong id={id} className="m3d-modal-title">{title}</strong>
-                <button type="button" className="btn btn-quiet btn-icon" aria-label={t('common.close')} onClick={onClose}>×</button>
+                <button type="button" className="btn btn-quiet btn-small btn-icon" aria-label={t('common.close')} title={t('common.close')} onClick={onClose}><span className="ic ic-x" aria-hidden="true" /></button>
             </header>
             <div className="m3d-modal-body">{children}</div>
         </Dialog>,
@@ -120,7 +120,7 @@ function Toast({ note, onDone }: { note: Note; onDone: () => void }) {
             onFocus={() => setFocused(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false); }}>
             <span>{note.text}</span>
             {note.action}
-            <button type="button" className="toast-close" aria-label={t('common.close')} onClick={onDone}>×</button>
+            <button type="button" className="toast-close" aria-label={t('common.close')} onClick={onDone}><span className="ic ic-x" aria-hidden="true" /></button>
         </div>
     );
 }
@@ -210,7 +210,7 @@ export function MarkImage({ src, alt, children }: { src: string; alt: string; ch
             <a className="rm-img" href={src} data-native onClick={(e) => { e.preventDefault(); setOpen(true); }}>{children}</a>
             {open && createPortal(
                 <Dialog className="rm-modal" onClose={() => setOpen(false)} label={alt}>
-                    <header className="rm-modal-head"><strong className="rm-modal-title">{alt}</strong><button type="button" className="btn btn-quiet btn-icon" aria-label={t('common.close')} onClick={() => setOpen(false)}>×</button></header>
+                    <header className="rm-modal-head"><strong className="rm-modal-title">{alt}</strong><button type="button" className="btn btn-quiet btn-small btn-icon" aria-label={t('common.close')} title={t('common.close')} onClick={() => setOpen(false)}><span className="ic ic-x" aria-hidden="true" /></button></header>
                     <img className="rm-modal-image" src={src} alt={alt} />
                 </Dialog>, document.body)}
         </>

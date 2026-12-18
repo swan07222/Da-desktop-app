@@ -28,7 +28,7 @@ TEXTS = {
     'lines_2': ('2. 蓝线：对准左右方向的边，例如后墙和地面的交线。', '2. Blue lines: put them on edges that go from side to side, such as the foot of the back wall.'),
     'lines_3': ('3. 圆点：放到原片里这个人的脚底和头顶。', "3. Dots: put them on this person's feet and top of the head in the video."),
     'lines_use': ('按这些线放相机', 'Place the camera'), 'lines_again': ('重新放线', 'Start again'), 'line_deep': ('伸向远处', 'away'), 'line_side': ('左右方向', 'across'), 'dot_feet': ('脚底', 'Feet'), 'dot_head': ('头顶', 'Head'),
-    'span_whole': ('整个镜头', 'Whole shot'), 'span_here': ('附近几帧', 'Near frames'), 'move_about': ('在数字上左右拖动，或点一下再输入。', 'Drag a number left or right, or click it and type.'),
+    'span_whole': ('整个镜头', 'Whole shot'), 'span_here': ('只改这一帧', 'This frame only'), 'move_about': ('在数字上左右拖动，或点一下再输入。', 'Drag a number left or right, or click it and type.'),
     'cam_turn': ('左右转', 'Turn'), 'cam_tilt': ('上下看', 'Look up/down'), 'cam_lean': ('歪斜', 'Lean'), 'cam_side': ('左右移', 'Left/right'), 'cam_forward': ('前后移', 'Forward/back'), 'cam_height': ('高度', 'Height'), 'cam_zoom': ('焦距', 'Zoom (mm)'),
     'cameras': ('选择相机', 'Choose camera'), 'cameras_about': ('选一个相机，或在现在看的位置添加一个。', 'Choose a camera, or add one where you are looking from.'), 'add_camera': ('在这里添加相机', 'Add a camera here'),
     'earlier_about': ('现在的工作会先存成一个版本。', 'Your present work is kept as a version first.'), 'earlier_none': ('还没有以前的版本。', 'There is no earlier version yet.'),

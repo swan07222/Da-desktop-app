@@ -321,10 +321,11 @@
       "testSiteEverythingHereIs": "测试站：这里的数据都是练习用的，不会发邮件，随时会重置。",
       "langLosesTyping": "页面会以另一种语言重新显示，这里已填写或选择但还没提交的内容会丢失。仍要切换吗？",
       "switchLanguageAnyway": "切换语言",
-      "siteName": "延边天科"
+      "siteName": "Ybtianke"
     },
     "Transfers": {
       "active": "{active} 个进行中",
+      "clearFinished": "清除已完成",
       "dismiss": "关闭",
       "finished": "{itemsCount} 个已完成",
       "startingUpload": "准备上传…",

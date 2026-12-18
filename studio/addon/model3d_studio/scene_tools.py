@@ -372,7 +372,7 @@ def camera_frames(camera):
 
 def move_camera(camera, before, lens_before, frame, whole):
     """The camera was moved by hand from before to where it is now. A still camera just stays there. A moving one is corrected in the whole
-    shot by the same step, or only around this frame"""
+    shot by the same step, or (the default) at this frame only"""
     if not is_moving(camera):
         return
     scene = bpy.context.scene
@@ -382,7 +382,7 @@ def move_camera(camera, before, lens_before, frame, whole):
     step, zoom = now @ before.inverted(), lens / lens_before
     for f in frames:
         scene.frame_set(f)
-        w = 1 if whole else max(0, 1 - abs(f - frame) / 12)
+        w = 1 if whole or f == frame else 0      # this frame only, unless the whole shot was chosen
         m = camera.matrix_world.copy()
         if w < 1:
             place = m.translation.lerp((step @ m).translation, w)

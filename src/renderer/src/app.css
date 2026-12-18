@@ -45,7 +45,7 @@
     color: var(--c-text);
     box-shadow: none;
 }
-.nb-gate::backdrop { background: rgba(17, 19, 23, .62); }
+.nb-gate::backdrop { background: var(--backdrop); }
 .nb-gate-head { padding: 22px 28px 12px; border-bottom: 1px solid var(--c-line); }
 .nb-gate-kicker { color: var(--c-bad); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .12em; }
 .nb-gate-head h2 { margin: 6px 0 4px; font-size: clamp(22px, 2.4vw, 30px); line-height: 1.3; }

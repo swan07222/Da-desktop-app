@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../core/i18n';
 import { w } from '../../desk/words';
-import { cx, Ic } from '../../ui/bits';
+import { cx, Ic, IconButton } from '../../ui/bits';
 import { toast } from '../../ui/overlay';
 import {
     attachShot, cancelEdit, chatState, sendBy, detachShot, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping, setDraft, SHOT_CODE, stageFile,
@@ -109,7 +109,7 @@ export function Composer({ id, title }: { id: string; title: string }) {
             {draft.file && !editing && (
                 <div className="ch-file-draft ch-attach-draft">
                     {draft.file.type.startsWith('image/') ? <FileThumb file={draft.file} /> : <Ic name="clip" />}<span>{draft.file.name}</span>
-                    <button type="button" className="ch-x" aria-label={t('chat.Composer.removeAttachment')} title={t('chat.Composer.removeAttachment')} onClick={() => { stageFile(id, null); attach.current?.focus(); }}>✕</button>
+                    <IconButton label={t('chat.Composer.removeAttachment')} onClick={() => { stageFile(id, null); attach.current?.focus(); }} />
                 </div>
             )}
             {(draft.shots.length > 0 || offers.length > 0) && !editing && (
@@ -117,7 +117,7 @@ export function Composer({ id, title }: { id: string; title: string }) {
                     {draft.shots.map((s) => (
                         <span key={s.id} className={cx('ch-shot-chip is-attached', `is-${s.status}`)} title={`${s.projectTitle} · ${s.label}`}>
                             <i aria-hidden="true" />{s.code}
-                            <button type="button" aria-label={t('chat.Composer.removeShot', { code: s.code })} onClick={() => detachShot(id, s.id)}>✕</button>
+                            <button type="button" aria-label={t('chat.Composer.removeShot', { code: s.code })} onClick={() => detachShot(id, s.id)}><Ic name="x" /></button>
                         </span>
                     ))}
                     {offers.map((s) => s && (

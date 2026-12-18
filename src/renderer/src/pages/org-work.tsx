@@ -61,6 +61,11 @@ export default function Tasks(props: Props) {
     const words = w();
     const [parts, setParts] = useState<Partial<Record<Tab, Part>>>({});
     const [q, setQ] = useState('');
+    // like the site's page: one tab shown at a time (Returned first when something came back); the others stay loaded and live
+    const [view, setView] = useState<Tab>(() => (props.tab === 'todo' && (props.tabs.find((x) => x.key === 'fix')?.n ?? 0) > 0 ? 'fix' : props.tab));
+    useEffect(() => { setView(props.tab); }, [props.tab, org.id]);
+    const [live, setLive] = useState<Partial<Record<Tab, number>>>({});
+    const onTotal = useCallback((k: Tab, n: number) => setLive((x) => (x[k] === n ? x : { ...x, [k]: n })), []);
     const hrefOf = useCallback((k: Tab) => props.tabs.find((x) => x.key === k)?.href || `/${org.id}/work${k === 'todo' ? '' : `/${k}`}`, [props.tabs, org.id]);
     // the other tabs, each time the page itself is new (after a form, a refresh)
     useEffect(() => {
@@ -217,6 +222,17 @@ export default function Tasks(props: Props) {
                         <a href={`/${org.id}/work/questions`}>{t('page.org-work.readTheReply')}</a></p>
                 )}
                 <LinkOffline org={org.id} />
+                <nav className="wk-tabs dk-task-tabs" role="tablist" aria-label={t('workbench.parts.taskStatus')}>
+                    {ORDER.map((k) => {
+                        const n = live[k] ?? count(k);
+                        return (
+                            <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={view === k} aria-controls={`sec-${k}`}
+                                className={cx('wk-tab', view === k && 'is-active', k === 'fix' && n > 0 && 'is-alert')} onClick={() => setView(k)}>
+                                {label[k]} <span className="wk-count">{n}</span>
+                            </button>
+                        );
+                    })}
+                </nav>
                 <div className="dk-split">
                     {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: the rows' own buttons are the keyboard way; a click on a row also shows it on the right */}
                     <div className="dk-split-list" onClick={pick}>
@@ -224,7 +240,7 @@ export default function Tasks(props: Props) {
                             const part: Part | undefined = k === tab ? { rows: props.rows, paged: props.paged, failed: false } : parts[k];
                             return (
                                 <Section key={k} tab={k} title={label[k]} n={count(k)} part={part} org={org.id} member={props.member} production={props.production}
-                                    query={query} open={k !== 'approved' || tab === 'approved'} more={hrefOf(k)} picked={picked} onCompare={onCompare} />
+                                    query={query} shown={view === k} more={hrefOf(k)} picked={picked} onCompare={onCompare} onTotal={onTotal} />
                             );
                         })}
                     </div>
@@ -239,9 +255,9 @@ export default function Tasks(props: Props) {
 
 const NO_ROWS: RowData[] = [];
 
-function Section({ tab, title, n, part, org, member, production, query, open, more, picked, onCompare }: {
-    tab: Tab; title: string; n: number; part: Part | undefined; org: string; member: boolean; production: string; query: string; open: boolean; more: string;
-    picked: string; onCompare: (c: Compare) => void;
+function Section({ tab, title, n, part, org, member, production, query, shown: visible, more, picked, onCompare, onTotal }: {
+    tab: Tab; title: string; n: number; part: Part | undefined; org: string; member: boolean; production: string; query: string; shown: boolean; more: string;
+    picked: string; onCompare: (c: Compare) => void; onTotal: (k: Tab, n: number) => void;
 }) {
     const words = w();
     const list = useRows(org, tab, part?.rows ?? NO_ROWS, tab !== 'approved', production);
@@ -270,13 +286,11 @@ function Section({ tab, title, n, part, org, member, production, query, open, mo
     const shown = list.rows.filter((r) => matches(r, query));
     // the live counts once the server sent them (a row that moved on leaves this count), else the page's
     const total = list.counts?.[tab] ?? Math.max(n, list.rows.length);
+    useEffect(() => { onTotal(tab, total); }, [onTotal, tab, total]);
     return (
-        <details className={cx('dk-section', `is-${tab}`, picked && list.rows.some((r) => r.id === picked) && 'has-picked')} open={open} data-picked={picked || undefined}>
-            <summary className="dk-section-head">
-                <h2>{title}</h2>
-                <span className="dk-section-n">{total}</span>
-                {list.arrived > 0 && <button type="button" className="wk-live-reload" onClick={(e) => { e.preventDefault(); list.refresh(); }}>{t('page.org-work.newInThisTab', { n: list.arrived })}</button>}
-            </summary>
+        <section className={cx('dk-section', 'is-tab', `is-${tab}`, picked && list.rows.some((r) => r.id === picked) && 'has-picked')} hidden={!visible}
+            id={`sec-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} aria-label={title} data-picked={picked || undefined}>
+            {list.arrived > 0 && <p className="wk-qnote" role="status">{t('page.org-work.newInThisTab', { n: list.arrived })} <button type="button" className="wk-live-reload" onClick={list.refresh}>{t('common.refresh')}</button></p>}
             {!part && <p className="dk-empty">…</p>}
             {part?.failed && <p className="dk-empty">{words.loadFailed} <button type="button" className="dk-link" onClick={() => void go(more)}>{words.refresh}</button></p>}
             {part && !part.failed && !shown.length && (
@@ -295,7 +309,7 @@ function Section({ tab, title, n, part, org, member, production, query, open, mo
             {part?.paged && part.paged.pages > 1 && (
                 <p className="dk-more"><button type="button" className="dk-link" onClick={() => openOutside(more)}>{words.loadMore}</button></p>
             )}
-        </details>
+        </section>
     );
 }
 

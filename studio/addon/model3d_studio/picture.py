@@ -208,7 +208,7 @@ class M3DS_GT_handle(bpy.types.Gizmo):
         (x, y), r = self._place()
         return 0 if math.hypot(location[0] - x, location[1] - y) <= r + look.px(4) else -1
 
-    def _start(self, context, xy):
+    def _start(self, context, xy, event=None):
         region, view = context.region, context.region_data
         if self.bone.startswith('arrow:'):
             from . import work
@@ -220,13 +220,15 @@ class M3DS_GT_handle(bpy.types.Gizmo):
             return ThingDrag(self.bone[6:], region, view, xy)
         root, rig = person()
         context.window_manager.studio_handle = self.bone
-        how = context.window_manager.m3ds_how
+        # how the part moves is told by the keys held as the drag starts (no row of buttons): Ctrl turns, Alt up/down, both depth
+        ctrl, alt = bool(event and event.ctrl), bool(event and event.alt)
+        how = 'depth' if ctrl and alt else 'turn' if ctrl else 'height' if alt else 'move'
         return PoseDrag(rig, self.bone, how, region, view, xy) if pose_tools.is_standard(rig) else None
 
     def invoke(self, context, event):
         if context.screen.is_animation_playing:
             bpy.ops.screen.animation_cancel(restore_frame=False)
-        self.held = self._start(context, (event.mouse_region_x, event.mouse_region_y))
+        self.held = self._start(context, (event.mouse_region_x, event.mouse_region_y), event)
         if self.held is None:
             model.now.said = ('cannot_pose', {})
             return {'FINISHED'}
@@ -399,7 +401,7 @@ class AxisDrag:
                 here = c.evaluate(self.frame)
                 has = False
                 for k in c.keyframe_points:
-                    w = 1.0 if self.whole else max(0.0, 1 - abs(k.co.x - self.frame) / 12)
+                    w = 1.0 if self.whole or abs(k.co.x - self.frame) < 1e-6 else 0.0      # this frame only, unless Whole shot
                     has = has or abs(k.co.x - self.frame) < 1e-6
                     k.co.y += metres * w
                     k.handle_left.y += metres * w
@@ -429,7 +431,7 @@ class AxisDrag:
         # keys that moved: never on a protected pose, and (Near frames) never across a cut
         if self.keyed:
             frames = [k.co.x for c in self.keyed for k in c.keyframe_points] + [self.frame]
-            first, last = (min(frames), max(frames)) if self.whole else (self.frame - 12, self.frame + 12)
+            first, last = (min(frames), max(frames)) if self.whole else (self.frame, self.frame)
             if guard.conflict(int(first), int(last), cross=not self.whole):
                 self.cancel()
                 return work.tell('protected_motion')

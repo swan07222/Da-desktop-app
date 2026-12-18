@@ -75,6 +75,9 @@
     --ring: 0 0 0 2px #0a0a0a;
     --bar-h: 56px;
     --ctl-h: 36px;
+    --c-online: #1b7f4b; /* a person online: the one green in the window */
+    /* the dim behind every dialog */
+    --backdrop: rgb(10 10 10 / .5);
 }
 
 /* ---------- Element baseline ---------- */
@@ -277,7 +280,7 @@ html:has(.sb) { scrollbar-gutter: stable; }
 .sb-nav { flex: 1; min-height: 0; padding: 8px 10px 16px; overflow-y: auto; }
 .m3d-confirm { width: min(420px, 92vw); padding: 20px; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-surface); color: var(--c-text); }
 .m3d-confirm:has(.btn-danger) { border-top: 6px solid var(--c-bad); }
-.m3d-confirm::backdrop { background: rgb(10 10 10 / .45); }
+.m3d-confirm::backdrop { background: var(--backdrop); }
 .m3d-confirm p { margin: 0 0 18px; font-size: var(--fs); line-height: 1.6; overflow-wrap: anywhere; white-space: pre-line; }
 .m3d-confirm-btns { display: flex; gap: 8px; }
 .sb-link { display: flex; align-items: center; min-height: 36px; padding: 0 10px; border-radius: var(--r); color: var(--c-text-2); font-size: var(--fs); font-weight: 500; text-decoration: none;}
@@ -479,7 +482,7 @@ html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap
 .m3d-modal { width: min(560px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--c-ink); border-radius: var(--r-lg); background: var(--c-surface); color: var(--c-text); box-shadow: none; overflow: hidden; }
 .m3d-modal[open] { display: flex; flex-direction: column; }
 .m3d-modal.is-wide { width: min(920px, calc(100vw - 32px)); }
-.m3d-modal::backdrop { background: rgb(0 0 0 / .5); }
+.m3d-modal::backdrop { background: var(--backdrop); }
 .m3d-modal-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--c-line); }
 .m3d-modal-title { min-width: 0; overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .m3d-modal-body { min-height: 0; padding: 16px 20px 20px; overflow: auto; overscroll-behavior: contain; }
@@ -498,7 +501,7 @@ html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap
 
 /* Profile popup */
 .pf-dlg { width: min(440px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--c-ink); border-radius: var(--r-lg); background: var(--c-surface); color: var(--c-text); box-shadow: none; }
-.pf-dlg::backdrop { background: rgb(10 10 10 / .45); }
+.pf-dlg::backdrop { background: var(--backdrop); }
 .pf-av { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: var(--c-ink); color: var(--c-on-ink); font: 600 18px/1 var(--font); letter-spacing: .02em; background-size: cover; background-position: center; }
 .pf-x { flex: none; width: 30px; height: 30px; border: 0; border-radius: var(--r); background: none; color: var(--c-muted); font-size: 15px; cursor: pointer; }
 .pf-x:hover { background: var(--c-hover); color: var(--c-ink); }
@@ -738,7 +741,7 @@ body.ch-embed .ch-shell { max-width: none; border: 0; }
 @media (max-width: 1700px) { .top-search-txt, .top-search kbd { display: none; } }
 .m3d-search { width: min(620px, 94vw); max-height: min(640px, 84vh); margin: 9vh auto auto; padding: 0; overflow: hidden; border: 1px solid var(--c-ink); border-radius: var(--r-lg); background: var(--c-surface); color: var(--c-text); box-shadow: none; }
 .m3d-search[open] { display: flex; flex-direction: column; }
-.m3d-search::backdrop { background: rgb(10 10 10 / .45); }
+.m3d-search::backdrop { background: var(--backdrop); }
 .m3d-search-box { display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--c-line); }
 .m3d-search-box .ic { flex: none; width: 18px; height: 18px; color: var(--c-muted); }
 .m3d-search-box input { flex: 1; min-width: 0; height: 52px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-md); }
@@ -1412,6 +1415,7 @@ html[data-theme="dark"] {
     --c-bad-soft: #3a1e20;
     --c-bad-line: #7a3a3e;
     --ring: 0 0 0 2px #f2d64b;
+    --c-online: #4cc38a;
 }
 /* the company wordmark is dark blue on transparent: on the dark sidebar it sits on a light plate, colours unchanged */
 html[data-theme="dark"] .brand img { padding: 3px 6px; border-radius: var(--r); background: #f2f2f1; box-sizing: content-box; }

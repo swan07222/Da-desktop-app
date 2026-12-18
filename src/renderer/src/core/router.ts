@@ -75,7 +75,7 @@ export const isAppPage = (pathname: string) => {
 };
 
 // ---------- the app's own pages (/desk/studio, /desk/settings, /desk/team): drawn here, nothing is asked of the site
-const DESK_PAGES = { studio: '延边天科 Studio', settings: 'Settings', team: 'Team now', review: 'Review' } as const;
+const DESK_PAGES = { studio: 'Ybtianke Studio', settings: 'Settings', team: 'Team now', review: 'Review' } as const;
 /** The window title of an app page, in the language shown */
 const deskTitle = (name: keyof typeof DESK_PAGES) => ({ studio: w().studio, settings: w().settings, team: w().teamNow, review: w().reviewRail })[name] ?? DESK_PAGES[name];
 let offlineShared: () => Shared = () => ({ lang: 'zh', path: '/desk/studio', testSite: false, me: null, nav: [], navGroup: '', navHit: false, chatUnread: 0 });
@@ -88,7 +88,7 @@ export function deskPage(pathname: string): PageObject | null {
     const base = current?.shared ?? offlineShared();
     // the site's menu stays, with nothing in it marked open
     const nav = base.nav.map((g) => ({ ...g, on: false, items: g.items.map((it) => ({ ...it, on: false })) }));
-    return { page: `desk-${name}`, title: `${deskTitle(name)} · 延边天科`, css: name === 'team' || name === 'review' ? ['account', 'org'] : ['account', 'auth'], bodyClass: 'ac-body dk-body', props: {}, shared: { ...base, lang: getLang(), path: pathname, nav, navHit: false }, url: pathname, v: current?.v ?? '' };
+    return { page: `desk-${name}`, title: `${deskTitle(name)} · Ybtianke`, css: name === 'team' || name === 'review' ? ['account', 'org'] : ['account', 'auth'], bodyClass: 'ac-body dk-body', props: {}, shared: { ...base, lang: getLang(), path: pathname, nav, navHit: false }, url: pathname, v: current?.v ?? '' };
 }
 
 /** A site address the app does not show: in the person's browser */

@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { app, BrowserWindow, Tray, Menu, Notification, shell, ipcMain, nativeImage, dialog, protocol, safeStorage, session, desktopCapturer } = require('electron');
+const { app, nativeTheme, BrowserWindow, Tray, Menu, Notification, shell, ipcMain, nativeImage, dialog, protocol, safeStorage, session, desktopCapturer } = require('electron');
 const { createSettings, builtInSite } = require('../settings');
 const { externalUrl } = require('../rules');
 const { createUpdates } = require('../updates');
@@ -218,9 +218,12 @@ if (!app.requestSingleInstanceLock()) {
     // ---------- Window ----------
     function createWindow() {
         const bounds = settings.get('bounds', { width: 1280, height: 820 });
+        // the chosen theme (Settings) before the first paint: no light flash in the dark theme, and the title bar follows
+        const chosen = settings.get('theme', 'system');
+        nativeTheme.themeSource = chosen === 'light' || chosen === 'dark' ? chosen : 'system';
         win = new BrowserWindow({
-            ...bounds, minWidth: 960, minHeight: 620, show: false, icon: icon(), title: '延边天科', autoHideMenuBar: true,
-            backgroundColor: '#f5f6f8',
+            ...bounds, minWidth: 960, minHeight: 620, show: false, icon: icon(), title: 'Ybtianke', autoHideMenuBar: true,
+            backgroundColor: nativeTheme.shouldUseDarkColors ? '#121314' : '#f2f2f1', // the pages' own --c-bg (base.css)
             webPreferences: {
                 preload: path.join(__dirname, '..', 'preload.js'),
                 contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false,
@@ -294,7 +297,7 @@ if (!app.requestSingleInstanceLock()) {
     function quitApp() {
         const moving = transferList.list().filter((i) => ['queued', 'running', 'retry'].includes(i.state)).length;
         if (moving) {
-            const pick = dialog.showMessageBoxSync({ type: 'warning', buttons: [T().quitAnyway, T().keepRunning], defaultId: 1, cancelId: 1, title: '延边天科', message: T().quitWhileMoving(moving) });
+            const pick = dialog.showMessageBoxSync({ type: 'warning', buttons: [T().quitAnyway, T().keepRunning], defaultId: 1, cancelId: 1, title: 'Ybtianke', message: T().quitWhileMoving(moving) });
             if (pick !== 0) return;
         }
         quitting = true;
@@ -362,13 +365,13 @@ if (!app.requestSingleInstanceLock()) {
             installFailed: () => { quitting = false; }
         });
         tray = new Tray(nativeImage.createFromPath(path.join(APP_DIR, 'build', 'tray.png')));
-        tray.setToolTip('延边天科');
+        tray.setToolTip('Ybtianke');
         tray.setContextMenu(trayMenu());
         tray.on('click', show);
         updates.start();
         setInterval(() => checkUnread(), UNREAD_MS);
     }).catch((err) => {
-        dialog.showErrorBox('延边天科', String(err && err.stack || err));
+        dialog.showErrorBox('Ybtianke', String(err && err.stack || err));
         app.exit(1);
     });
 }

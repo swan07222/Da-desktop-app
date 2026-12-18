@@ -197,7 +197,7 @@ export function BellButton() {
                 <div className="nt-panel" id="bellPanel" role="dialog" aria-label={t('ui.Bell.title')}>
                     <header className="nt-head">
                         <b>{t('ui.Bell.title')}</b>
-                        <button type="button" className="nt-close" aria-label={t('common.close')} onClick={() => { setOpen(false); btn.current?.focus(); }}>✕</button>
+                        <button type="button" className="nt-close" aria-label={t('common.close')} onClick={() => { setOpen(false); btn.current?.focus(); }}><Ic name="x" /></button>
                     </header>
                     <NoticeFeed onGo={() => setOpen(false)} />
                 </div>

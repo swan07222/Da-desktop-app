@@ -113,8 +113,8 @@ function createWorkFlow(ctx) {
         if (there) {
             const now = studio.running() ? studio.readNow() : null;
             if (now && now.package === there.package) {
-                const e = new ApiError(409, 'studio-open', 'Close 延边天科 Studio first: this shot came back to fix and a new copy is needed.');
-                e.zh = '请先关闭 延边天科 Studio：这个镜头被退回修改，需要下载新的副本。';
+                const e = new ApiError(409, 'studio-open', 'Close Ybtianke Studio first: this shot came back to fix and a new copy is needed.');
+                e.zh = '请先关闭 Ybtianke Studio：这个镜头被退回修改，需要下载新的副本。';
                 e.en = e.message;
                 throw e;
             }
@@ -154,7 +154,7 @@ function createWorkFlow(ctx) {
         }))).then((file) => unpackOne(async () => {
             // one unpack at a time, and the shots there just before it: a shot another download brings is not taken for this one
             const before = new Set(studio.list().shots.map((x) => x.package));
-            const unpacked = studio.state().python ? await studio.helper('unpack') : { ok: false, en: '延边天科 Studio is not installed.', zh: '没有安装 延边天科 Studio。' };
+            const unpacked = studio.state().python ? await studio.helper('unpack') : { ok: false, en: 'Ybtianke Studio is not installed.', zh: '没有安装 Ybtianke Studio。' };
             return { file, before, unpacked };
         })).then(async ({ file, before, unpacked }) => {
             const shots = studio.list().shots;

@@ -3,7 +3,7 @@ import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { t } from '../../core/i18n';
 import { fmtBytes } from '../../core/format';
 import { useNow } from '../../core/hooks';
-import { cx, Ic } from '../../ui/bits';
+import { cx, Ic, IconButton } from '../../ui/bits';
 import { confirm, Dialog, toast } from '../../ui/overlay';
 import { systemLabel } from './ChatList';
 import { clock, dayKey, dayLabel, Face } from './parts';
@@ -343,7 +343,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
             })}
             {photo && (
                 <Dialog className="ch-lightbox" label={photo.name} onClose={() => setPhoto(null)}>
-                    <header><b>{photo.name}</b><a className="ch-x" href={`${photo.src}?download=1`} data-native download={photo.name} title={t('chat.Messages.download')} aria-label={t('chat.Messages.download')}><Ic name="download" /></a><button type="button" className="ch-x" aria-label={t('common.close')} onClick={() => setPhoto(null)}>✕</button></header>
+                    <header><b>{photo.name}</b><a className="ch-x" href={`${photo.src}?download=1`} data-native download={photo.name} title={t('chat.Messages.download')} aria-label={t('chat.Messages.download')}><Ic name="download" /></a><IconButton className="ch-x" label={t('common.close')} onClick={() => setPhoto(null)} /></header>
                     <img src={photo.src} alt={photo.name} />
                 </Dialog>
             )}

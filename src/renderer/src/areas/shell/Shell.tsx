@@ -15,6 +15,7 @@ import { useShared } from '../../core/hooks';
 import { isAppPage, openOutside } from '../../core/router';
 import { useStore } from '../../core/store';
 import { Avatar, cx, Ic } from '../../ui/bits';
+import { useMenuKeys } from '../../ui/menuKeys';
 import { SkipLink, TestSite } from './PublicTop';
 import { account, session, signOutAsk } from '../../desk/session';
 import { SearchBox } from '../../desk/Search';
@@ -81,14 +82,7 @@ function useUnread(start: number) {
 function Account({ name, email, me }: { name: string; email: string; me: Parameters<typeof Avatar>[0]['person'] }) {
     const [open, setOpen] = useState(false);
     const box = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!open) return undefined;
-        const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-        const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-        document.addEventListener('mousedown', away);
-        document.addEventListener('keydown', esc);
-        return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
-    }, [open]);
+    useMenuKeys(open, () => setOpen(false), box);
     const t = w();
     return (
         <div className="dk-rail-me" ref={box}>
@@ -179,8 +173,8 @@ export function Shell({ children }: { children: ReactNode }) {
             <TestSite />
             <SkipLink />
             <div className="dk-app">
-                <nav className="dk-rail" aria-label="延边天科">
-                    <img className="dk-rail-logo" src="/static/img/logo-64.webp" alt="延边天科" width={32} height={32} />
+                <nav className="dk-rail" aria-label="Ybtianke">
+                    <img className="dk-rail-logo" src="/static/img/logo-64.webp" alt="Ybtianke" width={32} height={32} />
                     {items.map((it) => (
                         <a key={it.key} className={cx('dk-rail-item', it.on && 'is-on')} href={it.href} aria-current={it.on ? 'page' : undefined} title={it.name}>
                             <Ic name={it.icon} />

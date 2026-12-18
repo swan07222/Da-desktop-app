@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { t } from '../core/i18n';
 import { createStore, useStore } from '../core/store';
-import { cx } from './bits';
+import { cx, IconButton } from './bits';
 import './transfers.css';
 
 /** Uploads and downloads of this tab. The panel stays while people move between pages. */
@@ -11,6 +11,8 @@ import './transfers.css';
  */
 type Transfer = {
     id: number; kind: 'up' | 'down'; name: string; pct: number | null; text: string; state: 'queued' | 'running' | 'done' | 'failed';
+    /** bytes moved and the whole size (0: not known yet), for "12.3 / 48 MB" */
+    received?: number; total?: number;
     cancel?: () => void; open?: { label: string; run: () => void }; retry?: { label: string; run: () => Promise<boolean> };
 };
 
@@ -29,21 +31,37 @@ export function addTransfer(kind: 'up' | 'down', name: string, cancel?: () => vo
     let finished = false;
     return {
         /** pct null: no end known (the server is checking) */
-        progress(pct: number | null, text?: string, { queued = false } = {}) {
-            if (!finished) patch(id, { pct: pct === null ? null : Math.max(0, Math.min(100, pct)), state: queued ? 'queued' : 'running', ...(text ? { text } : {}) });
+        progress(pct: number | null, text?: string, { queued = false, received, total }: { queued?: boolean; received?: number; total?: number } = {}) {
+            if (!finished) patch(id, { pct: pct === null ? null : Math.max(0, Math.min(100, pct)), state: queued ? 'queued' : 'running', ...(text ? { text } : {}), ...(total ? { received, total } : {}) });
         },
-        /** open: a finished file's "Show in folder" (the row then stays a minute, so there is time to press it); retry: a failed one's "Retry" */
+        /** open: a finished file's "Show in folder"; retry: a failed one's "Retry". A finished row stays until it is dismissed (or "Clear finished") */
         finish(ok: boolean, text: string, open?: Transfer['open'], retry?: Transfer['retry']) {
             if (finished) return;
             finished = true;
             patch(id, { state: ok ? 'done' : 'failed', text, ...(ok ? { pct: 100, open } : { retry }) });
-            if (ok) setTimeout(() => drop(id), open ? 60000 : 12000);
         }
     };
 }
 
 // closing or reloading the tab would stop an upload; moving between pages does not
 window.addEventListener('beforeunload', (e) => { if (transfersBusy()) { e.preventDefault(); e.returnValue = ''; } });
+
+const done = (item: Transfer) => item.state === 'done' || item.state === 'failed';
+/** 12.3 MB, 480 KB: the size in the unit that reads best */
+function size(bytes: number) {
+    if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(1)} GB`;
+    if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(bytes >= 104857600 ? 0 : 1)} MB`;
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+/** "12.3 / 48 MB" while it moves (the unit of the whole size for both); '' until the size is known */
+function moved(item: Transfer) {
+    if (!item.total || item.received === undefined || item.state === 'queued' || item.state === 'failed') return '';
+    if (item.state === 'done') return size(item.total);
+    const whole = size(item.total);
+    const unit = whole.split(' ')[1];
+    const part = size(item.received);
+    return `${part.endsWith(unit) ? part.slice(0, -unit.length - 1) : part} / ${whole}`;
+}
 
 export function TransferDock() {
     const items = useStore(store);
@@ -61,6 +79,7 @@ export function TransferDock() {
     const newest = items[0]?.id ?? 0;
     const active = items.filter(isActive).length;
     const failed = items.some((item) => item.state === 'failed');
+    const finishedCount = items.filter(done).length;
     useEffect(() => { if (newest) setClosed(false); }, [newest]);
     // Everything finished well: shrink to a small pill after 4 s so the panel stops covering the page (a failure stays open)
     useEffect(() => {
@@ -73,7 +92,7 @@ export function TransferDock() {
         <aside className={cx('wk-dock', closed && 'is-collapsed')} id="wkDock" aria-label={t('ui.Transfers.transfers')}>
             <button type="button" className="wk-dock-head" aria-expanded={!closed} onClick={() => setClosed(!closed)}>
                 <span className="wk-dock-title">{t('ui.Transfers.transfers')}</span>
-                <span className="wk-dock-sum">{active ? t('ui.Transfers.active', { active }) : t('ui.Transfers.finished', { itemsCount: items.length })}</span>
+                <span className="wk-dock-sum" role="status" aria-live="polite">{active ? t('ui.Transfers.active', { active }) : t('ui.Transfers.finished', { itemsCount: items.length })}</span>
                 <span className="ic ic-chevron wk-dock-caret" aria-hidden="true" />
             </button>
             <ul className="wk-dock-list">
@@ -82,17 +101,18 @@ export function TransferDock() {
                         <span className="wk-tr-ico">{item.kind === 'up' ? '↑' : '↓'}</span>
                         <div className="wk-tr-main">
                             <span className="wk-tr-name">{item.name}</span>
-                            <div className="wk-tr-bar"><span style={{ width: `${item.pct ?? 0}%` }} /></div>
-                            <span className="wk-tr-text">{item.text}</span>
+                            <div className="wk-tr-bar" role="progressbar" aria-label={item.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.pct === null ? undefined : Math.round(item.pct)} aria-valuetext={item.pct === null ? item.text : `${Math.round(item.pct)}%`}><span style={{ width: `${item.pct ?? 0}%` }} /></div>
+                            <span className="wk-tr-text" role={item.state === 'failed' ? 'alert' : undefined}>{[moved(item), item.text].filter(Boolean).join(' · ')}</span>
                         </div>
                         {item.state === 'done' && item.open && <button type="button" className="btn btn-small" onClick={item.open.run}>{item.open.label}</button>}
                         {item.state === 'failed' && item.retry && <button type="button" className="btn btn-small" disabled={trying.includes(item.id)} onClick={() => retry(item)}>{item.retry.label}</button>}
                         {isActive(item) && item.cancel
                             ? <button type="button" className="btn btn-small" onClick={item.cancel}>{t('common.cancel')}</button>
-                            : <button type="button" className="btn btn-small btn-icon" aria-label={t('ui.Transfers.dismiss')} onClick={() => drop(item.id)}>✕</button>}
+                            : <IconButton label={t('ui.Transfers.dismiss')} onClick={() => drop(item.id)} />}
                     </li>
                 ))}
             </ul>
+            {finishedCount > 1 && !closed && <button type="button" className="wk-dock-clear" onClick={() => items.filter(done).forEach((item) => drop(item.id))}>{t('ui.Transfers.clearFinished')}</button>}
         </aside>
     );
 }
