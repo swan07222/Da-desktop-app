@@ -1,28 +1,22 @@
 import { t } from '../../shared/i18n/i18n';
 /**
- * The rows of the list, kept fresh: every 3 s the server says what changed and who is uploading. It sends the group's shots only
- * when they changed since the stamp (v) the page has. A row that moved to another tab leaves the list, and the tab counts follow,
+ * The rows of the list, kept fresh: the server says what changed and who is uploading (live.json, one request for all the
+ * sections: liveFeed.ts), asked when the live connection says the group's shots changed, and every 60 s (30 s while the
+ * connection is down) as a fallback. It sends the group's shots only when they changed since the stamp (v) last seen. A row that moved to another tab leaves the list, and the tab counts follow,
  * without reloading the page (that would lose what someone is typing in another row); shots that arrived are offered with a refresh.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getJson } from '../../shared/lib/api';
+import { path } from '../../shared/lib/path';
 import { useConnected, useLiveSoon, usePoll, useReconnect } from '../../shared/lib/live';
+import { createFeeds, type Live, type LiveUpload, type Taker } from './liveFeed';
 import { reload } from '../../app/router';
 import { transfersBusy } from '../../shared/ui/Transfers';
 import { fmtBytes } from '../../shared/lib/format';
 import type { RowData, Strip } from './Row';
 
-/** A result upload (modules/workbench/routes/work.js live.json); ok / text only for the uploader */
-type LiveUpload = {
-    taskId: string; mine: boolean; validating?: boolean; paused?: boolean; pct: number; memberName: string; size: number; received: number;
-    state: 'receiving' | 'queued' | 'checking' | 'done' | 'failed'; ahead: number; ok?: boolean; text: string;
-};
-type Live = {
-    v?: string; phases?: Record<string, string>; states?: Record<string, string>; claims?: Record<string, { state: string; at: string; late: boolean }>;
-    taskIds?: string[]; uploads?: LiveUpload[]; counts?: Record<string, number>;
-    /** my open shots against the limit (max 0: none), sent with the shots when they changed */
-    mine?: { open: number; max: number } | null;
-};
+/** The window's live.json feeds (one per work group and project, shared by its sections) */
+const feeds = createFeeds((url) => getJson<Live>(url, { cache: 'no-store' }));
 // phase → colour of the status, when a row could not be loaded again
 const PHASE_CHIP: Record<string, string> = { approved: 'ok', rejected: 'bad', submitted: 'info', taken: 'taken', source: 'idle' };
 
@@ -63,10 +57,9 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
     const checking = useRef(new Set<string>()); // own uploads the server is checking
     const loading = useRef(new Set<string>());
     const reloading = useRef(false);
-    const stamp = useRef(''); // the group's shots as this page last saw them
     const lateSeen = useRef(new Set<string>()); // rows fetched again once their full pay ended
     // biome-ignore lint/correctness/useExhaustiveDependencies: new rows or another group (base, org) start the bookkeeping again (triggers)
-    useEffect(() => { others.current.clear(); checking.current.clear(); lateSeen.current.clear(); stamp.current = ''; }, [base, org]);
+    useEffect(() => { others.current.clear(); checking.current.clear(); lateSeen.current.clear(); feeds.reset(org, production); }, [base, org]);
 
     // the same array until a row changes: the page sorts and groups it once per change, not on every render
     const rows = useMemo(() => base.filter((r) => !cur.moved[r.id]).map((r) => cur.rows[r.id] ?? r), [base, cur.moved, cur.rows]);
@@ -89,7 +82,7 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
         // a new list arrived meanwhile: this row belongs to the old one
         const from = ref.current.base;
         try {
-            const fresh = await getJson<RowData>(`/${org}/work/tasks/${r.id}/row?tab=${tab}`, { cache: 'no-store' });
+            const fresh = await getJson<RowData>(path`/${org}/work/tasks/${r.id}/row?tab=${tab}`, { cache: 'no-store' });
             if (ref.current.base !== from || transfersBusy() || !canReplace(r)) return;
             update((l) => ({ rows: { ...l.rows, [r.id]: fresh }, strips: without(l.strips, r.id), notes: without(l.notes, r.id), chips: without(l.chips, r.id) }));
         } catch {
@@ -194,19 +187,9 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
         }
         if (Object.keys(strips).length) update((l) => ({ strips: { ...l.strips, ...(strips as Record<string, Strip>) } }));
     }
-    async function poll() {
-        const started = ref.current.base;
-        const since = stamp.current;
-        // 项目（A 层）：轮询只问选中项目的变化和计数，页面上的标签页数字才不会回到整组；空 = 全部项目
-        const q = new URLSearchParams();
-        if (since) q.set('v', since);
-        q.set('production', production);
-        const query = q.toString();
-        const d = await getJson<Live>(`/${org}/work/live.json${query ? `?${query}` : ''}`, { cache: 'no-store' }).catch(() => null);
-        if (!d || started !== ref.current.base) return;
-        // the stamp moves on only once every row took the change; otherwise the next poll asks for the shots again
+    /** One answer of the shared feed: false when some rows were left for the next round (the stamp waits for them) */
+    function take(d: Live): boolean {
         const done = d.phases ? applyPhases(d) : true;
-        if (d.v && done) stamp.current = d.v;
         if (d.states || d.counts || d.mine) applyCounts(d);
         checkLate();
         if (d.taskIds) {
@@ -215,22 +198,26 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
             if (lost.length) update((l) => ({ gone: { ...l.gone, ...Object.fromEntries(lost.map((r) => [r.id, true as const])) } }));
         }
         if (d.uploads) showUploads(d.uploads);
+        return done;
     }
-    // an empty tab polls too: shots that arrive are offered (a poll is cheap when nothing changed). While the live connection
-    // is up the server says when the group's shots or uploads change ('work'), so the poll is only a fallback then
-    // (every 60 s: a half-open socket still reads as connected, and the server's pings are not visible to the page).
-    // While the connection is down the rows are asked for every 30 s (was every 3 s: many open windows asking that often
-    // weighed on the site); when it comes back they are asked for once at once, so nothing missed meanwhile stays old
+    // every section takes each answer (a hidden tab stays current too); the tab on screen is the one that asks: while the live
+    // connection is up the server says when the group's shots or uploads change ('work'), so the timer is only a fallback then
+    // (every 60 s: a half-open socket still reads as connected, and the server's pings are not visible to the page). While the
+    // connection is down the rows are asked for every 30 s; when it comes back they are asked for once at once
+    const taker = useRef<Taker['current']>(take);
+    taker.current = take;
+    const poll = () => feeds.poll(org, production);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: joins the group's feed (and asks once, shared by the sections mounted together)
+    useEffect(() => {
+        const off = feeds.join(org, production, taker);
+        if (!document.hidden) void feeds.poll(org, production);
+        return off;
+    }, [org, production]);
     const connected = useConnected();
-    const stale = useRef(false);
-    const pollShown = () => { if (active) return poll(); stale.current = true; return undefined; };
+    const pollShown = () => (active ? poll() : undefined);
     usePoll(poll, active ? (connected ? 60_000 : 30_000) : null);
     useLiveSoon('work', pollShown);
     useReconnect(pollShown);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: asks once on mount; usePoll asks after that
-    useEffect(() => { if (!document.hidden) void poll(); }, []);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: a tab shown again catches up with what changed while hidden
-    useEffect(() => { if (active && stale.current && !document.hidden) { stale.current = false; void poll(); } }, [active]);
 
     return {
         ...cur,

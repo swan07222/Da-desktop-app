@@ -4,10 +4,18 @@ pins.json says where the inputs are and what they must hash to; a wrong hash sto
     --pin   write the hashes of the inputs now on this PC into pins.json (after choosing another version on purpose)
     --zip   also write dist/Model3D-Offline-Studio-<version>.zip
     --update  also write dist/studio-update-<version>.zip: the add-on, skills and guide, signed with private/studio-signing/update-key.secret
-              (a key that stays on this PC and never goes into the tool; the tool knows only its public half, in update.py)
+              (a key that stays on this PC and never goes into the tool; the tool knows only its public half, in update.py). Refused when
+              studio/ has changes not committed to git (git status --porcelain), so a signed update is always a known commit
+    --check   only check the inputs against pins.json (and, with --update, the git tree): nothing is built or written
+
+Every build records the git commit it was made from in version.json ("commit", "+changes" when the tree was not clean). ZIPs are
+written with the commit's time on every entry and in a fixed order, so the same commit gives the same bytes. Key rotation:
+docs/update-key-rotation.md.
 """
 import argparse
+import datetime
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -15,10 +23,15 @@ import re
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 import zipfile
 
 HERE = Path(__file__).resolve().parent
 PINS = HERE / 'pins.json'
+# the add-on's own write-whole-or-not-at-all helper, loaded by its file (the add-on package is imported later from the built folder)
+_spec = importlib.util.spec_from_file_location('m3d_build_fsutil', HERE / 'addon/model3d_studio/fsutil.py')
+fsutil = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fsutil)
 OUT = HERE / 'dist' / 'Model3D-Offline-Studio'
 SKILLS = ('white-model-reference-pack', 'white-model-script-qc')
 SKIP = re.compile(r'(^|/)__pycache__(/|$)|\.(pdb|lib)$')   # caches, and what only developers of Blender need
@@ -71,7 +84,10 @@ if not defined PY (
 )
 if exist "%~dp0app\\.update-journal" (
   "%PY%" -I "%~dp0app\\recover.py"
-  if errorlevel 1 exit /b 1
+  if errorlevel 1 (
+    if "%~1"=="" pause
+    exit /b 1
+  )
 )
 "%PY%" -s "%~dp0app\\studio.py" %*
 set "CODE=%ERRORLEVEL%"
@@ -96,7 +112,12 @@ set "TEMP=%~dp0tmp"
 set "TMP=%~dp0tmp"
 if exist "%~dp0app\\.update-journal" (
   for /d %%d in ("%~dp0app\\blender\\*.*") do if exist "%%d\\python\\bin\\python.exe" "%%d\\python\\bin\\python.exe" -I "%~dp0app\\recover.py"
-  if exist "%~dp0app\\.update-journal" exit /b 1
+  if exist "%~dp0app\\.update-journal" (
+    echo.
+    echo The tool did not start: the last update needs repair. See the message above, or app\\settings\\recover.log.
+    pause
+    exit /b 1
+  )
 )
 start "" "%~dp0app\\blender\\blender.exe" --app-template Model3D --offline-mode --disable-autoexec --window-maximized
 """
@@ -121,6 +142,46 @@ def tree_hash(folder):
     for rel, p in tree(folder).items():
         value.update(f'{sha256(p)}  {rel}\n'.encode())
     return value.hexdigest()
+
+
+def git(*args):
+    """A read-only git command in studio/: its output, or None when git or the repository is not there"""
+    try:
+        done = subprocess.run(['git', '-C', str(HERE), *args], capture_output=True, text=True, encoding='utf-8', check=False, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def source_state():
+    """(commit, changes): the commit studio/ is at, and the files changed since (git status --porcelain, studio/ only)"""
+    commit = git('rev-parse', 'HEAD')
+    changes = git('status', '--porcelain', '--untracked-files=normal', '--', '.')
+    return commit, ([] if changes is None else [line for line in changes.splitlines() if line.strip()])
+
+
+def zip_time(commit):
+    """The time written on every ZIP entry: the commit's (the same commit gives the same bytes), else a fixed one"""
+    stamp = git('log', '-1', '--format=%ct', commit) if commit else None
+    when = datetime.datetime.fromtimestamp(int(stamp), datetime.timezone.utc) if stamp and stamp.isdigit() else datetime.datetime(2026, 1, 1)
+    return max(when.timetuple()[:6], (1980, 1, 1, 0, 0, 0))
+
+
+def add(z, arcname, path=None, data=None, when=(1980, 1, 1, 0, 0, 0)):
+    """One ZIP entry with a fixed time and attributes: nothing of this PC's clock or file times goes in"""
+    info = zipfile.ZipInfo(arcname, when)
+    info.create_system = 0
+    if arcname.endswith('/'):
+        info.external_attr = 0x10
+        z.writestr(info, b'')
+        return
+    info.compress_type = zipfile.ZIP_DEFLATED
+    info.external_attr = 0x20                          # FILE_ATTRIBUTE_ARCHIVE, as Windows' own ZIPs have
+    if data is not None:
+        z.writestr(info, data)
+        return
+    with Path(path).open('rb') as src, z.open(info, 'w', force_zip64=True) as dst:
+        shutil.copyfileobj(src, dst, 1 << 20)
 
 
 def need(label, have, want):
@@ -160,7 +221,13 @@ def main():
     parser.add_argument('--zip', action='store_true')
     parser.add_argument('--pin', action='store_true')
     parser.add_argument('--update', action='store_true')
+    parser.add_argument('--check', action='store_true')
     ns = parser.parse_args()
+    commit, changes = source_state()
+    if ns.update and (commit is None or changes):
+        listed = ''.join(f'\n  {line}' for line in changes[:20])
+        sys.exit(('git is not there, or studio/ is not a git repository' if commit is None else
+                  f'studio/ has changes that are not committed:{listed}') + '\nCommit them first: a signed update must be a known commit. Nothing was built.')
     check_library()
     pins = json.loads(PINS.read_text('utf-8'))
     place = lambda key: (HERE / pins[key]['path']).resolve()
@@ -171,12 +238,19 @@ def main():
     if ns.pin:
         pins['blender']['sha256_tree'], pins['ffmpeg']['sha256'] = tree_hash(blender), sha256(ffzip)
         pins['skills']['sha256'] = {s: tree_hash(skills / s) for s in SKILLS}
-        PINS.write_text(json.dumps(pins, ensure_ascii=False, indent=2) + '\n', 'utf-8')
+        pins['skills']['release_sha256'] = sha256(skills / 'RELEASE.json')
+        fsutil.atomic_write(PINS, json.dumps(pins, ensure_ascii=False, indent=2) + '\n')
     print('Inputs')
     need(f"Blender {pins['blender']['version']}", tree_hash(blender), pins['blender']['sha256_tree'])
     need(f"FFmpeg {pins['ffmpeg']['version']}", sha256(ffzip), pins['ffmpeg']['sha256'])
     for s in SKILLS:
         need(s, tree_hash(skills / s), pins['skills']['sha256'][s])
+    # RELEASE.json says which QC version the tool checks with (version.json "qc"; jobs refuse another): pinned like the skills
+    need('skills RELEASE.json', sha256(skills / 'RELEASE.json'), pins['skills'].get('release_sha256'))
+    print(f"Source: commit {commit or 'unknown'}" + (f' with {len(changes)} changed file(s)' if changes else ''))
+    if ns.check:
+        print('Checked only: nothing was built.')
+        return
 
     if ns.zip or ns.update:
         subprocess.run([blender / 'blender.exe', '-b', '--factory-startup', '--disable-autoexec', '--offline-mode',
@@ -204,6 +278,7 @@ def main():
     tool = json.loads((HERE / 'package.json').read_text('utf-8'))['version']
     qc = json.loads((skills / 'RELEASE.json').read_text('utf-8'))
     values = {'tool': tool, 'blender': pins['blender']['version'], 'ffmpeg': pins['ffmpeg']['version'], 'ffmpeg_build': pins['ffmpeg']['build']}
+    when = zip_time(commit)
     (OUT / 'READ-ME-FIRST.txt').write_text(READ_ME.format(**values), 'utf-8-sig', newline='\r\n')
     (app / 'SOURCES.txt').write_text(SOURCES.format(**values), 'utf-8', newline='\r\n')
     (OUT / 'studio.bat').write_text(BAT, 'ascii', newline='\r\n')
@@ -214,27 +289,33 @@ def main():
     # recover.py stays outside the parts an update replaces (it must run when a swap was cut off), so no update can bring it:
     # listed here, the start-up file test of a tool updated from an older one would fail for good
     listed = {rel: p for rel, p in held.items() if rel != 'recover.py'}
-    version = {**values, 'kit': qc['version'], 'qc': qc['qc_version'],
+    version = {**values, 'kit': qc['version'], 'qc': qc['qc_version'], 'commit': (commit or 'unknown') + ('+changes' if changes else ''),
                'sha256': {rel: sha256(p) for rel, p in listed.items() if KEY.search(rel)},
                'sizes': {rel: p.stat().st_size for rel, p in listed.items() if not KEY.search(rel)}}
-    (app / 'version.json').write_text(json.dumps(version, ensure_ascii=False, indent=1), 'utf-8')
+    fsutil.atomic_write(app / 'version.json', json.dumps(version, ensure_ascii=False, indent=1))
     print(f"Built {OUT} ({sum(p.stat().st_size for p in held.values()) / 1e9:.2f} GB, {len(held)} files)")
     if ns.zip:
         file = OUT.parent / f'Model3D-Offline-Studio-{tool}.zip'
-        with zipfile.ZipFile(file, 'w', zipfile.ZIP_DEFLATED) as z:
-            for rel in ('READ-ME-FIRST.txt', 'studio.bat', 'Start Model3D.bat'):
-                z.write(OUT / rel, f'{OUT.name}/{rel}')
-            for rel, p in [*held.items(), ('version.json', app / 'version.json')]:
-                z.write(p, f'{OUT.name}/app/{rel}')
-            for d in ('jobs', 'finished'):
-                z.writestr(f'{OUT.name}/{d}/', '')
+        part = fsutil.part_name(file)
+        try:
+            with zipfile.ZipFile(part, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as z:
+                for rel in ('READ-ME-FIRST.txt', 'studio.bat', 'Start Model3D.bat'):
+                    add(z, f'{OUT.name}/{rel}', OUT / rel, when=when)
+                for rel, p in sorted([*held.items(), ('version.json', app / 'version.json')]):
+                    add(z, f'{OUT.name}/app/{rel}', p, when=when)
+                for d in ('jobs', 'finished'):
+                    add(z, f'{OUT.name}/{d}/', when=when)
+            fsutil.replace(part, file)
+        finally:
+            part.unlink(missing_ok=True)
         print(f'Wrote {file} ({file.stat().st_size / 1e6:.0f} MB) sha256 {sha256(file)}')
     if ns.update:
-        write_update(app, held, version, tool)
+        write_update(app, held, version, tool, commit, when)
 
 
-def write_update(app, held, version, tool):
-    """studio-update-<tool>.zip: what an update may replace (update.py FOLDERS and FILES), listed with hashes and signed"""
+def write_update(app, held, version, tool, commit, when):
+    """studio-update-<tool>.zip: what an update may replace (update.py FOLDERS and FILES), listed with hashes and signed with a key
+    update.TRUSTED lists; then read back with the tool's own update.read(), as a tool would, before it counts as written"""
     sys.path.insert(0, str(app / 'addon'))      # the built add-on: it holds packcheck.py
     from model3d_studio import signature, update
     # Never inside the app's repository: E:\Developing\Model3D\private\studio-signing (or MODEL3D_UPDATE_KEY)
@@ -242,18 +323,32 @@ def write_update(app, held, version, tool):
     if not secret_file.is_file():
         sys.exit(f'No signing key at {secret_file}: no update was written.')
     secret = bytes.fromhex(secret_file.read_text('ascii').strip())
-    if signature.public_key(secret) != update.PUBLIC_KEY:
-        sys.exit('The signing key does not match the public key in update.py: no update was written.')
-    files = {rel: p for rel, p in [*held.items(), ('version.json', app / 'version.json')] if update.allowed(rel)}
-    listed = json.dumps({'schema': 1, 'version': tool, 'blender': version['blender'], 'ffmpeg': version['ffmpeg'],
-                         'files': {rel: sha256(p) for rel, p in files.items()}}, ensure_ascii=False, indent=1).encode('utf-8')
+    public = signature.public_key(secret)
+    key_id = next((k for k, v in update.TRUSTED.items() if v == public), None)
+    if key_id is None:
+        sys.exit('The signing key is not one of the trusted keys in update.py (TRUSTED): no update was written.')
+    files = {rel: p for rel, p in sorted([*held.items(), ('version.json', app / 'version.json')]) if update.allowed(rel)}
+    listed = json.dumps({'schema': 1, 'version': tool, 'blender': version['blender'], 'ffmpeg': version['ffmpeg'], 'key': key_id,
+                         'commit': commit, 'files': {rel: sha256(p) for rel, p in files.items()}}, ensure_ascii=False, indent=1).encode('utf-8')
     file = OUT.parent / f'studio-update-{tool}.zip'
-    with zipfile.ZipFile(file, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.writestr('update.json', listed)
-        z.writestr('update.sig', signature.sign(secret, listed).hex())
-        for rel, p in files.items():
-            z.write(p, f'app/{rel}')
-    print(f'Wrote {file} ({file.stat().st_size / 1e6:.0f} MB, {len(files)} files) sha256 {sha256(file)}')
+    part = fsutil.part_name(file)
+    try:
+        with zipfile.ZipFile(part, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as z:
+            add(z, 'update.json', data=listed, when=when)
+            add(z, 'update.sig', data=signature.sign(secret, listed).hex(), when=when)
+            for rel, p in files.items():
+                add(z, f'app/{rel}', p, when=when)
+        # the tool's own check, against this build's versions: an update it would refuse is never handed out
+        try:
+            got, _ = update.read(SimpleNamespace(version=version), part)
+        except update.Stop as stop:
+            sys.exit(f'The update just written fails the tool\'s own check: {stop.en} {stop.details}\nNo update was written.')
+        if got != tool:
+            sys.exit(f'The update just written says version {got}, not {tool}: no update was written.')
+        fsutil.replace(part, file)
+    finally:
+        part.unlink(missing_ok=True)
+    print(f'Wrote {file} ({file.stat().st_size / 1e6:.0f} MB, {len(files)} files, key {key_id}, commit {commit}) sha256 {sha256(file)}')
 
 
 if __name__ == '__main__':

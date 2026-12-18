@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { call, type AppInfo } from '../../shared/lib/bridge';
 import { t } from '../../shared/i18n/i18n';
 import { useShared } from '../../shared/lib/hooks';
+import { path } from '../../shared/lib/path';
 import { useLive, useReconnect } from '../../shared/lib/live';
 import { visit } from '../../app/router';
 import { Avatar, cx, Ic } from '../../shared/ui/bits';
@@ -114,7 +115,7 @@ function LobbyAlerts({ call }: { call: CallView }) {
             const p = waiting.find((x) => x.id === id);
             showDesktop(t('calls.meet.alertTitle'), t('calls.meet.alertBody', { name: p?.name || '—', title: call.room?.title || t('calls.meet.untitled') }), `m3d-knock-${call.id}-${id}-${Date.now()}`, () => {
                 window.focus();
-                if (call.room?.code) void visit(`/meet/${call.room.code}`);
+                if (call.room?.code) void visit(path`/meet/${call.room.code}`);
             });
         }
     }, [ids]);
@@ -127,6 +128,9 @@ function Incoming({ call, me, busy }: { call: CallView; me: string; busy: boolea
     const more = others(call, me).length - 1;
     const room = call.room || null;
     const [working, setWorking] = useState(false);
+    // the ringing card takes the focus (it is an alert dialog): Enter answers, Tab reaches Decline
+    const accept = useRef<HTMLButtonElement>(null);
+    useEffect(() => { accept.current?.focus({ preventScroll: true }); }, [call.id]);
     // the app in the tray or behind another window: a desktop note and the taskbar flashing (once per call)
     useEffect(() => {
         showDesktop(room ? room.title || t('calls.meet.untitled') : from?.name || t('calls.incoming'), room ? t('calls.meet.started') : t('calls.incoming'), `m3d-ring-${call.id}`, () => {});
@@ -136,7 +140,7 @@ function Incoming({ call, me, busy }: { call: CallView; me: string; busy: boolea
         try {
             await calls().join(call.id);
             // a meeting room's meeting: its page shows the meeting
-            if (room?.code) void visit(`/meet/${room.code}`);
+            if (room?.code) void visit(path`/meet/${room.code}`);
         } catch { toast.error(t('calls.error.connect')); } finally { setWorking(false); }
     };
     return (
@@ -147,7 +151,7 @@ function Incoming({ call, me, busy }: { call: CallView; me: string; busy: boolea
                 <small>{room ? t('calls.meet.startedBy', { name: from?.name || '—' }) : more > 0 ? t('calls.incomingGroup', { n: more }) : t('calls.incoming')}</small>
                 {busy && <small className="call-note">{t('calls.answerEndsCurrent')}</small>}
             </div>
-            <button type="button" className="call-btn is-accept" disabled={working} onClick={answer} aria-label={room ? t('calls.join') : t('calls.answer')} title={room ? t('calls.join') : t('calls.answer')}><Ic name="phone" /></button>
+            <button ref={accept} type="button" className="call-btn is-accept" disabled={working} onClick={answer} aria-label={room ? t('calls.join') : t('calls.answer')} title={room ? t('calls.join') : t('calls.answer')}><Ic name="phone" /></button>
             <button type="button" className="call-btn is-end" disabled={working} onClick={() => calls().decline(call.id)} aria-label={t('calls.decline')} title={t('calls.decline')}><Ic name="phone-off" /></button>
         </div>
     );
@@ -159,14 +163,21 @@ export function useElapsed(since: number) {
     const s = Math.max(0, Math.floor((now - since) / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+/** The call's time (m:ss): its own small part, so the second ticking re-renders only these few characters, not the dock */
+export function Elapsed({ since }: { since: number }) {
+    return <>{useElapsed(since)}</>;
+}
+/** Captions of the call I'm in, read from the store here: a new line re-renders this panel only */
+export function LiveCaptions(p: Omit<Parameters<typeof Captions>[0], 'captions'>) {
+    const captions = useCalls((x) => x.captions);
+    return <Captions captions={captions} {...p} />;
+}
 
 function Dock({ call, me }: { call: CallView | null; me: string }) {
     const active = useCalls((x) => x.active)!;
     const lang = useCalls((x) => x.lang);
-    const captions = useCalls((x) => x.captions);
     const [open, setOpen] = useState(true);
     const [adding, setAdding] = useState(false);
-    const elapsed = useElapsed(active.joinedAt);
     const people = call ? call.people : [];
     const talking = new Set(active.speaking);
     const room = call?.room || null;
@@ -184,7 +195,7 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
             <header className="call-bar">
                 <button type="button" className="call-bar-main" onClick={() => setOpen(!open)} aria-expanded={open}>
                     <span className="call-live" aria-hidden="true" />
-                    <span className="call-bar-text"><b>{title}</b><small>{active.connecting ? t('calls.connecting') : `${room ? t('calls.meet.meeting') : t('calls.voiceCall')} · ${elapsed}`}</small></span>
+                    <span className="call-bar-text"><b>{title}</b><small>{active.connecting ? t('calls.connecting') : <>{room ? t('calls.meet.meeting') : t('calls.voiceCall')} · <Elapsed since={active.joinedAt} /></>}</small></span>
                     {asking > 0 && <span className="call-asking" title={t('calls.meet.asking', { n: asking })}>{asking}</span>}
                 </button>
                 <button type="button" className={cx('call-btn', active.muted && 'is-off')} onClick={act(store.toggleMute)} aria-pressed={active.muted} aria-label={active.muted ? t('calls.unmute') : t('calls.mute')} title={active.muted ? t('calls.unmute') : t('calls.mute')}><Ic name={active.muted ? 'mic-off' : 'mic'} /></button>
@@ -240,7 +251,7 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
                     </div>
                     {room && (
                         <div className="call-tools">
-                            {room.code && <a className="call-tool" href={`/meet/${room.code}`}><Ic name="grid" />{t('calls.meet.openFull')}</a>}
+                            {room.code && <a className="call-tool" href={path`/meet/${room.code}`}><Ic name="grid" />{t('calls.meet.openFull')}</a>}
                             <button type="button" className="call-tool" onClick={() => copyLink(room.code)}><Ic name="link" />{t('calls.meet.copyLink')}</button>
                             {room.amHost && (
                                 <>
@@ -252,7 +263,7 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
                             )}
                         </div>
                     )}
-                    {call?.captions && <Captions captions={captions} people={people} lang={lang} live={Boolean(call.captionsLive)} />}
+                    {call?.captions && <LiveCaptions people={people} lang={lang} live={Boolean(call.captionsLive)} />}
                 </div>
             )}
             {adding && call && <AddPeople call={call} me={me} onClose={() => setAdding(false)} />}

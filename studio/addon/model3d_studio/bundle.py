@@ -22,7 +22,24 @@ class Bundle:
 
     @property
     def version(self):
-        return json.loads(self.version_file.read_text('utf-8'))
+        """app/version.json, read again only when the file changed. {} when it is missing or damaged (the start-up test then reports
+        the folder as not complete, and an update is refused); version_error says why"""
+        try:
+            info = self.version_file.stat()
+            key = (str(self.version_file), info.st_size, info.st_mtime_ns, info.st_ino)
+        except OSError as exc:
+            self.version_error = f'{type(exc).__name__}: {exc}'
+            return {}
+        if getattr(self, '_version_key', None) != key:
+            try:
+                value = json.loads(self.version_file.read_text('utf-8-sig'))
+                if not isinstance(value, dict):
+                    raise ValueError('not a JSON object')
+            except (OSError, ValueError) as exc:
+                self.version_error = f'{type(exc).__name__}: {exc}'
+                return {}
+            self._version, self._version_key, self.version_error = value, key, ''
+        return dict(self._version)
 
     @property
     def python(self):

@@ -49,3 +49,13 @@ export function useStable<A extends unknown[], R>(fn: (...args: A) => R) {
     ref.current = fn;
     return useCallback((...args: A) => ref.current(...args), []);
 }
+
+/**
+ * Whether the component is still on screen, for async handlers: `const alive = useMounted(); … await x; if (!alive()) return;`
+ * (no state set after it is gone)
+ */
+export function useMounted() {
+    const on = useRef(false);
+    useEffect(() => { on.current = true; return () => { on.current = false; }; }, []);
+    return useCallback(() => on.current, []);
+}

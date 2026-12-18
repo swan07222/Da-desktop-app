@@ -9,6 +9,8 @@ import re
 import shutil
 import threading
 
+from . import fsutil
+
 KEEP = 10
 EVERY = 5 * 60                 # seconds between two versions while working; saving itself is more frequent
 NAME = re.compile(r'\d{8}-\d{6}(-\d+)?\.blend')
@@ -89,10 +91,10 @@ def _keep(job, always, now, label):
     k += 1
     while target.exists():
         target, k = folder / f'{stem}-{k}.blend', k + 1
-    part = target.with_suffix('.part')
+    part = fsutil.part_name(target)
     try:
-        shutil.copy2(job.blend, part)
-        part.replace(target)
+        shutil.copy2(job.blend, part)                # its time too: the next keep() compares it with the work file's
+        fsutil.replace(part, target)
     finally:
         with contextlib.suppress(OSError):
             part.unlink(missing_ok=True)
@@ -108,7 +110,7 @@ def bring_back(job, version):
     if version not in all_of(job):
         raise FileNotFoundError(version)
     wait()
-    part = job.blend.with_suffix('.part')
+    part = fsutil.part_name(job.blend)
     with _lock:
         _bring_back(job, version, part)
 
@@ -118,7 +120,7 @@ def _bring_back(job, version, part):
         shutil.copyfile(version, part)       # before keep(), which may throw the oldest away
         keep(job, always=True, label='going_back')
         os.utime(part)
-        part.replace(job.blend)
+        fsutil.replace(part, job.blend)
     finally:
         with contextlib.suppress(OSError):
             part.unlink(missing_ok=True)
@@ -147,10 +149,7 @@ def _label(job, path, key, free=False):
             return
         found[path.name] = key
         found = {name: why for name, why in found.items() if (_folder(job) / name).is_file()}      # the oldest versions are thrown away
-        file = _folder(job) / LABELS
-        part = file.with_suffix('.part')
-        part.write_text(json.dumps(found, indent=1), 'utf-8')
-        part.replace(file)
+        fsutil.write_json(_folder(job) / LABELS, found, indent=1, sync=False)
 
 
 def _same(a, b):

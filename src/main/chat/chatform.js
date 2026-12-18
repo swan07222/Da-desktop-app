@@ -33,19 +33,22 @@ function idsOf(v, max, what) {
 
 /**
  * { cid, name, type, bytes, text, shots, mentions } → { form, name, size }. Refuses a missing or empty file, one over the
- * size limit (413 file-too-large, with zh/en), bad ids
+ * size limit (413 file-too-large, with zh/en), bad ids. file: the file on disk instead of bytes ({ blob, size, name }: a path
+ * the window named, already checked by net/upload.js checkUploadPath), read only as it is sent
  */
-function chatDataForm(cid, o) {
+function chatDataForm(cid, o, file = null) {
     if (!o || typeof o !== 'object') throw bad('no file');
     if (!validId(cid || 'x')) throw bad('bad cid');
-    const buf = bytesOf(o.bytes);
-    if (!buf || !buf.length) throw bad('no file');
-    if (buf.length > CHAT_FILE_MAX) {
+    const buf = file ? null : bytesOf(o.bytes);
+    const length = file ? file.size : buf ? buf.length : 0;
+    if (!length) throw bad('no file');
+    if (length > CHAT_FILE_MAX) {
         throw Object.assign(new ApiError(413, 'file-too-large', 'The file is larger than 50 MB.'), { zh: '文件超过 50 MB，不能发送。', en: 'The file is larger than 50 MB, so it cannot be sent.' });
     }
     const type = typeof o.type === 'string' && TYPE_RE.test(o.type) ? o.type : 'application/octet-stream';
     const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp' }[type] || 'bin';
-    const name = safeName(typeof o.name === 'string' ? o.name.slice(0, 200) : '', `pasted-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${ext}`);
+    const given = file && file.name ? file.name : o.name;
+    const name = safeName(typeof given === 'string' ? given.slice(0, 200) : '', `pasted-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${ext}`);
     const text = typeof o.text === 'string' ? o.text.slice(0, MAX_TEXT) : '';
     const shots = idsOf(o.shots, MAX_SHOTS, 'bad shots');
     const mentions = idsOf(o.mentions, MAX_MENTIONS, 'bad mentions');
@@ -55,8 +58,18 @@ function chatDataForm(cid, o) {
     // repeated fields: the site reads one or many (chat.js mentionsOf, shot-links.js listOf)
     for (const s of shots) form.append('shots', s);
     for (const m of mentions) form.append('mentions', m);
-    form.append('file', new Blob([buf], { type }), name);
-    return { form, name, size: buf.length };
+    form.append('file', file ? file.blob : new Blob([buf], { type }), name);
+    return { form, name, size: length };
 }
 
-module.exports = { chatDataForm, bytesOf, CHAT_FILE_MAX };
+/** A FormData's entries as net/upload.js multipart takes them (files stay Blobs: nothing is read here) */
+function partsOf(form) {
+    const parts = [];
+    for (const [name, v] of form.entries()) {
+        if (typeof v === 'string') parts.push({ name, value: v });
+        else parts.push({ name, filename: v.name || 'blob', type: v.type || 'application/octet-stream', blob: v });
+    }
+    return parts;
+}
+
+module.exports = { chatDataForm, partsOf, bytesOf, CHAT_FILE_MAX };

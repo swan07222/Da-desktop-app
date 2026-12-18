@@ -102,8 +102,8 @@ class Upload(unittest.TestCase):
     def test_a_bad_copy_is_not_kept_or_marked(self):
         z = self.passed()
         stick = self.stick()
-        real = shutil.copyfileobj
-        with mock.patch.object(upload.shutil, 'copyfileobj', lambda a, b, n: (real(a, b, n), b.write(b'x'))):
+        # the stick lost part of the write: what is read back from it is not what was sent
+        with mock.patch.object(upload, 'read_back', lambda path: '0' * 64):
             with self.assertRaises(Stop):
                 upload.to_usb(self.bundle, [self.job], stick)
         self.assertEqual(list((stick / upload.HAND_IN).iterdir()), [], 'no ZIP and no .part on the stick')

@@ -30,7 +30,6 @@ export function startLive() {
     on('live-state', (up: boolean) => setConnected(Boolean(up)));
     void call<{ live?: boolean }>('app.info').then((i) => { if (i.live) { opens = Math.max(opens, 1); setConnected(true); } }).catch(() => {});
 }
-export function endLive() { /* the main process keeps the connection */ }
 
 /** Typing hints go up the main process's connection */
 export function liveSend(type: string, data: Record<string, unknown>): boolean {

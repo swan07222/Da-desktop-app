@@ -2,6 +2,8 @@
 
 // The window asks: auth.* (sign in, join, the account, sign out)
 
+const { isActive } = require('../shared/shots');
+
 module.exports = (ctx) => {
     const { api, studio, settings, transferList, accountChanged, signedOut, str } = ctx;
     const signedIn = (out) => {
@@ -33,7 +35,7 @@ module.exports = (ctx) => {
         'auth.logoutCheck': () => ({
             notUploaded: studio.list().shots.filter((x) => x.site && !x.handedIn && x.status !== 'new' && x.status !== 'broken')
                 .map((x) => ({ package: x.package, code: x.site.code, taskId: x.site.taskId, status: x.status })),
-            transfers: transferList.list().filter((i) => ['queued', 'running', 'retry'].includes(i.state)).length
+            transfers: transferList.list().filter((i) => isActive(i.state)).length
         }),
         'auth.logout': async () => {
             transferList.cancelAll();

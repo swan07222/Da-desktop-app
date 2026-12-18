@@ -39,7 +39,7 @@ TEXTS = {
     'update_ready': ('可以安装 {version} 版。你的镜头和工作都会保留，Blender 不会更换。', 'Version {version} can be installed. Your shots and work are kept; Blender is not replaced.'),
     'install_update': ('安装更新', 'Install the update'), 'updating': ('正在更新', 'Updating'),
     'go_back_to': ('回到 {version} 版', 'Go back to version {version}'),
-    'restart': ('现在是 {version} 版', 'Version {version} is in place'), 'restart_about': ('请关掉工具，再重新打开。你的工作已保存。', 'Close the tool and start it again. Your work is saved.'),
+    'restart': ('现在是 {version} 版', 'Version {version} is in place'), 'restart_about': ('新版本要在工具重新打开后才生效。在那之前不能继续工作。你的工作会先保存。', 'The new version works once the tool starts again. Until then nothing more can be done here. Your work is saved first.'),
     'versions': ('工具 {tool} · QC {qc} · Blender {blender} · FFmpeg {ffmpeg}', 'Tool {tool} · QC {qc} · Blender {blender} · FFmpeg {ffmpeg}'),
     'keys_about': ('快捷键（可以不用）：空格 播放，左右键 一帧，上下键 下一个姿势，N / Shift+N 下一个 / 上一个问题，P 循环播放问题段，L 慢速循环，V 叠加原片，H 显示或隐藏快捷键卡，Shift+L 轻量模式，Ctrl+Z 撤销，Ctrl+S 保存。', 'Keys (optional): Space play, Left/Right one frame, Up/Down next pose, N / Shift+N next / previous problem, P loop the problem, L loop slowly, V video overlay, H show or hide the keys card, Shift+L light mode, Ctrl+Z undo, Ctrl+S save.'),
     'advanced_about': ('完整 Blender：Blender 自己的界面，给熟悉 Blender 的人用。工具的向导和问题卡片会隐藏，被锁住的按键会恢复。上方“返回简单界面”可以回来。',
@@ -79,7 +79,6 @@ TEXTS = {
     'coach_show_me': ('点蓝色的“{b}”，看看问题在哪里。', 'Press the blue button “{b}” to see where the problem is.'),
     'coach_fix': ('点蓝色的“{b}”。工具会先给你看改好的样子。', 'Press the blue button “{b}”. You see the change before it is kept.'),
     'coach_keep': ('看看改好的样子，然后点蓝色的“{b}”。', 'Look at the change, then press the blue button “{b}”.'),
-    'coach_check_work': ('问题没有了！点蓝色的“{b}”做最终检查。', 'The problem is gone! Press the blue button “{b}” for the final check.'),
     'now_choose': ('选一个镜头，然后点“打开”。', 'Choose a shot, then press “Open”.'),
     'now_name': ('写出描边的人在原片里是谁。', 'Say who the outlined person is in the video.'),
     'now_find': ('点“{b}”。', 'Press “{b}”.'),
@@ -91,7 +90,6 @@ TEXTS = {
     'now_work': ('把和原片不一样的地方改好，然后点“{b}”。', 'Change what differs from the video, then press “{b}”.'),
     'now_quick_fix': ('还有 {n} 个问题：点卡片上的蓝色按钮。', '{n} problems left: press the blue button on a card.'),
     'now_quick_fix_1': ('还有 1 个问题：点卡片上的蓝色按钮。', '1 problem left: press the blue button on the card.'),
-    'now_final': ('点“{b}”做最终检查。', 'Press “{b}” for the final check.'),
     'now_changed': ('作品改过了：点“{b}”。', 'The work changed: press “{b}”.'),
     'now_passed': ('通过了！在“1 选择”里交出 ZIP。', 'Passed! Hand in the ZIP from 1 Choose.'),
     'models': ('现成模型', 'Ready-made models'),
@@ -143,8 +141,7 @@ TEXTS = {
     'work': ('修改', 'Fix'), 'people': ('人物', 'People'), 'room': ('场景', 'Room'), 'camera': ('相机', 'Camera'),
     'drag': ('在画面里拖动蓝色圆圈。', 'Drag a blue circle in the picture.'), 'save_pose': ('保存这个姿势', 'Save this pose'),
     'copy_pose': ('复制姿势', 'Copy pose'), 'mirror_pose': ('左右翻转', 'Mirror pose'), 'feet_on_floor': ('脚贴地面', 'Feet on floor'), 'pin_foot': ('固定脚', 'Keep foot still'),
-    'ready_poses': ('常用姿势', 'Ready poses'), 'walk': ('沿线行走', 'Walk on a line'), 'earlier': ('回到以前的版本', 'Go back to an earlier version'),
-    'check_work': ('检查我的工作', 'Check my work'),
+    'ready_poses': ('常用姿势', 'Ready poses'), 'walk': ('沿线行走', 'Walk on a line'),
     'room_about': ('选一个物体，再点地面放下。', 'Choose a thing, then click on the floor.'),
     'floor': ('地面', 'Floor'), 'wall': ('墙', 'Wall'), 'box': ('方块', 'Box'), 'stairs': ('楼梯', 'Stairs'), 'table': ('桌子', 'Table'), 'chair': ('椅子', 'Chair'), 'bed': ('床', 'Bed'), 'more': ('更多…', 'More…'), 'make_room': ('做一个房间', 'Make a room'),
     'camera_about': ('让地面和墙的线对齐原片。在自由视角里拖红、绿、蓝箭头（X、Y、Z）可以移动相机，它的整条路线一起移动。', 'Line up the floor and walls with the video. In Free view, drag the red, green or blue arrow (X, Y, Z) to move the camera; its whole path moves with it.'), 'match_lines': ('用线对齐', 'Match with lines'), 'move_camera': ('移动相机', 'Move camera'), 'save_camera': ('保存相机', 'Save camera'),
@@ -152,15 +149,14 @@ TEXTS = {
     'not_checked': ('还没有检查', 'Not checked yet'), 'not_checked_about': ('检查会渲染每一帧，需要几分钟。', 'The check draws every frame. It takes a few minutes.'),
     'was_cancelled': ('检查已取消，没有新结果。', 'The check was cancelled. There is no new result.'), 'stale': ('检查后又有改动。下面是旧的结果。', 'The work changed after this check. These are the old results.'),
     'unfinished': ('检查没有完成', 'The check did not finish'), 'left_out': ('有些地方没有检查，所以没有生成 ZIP。', 'Some things were not checked, so no ZIP was made.'),
-    'zip_ready': ('ZIP 已生成', 'The ZIP is ready'), 'zip_where': ('把 {zip} 复制到 U 盘交给组长。它也列在“1 选择”的“要交出”里。', 'Copy {zip} to a USB stick for your team leader. It is also listed under “To hand in” on 1 Choose.'), 'show_folder': ('打开文件夹', 'Open the folder'),
+    'zip_ready': ('ZIP 已生成', 'The ZIP is ready'), 'show_folder': ('打开文件夹', 'Open the folder'),
     'practice_done': ('练习完成，你已经准备好了', 'Practice finished. You are ready'), 'practice_next': ('做得好！现在可以选择真正的镜头。', 'Well done! Now choose a real shot.'),
     'count_0': ('没有要改的问题', 'Nothing to fix'), 'count_1': ('有 1 个问题要改', '1 problem to fix'), 'count_n': ('有 {n} 个问题要改', '{n} problems to fix'),
     'show_me': ('带我去看', 'Show me'), 'how_to': ('怎么改', 'How to'), 'details': ('详细信息', 'Details'), 'why': ('为什么要改', 'Why it matters'),
     'must_fix': ('必须改', 'Must fix'), 'improve': ('可以改进', 'Could be better'), 'by_eye': ('请你看一看', 'Please look yourself'), 'from_video': ('来自原片', 'From the original video'), 'by_tool': ('由工具处理', 'For the tool'),
     'score': ('现在的分数：{n}', 'Score now: {n}'), 'D1': ('文件', 'Files'), 'D2': ('接触地面', 'Floor contact'), 'D3': ('动作', 'Movement'), 'D4': ('场景相机', 'Scene'),
-    'costs': ('{part}：{n} 分（满分 5）。', '{part}: {n} of 5.'),
     'no_proof': ('请自己对照原片。高分不能证明画面一致。', 'Compare with the video yourself. A high score does not prove a match.'),
-    'check_again': ('再检查一次', 'Check again'), 'make_zip': ('生成 ZIP', 'Make the ZIP'), 'zip_blocked': ('改好问题才能生成 ZIP', 'Fix the problem to make the ZIP'),
+    'make_zip': ('生成 ZIP', 'Make the ZIP'),
     'all_findings': ('另外 {n} 条提醒', '{n} more notes'), 'back': ('返回', 'Back'),
     'checking': ('正在检查', 'Checking'), 'stage': ('第 {n} 步，共 {of} 步：{name}', 'Step {n} of {of}: {name}'),
     'starting': ('正在准备', 'Getting ready'), 'starting_about': ('第一次大约需要 20 秒。', 'The first time takes about 20 seconds.'), 'listing': ('正在查找镜头', 'Looking for shots'), 'opening': ('正在准备镜头', 'Preparing the shot'), 'cancelling': ('正在取消…', 'Cancelling…'),
@@ -168,7 +164,7 @@ TEXTS = {
     'time_passed': ('已用 {time}', 'Time passed: {time}'), 'cancel': ('取消', 'Cancel'), 'cancel_safe': ('可以随时取消，你的工作不会丢。', 'You can cancel at any time. Your work is safe.'),
     # fixes a card can offer
     'fix_feet_on_floor': ('把脚放到地面', 'Put feet on floor'), 'fix_add_floor': ('添加地面', 'Add floor'), 'fix_smooth': ('把动作改顺', 'Smooth the movement'), 'fix_smooth_camera': ('把相机改顺', 'Smooth the camera'),
-    'fix_choose_camera': ('选择相机', 'Choose the camera'), 'fix_name_people': ('填写人物', 'Name the people'), 'fix_prepare': ('回到识别', 'Go to Identify'), 'fix_check_again': ('再检查一次', 'Check again'),
+    'fix_choose_camera': ('选择相机', 'Choose the camera'), 'fix_name_people': ('填写人物', 'Name the people'), 'fix_prepare': ('回到识别', 'Go to Identify'),
     'fix_compare': ('对照原片', 'Compare with video'), 'fix_clip': ('把穿模移开', 'Move out of the thing'), 'fix_place': ('移动到原片位置', 'Move to the video place'), 'fix_object_down': ('放到下面的面上', 'Put it on the surface'), 'fix_help_file': ('做求助文件', 'Make help file'), 'fix_pin_foot': ('固定脚', 'Keep foot still'),
     # bottom
     'prev_pose': ('上一姿势', 'Prev pose'), 'next_pose': ('下一姿势', 'Next pose'), 'play': ('播放', 'Play'), 'stop': ('停止', 'Stop'), 'frame': ('第 {n} 帧', 'Frame {n}'),
@@ -211,11 +207,21 @@ TEXTS = {
     'id_add': ('添加人物', 'Add a person'), 'id_this_person': ('这个人', 'this person'),
     'id_remove_about': ('原片里没有“{who}”时才删除。可以用 Ctrl+Z 撤销。', 'Only remove {who} if they are not in the video. Ctrl+Z brings them back.'),
     'id_remove': ('删除 {who}', 'Remove {who}'),
-    **_WORK,
-    **_MORE,
-    **_VIEW,
-    **_DESK,
 }
+
+
+def merge(base, *tables):
+    """One table of all texts. A key in two tables would leave one wording unused without a word: it raises instead"""
+    merged = dict(base)
+    for table in tables:
+        twice = sorted(set(merged) & set(table))
+        if twice:
+            raise KeyError(f'texts defined twice: {", ".join(twice)}')
+        merged.update(table)
+    return merged
+
+
+TEXTS = merge(TEXTS, _WORK, _MORE, _VIEW, _DESK)
 
 
 def pick(pair):

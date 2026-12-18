@@ -1,6 +1,7 @@
 import { fmtAgo } from '../../shared/lib/format';
 import { getLang, t } from '../../shared/i18n/i18n';
 import { cx, Ic } from '../../shared/ui/bits';
+import { cssUrl } from '../../shared/lib/path';
 import type { Conv } from './store';
 
 // A neutral colour per person, always the same
@@ -10,8 +11,9 @@ function tone(id: string) {
     for (let i = 0; i < id.length; i += 1) h = (h * 31 + id.charCodeAt(i)) >>> 0;
     return TONES[h % TONES.length];
 }
-export function Face({ id, initials, photo, className = 'ch-av', online }: { id: string; initials: string; photo: string; className?: string; online?: boolean }) {
-    const face = <span className={`${className}${photo ? ' has-img' : ''}`} style={{ backgroundColor: tone(id), backgroundImage: photo ? `url("${photo}")` : undefined }} aria-hidden="true">{photo ? '' : initials}</span>;
+export function Face({ id, initials, photo: src, className = 'ch-av', online }: { id: string; initials: string; photo: string; className?: string; online?: boolean }) {
+    const photo = cssUrl(src);
+    const face = <span className={`${className}${photo ? ' has-img' : ''}`} style={{ backgroundColor: tone(id), backgroundImage: photo || undefined }} aria-hidden="true">{photo ? '' : initials}</span>;
     if (online === undefined) return face;
     return <span className={cx('ch-av-wrap', online && 'is-online')}>{face}{online && <i className="ch-dot" title={t('chat.parts.online')} />}</span>;
 }

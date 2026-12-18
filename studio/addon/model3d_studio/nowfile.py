@@ -10,6 +10,8 @@ names of people, no paths. The file is replaced whole (written beside it, then r
 
 Written on a change (another shot, step or check) and every BEAT seconds while there was input in Studio in the last ACTIVE
 seconds. Pure Python (no bpy): flow.py feeds it, checks.py tells it when a check starts and ends, tests use it directly.
+Intervals (the beat, the two minutes of input) are measured with a clock that never jumps (time.monotonic): a PC clock set back or
+forward does not stop or flood the writes. Only the "at" stamps are wall-clock time.
 """
 from __future__ import annotations
 
@@ -20,6 +22,9 @@ from pathlib import Path
 import re
 import threading
 import time
+import uuid
+
+from . import fsutil
 
 FILE = 'now.json'
 OPEN = 'open.json'             # the app asks Studio to open a shot: {"package": ..., "at": ..., "card": ..., "frame": ...} (card, frame: optional)
@@ -50,17 +55,9 @@ def write(folder, value):
     """now.json, whole: only the known keys"""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / FILE
-    part = folder / f'{FILE}.{os.getpid()}.part'
     data = {k: value.get(k) for k in KEYS}
-    try:
-        part.write_text(json.dumps(data, ensure_ascii=False), 'utf-8')
-        os.replace(part, target)
-    finally:
-        try:
-            part.unlink()
-        except OSError:
-            pass
+    # no fsync: it is rewritten every minute, and an old one after a power cut does no harm
+    fsutil.atomic_write(folder / FILE, json.dumps(data, ensure_ascii=False), sync=False)
     return data
 
 
@@ -69,14 +66,21 @@ def read_request(folder):
     {"package": "p1_t001-1", "card": "foot_slide" | None, "frame": 137 | None}. card is the finding id of the problem to stand on
     (the app takes it from the shot's last check), frame a frame to go to; both are only asked, Studio decides"""
     file = Path(folder) / OPEN
+    # claimed first by renaming it: a request the app writes while this one is read is a new file, never deleted unread
+    claimed = file.with_name(f'{OPEN}.{os.getpid()}-{uuid.uuid4().hex[:8]}.taken')
     try:
-        value = json.loads(file.read_text('utf-8-sig'))
-    except (OSError, ValueError):
+        os.replace(file, claimed)
+    except OSError:
         return None
     try:
-        file.unlink()
-    except OSError:
-        pass
+        value = json.loads(claimed.read_text('utf-8-sig'))
+    except (OSError, ValueError):
+        value = None
+    finally:
+        try:
+            claimed.unlink()
+        except OSError:
+            pass
     if not isinstance(value, dict):
         return None
     package = value.get('package')
@@ -97,9 +101,11 @@ def read_open(folder):
 class Now:
     """The state that is shared, kept here; write() happens only when it changed or a beat is due"""
 
-    def __init__(self, folder, clock=time.time):
+    def __init__(self, folder, clock=None):
+        """clock: seconds for the intervals (time.monotonic); a test gives its own, which then also makes the "at" stamps"""
         self.folder = Path(folder)
-        self.clock = clock
+        self.clock = clock or time.monotonic
+        self.wall = clock or time.time
         self.lock = threading.Lock()
         self.state = {'package': None, 'step': 'choose', 'checking': False, 'check': None}
         self.input_at = None
@@ -139,7 +145,7 @@ class Now:
         if value == self.written and not due:
             return None
         try:
-            write(self.folder, {**value, 'at': stamp(now)})
+            write(self.folder, {**value, 'at': stamp(self.wall())})
         except OSError:
             return None
         self.written, self.written_at = value, now
@@ -185,7 +191,7 @@ def input_seen():
 tracker = None                  # the one in Blender (flow.py starts it); None in studio.py and the tests of other modules
 
 
-def start(folder, clock=time.time):
+def start(folder, clock=None):
     global tracker
     tracker = Now(folder, clock)
     return tracker

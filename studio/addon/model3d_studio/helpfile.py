@@ -1,6 +1,7 @@
 """Make help file: a small ZIP a tasker sends to the coordinator when something does not work. It holds versions, the start-up
-test, settings, the shot's facts, state, check results and logs. Folder names that could name the person (the tool folder, the
-Windows user) are replaced. The original video and the work .blend go in only when the tasker ticks them."""
+test, settings, the shot's facts, state, check results and logs. In those texts, names that could tell who the person is (the tool
+folder, the home folder, the Windows user and the computer's name, also as short 8.3 paths and as file:// addresses) are replaced.
+The original video and the work .blend go in only when the tasker ticks them, and they go in as they are."""
 from __future__ import annotations
 
 import contextlib
@@ -11,9 +12,11 @@ import os
 import platform
 import re
 import shutil
+import urllib.parse
 import zipfile
 from pathlib import Path
 
+from . import fsutil
 from .jobs import read_json
 
 LOG_LIMIT = 1024 * 1024          # the end of each log is kept
@@ -21,13 +24,40 @@ LOGS_KEPT = 40
 TEXT = ('.log', '.json', '.txt', '.crash.txt')
 
 
+def short_path(path):
+    """Windows' short (8.3) form of a path, as some programs write it in their logs (C:\\Users\\ZHANGS~1); '' when there is none"""
+    if os.name != 'nt':
+        return ''
+    try:
+        import ctypes
+        buffer = ctypes.create_unicode_buffer(1024)
+        size = ctypes.windll.kernel32.GetShortPathNameW(str(path), buffer, 1024)
+        return buffer.value if 0 < size < 1024 else ''
+    except (OSError, AttributeError, ValueError):
+        return ''
+
+
+def _forms(path):
+    """The ways a folder's name is written in logs and JSON: with \\ or /, \\\\ escaped, and %-encoded as in file:// addresses"""
+    slash = path.replace('\\', '/')
+    return {path, slash, path.replace('\\', '\\\\'), slash.replace(' ', '%20'), urllib.parse.quote(slash, safe=':/'),
+            urllib.parse.quote(slash, safe='/')}
+
+
+def _word(name):
+    """A pattern for a name standing alone. Only ASCII letters and digits count as joined to it: Chinese text runs on without spaces,
+    so 张三的文件 still shows 张三"""
+    return re.compile(r'(?<![A-Za-z0-9_])' + re.escape(name) + r'(?![A-Za-z0-9_])', re.I)
+
+
 class Scrub:
-    """Replace the folder names that could tell who the tasker is"""
+    """Replace the folder and computer names that could tell who the tasker is"""
 
     def __init__(self, bundle):
         pairs = [(str(bundle.root), '<tool folder>')]
         home = os.environ.get('USERPROFILE') or str(Path.home())
         pairs.append((home, '<home>'))
+        pairs += [(short_path(old), new) for old, new in list(pairs)]
         try:
             user = getpass.getuser()
         except Exception:          # noqa: BLE001 - any trouble: there is no name to hide
@@ -35,11 +65,18 @@ class Scrub:
         self.pairs = []
         for old, new in pairs:
             if old and len(old) > 3:
-                for form in {old, old.replace('\\', '/'), old.replace('\\', '\\\\')}:
+                for form in _forms(old):
                     self.pairs.append((re.compile(re.escape(form), re.I), new))
         self.pairs.sort(key=lambda pair: -len(pair[0].pattern))      # the tool folder before the home folder it may be in
-        if user and len(user) > 2:
-            self.pairs.append((re.compile(r'(?<![\w])' + re.escape(user) + r'(?![\w])', re.I), '<user>'))
+        names = [(user, '<user>')]
+        names += [(n, '<computer>') for n in {os.environ.get('COMPUTERNAME', ''), platform.node()}]
+        for name, new in names:
+            # two letters of a Latin name match too much; two characters are a whole Chinese name
+            if name and len(name) > (2 if name.isascii() else 1) and name.casefold() not in ('user', 'admin', 'administrator', 'localhost'):
+                self.pairs.append((_word(name), new))
+                quoted = urllib.parse.quote(name)
+                if quoted != name:
+                    self.pairs.append((_word(quoted), new))
 
     def __call__(self, text):
         for pattern, new in self.pairs:
@@ -63,6 +100,27 @@ def _system():
     except OSError:
         pass
     return {'windows': platform.platform(), 'machine': platform.machine(), 'processors': os.cpu_count(), 'python': platform.python_version(), 'free_bytes': free}
+
+
+def _mtime(path):
+    """When a file was last written; None when it is gone (or not a file)"""
+    try:
+        return path.stat().st_mtime if path.is_file() else None
+    except OSError:
+        return None
+
+
+def latest_results(checks, count=5):
+    """The result.json of the last few checks, by when each check started (its folder names had no year before 0.8.2, so December's
+    sorted after January's), then by when the file was written"""
+    found = []
+    for result in checks.glob('*/result.json'):
+        when = _mtime(result)
+        if when is None:
+            continue
+        started = (read_json(result, {}) or {}).get('started')
+        found.append((str(started) if started else '', when, result))
+    return [result for *_, result in sorted(found)][-count:]
 
 
 def contents(bundle, job=None, extra=None):
@@ -90,15 +148,18 @@ def contents(bundle, job=None, extra=None):
                 out[f'shot/{rel}'] = folder / rel
         checks = folder / 'work' / 'checks'
         if checks.is_dir():
-            for result in sorted(checks.glob('*/result.json'))[-5:]:
+            for result in latest_results(checks):
                 out[f'shot/checks/{result.parent.name}/result.json'] = result
-            logs += sorted(checks.glob('*/logs/*.log'))
+            logs += list(checks.glob('*/logs/*.log'))
         reports = sorted(folder.glob('work/**/report*.json'))
         for report in reports[-3:]:
             out[f'shot/{report.relative_to(folder).as_posix()}'] = report
     if bundle.temp.is_dir():
-        logs += [p for p in bundle.temp.rglob('*') if p.is_file() and p.name.endswith(('.log', '.crash.txt'))]
-    logs = sorted(set(logs), key=lambda p: p.stat().st_mtime)[-LOGS_KEPT:]
+        # a check running now may delete its files while they are listed: what is gone is left out
+        with contextlib.suppress(OSError):
+            logs += [p for p in bundle.temp.rglob('*') if p.name.endswith(('.log', '.crash.txt'))]
+    timed = [(when, p) for p in set(logs) if (when := _mtime(p)) is not None]
+    logs = [p for _, p in sorted(timed)][-LOGS_KEPT:]
     for index, log in enumerate(logs):
         suffix = 'blender.crash.txt' if log.name.endswith('.crash.txt') else 'render.log' if log.name == 'render.log' else 'diagnostic.log'
         out[f'logs/{index:03}-{suffix}'] = log
@@ -131,14 +192,21 @@ def make(bundle, job=None, video=False, blend=False, extra=None):
                     with contextlib.suppress(ValueError):
                         text = json.dumps(json.loads(text), ensure_ascii=False, indent=2)
                 z.writestr(name, scrub(text))
-            if job is not None and video and job.video is not None:
-                z.write(job.video, f'shot/target/original{Path(job.video).suffix.lower()}')
-            if job is not None and blend and Path(job.blend).is_file():
-                z.write(job.blend, f'shot/work/{Path(job.folder).name}.blend')
-            z.writestr('READ-ME.txt', 'Ybtianke Studio help file. Folder names that could name the person were replaced with <tool folder>, <home> and <user>.\n'
+            for wanted, path, name in ((video, job.video if job is not None else None, 'shot/target/original'),
+                                       (blend, job.blend if job is not None else None, f'shot/work/{Path(job.folder).name if job is not None else ""}')):
+                if wanted and path is not None and Path(path).is_file():
+                    try:
+                        z.write(path, name + Path(path).suffix.lower())
+                    except OSError:
+                        left_out.append(name + Path(path).suffix.lower())
+            z.writestr('READ-ME.txt', 'Ybtianke Studio 求助文件。文字文件（日志、设置、检查结果）里可能说明你是谁的名字已换成 <tool folder>、<home>、<user> 和 <computer>。\n'
+                       + '附带的原片和 .blend 文件没有改动，里面可能还有电脑上的文件夹名。\n'
+                       + 'Ybtianke Studio help file. In the text files (logs, settings, check results), names that could tell who you are were replaced with '
+                       + '<tool folder>, <home>, <user> and <computer>.\n'
+                       + 'An attached original video or .blend file is unchanged and can still hold folder names of this computer.\n'
                        + f"Original video included: {'yes' if video else 'no'}. Work .blend included: {'yes' if blend else 'no'}.\n"
                        + (f"Could not be read: {', '.join(left_out)}\n" if left_out else ''))
-        part.replace(file)
+        fsutil.replace(part, file)
     finally:
         part.unlink(missing_ok=True)
     return file

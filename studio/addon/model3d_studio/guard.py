@@ -4,22 +4,9 @@ import bpy
 import numpy as np
 from . import model
 from .fixes import Stuck
+from .frames import bounds, conflict, cuts      # noqa: F401  (kept here for the callers that ask guard)
 
-
-def cuts():
-    m = model.now
-    layers = (m.full or m.report or {}).get('layers') or {}
-    found = (layers.get('pixel', {}).get('cuts') or {}).get('all_frames', []) or layers.get('geometry', {}).get('cut_frames', [])
-    return {int(x) for x in found if isinstance(x, (int, float))} | {x.frame for x in bpy.context.scene.timeline_markers if x.camera}
-
-
-def bounds(frame):
-    s = bpy.context.scene
-    return max([s.frame_start] + [v for v in cuts() if v <= frame]), min([s.frame_end] + [v - 1 for v in cuts() if v > frame])
-
-
-def conflict(first, last, cross=True):
-    return (cross and any(first < f <= last for f in cuts())) or any(first <= f <= last for f in model.now.local.get('protected', []))
+MOVED = .001            # a coordinate that changes more than this (metres, or a matrix entry) has moved
 
 
 def watched(p):
@@ -45,17 +32,37 @@ def level(owner):
     return owner.matrix_world.translation.copy()
 
 
+class _Track:
+    """What an object looked like on every frame, kept small: 32-bit numbers, and a frame that looks as the one before is not kept again"""
+
+    def __init__(self):
+        self.frames, self.rows = [], []
+
+    def add(self, frame, row):
+        row = np.asarray(row, np.float32)
+        if self.rows and self.rows[-1].shape == row.shape and np.array_equal(self.rows[-1], row):
+            return
+        self.frames.append(frame)
+        self.rows.append(row)
+
+    def at(self, frame):
+        """The row of a frame: the last one kept on or before it"""
+        i = int(np.searchsorted(self.frames, frame, side='right')) - 1
+        return self.rows[max(i, 0)]
+
+
 def run(p):
     s = bpy.context.scene
     here, frames = s.frame_current, range(s.frame_start, s.frame_end + 1)
     watch = list(watched(p))
     owner = p.owners[0] if p.owners else None
     protected = set(model.now.local.get('protected', []))
-    data, baseline = {}, {}
+    tracks, baseline = [_Track() for _ in watch], {}
     try:
         for i, f in enumerate(frames):
             s.frame_set(f)
-            data[f] = [coordinates(o) for o, _ in watch]
+            for track, (o, _) in zip(tracks, watch):
+                track.add(f, coordinates(o))
             if p.key == 'feet_on_floor':
                 baseline[f] = level(owner)
             yield i + 1, len(frames) * 3
@@ -68,11 +75,14 @@ def run(p):
         maximum = 0
         for i, f in enumerate(frames):
             s.frame_set(f)
-            for (o, own), original in zip(watch, data.pop(f)):
+            for (o, own), track in zip(watch, tracks):
                 if own and f in changed and f not in protected:
                     continue
-                delta = np.max(np.abs(coordinates(o) - original))
-                if not np.isfinite(delta) or delta > 0.001:
+                now, original = coordinates(o), track.at(f)
+                if now.shape != original.shape:
+                    raise Stuck('protected_motion')
+                delta = np.max(np.abs(now - original)) if now.size else 0.0
+                if not np.isfinite(delta) or delta > MOVED:
                     raise Stuck('protected_motion')
             if baseline:
                 maximum = max(maximum, (level(owner) - baseline[f]).length)

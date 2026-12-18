@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { useEvent } from '../../shared/lib/hooks';
 import { useConnected, useLive, usePoll } from '../../shared/lib/live';
@@ -11,10 +11,10 @@ import { Composer } from './Composer';
 import { Messages } from './Messages';
 import { forgetPeople, GroupDialog, GroupInfoDialog, HideDialog, PeopleDialog, roleTag, usePeople } from './dialogs';
 import { Face, peerOf, presence, ProjectFace, Typing } from './parts';
-import { TOP } from './Shots';
 import { CallButton } from '../calls/CallLayer';
+import { chatIdOf, chatPath } from '../../app/router';
 import {
-    closeConv, loadList, markRead, openConv, poll, refreshMsg, stageFile, start, togglePin, useChat, type Conv
+    closeConv, loadList, markRead, openConv, poll, refreshMsg, stageFile, start, togglePin, typingHint, useChat, type Conv
 } from './store';
 
 type Props = { me: string; admin: boolean; open: string };
@@ -62,7 +62,7 @@ function Head({ conv, me, onBack, onFind, onHide, onInfo }: { conv: Conv | undef
                 <b>{conv?.title}</b>
                 <small>
                     {conv && conv.typing.length ? <Typing /> : <span className={cx(conv?.online && 'is-online')}>{sub}</span>}
-                    {project && conv?.projectUrl && <> · <a href={conv.projectUrl} target={TOP}>{t('page.chat.openProject')}</a></>}
+                    {project && conv?.projectUrl && <> · <a href={conv.projectUrl}>{t('page.chat.openProject')}</a></>}
                 </small>
             </div>
             {conv && !project && !group && <CallButton conversationId={conv.id} otherIsClient={Boolean(person?.groups.some((g) => g.kind === 'client'))} />}
@@ -83,7 +83,8 @@ function Head({ conv, me, onBack, onFind, onHide, onInfo }: { conv: Conv | undef
 }
 
 export default function Chat({ me, admin, open }: Props) {
-    start(me);
+    // this account's chats (another's are dropped), before the first paint
+    useLayoutEffect(() => { start(me); }, [me]);
     const current = useChat((s) => s.current);
     const conv = useChat((s) => s.convs.find((c) => c.id === s.current));
     const notice = useChat((s) => s.notice);
@@ -101,7 +102,7 @@ export default function Chat({ me, admin, open }: Props) {
 
     // ---------- which conversation: in the address, without loading the page again
     function go(id: string, seq = 0) {
-        history.pushState({ m3d: 1 }, '', (id ? `/chat/c/${id}` : '/chat') + location.search);
+        history.pushState({ m3d: 1 }, '', (id === NOTICES ? `/chat/c/${NOTICES}` : chatPath(id)) + location.search);
         show(id, seq);
     }
     function show(id: string, seq = 0) {
@@ -127,11 +128,12 @@ export default function Chat({ me, admin, open }: Props) {
         show(open);
         // before the router: it would load the page again
         const back = (e: PopStateEvent) => {
-            const m = /^\/chat(?:\/c\/([\w-]+))?\/?$/.exec(location.pathname);
-            if (!m) return;
+            // the router's own rule for a chat address (an id it would take, this page takes too)
+            const id = chatIdOf(location.pathname);
+            if (id === null) return;
             e.stopImmediatePropagation();
             setDlg(null);
-            show(m[1] || '');
+            show(id);
         };
         window.addEventListener('popstate', back, true);
         return () => { window.removeEventListener('popstate', back, true); closeConv(); };
@@ -141,14 +143,14 @@ export default function Chat({ me, admin, open }: Props) {
     const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
     useLive('chat', (d) => {
         if (d.change && d.seq) void refreshMsg(String(d.id), Number(d.seq));
-        // someone typing changes no message: nothing to fetch
-        if (d.typing !== undefined) return;
+        // someone typing changes no message: shown at once, nothing to fetch
+        if (d.typing !== undefined) return typingHint(String(d.id || ''), Boolean(d.typing));
         clearTimeout(soon.current);
         soon.current = setTimeout(() => void poll(), 120);
     });
-    // connected, the pushes bring news (a slow look now and then); without the connection every 10 s, not faster, so a site that
-    // is down is not asked again and again
-    usePoll(poll, connected ? 30_000 : 10_000);
+    // connected, the pushes bring news; who is online is not pushed, so the list is asked for every 15 s (as on the site);
+    // without the connection every 10 s, not faster, so a site that is down is not asked again and again
+    usePoll(poll, connected ? 15_000 : 10_000);
     useEffect(() => { if (connected) void poll(); }, [connected]);
     useEffect(() => () => clearTimeout(soon.current), []);
     useEvent('dragend', () => { depth.current = 0; setDrop(false); });

@@ -36,6 +36,7 @@
     },
     "Composer": {
       "attach": "附件",
+      "mention": "提及某人",
       "attachAFileOrImage": "添加文件或图片",
       "message": "发送给 {title}",
       "removeAttachment": "移除附件",
@@ -112,6 +113,8 @@
       "groupOwner": "群主",
       "remove": "移出",
       "leaveGroup": "退出群聊",
+      "leaveGroupQ": "退出“{title}”？之后将不再收到这个群的消息。",
+      "removeMemberQ": "将 {name} 移出群聊？",
       "invitePeople": "邀请成员",
       "invited": "已邀请"
     },
@@ -697,6 +700,7 @@
       "speakerFailed": "提示音没有播放：请检查选择的扬声器，或再点一次。",
       "closedSince": "已结束 · 上次会议 {time} 结束",
       "neverHeld": "还没有开过会",
+      "pastMeetings": "以往会议（{n}）",
       "more": "更多",
       "myDevices": "我的设备和语言",
       "hostTools": "主持",
@@ -726,5 +730,43 @@
     "captionsNoService": "没有收到字幕：服务器上的字幕服务没有运行。字幕需要这个服务，请联系管理员启动。",
     "langZh": "中文",
     "langEn": "英文"
+  },
+  "desk": {
+    "rail": "应用菜单",
+    "tasks": {
+      "groupPick": "作业组",
+      "search": "搜索镜头、编号或文件名",
+      "uploadAll": "全部上传",
+      "uploadAllN": "全部上传（{n}）",
+      "uploadAllTitle": "把 Studio 里已通过检查的任务全部上传",
+      "uploadAllNone": "没有已通过检查、可上传的任务",
+      "listMore": "列表操作",
+      "fetchAll": "把我的 {n} 个待做任务都下载到 Studio",
+      "fetchAllStarted": "{n} 个任务正在下载到 Studio",
+      "fetchAllSome": "{total} 个任务中的 {n} 个正在下载到 Studio（一次最多 {n} 个）。下载完后再点一次，下载其余的。",
+      "uploadAllStarted": "{n} 个任务正在上传",
+      "sending": "正在上传第 {done} / {n} 个…",
+      "stopSending": "停止",
+      "sendingStopped": "已停止：{n} 个任务中已有 {done} 个开始上传。",
+      "sectionTodo": "待做",
+      "sectionFix": "已退回",
+      "sectionUploaded": "已上传",
+      "sectionDone": "已通过",
+      "sectionEmpty": "这里没有任务。",
+      "practiceLink": "先在 Studio 里练习",
+      "loadMore": "显示更多",
+      "shownOf": "已显示 {n} / {total}",
+      "pickTask": "点左边的任务，在这里看详情。",
+      "taskDetail": "任务详情",
+      "due": "截止",
+      "askAbout": "问问这个任务",
+      "linkOffline": "这台电脑上有 {n} 个离线做的镜头和你的任务同名。要把它们关联到任务吗？（不会自动上传）",
+      "linkOfflineBtn": "关联到我的任务",
+      "later": "以后再说",
+      "linked": "已关联 {n} 个镜头",
+      "askUpload": "{code} 已在 Studio 里通过检查，还没有上传。现在上传吗？",
+      "uploadPassedZip": "上传",
+      "notNow": "先不"
+    }
   }
 }

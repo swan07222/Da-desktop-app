@@ -13,18 +13,56 @@ import bpy
 from mathutils import Matrix, Vector
 import numpy as np
 
+from . import geometry
 from .people_limits import KEEP, NEAR
 
 TORSO, HEAD = '躯干', '头'
-LIMBS = {f'{zh}{part}': f'{bone}.{s}' for zh, s in (('左', 'L'), ('右', 'R')) for part, bone in (('大臂', 'upper_arm'), ('小臂', 'forearm'), ('大腿', 'thigh'), ('小腿', 'shin'))}
+SIDES = (('左', 'L', 'left'), ('右', 'R', 'right'))                   # a side: its word in part names, its letter in bone names, in English
+SEGMENTS = (('大臂', 'upper_arm'), ('小臂', 'forearm'), ('大腿', 'thigh'), ('小腿', 'shin'))      # a limb's pieces: part name, bone name
+REACHES = (('大臂', '小臂', 'hand_ik'), ('大腿', '小腿', 'foot_ik'))       # upper piece, lower piece, the handle at its end
+LIMBS = {f'{zh}{part}': f'{bone}.{s}' for zh, s, _ in SIDES for part, bone in SEGMENTS}
 PARTS = (TORSO, HEAD, *LIMBS)
-CHAINS = [(f'{s}{a}', f'{s}{b}', f'{ik}.{x}') for s, x in (('左', 'L'), ('右', 'R')) for a, b, ik in (('大臂', '小臂', 'hand_ik'), ('大腿', '小腿', 'foot_ik'))]
+CHAINS = [(f'{zh}{a}', f'{zh}{b}', f'{ik}.{s}') for zh, s, _ in SIDES for a, b, ik in REACHES]
+# the part each part hangs on: the head and the upper pieces on the torso, the lower pieces on their upper one
+PARENT = {HEAD: TORSO, **{upper: TORSO for upper, _, _ in CHAINS}, **{lower: upper for upper, lower, _ in CHAINS}}
+LOWER_OF = {upper: lower for upper, lower, _ in CHAINS}             # the part that hangs on an upper piece of a limb
+BONE_OF = {TORSO: 'pelvis', HEAD: 'head', **LIMBS}                   # the bone of the standard rig that carries a part
+# the bone each bone of the standard rig hangs on ('master' for those not named)
+BONE_PARENT = {'chest': 'pelvis', 'head': 'chest', **{LIMBS[upper]: 'chest' if upper.endswith('臂') else 'pelvis' for upper, _, _ in CHAINS},
+               **{LIMBS[lower]: LIMBS[upper] for upper, lower, _ in CHAINS}}
 BONES = ('pelvis', 'chest', 'head', *LIMBS.values(), 'master', 'hand_ik.L', 'hand_ik.R', 'foot_ik.L', 'foot_ik.R')
 KEYED = ('pelvis', 'head', *LIMBS.values())
-ENGLISH = {'torso': TORSO, 'head': HEAD, **{f'{side}_{en}': f'{zh}{part}' for side, zh in (('left', '左'), ('right', '右'))
-                                            for en, part in (('upper_arm', '大臂'), ('forearm', '小臂'), ('thigh', '大腿'), ('shin', '小腿'))}}
+ENGLISH = {'torso': TORSO, 'head': HEAD, **{f'{en}_{bone}': f'{zh}{part}' for zh, _, en in SIDES for part, bone in SEGMENTS}}
 NAME = re.compile(r'^人物_[A-Z]+$')
+COPY = re.compile(r'\.\d{3,}$')       # what Blender adds to the name of a copy: '.001'
 REFINE = 3          # how many times poses are added where the copy is still off; the limit KEEP does not change
+
+
+def is_leg(part):
+    return part.endswith(('大腿', '小腿'))
+
+
+def limb_of_side(side, bone):
+    """The part name of a piece of a limb: ('L', 'thigh') -> '左大腿'"""
+    zh = next(z for z, s, _ in SIDES if s == side)
+    return zh + next(p for p, b in SEGMENTS if b == bone)
+
+
+def rig_of(root):
+    """The armature of a person's root object, or None"""
+    return next((o for o in root.children_recursive if o.type == 'ARMATURE'), None) if root else None
+
+
+def root_of(o, names=None):
+    """The person (root object) an object belongs to, or None. names: the people's root names; model.now's when not given"""
+    if names is None:
+        from . import model
+        names = {p.object for p in model.now.people}
+    while o is not None:
+        if o.name in names:
+            return o
+        o = o.parent
+    return None
 
 
 @dataclass
@@ -70,7 +108,12 @@ def _bones(doc, rig):
 
 
 def _part(doc, name):
-    """(beginning of the name, part) of a loose part, else None"""
+    """(beginning of the name, part) of a loose part, else None. A copy made in Blender ('..._躯干.001') is a part too; the ending
+    goes on its beginning ('..._.001'), so that a copied person is a person of its own"""
+    copy = COPY.search(name)
+    if copy:
+        found = _part(doc, name[:copy.start()])
+        return (found[0] + copy.group(), found[1]) if found else None
     for english, part in ENGLISH.items():
         if name.endswith(('_' + english, '__' + english)):
             head = name[:-len(english)]
@@ -79,7 +122,7 @@ def _part(doc, name):
     part = doc.part_of(name)
     if not part:
         return None
-    alias = next(a for a in doc.PART_ALIASES[part] if name.endswith(a))
+    alias = next(a for a in doc.PART_ALIASES[part] if doc._ends_with(name, a))
     return name[:-len(alias)], part
 
 
@@ -115,7 +158,9 @@ def find(doc, scene):
         # a part's own marks are named after it; anything else that hangs on it is held, not body (see holds)
         family = list(dict.fromkeys(x for o in parts.values() for x in (o, *(c for c in o.children_recursive if c.name.startswith(o.name)))))
         root = top if top is not None and NAME.match(top.name) else None
-        found.append(Found('parts' if set(parts) == set(PARTS) else 'unknown', prefix.strip('_') or 'person', root, None, {}, parts,
+        copy = COPY.search(prefix)
+        base, copy = (prefix[:copy.start()], copy.group()) if copy else (prefix, '')
+        found.append(Found('parts' if set(parts) == set(PARTS) else 'unknown', (base.strip('_') or 'person') + copy, root, None, {}, parts,
                            [o for o in family if o.type == 'MESH'], ([root] if root else []) + family))
     return sorted(found, key=lambda f: f.name)
 
@@ -123,11 +168,8 @@ def find(doc, scene):
 # ---------- Measure ----------
 
 def _frame(along, forward):
-    """Rotation whose y runs along a body part and whose z points to the person's front"""
-    y = along.normalized()
-    z = forward - y * forward.dot(y)
-    z.normalize()
-    return Matrix((y.cross(z), y, z)).transposed()
+    """Rotation whose y runs along a body part and whose z points to the person's front (never NaN: geometry.frame)"""
+    return geometry.frame(along, forward)
 
 
 def _unscaled(m):
@@ -142,6 +184,7 @@ class Measure:
         self.person = person
         self.frames, self.heads, self.tails, self.turns, self.low = [], [], [], [], []
         self.ends = None
+        self.broken = False         # the body has no shape to copy on some frame (folded flat, parts on one point): it stays as it is
 
     def _matrices(self, depsgraph):
         p = self.person
@@ -164,31 +207,31 @@ class Measure:
                 a[axis], b[axis] = low[axis], high[axis]
                 far[part] = (m[part] @ a, m[part] @ b)
             middle = {k: (a + b) / 2 for k, (a, b) in far.items()}
-            near = {HEAD: TORSO, **{k: TORSO for k in LIMBS if k[1:] in ('大臂', '大腿')}, '左小臂': '左大臂', '右小臂': '右大臂', '左小腿': '左大腿', '右小腿': '右大腿'}
             for part, (a, b) in far.items():
                 if part == TORSO:
                     first = (a - middle[HEAD]).length > (b - middle[HEAD]).length
-                elif part[1:] in ('大臂', '大腿'):        # the end away from the next part
-                    last = part[0] + ('小臂' if part.endswith('臂') else '小腿')
-                    first = (a - middle[last]).length > (b - middle[last]).length
+                elif part in LOWER_OF:                  # the end away from the next part
+                    first = (a - middle[LOWER_OF[part]]).length > (b - middle[LOWER_OF[part]]).length
                 else:
-                    first = (a - middle[near[part]]).length < (b - middle[near[part]]).length
+                    first = (a - middle[PARENT[part]]).length < (b - middle[PARENT[part]]).length
                 world[part] = (a, b) if first else (b, a)
-            for s in '左右':                             # two parts meet in the middle of their overlap
-                for upper, lower in (('大臂', '小臂'), ('大腿', '小腿')):
-                    joint = (world[s + upper][1] + world[s + lower][0]) / 2
-                    world[s + upper], world[s + lower] = (world[s + upper][0], joint), (joint, world[s + lower][1])
+            for upper, lower, _ in CHAINS:              # two parts meet in the middle of their overlap
+                joint = (world[upper][1] + world[lower][0]) / 2
+                world[upper], world[lower] = (world[upper][0], joint), (joint, world[lower][1])
         else:
             rig = p.rig.evaluated_get(depsgraph)
             for part, (a, b) in p.bones.items():
                 world[part] = (rig.matrix_world @ rig.pose.bones[a].head, rig.matrix_world @ rig.pose.bones[b].tail)
-            for s in '左右':                             # a limb bone may end short of the next one
-                for upper, lower in (('大臂', '小臂'), ('大腿', '小腿')):
-                    world[s + upper] = (world[s + upper][0], world[s + lower][0])
+            for upper, lower, _ in CHAINS:              # a limb bone may end short of the next one
+                world[upper] = (world[upper][0], world[lower][0])
         world[TORSO] = (world[TORSO][0], world[HEAD][0])
-        up = (world[TORSO][1] - world[TORSO][0]).normalized()
+        up = world[TORSO][1] - world[TORSO][0]
         side = (world['左大腿'][0] - world['右大腿'][0]) + (world['左大臂'][0] - world['右大臂'][0])
-        front = side.cross(up).normalized()
+        front = side.cross(up.normalized()) if up.length > 1e-6 else Vector()
+        if up.length <= 1e-6 or front.length <= 1e-6 or not all(math.isfinite(x) for a, b in world.values() for x in (*a, *b)):
+            self._broken()          # no up or no front to measure the body by: nothing would be right
+            return
+        up, front = up.normalized(), front.normalized()
         marker = next((o for o in p.meshes if '朝向' in o.name and o.parent == p.parts.get(TORSO)), None)
         self.swap = False
         if marker:
@@ -199,9 +242,13 @@ class Measure:
         for part, (a, b) in world.items():
             along = (b - a).normalized()
             ahead = front if abs(along.dot(front)) < .85 else (up if along.dot(front) > 0 else -up)
-            inverse = _unscaled(m[part]).inverted()
+            inverse = geometry.inverse(_unscaled(m[part]))
             self.ends[part] = (inverse @ a, inverse @ b, inverse.to_3x3() @ _frame(along, ahead))
         self._shapes(depsgraph, m)
+
+    def _broken(self):
+        self.broken, self.ends, self.swap = True, {}, False
+        self.shapes = {part: [] for part in PARTS}
 
     def _shapes(self, depsgraph, m):
         """The body cut into its parts: {part: [(points, faces, materials, face materials, face smooth)]}, points in the part's own (head, rotation) frame"""
@@ -220,22 +267,26 @@ class Measure:
             if p.kind == 'parts':
                 of = [owner[o]] * len(points)
             else:
-                of = self._weights(o, points, m)
+                of = self._weights(o, mesh, m)
+            # a mirrored object (a negative scale) turns its faces inside out in the world: they are turned back
+            turn = (lambda f: f[::-1]) if e.matrix_world.to_3x3().determinant() < 0 else (lambda f: f)
             faces = {}
             for f in mesh.polygons:
                 votes = [of[i] for i in f.vertices]
-                faces.setdefault(max(set(votes), key=votes.count), []).append((list(f.vertices), f.material_index, f.use_smooth))
+                faces.setdefault(max(set(votes), key=votes.count), []).append((turn(list(f.vertices)), f.material_index, f.use_smooth))
             for part, mine in faces.items():
                 used = sorted({i for f, *_ in mine for i in f})
                 new = {i: k for k, i in enumerate(used)}
-                a, _, turn = self.ends[part]
-                to = (_unscaled(m[part]) @ Matrix.LocRotScale(a, turn.to_quaternion(), None)).inverted()
+                a, _, turned = self.ends[part]
+                to = geometry.inverse(_unscaled(m[part]) @ Matrix.LocRotScale(a, turned.to_quaternion(), None))
                 self.shapes[part].append(([to @ points[i] for i in used], [[new[i] for i in f] for f, *_ in mine], [s.material for s in o.material_slots],
                                           [k for _, k, _ in mine], [x for *_, x in mine]))
             e.to_mesh_clear()
 
-    def _weights(self, o, points, m):
-        """The part each point of a skinned body moves with"""
+    def _weights(self, o, mesh, m):
+        """The part each point of a skinned body moves with. mesh: the evaluated mesh the points come from. With Subdivision or Mirror it
+        has other points than the object's own mesh: then its own weights are read (Blender carries them through those modifiers)"""
+        count = len(mesh.vertices)
         rig, p = self.person.rig, self.person
         bone_part = {}
         for part, (a, b) in p.bones.items():
@@ -247,34 +298,37 @@ class Measure:
             if at:
                 bone_part[bone.name] = bone_part[at.name]
         if o.parent_type == 'BONE' and o.parent == rig:
-            return [bone_part.get(o.parent_bone, TORSO)] * len(points)
+            return [bone_part.get(o.parent_bone, TORSO)] * count
         groups = {g.index: bone_part.get(g.name) for g in o.vertex_groups if g.name in rig.data.bones}
-        of = []
-        for v in o.data.vertices:
+        source = o.data.vertices if len(o.data.vertices) == count else mesh.vertices
+        of, weighed = [], False
+        for v in source:
             sums = {}
             for g in v.groups:
                 if groups.get(g.group):
                     sums[groups[g.group]] = sums.get(groups[g.group], 0) + g.weight
+            weighed = weighed or bool(sums)
             of.append(max(sums, key=sums.get) if sums else TORSO)
-        return of if len(of) == len(points) else [TORSO] * len(points)
+        if len(of) != count or (source is mesh.vertices and not weighed and groups):
+            print(f'Studio: the weights of {o.name} do not fit its {count} points; all of it goes with the torso')
+            return [TORSO] * count
+        return of
 
     def take(self, frame, depsgraph):
         """Read one frame; the scene stands on it"""
         m = self._matrices(depsgraph)
         if self.ends is None:
             self._setup(depsgraph, m)
-        heads, tails, turns, low = {}, {}, {}, math.inf
+        heads, tails, turns = {}, {}, {}
         for part, (a, b, turn) in self.ends.items():
             at = _unscaled(m[part])
             heads[part], tails[part] = at @ a, at @ b
             turns[part] = (at.to_3x3() @ turn).to_quaternion()
-        for o in self.person.meshes:
-            if not o.hide_render:
-                low = min(low, lowest(o, depsgraph))
+            if not all(math.isfinite(x) for x in (*heads[part], *tails[part], *turns[part])):
+                self._broken()
+        low = geometry.lowest_of([o for o in self.person.meshes if not o.hide_render], depsgraph)
         if math.isinf(low):         # none of the bound meshes can be measured (hidden in the render, or not bound): use any mesh of the person
-            for o in self.person.objects:
-                if o.type == 'MESH':
-                    low = min(low, lowest(o, depsgraph))
+            low = geometry.lowest_of([o for o in self.person.objects if o.type == 'MESH'], depsgraph)
         if math.isinf(low):
             low = None              # still nothing: the lowest point is not compared, the joints still are
         self.frames.append(frame)
@@ -295,15 +349,7 @@ class Measure:
 
 
 def lowest(o, depsgraph):
-    e = o.evaluated_get(depsgraph)
-    mesh = e.to_mesh()
-    co = np.empty(len(mesh.vertices) * 3, np.float32)
-    mesh.vertices.foreach_get('co', co)
-    e.to_mesh_clear()
-    if not len(co):
-        return math.inf
-    row = np.array(e.matrix_world[2])
-    return float((co.reshape(-1, 3) @ row[:3] + row[3]).min())
+    return geometry.lowest_z(o, depsgraph)
 
 
 # ---------- Rebuild ----------
@@ -368,10 +414,9 @@ def build(measure, scene, name):
             e = arm.edit_bones.new(bone)
             e.head, e.tail, e.use_deform = a, b, bone in KEYED or bone == 'chest'
             e.align_roll(front if bone in KEYED or bone == 'chest' else up)
-        above = {'chest': 'pelvis', 'head': 'chest', **{LIMBS[s + '大臂']: 'chest' for s in '左右'}, **{LIMBS[s + '大腿']: 'pelvis' for s in '左右'}, **{LIMBS[b]: LIMBS[a] for a, b, _ in CHAINS}}
         for bone in spans:
             if bone != 'master':
-                arm.edit_bones[bone].parent = arm.edit_bones[above.get(bone, 'master')]
+                arm.edit_bones[bone].parent = arm.edit_bones[BONE_PARENT.get(bone, 'master')]
         bpy.ops.object.mode_set(mode='OBJECT')
     for _, lower, ik in CHAINS:
         c = rig.pose.bones[LIMBS[lower]].constraints.new('IK')
@@ -438,8 +483,7 @@ def _move(f, rig, root, rest, offset):
     bone_turn = {part: [turn @ f.turns[i][part] @ rest_turn[part].inverted() for i in range(n)] for part in PARTS}
     values = {}
     for part in PARTS:
-        bone = {'躯干': 'pelvis', '头': 'head'}.get(part) or LIMBS[part]
-        parent = None if part == TORSO else {'小臂': part[0] + '大臂', '小腿': part[0] + '大腿'}.get(part[1:], TORSO)
+        bone, parent = BONE_OF[part], PARENT.get(part)
         r = local[bone].to_quaternion()
         rows, last = [], None
         for i in range(n):
@@ -528,7 +572,8 @@ def _choose(values):
             for key, rows in values.items():
                 between = rows[a] * (1 - t) + rows[b] * t
                 if key[1] == 'rotation_quaternion':
-                    between /= np.linalg.norm(between, axis=1, keepdims=True)
+                    # halfway between a turn and its opposite the straight line passes through nothing: that gap counts as the largest
+                    between /= np.maximum(np.linalg.norm(between, axis=1, keepdims=True), 1e-12)
                     gap = 2 * np.arccos(np.clip(np.abs(np.sum(between * rows[a + 1:b], axis=1)), 0, 1)) * reach[key]
                 else:
                     gap = np.linalg.norm(between - rows[a + 1:b], axis=1)
@@ -544,7 +589,8 @@ def curves(o):
     """The curves that move o; others in a shared action are not its own"""
     ad = o.animation_data
     action = ad.action if ad else None
-    return [c for layer in action.layers for strip in layer.strips for bag in strip.channelbags if bag.slot_handle == ad.action_slot_handle for c in bag.fcurves] if action else []
+    return [c for layer in action.layers for strip in layer.strips for bag in getattr(strip, 'channelbags', ()) if bag.slot_handle == ad.action_slot_handle
+            for c in bag.fcurves] if action else []
 
 
 def difference(measure, i, rig, meshes, depsgraph):
@@ -556,7 +602,7 @@ def difference(measure, i, rig, meshes, depsgraph):
         pairs += [(at(bone, 'head'), measure.heads[i][part]), (at(bone, 'tail'), measure.tails[i][part])]
     if measure.low[i] is None or not meshes:     # no lowest point to compare (not measured, or no body): only the joints are compared
         return max((a - b).length for a, b in pairs), 0.0
-    return max((a - b).length for a, b in pairs), abs(min(lowest(o, depsgraph) for o in meshes) - measure.low[i])
+    return max((a - b).length for a, b in pairs), abs(geometry.lowest_of(meshes, depsgraph) - measure.low[i])
 
 
 def holds(person, scene):
@@ -568,12 +614,30 @@ def holds(person, scene):
 
 
 def remove(objects):
-    """Take objects out of the working copy; start.blend still holds them"""
+    """Take objects out of the working copy; start.blend still holds them. Their own meshes, armatures and actions go too when nothing
+    else uses them; other data of the file stays (a preview's copy of an action is not theirs)"""
+    own = []
     for o in objects:
+        ad = o.animation_data
+        own += [x for x in (o.data, ad.action if ad else None) if x is not None]
         bpy.data.objects.remove(o, do_unlink=True)
-    for kind in (bpy.data.meshes, bpy.data.armatures, bpy.data.actions):
-        for block in [b for b in kind if b.users == 0]:
-            kind.remove(block)
+    _drop_unused(own)
+
+
+def _drop_unused(blocks):
+    """Remove the meshes, armatures and actions among blocks that nothing uses any more"""
+    for block in dict.fromkeys(blocks):
+        try:
+            if block.users:
+                continue
+        except ReferenceError:              # already gone
+            continue
+        if isinstance(block, bpy.types.Mesh):
+            bpy.data.meshes.remove(block)
+        elif isinstance(block, bpy.types.Armature):
+            bpy.data.armatures.remove(block)
+        elif isinstance(block, bpy.types.Action):
+            bpy.data.actions.remove(block)
 
 
 def keep_original(person, scene):
@@ -595,6 +659,22 @@ def keep_original(person, scene):
     for part, o in person.parts.items():
         o.name = f'{name}_{part}'
     return name
+
+
+def _undo(kinds, there, renamed):
+    """Remove what was made since `there` was taken, and give renamed objects their names back"""
+    try:
+        if bpy.context.object and bpy.context.object.mode != 'OBJECT':
+            bpy.ops.object.mode_set(mode='OBJECT')
+    except RuntimeError:
+        pass
+    for o in [o for o in bpy.data.objects if o not in there[0]]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    for kind, was in zip(kinds[1:], there[1:]):
+        for block in [b for b in kind if b not in was and not b.users]:
+            kind.remove(block)
+    for o, name in reversed(renamed):
+        o.name = name
 
 
 def prepare_people(doc, scene, only=None):
@@ -634,40 +714,61 @@ def prepare_people(doc, scene, only=None):
             scene.frame_set(frames[0])
             return answer
     # a person kept by an earlier version already has its 人物_X name, which its description is linked to: the copy takes that name,
-    # and the original steps aside until it is removed
-    wanted = []
-    for p in todo:
-        if p.root is not None and NAME.match(p.root.name) and p.root.name == p.name:
-            for o in {p.root, *p.objects}:
-                if o.name.startswith(p.name):
-                    o.name = o.name + ' (original)'
-            wanted.append(p.name)
-        else:
-            wanted.append(None)
-    copies = []
-    for m, name in zip(measures, wanted):
-        m.finish()
-        if name is None:
-            name = free_name(scene, avoid={n for n in wanted if n})
-        copies.append(build(m, scene, name))
-    for again in range(REFINE):
-        worst = [(0, frames[0]) for _ in copies]
-        off, stray = [[0, 0] for _ in copies], [set() for _ in copies]
-        for i, frame in enumerate(frames):
-            scene.frame_set(frame)
-            depsgraph = bpy.context.evaluated_depsgraph_get()
-            for k, (m, (_, rig, meshes, _)) in enumerate(zip(measures, copies)):
-                gap = difference(m, i, rig, meshes, depsgraph)
-                worst[k] = max(worst[k], (max(gap), frame))
-                off[k] = [max(a, b) for a, b in zip(off[k], gap)]
-                if max(gap) > NEAR * 1.5:
-                    stray[k].add(i)
-            yield len(frames) + i, total
-        more = [rows - poses.saved for rows, (_, _, _, poses) in zip(stray, copies)]
-        if again == REFINE - 1 or not any(more):
-            break
-        for rows, (_, _, _, poses) in zip(more, copies):
-            poses.add(rows)
+    # and the original steps aside until it is removed. When the work stops half-way (an error, or Cancel), the names come back and the
+    # half-made copies go: the file is as it was
+    kinds = (bpy.data.objects, bpy.data.meshes, bpy.data.armatures, bpy.data.actions)
+    there = [set(kind) for kind in kinds]
+    renamed = []
+    try:
+        wanted = []
+        for p in todo:
+            if p.root is not None and NAME.match(p.root.name) and p.root.name == p.name:
+                for o in {p.root, *p.objects}:
+                    if o.name.startswith(p.name):
+                        renamed.append((o, o.name))
+                        o.name = o.name + ' (original)'
+                wanted.append(p.name)
+            else:
+                wanted.append(None)
+        copies = []
+        for m, name in zip(measures, wanted):
+            m.finish()
+            if name is None:
+                name = free_name(scene, avoid={n for n in wanted if n})
+            copies.append(build(m, scene, name))
+        # how far each copy is off on each frame. A pose added later changes only the frames between the poses on either side of it, so
+        # only those are measured again
+        gaps = [{} for _ in copies]
+        dirty = [set(range(len(frames))) for _ in copies]
+        for again in range(REFINE):
+            for i, frame in enumerate(frames):
+                who = [k for k in range(len(copies)) if i in dirty[k]]
+                if who:
+                    scene.frame_set(frame)
+                    depsgraph = bpy.context.evaluated_depsgraph_get()
+                    for k in who:
+                        _, rig, meshes, _ = copies[k]
+                        gaps[k][i] = difference(measures[k], i, rig, meshes, depsgraph)
+                yield len(frames) + i, total
+            worst = [max(((max(g[i]), frames[i]) for i in range(len(frames))), default=(0, frames[0])) for g in gaps]
+            worst = [max((0, frames[0]), w) for w in worst]
+            off = [[max([0, *(g[i][n] for i in range(len(frames)))]) for n in (0, 1)] for g in gaps]
+            stray = [{i for i in range(len(frames)) if max(g[i]) > NEAR * 1.5} for g in gaps]
+            more = [rows - poses.saved for rows, (_, _, _, poses) in zip(stray, copies)]
+            if again == REFINE - 1 or not any(more):
+                break
+            for k, (rows, (_, _, _, poses)) in enumerate(zip(more, copies)):
+                keys = sorted(poses.saved)
+                dirty[k] = set()
+                for row in rows:
+                    before = max((x for x in keys if x < row), default=0)
+                    after = min((x for x in keys if x > row), default=len(frames) - 1)
+                    dirty[k] |= set(range(before + 1, after))
+                poses.add(rows)
+    except BaseException:
+        _undo(kinds, there, renamed)
+        scene.frame_set(frames[0])
+        raise
     for p, (root, rig, meshes, poses), (far, low), (_, peak) in zip(todo, copies, off, worst):
         # always the copy, so that every person can be posed; one that strays more than KEEP from the original says so
         # ('far' in the state): the original stays in before-preparation.blend

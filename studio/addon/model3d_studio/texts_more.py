@@ -1,5 +1,5 @@
 """The words of the problem cards' lists, the Finish step and the safety notes: (Chinese, English).
-Merged last into texts.TEXTS, so a key that is also in texts.py or texts_work.py is the one below (marked "was:" where it is a new wording)."""
+Merged into texts.TEXTS with the others; a key may be in one table only (texts.py raises on a duplicate). "was:" marks a new wording."""
 
 TEXTS = {
     # ---- one name for each of the two checks, on every screen (was: Check my work / Quick check) ----

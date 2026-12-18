@@ -10,6 +10,7 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import threading
 import time
 import traceback
@@ -28,7 +29,7 @@ from .packcheck import Cancelled, Stop, Tools, new_folder, remove_folder
 PRACTICE = 'ppractice0_t001-1'
 AUTOSAVE = 60                  # seconds
 VIDEO = 'M3DS original'        # the original behind the camera; never saved in the work file
-STAGES = {'help': ('help',), 'update': ('update',), 'open': ('files', 'video', 'people'), 'check': ('copy', 'pack', 'render', 'check', 'deliver'), 'quick': ('export', 'measure'), 'fix': ('fix',)}
+STAGES = {'help': ('help',), 'update': ('update',), 'open': ('files', 'video', 'people'), 'check': ('copy', 'pack', 'render', 'check', 'deliver'), 'quick': ('export', 'measure'), 'fix': ('fix',), 'look': ('look',)}
 WRONG = ('工具出错了，这一步没有完成。请再试一次。', 'Something went wrong in the tool, so this step did not finish. Try again.')
 
 bundle = Bundle(Path(__file__).resolve().parents[3])
@@ -45,17 +46,20 @@ _operator = None               # the last operator Blender ran, to tell input in
 
 
 class Task:
-    """Slow work: todo(tell, cancelled) in a thread, then then(result) in Blender, at once or as a generator step by step; fail(Stop) else"""
+    """Slow work: todo(tell, cancelled) in a thread, then then(result) in Blender, at once or as a generator step by step; fail(Stop) else.
+    The thread only tells how far it is (tell); _tick alone puts that on the screen (progress), so the two never write over each other"""
 
-    def __init__(self, kind, todo, then, fail=None):
+    def __init__(self, kind, todo, then, fail=None, start=True):
         self.ident = uuid.uuid4().hex
         self.shot = job
         self.kind, self.then, self.fail = kind, then, fail or say
         self.stop, self.began, self.generator = threading.Event(), time.monotonic(), None
         self.result = self.error = None
+        self.lock, self.told, self.stage, self.render_at = threading.Lock(), None, '', None
         self.thread = threading.Thread(target=self._run, args=(todo,), daemon=True)
         model.now.progress = {'id': self.ident, 'kind': kind, 'stage': '', 'n': 1, 'of': len(STAGES.get(kind, '1')), 'done': 0, 'total': 0, 'seconds': 0}
-        self.thread.start()
+        if start:
+            self.thread.start()
 
     def _run(self, todo):
         try:
@@ -66,15 +70,25 @@ class Task:
             self.error = Stop(*WRONG, f'{type(exc).__name__}: {exc}{where(exc)}')
 
     def tell(self, stage, done=0, total=0):
-        names = STAGES.get(self.kind, ())
-        p = model.now.progress
-        if p is not None and p.get('id') == self.ident:
-            if stage == 'render' and p['stage'] != stage:
+        """How far the work is: from the thread, or from Blender (a fix). Only kept here; progress() shows it"""
+        with self.lock:
+            if stage == 'render' and self.stage != 'render':
                 self.render_at = time.monotonic()
-            if stage == 'render' and done >= 5 and total > done:
-                p = dict(p, eta=round((time.monotonic() - self.render_at) * (total - done) / done))
-            n = names.index(stage) + 1 if stage in names else len(names) or 1
-            model.now.progress = {**p, 'stage': stage, 'n': n, 'done': done, 'total': total}
+            self.stage, self.told = stage, (stage, done, total)
+
+    def progress(self, p):
+        """The progress to show, from p, the one shown now: the step told last, the time passed, and the time left of a render"""
+        with self.lock:
+            told, render_at = self.told, self.render_at
+        p = {**p, 'seconds': int(time.monotonic() - self.began)}
+        if told is not None:
+            stage, done, total = told
+            names = STAGES.get(self.kind, ())
+            p.pop('eta', None)
+            if stage == 'render' and done >= 5 and total > done and render_at is not None:
+                p['eta'] = round((time.monotonic() - render_at) * (total - done) / done)
+            p.update(stage=stage, n=names.index(stage) + 1 if stage in names else len(names) or 1, done=done, total=total)
+        return p
 
     def step(self):
         """Go on in Blender. False when all is done"""
@@ -96,15 +110,21 @@ class Task:
 
 
 def _begin(*args):
+    """Start a task. One at a time: while one runs the tasker is told to wait, and False is returned"""
     global _task
-    if _task is None:
-        if getattr(model.now, 'edit_clock', None):
-            key, _, seconds, count = model.now.edit_clock
-            model.now.edit_clock = key, None, seconds, count
-        _task = Task(*args)
+    if _task is not None:
+        if not _stepping[0]:              # a press while one runs; from the end of a task (its then) nothing is said, as before
+            say(Stop(*texts.TEXTS['busy_wait']))
+        return False
+    if model.now.edit_clock:
+        key, _, seconds, count = model.now.edit_clock
+        model.now.edit_clock = key, None, seconds, count
+    _task = Task(*args)
+    return True
 
 
 begin = _begin
+_stepping = [False]            # True while a task's Blender part runs (Task.step)
 
 
 def working():
@@ -115,7 +135,7 @@ def can_change():
     """Shared gate for Studio navigation, preview, checks and keyboard saves."""
     m = model.now
     return not (working() or m.progress is not None or m.preview or m.peek or
-                getattr(m, 'inspecting', False) or m.placing or m.holding)
+                m.inspecting or m.placing or m.holding or m.restart)
 
 
 def before_switch():
@@ -125,10 +145,13 @@ def before_switch():
     return not job or (keep_names() and (not (bpy.data.is_dirty or model.now.unsaved) or save()))
 
 
-def tell_progress(done, total):
-    """From a fix at work in Blender"""
+def tell_progress(done, total, stage='fix'):
+    """From a task's part in Blender (a fix, the poses looked at)"""
     if _task:
-        _task.tell('fix', done, total)
+        _task.tell(stage, done, total)
+
+
+_tick_error = ['', 0]               # the last error of _tick, and how often it came again
 
 
 def _tick():
@@ -137,8 +160,16 @@ def _tick():
     global _task
     try:
         return _tick_once()
-    except Exception:                       # noqa: BLE001 - the timer has to live on
-        traceback.print_exc()
+    except Exception as exc:                # noqa: BLE001 - the timer has to live on
+        last = traceback.extract_tb(exc.__traceback__)[-1:]
+        sign = type(exc).__name__, str(exc), [(f.filename, f.lineno) for f in last]
+        if sign != _tick_error[0]:          # printed once; the same error again is only counted (it would come twice a second)
+            _tick_error[:] = [sign, 0]
+            traceback.print_exc()
+        else:
+            _tick_error[1] += 1
+            if _tick_error[1] in (10, 100) or _tick_error[1] % 1000 == 0:
+                print(f'Studio: the same error again ({_tick_error[1]} times)')
         if _task is not None and not _task.thread.is_alive():
             _task, model.now.progress = None, None     # the task cannot end by itself any more: let the tasker go on
         with contextlib.suppress(Exception):
@@ -160,20 +191,25 @@ def _tick_once():
         if job and (model.now.quick or model.now.result) and not model.now.preview:
             old = model.now.stale
             with contextlib.suppress(OSError):
-                _update_stale()
+                _update_stale(cached=True)
             if old != model.now.stale:
                 refresh()
                 redraw()
         if job and bpy.data.is_dirty and time.monotonic() - _saved_at > AUTOSAVE and not _busy():
             save()
+        if job and _owns(job) and _take_mark_request(job):      # asked by the desktop app while the shot is open here
+            _read_upload_state(model.now)
+            refresh()
+            redraw()
         return .5
     p = model.now.progress
-    if p is not None:
-        model.now.progress = {**p, 'seconds': int(time.monotonic() - task.began)}
+    if p is not None and p.get('id') == task.ident:
+        model.now.progress = task.progress(p)
     redraw()
     if task.thread.is_alive():
         return .2
     error = None
+    _stepping[0] = True
     try:
         if task.step():
             return .02
@@ -182,13 +218,28 @@ def _tick_once():
     except Exception as exc:
         traceback.print_exc()
         error = Stop(*WRONG, f'{type(exc).__name__}: {exc}{where(exc)}')
+    finally:
+        _stepping[0] = False
     _task, model.now.progress = None, None
+    if job is None:
+        with contextlib.suppress(Exception):
+            _lease.release()           # the shot was left while the task ran (another file was opened): let go of it now
     if error:
-        if task.generator is not None:
-            task.generator.close()
-        task.fail(error)
+        _failed(task, error)
     redraw()
     return .2
+
+
+def _failed(task, error):
+    """The task's own fail handler; when that raises too, the first error is still shown, not lost"""
+    if task.generator is not None:
+        with contextlib.suppress(Exception):
+            task.generator.close()
+    try:
+        task.fail(error)
+    except Exception:                      # noqa: BLE001 - the original error is what the tasker must see
+        traceback.print_exc()
+        say(error)
 
 
 def where(exc):
@@ -202,8 +253,8 @@ def _busy():
     m = model.now
     if m.preview or m.holding:
         return True
-    window = bpy.context.window_manager.windows[0]
-    return window.screen.is_animation_playing or len(window.modal_operators) > 0
+    window = look.main_window()
+    return window is not None and (window.screen.is_animation_playing or len(window.modal_operators) > 0)
 
 
 def cancel():
@@ -225,6 +276,16 @@ def say(stop):
     """Show why something did not work, in the panel"""
     model.now.trouble = None if isinstance(stop, Cancelled) else {'text': [stop.zh, stop.en], 'details': stop.details}
     redraw()
+
+
+def open_file(path):
+    """A file or folder in Windows' own program for it; a failure is said in the panel, not shown as Python's error"""
+    try:
+        os.startfile(path)
+        return True
+    except OSError as exc:
+        say(Stop(*texts.TEXTS['cannot_open_file'], f'{path}: {exc}'))
+        return False
 
 
 # ---------- Help ----------
@@ -254,7 +315,7 @@ def look_for_updates():
 def open_guide():
     page = bundle.app / 'guide' / f'guide-{texts.language}.html'
     if page.is_file():
-        os.startfile(page)
+        open_file(page)
     else:
         say(Stop('找不到使用指南，工具文件夹不完整。请重新复制整个文件夹。', 'The guide is missing; the tool folder is not complete. Copy the whole folder again.', str(page)))
 
@@ -273,8 +334,9 @@ def make_help_file(video=False, blend=False):
 
 def show_help_folder():
     folder = bundle.root / 'help'
-    folder.mkdir(exist_ok=True)
-    os.startfile(folder)
+    with contextlib.suppress(OSError):
+        folder.mkdir(exist_ok=True)
+    open_file(folder)
 
 
 def install_update():
@@ -286,10 +348,36 @@ def install_update():
         look_for_updates()
         return
 
-    def then(version):
-        m.restart = version
+    _begin('update', lambda tell, cancelled: update.install(bundle, found), _must_restart)
+
+
+def _must_restart(version):
+    """Studio's files changed under the code that runs: nothing more is done (can_change is False) until it starts again"""
+    m = model.now
+    m.restart = version
+    m.help = True
+    with contextlib.suppress(Exception):
         look_for_updates()
-    _begin('update', lambda tell, cancelled: update.install(bundle, found), then)
+
+
+def restart_now():
+    """Save, start Studio again a moment later (Start Model3D.bat, as the desktop app does) and close this one"""
+    m = model.now
+    if job and not m.peek and not m.inspecting:
+        if m.preview:
+            with contextlib.suppress(Exception):
+                m.preview.finish(False)
+            m.preview = None
+        keep_names()
+        if (bpy.data.is_dirty or m.unsaved) and not save():
+            return
+    start = bundle.root / 'Start Model3D.bat'
+    if start.is_file():
+        with contextlib.suppress(OSError):
+            # a little later, so that this Blender has let go of the shot and its files before the new one starts
+            subprocess.Popen(f'cmd /d /c "ping -n 4 127.0.0.1 >nul & call "{start}""', cwd=str(bundle.root), close_fds=True,
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'DETACHED_PROCESS', 0))
+    bpy.ops.wm.quit_blender()
 
 
 def go_back():
@@ -297,16 +385,25 @@ def go_back():
     if job and not save():
         return
 
-    def then(version):
-        m.restart = version
-        look_for_updates()
-    _begin('update', lambda tell, cancelled: update.go_back(bundle), then)
+    _begin('update', lambda tell, cancelled: update.go_back(bundle), _must_restart)
 
 
 # ---------- What the tool remembers about itself ----------
 
+_settings = [None, {}]          # (size and time of studio.json, what it holds): the panels ask on every redraw
+
+
 def settings():
-    return jobs.read_json(bundle.settings / 'studio.json', {})
+    """Studio's own settings (studio.json); read again only when the file changed"""
+    path = bundle.settings / 'studio.json'
+    try:
+        info = path.stat()
+        seen = info.st_size, info.st_mtime_ns
+    except OSError:
+        seen = None
+    if seen is None or seen != _settings[0]:
+        _settings[:] = [seen, jobs.read_json(path, {})]
+    return dict(_settings[1])
 
 
 def keep(**changes):
@@ -323,17 +420,54 @@ def use_language(language=None):
 
 # ---------- 1 Choose ----------
 
-def start():
-    """Test the folder, clear what a crash left, list the shots"""
+def this_pc():
+    """A short sign of this PC (a digest of its name): the settings and help files never hold the name itself"""
+    return hashlib.sha256(os.environ.get('COMPUTERNAME', '').encode('utf-8')).hexdigest()[:12]
+
+
+def alive(pid):
+    """Is a process of this number running"""
+    if pid == os.getpid():
+        return True
+    if os.name != 'nt':
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    import ctypes
+    kernel = ctypes.windll.kernel32
+    handle = kernel.OpenProcess(0x1000, False, pid)        # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ctypes.GetLastError() == 5                  # access denied: it is there
+    try:
+        code = ctypes.c_ulong()
+        return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259     # STILL_ACTIVE
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def clear_practice(folder):
+    """Practice copies of Studios that are no longer running (settings/practice/<process>): each is a whole shot"""
+    for p in (folder.iterdir() if folder.is_dir() else ()):
+        if p.is_dir() and p.name.isdigit() and not alive(int(p.name)):
+            shutil.rmtree(p, ignore_errors=True)
+
+
+def start(full=False):
+    """Test the folder, clear what a crash left, list the shots. full: hash every tool file again (after the tool was found unfit:
+    the tasker may have put files back), not only those not hashed at an earlier start"""
     m = model.now
     m.first = not settings().get('practised')
     _load(None)
 
     def todo(tell, cancelled):
+        with contextlib.suppress(OSError):
+            clear_practice(bundle.settings / 'practice')
         # the graphics card is slow to test: once for each PC and version of the tool. Every full check renders anyway
-        here = f"{os.environ.get('COMPUTERNAME', '')} {bundle.version.get('tool')} {bundle.version.get('blender')}"
+        here = f"{this_pc()} {bundle.version.get('tool')} {bundle.version.get('blender')}"
         done = settings().get('rendered') == here
-        bad = [r for r in selftest.run(bundle, [k for k in selftest.CHECKS if not (done and k == 'render')]) if not r['ok']]
+        bad = [r for r in selftest.run(bundle, [k for k in selftest.CHECKS if not (done and k == 'render')], full=full) if not r['ok']]
         if not bad and not done:
             keep(rendered=here)
         return bad, [] if bad else checks.recover(bundle), ([], []) if bad else jobs.load_all(bundle.jobs)
@@ -350,7 +484,7 @@ def start():
 
 def look_again():
     if model.now.unfit:
-        return start()
+        return start(full=True)
     _begin('list', lambda tell, cancelled: jobs.load_all(bundle.jobs), _list)
 
 
@@ -376,6 +510,7 @@ def _list(found):
     m.shot = next((i for i, s in enumerate(m.shots) if s.name == chosen), 0)
     m.uploads = upload.waiting(bundle, [s.job for s in m.shots if s.job and s.status == jobs.READY], soon=True)
     m.drives = upload.drives()
+    _read_upload_state(m)
     m.incoming = [jobs.Job(p) for p in bundle.jobs.glob('.incoming/*/*') if p.is_dir() and jobs.NAME_RE.fullmatch(p.name) and jobs.inside(bundle.jobs, p)]
 
 
@@ -388,10 +523,30 @@ def refresh():
     if bundle:
         m.uploads = upload.waiting(bundle, [s.job for s in m.shots if s.job and s.status == jobs.READY], soon=True)
         m.drives = upload.drives()
+        _read_upload_state(m)
+
+
+def _read_upload_state(m):
+    """When each passed shot's ZIP was handed in: read here, when the list is, so that drawing the list reads no files"""
+    state = {}
+    for s in m.shots:
+        if s.job and s.status == jobs.READY:
+            with contextlib.suppress(OSError):
+                state[s.job.package] = upload.uploaded(bundle, s.job, soon=True)
+    m.upload_state = state
 
 
 def _upload_job(package):
     return next((s.job for s in model.now.shots if s.job and s.job.package == package), None)
+
+
+def _take_mark_request(j):
+    """The desktop app's "mark as uploaded" for a shot this Studio holds (only a file check when there is none). True when written"""
+    try:
+        return upload.take_mark_request(bundle, j)
+    except (OSError, Stop) as error:
+        print('Studio: the mark asked by the desktop app was not written:', error)
+        return False
 
 
 def _owns(shot):
@@ -467,8 +622,8 @@ def _handed():
 def upload_action(what, package):
     """show: the ZIP in Explorer; copy: on the clipboard; done / undo: marked as handed in or not"""
     m = model.now
-    job = _upload_job(package)
-    path = upload.finished_zip(bundle, job, verify=True) if job and not _pending_edit(job) else None
+    shot = _upload_job(package)
+    path = upload.finished_zip(bundle, shot, verify=True) if shot and not _pending_edit(shot) else None
     if what in ('show', 'copy', 'done') and not path:
         m.copied_zip = ''
         say(Stop('文件已更改或不存在，请重新检查。', 'The shot or ZIP changed or is missing. Run the full check again.'))
@@ -479,10 +634,10 @@ def upload_action(what, package):
         m.copied_zip = path.name if upload.copy(path) else ''
         if not m.copied_zip:
             upload.show(path)
-    elif what in ('done', 'undo') and job:
+    elif what in ('done', 'undo') and shot:
         try:
-            with contextlib.nullcontext() if _owns(job) else storage.writer(job):
-                upload.mark(bundle, job, what == 'done')
+            with contextlib.nullcontext() if _owns(shot) else storage.writer(shot):
+                upload.mark(bundle, shot, what == 'done')
         except Stop as exc:
             return say(exc)
         except OSError as exc:
@@ -493,8 +648,10 @@ def upload_action(what, package):
 
 def show_marks():
     """The reviewer's marked pictures, in Windows' own viewer"""
-    for p in model.now.current.job.marks[:6]:
-        os.startfile(p)
+    shot = model.now.current
+    for p in (shot.job.marks[:6] if shot and shot.job else ()):
+        if not open_file(p):
+            break
 
 
 def show_finished():
@@ -519,10 +676,14 @@ def practise():
 
 
 def _first_practice():
-    if _task is not None:
-        return .3
-    if model.now.first and not job and not _open_wanted[0]:
-        practise()
+    try:
+        if _task is not None:
+            return .3
+        if model.now.first and not job and not _open_wanted[0]:
+            practise()
+    except Exception as exc:                # noqa: BLE001 - a one-time timer that raises would leave nothing said
+        traceback.print_exc()
+        say(Stop(*WRONG, f'{type(exc).__name__}: {exc}{where(exc)}'))
     return None
 
 
@@ -576,6 +737,7 @@ def _open(find_job):
     _lease.release()
     job, model.now.trouble = None, None
     model.now.peek = ''
+    model.now.reset_shot()          # nothing of the last shot stays on screen while the next one opens
 
     def todo(tell, cancelled):
         tell('files')
@@ -583,12 +745,31 @@ def _open(find_job):
         if j.problem:
             raise j.problem
         _lease.acquire(j)
-        if not j.problem and not j.blend.exists():
+        _take_mark_request(j)          # the desktop app may have asked to mark the ZIP as uploaded while no Studio held the shot
+        if not j.blend.exists():
             checks.check_series(bundle, j.start)      # before it is copied, so that a corrected starter file can still take its place
         checks.check_series(bundle, j.open_copy())
+        keep_before_preparation(j)
         tell('video')
         return j, video_facts(j, cancelled)
     _begin('open', todo, _prepare, _not_opened)
+
+
+def keep_before_preparation(j):
+    """The work file as it came, before Studio prepares its people (desk: "the original"): copied whole, beside the window"""
+    before = j.work_dir / 'before-preparation.blend'
+    if j.state.get('people') is not None or before.exists():
+        return
+    part = before.with_suffix('.part')
+    try:
+        shutil.copyfile(j.blend, part)
+        if part.stat().st_size != j.blend.stat().st_size:
+            raise OSError(f'{part.name}: copied {part.stat().st_size} of {j.blend.stat().st_size} bytes')
+        part.replace(before)
+    except OSError as exc:
+        with contextlib.suppress(OSError):
+            part.unlink()
+        raise Stop('没有复制成功。请检查磁盘空间。', 'The work file could not be copied. Check the free disk space.', str(exc)) from None
 
 
 def _not_opened(stop):
@@ -627,7 +808,7 @@ def fit(scene, video):
         if getattr(r, k) != v:
             setattr(r, k, v)
             changed = True
-    end = scene.frame_start + video['frames'] - 1
+    end = scene.frame_start + max(1, video['frames']) - 1         # a video of 0 frames still gives a shot of one
     if scene.frame_end != end:
         scene.frame_end, changed = end, True
     cameras = [o for o in scene.objects if o.type == 'CAMERA']
@@ -666,8 +847,6 @@ def _prepare(result):
     if had != video['frames'] and 'length' not in j.state:
         j.save_state(length=[had, video['frames']])       # the movement may not fit the video: the tasker is told
     known = j.state.get('people')
-    if known is None and not (j.work_dir / 'before-preparation.blend').exists():
-        shutil.copyfile(j.blend, j.work_dir / 'before-preparation.blend')
     if known is None or any(p['object'] not in bpy.data.objects for p in known):
         work = people.prepare_people(people.scenedoc(bundle), scene)
         while True:
@@ -741,7 +920,7 @@ def _default_names(m, scene):
     if not names or len(set(n.casefold() for n in names)) != len(names) or taken & {n.casefold() for n in names}:
         names, numbered = [], True    # no colour, or two the same: "person 1", "person 2" by their place in the list, so that nobody is asked
         for p in todo:
-            name = f'person {m.people.index(p) + 1}'
+            name = texts.t('person_default', n=m.people.index(p) + 1)
             while name.casefold() in taken:
                 name += ' (2)'
             taken.add(name.casefold())
@@ -756,6 +935,7 @@ def _opened(known, fresh=False):
     """Fill the Prepare screen from the open file"""
     global _saved_at
     m, scene = model.now, bpy.context.scene
+    m.reset_shot()
     links = job.state.get('links') or {}
     m.people = [model.Person(p['object'], str(links.get(p['object'], '')), p['kind']) for p in known]
     m.known = {p.object: p for p in m.people}
@@ -773,6 +953,7 @@ def _opened(known, fresh=False):
     m.saved = datetime.datetime.fromtimestamp(job.blend.stat().st_mtime).strftime('%H:%M')
     last_result()
     from . import desk, work
+    work.opened()
     desk.opened(known)
     work.warm(job)                                  # the video's digest, read beside the window for the pose comparison
     show_video()
@@ -792,7 +973,7 @@ def _skip_identify(m):
     global _landing
     if m.practice or m.peek or _landing is not None or not m.people or not m.all_named():
         return
-    if {'no_people', 'no_camera', 'no_floor', 'kept'} & set(m.lacks) or getattr(m, 'unknown_people', []):
+    if {'no_people', 'no_camera', 'no_floor', 'kept'} & set(m.lacks) or m.unknown_people:
         return
     _landing = {'package': job.package, 'card': None, 'frame': None, 'since': time.monotonic(), 'began': False}
     _land_soon()
@@ -812,8 +993,28 @@ def ask(i):
         bpy.context.scene.frame_set(person.frame)
 
 
+_seen = {}                     # seen_best's answers: (shot, its work file, person, omit, frames) -> frame
+
+
 def seen_best(root, omit=None):
-    """The frame, of a dozen looked at, where most of the person is in the picture"""
+    """The frame, of a dozen looked at, where most of the person is in the picture. Each answer is kept while the work file is
+    the same: a dozen frames per person is slow on a heavy scene"""
+    scene = bpy.context.scene
+    try:
+        key = (str(job.folder), job.blend.stat().st_mtime_ns, root.name, omit, scene.frame_start, scene.frame_end) if job and root else None
+    except OSError:
+        key = None
+    if key is not None and key in _seen:
+        return _seen[key]
+    found = _seen_best(root, omit)
+    if key is not None:
+        if len(_seen) > 200:
+            _seen.clear()
+        _seen[key] = found
+    return found
+
+
+def _seen_best(root, omit=None):
     scene = bpy.context.scene
     start, end = scene.frame_start, scene.frame_end
     best = (0, start)
@@ -863,8 +1064,10 @@ def show_video():
     camera = bpy.context.scene.camera
     if not (job and camera and camera.type == 'CAMERA') or any(b.image and b.image.name.startswith(VIDEO) for b in camera.data.background_images):
         return
-    image = bpy.data.images.load(str(job.video))
-    image.name = VIDEO
+    image = next((i for i in bpy.data.images if i.name == VIDEO and _same_file(i.filepath, job.video)), None)    # kept over a save
+    if image is None:
+        image = bpy.data.images.load(str(job.video))
+        image.name = VIDEO
     back = camera.data.background_images.new()
     back.image, back.display_depth, back.frame_method = image, 'FRONT', 'FIT'
     back.image_user.frame_duration, back.image_user.frame_start = facts['frames'], bpy.context.scene.frame_start
@@ -873,12 +1076,23 @@ def show_video():
     look.link_video()
 
 
-def hide_video():
+def _same_file(path, other):
+    with contextlib.suppress(OSError, ValueError, TypeError):
+        return os.path.normcase(os.path.abspath(bpy.path.abspath(path))) == os.path.normcase(os.path.abspath(other))
+    return False
+
+
+def hide_video(keep=False):
+    """Take the original out from behind the camera. keep: the loaded video stays in memory, unused, so that it need not be read
+    again after a save; an unused picture is not written into the file. When something still uses it, it goes all the same"""
     for camera in bpy.data.cameras:
         for back in [b for b in camera.background_images if b.image and b.image.name.startswith(VIDEO)]:
             camera.background_images.remove(back)
+    if keep:
+        look.unlink_video()
     for image in [i for i in bpy.data.images if i.name.startswith(VIDEO)]:
-        bpy.data.images.remove(image)
+        if not keep or image.users or image.use_fake_user:
+            bpy.data.images.remove(image)
 
 
 # ---------- Saving ----------
@@ -886,7 +1100,7 @@ def hide_video():
 def save(*, snapshot=True):
     """Write the work file. Blender writes beside it first, so a crash in between loses nothing"""
     global _saved_at
-    if not job or model.now.peek or getattr(model.now, 'inspecting', False) or model.now.preview or not keep_names():
+    if not job or model.now.peek or model.now.inspecting or model.now.preview or not keep_names():
         return False
     _saved_at = time.monotonic()
     if not (bpy.data.is_dirty or model.now.unsaved) and _is_work_file():
@@ -895,15 +1109,18 @@ def save(*, snapshot=True):
     try:
         if 'FINISHED' not in bpy.ops.wm.save_mainfile(filepath=str(job.blend)):
             raise RuntimeError('Save cancelled')
-        _update_stale()
-        if snapshot:
-            versions.keep_soon(job)                  # the copy is made beside the window; a full disk only loses the copy
-        return True
     except RuntimeError as exc:
         show_video()
         model.now.unsaved = True
         say(Stop('没有保存成功。请检查磁盘空间，再按 Ctrl+S。', 'The work could not be saved. Check the free disk space, then press Ctrl+S.', str(exc)))
         return False
+    try:
+        _update_stale()
+        if snapshot:
+            versions.keep_soon(job)                  # the copy is made beside the window; a full disk only loses the copy
+    except OSError as exc:                           # the work is in the file; only what is kept about it was not written
+        say(Stop('作品已保存，但检查记录没有更新。请检查磁盘空间。', 'The work is saved, but its records could not be updated. Check the free disk space.', str(exc)))
+    return True
 
 
 def _is_work_file():
@@ -961,11 +1178,30 @@ def _content():
         return None
 
 
+_copying = [False]             # save_copy() runs: the handlers leave the work file's records alone
+
+
+def save_copy(path):
+    """The work as it is in Blender now, into another file (without the original behind the camera). The work file, its records and
+    the saved time are left as they are. False when it could not be written"""
+    _copying[0] = True
+    hide_video(keep=True)
+    try:
+        return 'FINISHED' in bpy.ops.wm.save_as_mainfile(filepath=str(path), copy=True, check_existing=False)
+    except RuntimeError:
+        return False
+    finally:
+        _copying[0] = False
+        show_video()
+
+
 @persistent
 def _before_save(*_):
     global _same
+    if _copying[0]:
+        return
     versions.wait()                         # a version still being copied holds the file open, and Windows would refuse to replace it
-    hide_video()
+    hide_video(keep=True)
     _same = None
     if job and not model.now.practice and _is_work_file():
         with contextlib.suppress(Exception):
@@ -979,13 +1215,15 @@ def _before_save(*_):
 @persistent
 def _after_save(*_):
     global _saved_at
-    if job and (model.now.preview or getattr(model.now, 'inspecting', False)):
+    if _copying[0]:
+        return
+    if job and (model.now.preview or model.now.inspecting):
+        if model.now.preview:
+            model.now.preview.saved = True       # the file now holds what may still be thrown away (preview_drop makes an Undo step)
         show_video()
         return
     if job:
         _saved_at, model.now.saved, model.now.unsaved = time.monotonic(), time.strftime('%H:%M'), False
-        if model.now.preview:
-            model.now.preview.saved = True       # the file now holds what may still be thrown away
         _keep_content()
         _update_stale()
         if not model.now.practice:
@@ -1017,9 +1255,13 @@ def _keep_content():
 def _after_undo(*_):
     from . import work
     p = model.now.preview
-    if p is not None:                       # undone or redone past a shown fix (Ctrl+Z and Ctrl+Shift+Z drop it first): let go of its files
-        with contextlib.suppress(Exception):
-            p.unlock()
+    if p is not None:                       # undone or redone past a shown fix (Ctrl+Z and Ctrl+Shift+Z drop it first): finished as not kept
+        try:                                # while what it holds is still there; its files are let go of either way
+            p.finish(False)
+        except Exception:                   # noqa: BLE001 - after an undo its objects may be gone
+            with contextlib.suppress(Exception):
+                p.unlock()
+        model.now.play_range = None
     model.now.preview = None
     work.sync_people()
     show_video()
@@ -1030,14 +1272,19 @@ def _after_load(*_):
     """Someone opened another file in Advanced: the tool must not save that over the shot"""
     global job
     if not _opening and job:
-        model.now.preview = None
-        model.now.inspecting = False
+        m = model.now
+        if m.preview is not None:
+            with contextlib.suppress(Exception):
+                m.preview.unlock()
         if _task:
-            _task.stop.set()
-        if not _task:
+            _task.stop.set()            # the lease goes when it has ended (_tick)
+        else:
             _lease.release()
         job = None
-        model.now.step, model.now.reached = 1, 1
+        m.reset_shot()                  # no cards or people of the shot that is not open any more
+        m.step, m.reached, m.practice = 1, 1, False
+        with contextlib.suppress(Exception):
+            refresh()
 
 
 # ---------- 4 Check ----------
@@ -1100,12 +1347,30 @@ def last_result():
     _update_stale()
 
 
-def _update_stale():
+_stale_seen = [None]              # what _update_stale last looked at (files' sizes and times), so the tick reads them only when they change
+
+
+def _stale_inputs(m):
+    def stat(path):
+        try:
+            info = os.stat(path)
+            return info.st_size, info.st_mtime_ns
+        except (OSError, TypeError):
+            return None
+    return (str(job.folder), stat(job.blend), stat(job.state_file), stat(job.folder / 'target'), stat(bundle.finished),
+            id(m.quick), id(m.result), repr(m.quick_stamp if m.quick else m.checked_stamp), m.practice, m.stale)
+
+
+def _update_stale(cached=False):
+    """cached: from the tick, twice a second; nothing is read again while the files it depends on are as they were"""
     m = model.now
+    if cached and job and _stale_inputs(m) == _stale_seen[0]:
+        return
     stamp = m.quick_stamp if m.quick else m.checked_stamp
     m.stale = bool(job and (m.quick or m.result) and stamp != job.stamp())
     if job and not m.stale and not m.practice and not m.quick and (m.result or {}).get('outcome') == checks.PASSED:
         m.stale = not upload.finished_zip(bundle, job, soon=True)
+    _stale_seen[0] = _stale_inputs(m) if job else None
 
 
 def changed():
@@ -1117,9 +1382,13 @@ def changed():
 
 
 def reopen():
-    """The work file was replaced by an earlier version"""
+    """The work file was replaced by an earlier version. False when it cannot be opened (said in the panel)"""
     m = model.now
-    _load(job.blend)
+    try:
+        _load(job.blend)
+    except Stop as stop:
+        say(stop)
+        return False
     names = {p.object: p for p in m.people}
     links = job.state.get('links') or {}
     found = people.find(people.scenedoc(bundle), bpy.context.scene)
@@ -1135,14 +1404,19 @@ def reopen():
     ask(0)
     refresh()
     bpy.app.timers.register(_look_through, first_interval=.2)
+    return True
 
 
 def _look_through():
     """Blender sets the view itself right after it has loaded a file"""
     from . import ui
-    bpy.context.window_manager.m3ds_view = 'camera'
-    ui.through_camera(True)
-    look.show_all_frames()
+    try:
+        bpy.context.window_manager.m3ds_view = 'camera'
+        ui.through_camera(True)
+        look.show_all_frames()
+    except Exception:                       # noqa: BLE001 - only the view: the work is not touched
+        traceback.print_exc()
+    return None
 
 
 # ---------- What the tasker is doing now, for the Model3D app (nowfile.py) ----------
@@ -1193,7 +1467,7 @@ def _take_open_request():
         _land_soon()
         return
     if '/' in package:                     # the app's "Review": a read-only copy in jobs/.incoming/<folder>/<shot>, never a working shot
-        found = next((j for j in getattr(m, 'incoming', []) if j.folder.parent.name + '/' + j.package == package), None)
+        found = next((j for j in m.incoming if j.folder.parent.name + '/' + j.package == package), None)
         if found is None:
             if not listed:
                 _open_wanted = (package, since, True)
@@ -1239,6 +1513,16 @@ def _land_soon():
 def _land():
     """Timer, after the app's "Open at the problem": once that shot is open, stand on its first problem (the card the app named, when
     Studio has it) and on the frame asked for. Whatever is not possible (names not given yet, another job running) is left as it is"""
+    global _landing
+    try:
+        return _land_once()
+    except Exception:                       # noqa: BLE001 - a timer that raises is dropped, and _landing would never be cleared
+        traceback.print_exc()
+        _landing = None
+        return None
+
+
+def _land_once():
     global _landing
     land, m = _landing, model.now
     if land is None:
@@ -1312,15 +1596,16 @@ def register():
 
 
 def unregister():
-    if bpy.app.timers.is_registered(_tick):
-        bpy.app.timers.unregister(_tick)
-    if bpy.app.timers.is_registered(_now_tick):
-        bpy.app.timers.unregister(_now_tick)
-    if bpy.app.timers.is_registered(_handed):
-        bpy.app.timers.unregister(_handed)
+    for timer in (_tick, _now_tick, _handed, _land, _look_through, _first_practice):
+        if bpy.app.timers.is_registered(timer):
+            bpy.app.timers.unregister(timer)
     for name, call in HANDLERS.items():
         if call in getattr(bpy.app.handlers, name):
             getattr(bpy.app.handlers, name).remove(call)
+    if nowfile.tracker is not None:
+        with contextlib.suppress(Exception):
+            nowfile.tracker.leave()
+        nowfile.tracker = None
 
 
 def leave():
@@ -1331,10 +1616,13 @@ def leave():
     if _task:
         _task.stop.set()
         if _task.kind in ('open', 'check'):      # these clean up after themselves; the start-up test changes nothing
-            _task.thread.join(20)
+            _task.thread.join(5)                 # not long: Windows takes a window that does not close for a hung one
     if job:
         if model.now.preview:
-            model.now.preview.finish(False)
+            try:
+                model.now.preview.finish(False)
+            except Exception:                    # noqa: BLE001 - the save below matters more
+                traceback.print_exc()
             model.now.preview = None
         keep_names()
         if bpy.data.is_dirty and not (_task and _task.kind == 'fix'):

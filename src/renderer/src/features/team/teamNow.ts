@@ -24,7 +24,8 @@ export function canWatch(): Promise<boolean> {
     return asking;
 }
 
-type Answer = { ok?: boolean; allowed?: boolean; fetchedAt?: string | number; taskers?: Tasker[] };
+export type TeamNowAnswer = { ok?: boolean; allowed?: boolean; fetchedAt?: string | number; taskers?: Tasker[] };
+type Answer = TeamNowAnswer;
 const took = (r: Answer | null) => {
     const at = r?.fetchedAt ? new Date(r.fetchedAt).getTime() : Date.now();
     teamNow.set({ allowed: r?.allowed !== false, list: r?.allowed === false ? [] : r?.taskers || [], error: '', loadedAt: Number.isFinite(at) ? at : Date.now() });

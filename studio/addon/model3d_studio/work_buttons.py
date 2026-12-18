@@ -18,7 +18,7 @@ FACING = ('wall', 'stairs', 'sofa', 'counter', 'chair', 'bed')         # put dow
 PLAIN = ('save_pose', 'copy_pose', 'paste_pose', 'mirror_pose', 'feet_here', 'feet_range', 'sit_here', 'hold_pose', 'smooth_range', 'smooth_jitter', 'drop_pose', 'remove_person', 'make_room', 'drop_thing',
          'copy_thing', 'next_thing', 'save_camera', 'add_camera', 'use_lines', 'start_lines', 'preview_swap', 'preview_keep', 'preview_drop', 'preview_wider', 'quick_check', 'full_result',
          'compare_next', 'compare_back', 'compare_fix', 'clip_measure', 'clip_thing', 'thing_down')
-WITH = {'page': str, 'pin': str, 'ready_pose': str, 'use_camera': str, 'fix': str, 'looking': str, 'shift': int, 'turn_thing': float, 'go_back': int}
+WITH = {'page': str, 'pin': str, 'ready_pose': str, 'use_camera': str, 'fix': str, 'looking': str, 'shift': int, 'turn_thing': float, 'go_back': str}
 WITH['preview_frame'] = str
 WITH.update(clip_person=str, nudge_person=str, goto=int)
 MODEL_GROUPS = ('furniture', 'home', 'outdoor', 'vehicles', 'building', 'own')
@@ -57,12 +57,12 @@ class M3DS_OT_work(Quiet, bpy.types.Operator):
 
     def execute(self, context):
         m = model.now
-        if m.peek or getattr(m, 'inspecting', False):
+        if not (self.what in WITH or self.what in PLAIN) or m.peek or m.inspecting:      # only the names of these lists are work's buttons
             return {'CANCELLED'}
         if context.window_manager.studio_lock and self.what in ('use_camera','save_camera','add_camera','use_lines'):
             work.tell('camera_locked')
             return {'CANCELLED'}
-        if not self.what or m.progress is not None or m.preview and self.what not in DECIDING:
+        if m.progress is not None or m.preview and self.what not in DECIDING:
             return {'CANCELLED'}
         if context.screen and context.screen.is_animation_playing:
             bpy.ops.screen.animation_cancel(restore_frame=False)
@@ -73,7 +73,7 @@ class M3DS_OT_work(Quiet, bpy.types.Operator):
             call = getattr(work, self.what)
             if self.what in WITH:
                 call(WITH[self.what](self.arg))
-            elif self.what in PLAIN:
+            else:
                 call()
         except Stop as stop:
             flow.say(stop)
@@ -116,7 +116,7 @@ def place(kind, p):
         return work.tell('model_gone')
     if kind.startswith('model:'):
         item = kind[6:]
-        recent = [item] + [x for x in getattr(model.now, 'recent', []) if x != item][:11]
+        recent = [item] + [x for x in model.now.recent if x != item][:11]
         model.now.recent = recent
         flow.keep(recent=recent)
     model.now.page = ''
@@ -210,7 +210,7 @@ class M3DS_OT_place(Quiet, bpy.types.Operator):
         if self.o:
             scene_tools.remove(self.o)
             self.o = None
-        model.now.placing = ''
+        model.now.placing, model.now.placing_on, model.now.footprint = '', '', ''
 
 
 class M3DS_OT_pick(Quiet, bpy.types.Operator):
@@ -224,7 +224,7 @@ class M3DS_OT_pick(Quiet, bpy.types.Operator):
     def invoke(self, context, event):
         m = model.now
         if m.progress is not None or m.preview or m.compare or m.step in (1, 4) or m.issues or m.lines:
-            return {'FINISHED'}
+            return {'PASS_THROUGH'}             # nothing to choose here: the click is Blender's (the timeline, a strip's border)
         xy = event.mouse_region_x, event.mouse_region_y
         eye, way = region_2d_to_origin_3d(context.region, context.region_data, xy), region_2d_to_vector_3d(context.region, context.region_data, xy)
         hit, _, _, _, o, _ = context.scene.ray_cast(context.evaluated_depsgraph_get(), eye, way)

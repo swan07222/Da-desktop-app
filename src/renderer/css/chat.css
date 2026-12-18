@@ -88,10 +88,6 @@ body.ch-body { display: flex; flex-direction: column; height: 100vh; margin: 0; 
 .ch-text a { color: inherit; text-decoration: underline; }
 .ch-meta { display: block; margin-top: 2px; color: var(--c-faint); font-size: var(--fs-xs); text-align: right; }
 .ch-row.is-mine .ch-meta { color: #a9a9a5; }
-.ch-bubble.is-photo { padding: 4px; }
-.ch-photo { display: block; }
-.ch-photo img { display: block; max-width: 100%; max-height: 320px; border-radius: 2px; }
-.ch-bubble.is-photo .ch-meta { padding: 0 6px 2px; }
 .ch-file { display: flex; flex-direction: column; gap: 1px; min-width: 180px; margin-bottom: 4px; padding: 8px 10px; border: 1px solid var(--c-line-strong); border-radius: var(--r); color: inherit; text-decoration: none; }
 .ch-row.is-mine .ch-file { border-color: #55565a; }
 .ch-file:hover { text-decoration: none; border-color: var(--c-ink); }
@@ -179,19 +175,6 @@ body.ch-body { display: flex; flex-direction: column; height: 100vh; margin: 0; 
 @keyframes ch-dot { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-4px); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ch-dots i { animation: none; opacity: .8; } }
 
-/* Chat window in the corner (the chat page in an iframe): one column, the list, then a conversation with ← back */
-body.ch-embed .ch-shell { grid-template-columns: minmax(0, 1fr); }
-body.ch-embed .ch-main { display: none; }
-body.ch-embed .ch-shell.is-open .ch-side { display: none; }
-body.ch-embed .ch-shell.is-open .ch-main { display: flex; }
-body.ch-embed .ch-back { display: inline-flex; align-items: center; justify-content: center; }
-body.ch-embed .ch-side-top { padding: 10px 8px 6px; }
-body.ch-embed .ch-head { gap: 8px; padding: 6px 8px; }
-body.ch-embed .ch-msgs { padding: 10px 10px 6px; }
-body.ch-embed .ch-bubble { max-width: 84%; }
-body.ch-embed .ch-compose { padding: 8px 10px 4px; }
-body.ch-embed .ch-hint { padding: 0 10px 6px; }
-
 /* Icons used only by the chat */
 .ic-clip { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m20.5 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8'/%3E%3C/svg%3E"); }
 .ic-pin { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4h6l-1 6 3 3H7l3-3zM12 13v7'/%3E%3C/svg%3E"); }
@@ -235,8 +218,6 @@ body.ch-embed .ch-hint { padding: 0 10px 6px; }
 .ch-row { position: relative; align-items: center; }
 .ch-row:not(.is-mine) { padding-left: 28px; }
 .ch-row.is-hit .ch-bubble { box-shadow: 0 0 0 3px #f5c542; transition: box-shadow .3s; }
-.ch-bubble { border-radius: 2px; }
-.ch-row.is-mine .ch-bubble { border-radius: 2px; }
 .ch-state { margin-left: 6px; }
 .ch-tick { color: #a9a9a5; font-weight: 700; letter-spacing: -2px; }
 .ch-tick.is-read { color: var(--c-act); }
@@ -247,7 +228,8 @@ body.ch-embed .ch-hint { padding: 0 10px 6px; }
 /* a message that did not go: send again, change it, or drop it */
 .ch-unsent { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 14px; }
 .ch-unsent .ch-retry { display: inline-flex; align-items: center; }
-.ch-bubble.is-recalled { border-style: dashed; background: transparent !important; color: var(--c-muted) !important; border-color: var(--c-line-strong) !important; }
+/* mine too: over `.ch-row.is-mine .ch-bubble` (the dark bubble) */
+.ch-bubble.is-recalled, .ch-row.is-mine .ch-bubble.is-recalled { border-style: dashed; border-color: var(--c-line-strong); background: transparent; color: var(--c-muted); }
 .ch-recalled { font-style: italic; font-size: var(--fs-sm); }
 .ch-original { display: block; margin-top: 2px; color: var(--c-faint); font-size: var(--fs-xs); }
 .ch-actions { position: relative; flex: none; order: -1; }
@@ -257,15 +239,25 @@ body.ch-embed .ch-hint { padding: 0 10px 6px; }
 .ch-act-btn:hover { background: var(--c-hover); color: var(--c-text); }
 /* no hover on touch screens: the ⋯ is always there, faint (a long press opens the menu too) */
 @media (hover: none) { .ch-act-btn { width: 40px; height: 40px; opacity: .45; } }
-.ch-act-menu { position: absolute; right: 0; bottom: calc(100% + 2px); z-index: 4; min-width: 140px; }
-.ch-row:first-of-type .ch-act-menu { top: calc(100% + 2px); bottom: auto; }
+/* The menu of a message (with .row-menu-list, base.css): one place. It opens above the message; Messages.tsx moves it below when
+   there is no room above (the first message). A plain box: top and height set, so it never collapses into a thin empty one */
+.ch-act-menu { position: absolute; top: auto; right: 0; bottom: calc(100% + 2px); z-index: 4; width: max-content; min-width: 168px; height: auto; padding: 4px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); box-shadow: 0 6px 20px rgba(0, 0, 0, .14); color: var(--c-text); overflow: visible; }
+.ch-act-menu button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 0; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ch-act-menu button:hover { background: var(--c-hover); }
+.ch-act-menu .is-danger { color: var(--c-bad); }
+.ch-act-menu .ic { width: 16px; height: 16px; }
 
 /* Photos, files, server notices, shots */
-.ch-photo { cursor: zoom-in; }
-/* a picture's bubble is as wide as the picture: a % max-width counts as the picture's full size when the bubble sizes itself, which left
-   an empty strip beside it, so the limit is in px/vw */
-.ch-bubble.is-photo { width: fit-content; }
-.ch-photo img { width: auto; height: auto; max-width: min(320px, 50vw); max-height: 240px; object-fit: contain; }
+/* A shared picture, the one place for it: the bubble is as wide as the picture and tight around it, light for mine too (never
+   a bubble that collapses or stretches, no dark frame). No % max-width: while the bubble sizes itself to its content a %
+   width counts as the picture's full natural width, so the bubble grew to its own limit and left space beside the picture;
+   vw keeps it inside a narrow window instead */
+.ch-bubble.is-photo, .ch-row.is-mine .ch-bubble.is-photo { width: fit-content; padding: 3px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-surface); color: var(--c-text); line-height: 0; }
+.ch-photo { display: block; width: fit-content; min-width: 96px; min-height: 64px; border-radius: 8px; overflow: hidden; background: var(--c-subtle); cursor: zoom-in; }
+.ch-photo img { display: block; width: auto; height: auto; min-width: 96px; max-width: min(320px, 44vw); max-height: 300px; border-radius: 8px; object-fit: contain; background: var(--c-subtle); }
+.ch-photo:hover img { filter: brightness(.96); }
+.ch-bubble.is-photo .ch-meta { padding: 3px 6px 1px; line-height: 1.4; }
+.ch-row.is-mine .ch-bubble.is-photo .ch-meta { color: var(--c-faint); }
 .ch-file { display: flex; flex-direction: row; align-items: center; gap: 10px; min-width: 200px; max-width: 320px; }
 .ch-file-ext { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--r); background: var(--c-subtle); color: var(--c-text-2); font: 700 10px/1 var(--display); }
 .ch-row.is-mine .ch-file-ext { background: #2c2d30; color: #e4e4e1; }
@@ -371,3 +363,6 @@ a.ch-shot-chip:hover { border-color: var(--c-ink); }
     .row-menu-list button { min-height: 44px; }
     .ch-row:not(.is-mine) { padding-left: 0; }
 }
+
+/* A Studio screenshot looked at before it is sent (Composer) */
+.ch-shot-preview { display: block; max-width: 100%; max-height: 60vh; margin: 8px auto 12px; border: 1px solid var(--c-line); border-radius: var(--r); object-fit: contain; }

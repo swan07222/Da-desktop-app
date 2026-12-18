@@ -1,9 +1,10 @@
 import { ApiError, getJson, post } from '../../shared/lib/api';
 import { fmtBytes } from '../../shared/lib/format';
 import { getLang, t } from '../../shared/i18n/i18n';
-import { call, on } from '../../shared/lib/bridge';
+import { call, on, pathOf } from '../../shared/lib/bridge';
 import { w } from '../../shared/i18n/words';
 import { liveSend } from '../../shared/lib/live';
+import { path } from '../../shared/lib/path';
 import { createStore, useStore } from '../../shared/lib/store';
 
 /** Chat state for the whole tab: messages being sent and drafts survive moving to another page. */
@@ -22,6 +23,8 @@ export type Msg = {
     fileExpired?: boolean; editedAt?: string; shots?: string[]; recalled?: boolean; recalledAt?: string | null;
     original?: { text: string; file: { name: string; size: number } | null; shots: string[] };
     system?: SystemInfo; changeUntil?: string;
+    /** the cid it was sent with (only if the site sends it back): matches it to the message shown while sending */
+    clientId?: string;
 };
 /** Project channels are not listed on the chat page or counted there; a link to one still opens it */
 export const isListed = (c: { type: string }) => c.type !== 'project';
@@ -70,13 +73,13 @@ export const useChat = <T>(pick: (s: State) => T) => useStore(store, pick);
 const state = store.get;
 export const chatState = state;
 
-/** Called while the chat page renders: no one is told (the page reads the state right after) */
+/** The chat page is shown for this account (from a layout effect, before paint): another account's chats are dropped */
 export function start(account: string) {
     hookChatEvents();
     if (me === account) return;
-    if (me) { store.set(empty(), true); clearVersions.clear(); }
+    if (me) { store.set(empty()); clearVersions.clear(); }
     me = account;
-    store.set({ ...store.get(), pins: savedPins() }, true);
+    set({ pins: savedPins() });
 }
 
 const MAX_FILE = 50 * 1024 * 1024;
@@ -277,6 +280,20 @@ export async function poll() {
     }
 }
 
+// Someone typing: the push names only the conversation and on/off (the names come with the list). Shown at once, without a
+// fetch, and dropped 6 s after the last signal (the site sends one every 2 s while typing and forgets it after 5 s); the next
+// list from the site replaces it either way
+const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const markTyping = (id: string, on: boolean) =>
+    set({ convs: state().convs.map((c) => (c.id !== id ? c : { ...c, typing: on ? (c.typing.length ? c.typing : ['']) : [] })) });
+export function typingHint(id: string, on: boolean) {
+    clearTimeout(typingTimers.get(id));
+    typingTimers.delete(id);
+    if (!state().convs.some((c) => c.id === id)) return;
+    markTyping(id, on);
+    if (on) typingTimers.set(id, setTimeout(() => { typingTimers.delete(id); markTyping(id, false); }, 6000));
+}
+
 /** The conversation is on screen: the server marks it read (others see "Read"), the count here goes to 0. */
 const reading = new Set<string>();
 export function markRead(id: string) {
@@ -298,7 +315,7 @@ export function mentioned(id: string) {
 export async function refreshMsg(id: string, seq: number) {
     if (!state().msgs[id]?.some((m) => m.seq === seq)) return;
     try {
-        const d = await getJson<{ message: Msg }>(`/chat/api/c/${id}/messages/${seq}`);
+        const d = await getJson<{ message: Msg }>(path`/chat/api/c/${id}/messages/${seq}`);
         replaceMsg(id, d.message);
     } catch { /* the next poll shows it */ }
 }
@@ -323,7 +340,7 @@ export async function saveEdit(text: string) {
     const e = state().editing;
     if (!e) return;
     try {
-        const d = await post<{ message: Msg }>(`/chat/api/c/${e.conv}/messages/${e.seq}/edit`, { text });
+        const d = await post<{ message: Msg }>(path`/chat/api/c/${e.conv}/messages/${e.seq}/edit`, { text });
         replaceMsg(e.conv, d.message);
         cancelEdit();
         void loadList().catch(() => {});
@@ -333,7 +350,7 @@ export async function saveEdit(text: string) {
 }
 export async function recallMsg(id: string, seq: number) {
     try {
-        const d = await post<{ message: Msg }>(`/chat/api/c/${id}/messages/${seq}/recall`);
+        const d = await post<{ message: Msg }>(path`/chat/api/c/${id}/messages/${seq}/recall`);
         replaceMsg(id, d.message);
         const editing = state().editing;
         if (editing?.conv === id && editing.seq === seq) cancelEdit();
@@ -345,7 +362,7 @@ export async function recallMsg(id: string, seq: number) {
 
 /** Hidden for this person only: off the list until someone writes again. */
 export async function hideConv(id: string) {
-    await post(`/chat/api/c/${id}/hide`);
+    await post(path`/chat/api/c/${id}/hide`);
     clearVersions.set(id, version(id) + 1);
     const { [id]: _m, ...msgs } = state().msgs;
     const { [id]: _o, ...more } = state().more;
@@ -438,6 +455,8 @@ function newCid() {
     return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** The "connection lost" notice as last shown (a language switch since would not change what is on screen) */
+let lostNotice = '';
 export function send(id: string, text: string, file: File | null, shots: Shot[] = [], cid = newCid(), mentions: string[] = []) {
     const key = (keys += 1);
     const v = version(id);
@@ -448,8 +467,8 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
     set({ pending: [...state().pending, { after, key, conv: id, at: new Date().toISOString(), text, file, shots, progress: 0, failed: false, cid, mentions }], toEnd: state().toEnd + 1 });
     const sent = (msg: Msg) => {
         const list = state().msgs[id] || [];
-        // one got through: the connection is back
-        if (state().notice === t('chat.store.connectionLostTheMessageWas')) set({ notice: '' });
+        // one got through: the connection is back (the very words shown then, in whatever language they were shown)
+        if (lostNotice && state().notice === lostNotice) set({ notice: '' });
         set({ pending: state().pending.filter((p) => p.key !== key), msgs: { ...state().msgs, [id]: list.some((m) => m.seq === msg.seq) ? list : [...list, msg].sort((a, b) => a.seq - b.seq) } });
         void loadList().catch(() => {});
     };
@@ -460,10 +479,13 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
     };
     const lost = () => {
         patch(key, { failed: true });
-        if (id === state().current) set({ notice: t('chat.store.connectionLostTheMessageWas') });
+        lostNotice = t('chat.store.connectionLostTheMessageWas');
+        if (id === state().current) set({ notice: lostNotice });
     };
     // through the main process (the window has no network of its own): text with chat.send, text with shots with the site's
-    // JSON answer (site.call), a file (picked, pasted or dropped) as its bytes (chat.sendData; the picker's way is chat.sendFile)
+    // JSON answer (site.call), a file (pasted or dropped) with chat.sendData: by its path when it is on disk (the main process
+    // reads it from there as it sends it, telling its progress by the cid), else its bytes (a pasted picture). The picker's way
+    // is chat.sendFile
     type Out = { status?: number; message?: Msg; error?: string; code?: string; zh?: string; en?: string; hint?: { zh?: string; en?: string } };
     const done = (status: number, d: Out | null) => {
         if (v !== version(id)) { void poll(); return; }
@@ -484,12 +506,16 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
         done(typeof x.status === 'number' ? x.status : 0, x);
     };
     if (file) {
-        void file.arrayBuffer().then((buf) => call<Out>('chat.sendData', id, cid, { name: file.name || 'image.png', type: file.type || 'application/octet-stream', bytes: new Uint8Array(buf), text, shots: shotIds, mentions }))
-            .then((d) => done(201, d), thrown);
+        const meta = { name: file.name || 'image.png', type: file.type || 'application/octet-stream', text, shots: shotIds, mentions };
+        const at = pathOf(file);
+        const off = on('upload', (u) => { if (u.id === cid && u.total > 0) patch(key, { progress: Math.min(99, Math.floor((u.loaded / u.total) * 100)) }); });
+        const sent = at ? call<Out>('chat.sendData', id, cid, { ...meta, path: at })
+            : file.arrayBuffer().then((buf) => call<Out>('chat.sendData', id, cid, { ...meta, bytes: new Uint8Array(buf) }));
+        void sent.then((d) => done(201, d), thrown).finally(off);
         return;
     }
     if (shotIds.length) {
-        void call<{ status: number; data: Out | null }>('site.call', 'POST', `/chat/api/c/${encodeURIComponent(id)}/messages`, { json: { text, cid, shots: shotIds, ...(mentions.length ? { mentions } : {}) } })
+        void call<{ status: number; data: Out | null }>('site.call', 'POST', path`/chat/api/c/${id}/messages`, { json: { text, cid, shots: shotIds, ...(mentions.length ? { mentions } : {}) } })
             .then((r) => done(r.status, r.data), thrown);
         return;
     }
@@ -501,13 +527,13 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
  * The message joins the list when it is in; a failure says the main process's words
  */
 const sendingBy = new Set<string>();
-export async function sendBy(id: string, channel: 'chat.sendFile' | 'chat.studioShot') {
+export async function sendBy(id: string, channel: 'chat.sendFile' | 'chat.studioShot', extra?: { token: string }) {
     // one picked file or screenshot at a time per conversation: a second click would send it twice
     if (sendingBy.has(id)) return;
     sendingBy.add(id);
     const cid = newCid();
     try {
-        const d = await call<{ cancelled?: boolean; message?: Msg }>(channel, id, cid);
+        const d = await call<{ cancelled?: boolean; message?: Msg }>(channel, id, cid, ...(extra ? [extra] : []));
         if (d?.message) {
             const list = state().msgs[id] || [];
             const msg = d.message;
@@ -521,6 +547,18 @@ export async function sendBy(id: string, channel: 'chat.sendFile' | 'chat.studio
     }
 }
 
+/** A Studio screenshot to look at before it is sent (chat.studioShot { preview }); null when it could not be taken (said) */
+export type ShotPreview = { token: string; preview: string; name: string; size: number };
+export async function previewStudioShot(id: string): Promise<ShotPreview | null> {
+    try {
+        const d = await call<ShotPreview>('chat.studioShot', id, '', { preview: true });
+        return d?.token && d.preview ? d : null;
+    } catch (e) {
+        if (id === state().current) set({ notice: bridgeWords(e as { zh?: string; en?: string }) || errorText(String((e as { message?: string })?.message || '')) });
+        return null;
+    }
+}
+
 /** The main process's own words for a failure ({ zh, en } and what to do next), in the window's language */
 function bridgeWords(d: { zh?: string; en?: string; hint?: { zh?: string; en?: string } } | null) {
     if (!d) return '';
@@ -531,5 +569,5 @@ function bridgeWords(d: { zh?: string; en?: string; hint?: { zh?: string; en?: s
 }
 
 export const sendTyping = (id: string, on: boolean) => {
-    if (!liveSend('chat.typing', { id, on })) void post(`/chat/api/c/${id}/typing`, { on: on ? '1' : '0' }).catch(() => {});
+    if (!liveSend('chat.typing', { id, on })) void post(path`/chat/api/c/${id}/typing`, { on: on ? '1' : '0' }).catch(() => {});
 };

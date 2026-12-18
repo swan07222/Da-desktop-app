@@ -2,7 +2,7 @@
 // or a chat (by its name or last message). Enter opens the first; the arrows move.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { post } from '../../shared/lib/api';
-import { go } from '../../app/router';
+import { chatPath, go } from '../../app/router';
 import { Ic } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
 import { errorText } from '../../shared/lib/errorText';
@@ -16,7 +16,7 @@ type Hit = { key: string; kind: 'task' | 'person' | 'chat'; title: string; sub: 
 async function messagePerson(id: string) {
     try {
         const d = await post<{ id: string }>('/chat/api/direct', JSON.stringify({ with: id }), { headers: { 'content-type': 'application/json' } });
-        void go(`/chat/c/${encodeURIComponent(d.id)}`);
+        void go(chatPath(d.id));
     } catch (e) { toast.error(errorText(e)); }
 }
 
@@ -45,7 +45,7 @@ function Results({ tasks, onDone }: { tasks: string; onDone: () => void }) {
         }
         for (const c of convs) {
             if (out.length >= 24) break;
-            if (has(c.title, c.last?.text)) out.push({ key: `c:${c.id}`, kind: 'chat', title: c.title, sub: c.last?.text || '', open: () => void go(`/chat/c/${encodeURIComponent(c.id)}`) });
+            if (has(c.title, c.last?.text)) out.push({ key: `c:${c.id}`, kind: 'chat', title: c.title, sub: c.last?.text || '', open: () => void go(chatPath(c.id)) });
         }
         return out;
     }, [q, people, convs, tasks]);
@@ -56,16 +56,19 @@ function Results({ tasks, onDone }: { tasks: string; onDone: () => void }) {
     return (
         <div className="dk-search-box">
             <input ref={box} type="search" value={q} placeholder={t.searchHint} aria-label={t.searchTitle} onChange={(e) => setQ(e.target.value)}
+                role="combobox" aria-autocomplete="list" aria-expanded={hits.length > 0} aria-controls="dkSearchList"
+                aria-activedescendant={hits[at] ? `dkSearch-${at}` : undefined}
                 onKeyDown={(e) => {
                     if (e.key === 'ArrowDown') { e.preventDefault(); setAt((n) => Math.min(hits.length - 1, n + 1)); }
                     if (e.key === 'ArrowUp') { e.preventDefault(); setAt((n) => Math.max(0, n - 1)); }
                     if (e.key === 'Enter') { e.preventDefault(); pick(hits[at]); }
                 }} />
             {q.trim() && !hits.length && <p className="dk-empty">{t.searchNone}</p>}
-            <ul className="dk-search-list" role="listbox">
+            <ul className="dk-search-list" id="dkSearchList" role="listbox" aria-label={t.searchTitle}>
                 {hits.map((h, i) => (
-                    <li key={h.key} role="option" aria-selected={i === at}>
-                        <button type="button" className={i === at ? 'is-on' : ''} onMouseEnter={() => setAt(i)} onClick={() => pick(h)}>
+                    <li key={h.key} id={`dkSearch-${i}`} role="option" aria-selected={i === at}>
+                        {/* the search box keeps the focus (arrows and Enter); the mouse clicks */}
+                        <button type="button" tabIndex={-1} className={i === at ? 'is-on' : ''} onMouseEnter={() => setAt(i)} onClick={() => pick(h)}>
                             <Ic name={icon[h.kind]} /><b>{h.title}</b><small>{label[h.kind]}{h.sub ? ` · ${h.sub}` : ''}</small>
                         </button>
                     </li>

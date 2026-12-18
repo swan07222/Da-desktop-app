@@ -105,7 +105,8 @@ test('fix: a working shot in jobs/, linked to the task, named as a repair, with 
     const out = await s.review.run({ org: 'g', taskId: 't3', mode: 'fix', code: 'T003' });
     assert.deepEqual(out, { ok: true, package: PKG, mode: 'fix', fresh: true, started: false });
     assert.deepEqual(s.opened, [PKG]);
-    assert.equal(s.imports[0].dest, path.join(s.root, 'jobs'));
+    assert.ok(s.imports[0].dest.startsWith(path.join(s.root, 'tmp')), 'unpacked in tmp/ first, then moved into jobs/');
+    assert.deepEqual(fs.readdirSync(path.join(s.root, 'tmp')), [], 'tmp/ cleaned up');
     assert.match(s.imports[0].zip, /-repair\.zip$/, 'Studio reads it as a fix of an upload');
     assert.equal(s.sites[PKG].taskId, 't3');
     assert.equal(s.sites[PKG].org, 'g');
@@ -203,4 +204,38 @@ test('review.list: the two review desks as one list, each row with its own packa
     await assert.rejects(reviewList(api([]), 'mine'), (e) => e.status === 400);
     await reviewList(api([]), 'approved');
     assert.ok(asked.includes('/reviewer?status=approved'));
+});
+
+test('probing asks HEAD (GET where HEAD is not answered); files come as transfers; imports and moves into jobs/ in Studio\'s queue', async (t) => {
+    const s = setup(t, { answers: { '/g/work/tasks/t3/result': 200 } });
+    const methods = [];
+    const tracked = [];
+    let inQueue = 0;
+    let queued = 0;
+    const api = {
+        signedIn: () => true, get: async () => ({}), gate: () => null,
+        authed: async (p, o) => { methods.push(`${o.method || 'GET'} ${p}`); return new Response(null, { status: (o.method === 'HEAD' ? 405 : 200), headers: { etag: '"v1"', 'content-disposition': `attachment; filename="${PKG}.zip"` } }); }
+    };
+    const studio = {
+        ...s.studioStub,
+        exclusive: async (work) => { queued += 1; inQueue += 1; try { return await work(); } finally { inQueue -= 1; } },
+        helper: async (...a) => { assert.equal(inQueue, 1, 'the import runs in the queue'); return s.studioStub.helper(...a); }
+    };
+    const review = createReview({ api, studio, root: s.root, download: s.download, track: (name, work, signal) => { tracked.push(name); return work(signal, () => {}); } });
+    const out = await review.run({ org: 'g', taskId: 't3', mode: 'fix' });
+    assert.equal(out.package, PKG);
+    assert.deepEqual(methods, ['HEAD /g/work/tasks/t3/result', 'GET /g/work/tasks/t3/result']);
+    assert.deepEqual(tracked, [`${PKG}.zip`, 'original.mp4']);
+    assert.equal(queued, 2, 'the import and the move into jobs/');
+});
+
+test('fix: a newer upload whose download fails leaves the shot in Studio as it was', async (t) => {
+    const s = setup(t, { answers: { '/g/work/tasks/t3/result': 200 } });
+    await s.review.run({ org: 'g', taskId: 't3', mode: 'fix' });
+    s.sites[PKG].version = '"v0"';
+    const review = createReview({ api: { signedIn: () => true, get: async () => ({}), gate: () => null, authed: async () => new Response(null, { status: 200, headers: { etag: '"v1"' } }) },
+        studio: s.studioStub, root: s.root, download: async () => { throw new ApiError(0, 'network'); } });
+    await assert.rejects(review.run({ org: 'g', taskId: 't3', mode: 'fix' }), (e) => e.status === 0);
+    assert.ok(fs.existsSync(path.join(s.root, 'jobs', PKG, 'model_3d', `${PKG}.blend`)), 'the old copy is still there');
+    assert.deepEqual(fs.readdirSync(path.join(s.root, 'tmp')), []);
 });

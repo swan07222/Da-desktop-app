@@ -63,7 +63,7 @@ test('big whole numbers in Python JSON stay exact', () => {
     assert.ok(!same({ a: 1 }, { a: 1, b: 2 }));
 });
 
-test('the shot list reads Studio\'s status the way Studio does', () => {
+test('the shot list reads Studio\'s status the way Studio does', async () => {
     const root = fakeRoot();
     shot(root, 'p1_t001-1', { blend: false });
     shot(root, 'p1_t002-1');
@@ -79,7 +79,9 @@ test('the shot list reads Studio\'s status the way Studio does', () => {
     fs.mkdirSync(path.join(root, 'jobs', 'Not A Shot'));
     fs.writeFileSync(path.join(root, 'jobs', 'batch-1.zip'), 'zip');
     const studio = createStudio({ root });
-    const { shots, zips } = studio.list();
+    // a finished ZIP is read beside the app: first shown as being verified, then as it is
+    assert.deepEqual(studio.list().shots.find((s) => s.package === 'p1_t003-1').zip, { name: 'p1_t003-1.zip', size: 3, verifying: true });
+    const { shots, zips } = await studio.listVerified();
     const by = Object.fromEntries(shots.map((s) => [s.package, s]));
     assert.deepEqual(Object.keys(by), ['p1_t001-1', 'p1_t002-1', 'p1_t003-1', 'p1_t004-1', 'p1_t005-1', 'p1_t006-1', 'p1_t007-1', 'p1_t008-1', 'p1_t009-1']);
     assert.equal(by['p1_t001-1'].status, 'new');
@@ -98,10 +100,10 @@ test('the shot list reads Studio\'s status the way Studio does', () => {
     // a ZIP changed after its check (same size, other bytes) is not the passed one
     const z = path.join(root, 'finished', 'p1_t003-1.zip');
     fs.writeFileSync(z, 'zap');
-    assert.equal(createStudio({ root }).list().shots.find((s) => s.package === 'p1_t003-1').status, 'working');
+    assert.equal((await createStudio({ root }).listVerified()).shots.find((s) => s.package === 'p1_t003-1').status, 'working');
 });
 
-test('handed in: only for the same ZIP; site.json maps a shot to its task', () => {
+test('handed in: only for the same ZIP; site.json maps a shot to its task', async () => {
     const root = fakeRoot();
     const { f, zip, state } = passed(root, 'p1_t001-1');
     const s = fs.statSync(zip, { bigint: true });
@@ -114,7 +116,7 @@ test('handed in: only for the same ZIP; site.json maps a shot to its task', () =
     assert.equal(studio.list().shots[0].site.taskId, 't-1');
     assert.equal(studio.siteOf('../x'), null);
     assert.throws(() => studio.setSite('p9_t001-1', {}), /no such shot/);
-    assert.equal(studio.finishedZip('p1_t001-1'), zip);
+    assert.equal(studio.finishedZip('p1_t001-1', (await studio.listVerified()).shots), zip);
 });
 
 test('adding shots: shot folders without their work, folders of shots, ZIPs through Studio\'s unpacking', async () => {
@@ -379,4 +381,104 @@ test('now.json: only the agreed keys and shapes; watched for changes', async () 
     studio.stopWatching();
     assert.equal(seen.length, 2);
     assert.equal(seen[1].step, 'prepare');
+});
+
+const { installPlan, updateNames, swapParts, UPDATE_NAMES } = require('../src/main/studio/install');
+
+test('install plan: Studio\'s parts only when the installer\'s are newer; Blender / FFmpeg when their pins differ', () => {
+    const v = (tool, o = {}) => ({ tool, blender: '5.3.0', ffmpeg: '8.1.2', ffmpeg_build: 'x', ...o });
+    assert.deepEqual(installPlan(null, v('0.7.0')), { parts: true, blender: true, ffmpeg: true }, 'nothing installed');
+    assert.equal(installPlan(v('0.7.0'), v('0.7.0')), null, 'the same version');
+    assert.equal(installPlan({ ...v('0.7.0'), sha256: { a: '1' } }, v('0.7.0')), null, 'only other text in version.json');
+    assert.equal(installPlan(v('0.9.0'), v('0.7.0')), null, 'an update Studio installed itself is never taken back');
+    assert.deepEqual(installPlan(v('0.7.0'), v('0.7.1')), { parts: true, blender: false, ffmpeg: false });
+    assert.deepEqual(installPlan(v('0.7.0'), v('0.7.0', { blender: '5.4.0' })), { parts: false, blender: true, ffmpeg: false });
+    assert.deepEqual(installPlan(v('0.9.0'), v('0.7.0', { ffmpeg_build: 'y' })), { parts: false, blender: false, ffmpeg: true });
+    // the pins the app last copied count over an installed version.json that does not say
+    assert.equal(installPlan(v('0.7.0', { blender: '' }), v('0.7.0'), { blender: '5.3.0', ffmpeg: '8.1.2', ffmpeg_build: 'x' }), null);
+    assert.equal(installPlan(v('0.7.0'), null), null);
+});
+
+test('the parts an update replaces are read from Studio\'s own recovery.py NAMES', () => {
+    const own = updateNames(path.join(__dirname, '..', 'studio'));
+    const text = fs.readFileSync(path.join(__dirname, '..', 'studio', 'addon', 'model3d_studio', 'recovery.py'), 'utf8');
+    const names = [...(/^NAMES\s*=\s*\(([^)]*)\)/m.exec(text) || [, ''])[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    assert.deepEqual(own, names);
+    assert.deepEqual(UPDATE_NAMES, names, 'the list kept for a Studio whose recovery.py cannot be read is the same');
+    assert.deepEqual(updateNames(tmp()), UPDATE_NAMES);
+});
+
+test('a swap cut off is undone in reverse; its journal stays while a move could not be undone', () => {
+    const make = () => {
+        const app = path.join(tmp(), 'app');
+        fs.mkdirSync(path.join(app, 'addon'), { recursive: true });
+        fs.writeFileSync(path.join(app, 'studio.py'), '# old');
+        const staging = path.join(app, '.update-new');
+        fs.mkdirSync(path.join(staging, 'addon'), { recursive: true });
+        fs.writeFileSync(path.join(staging, 'studio.py'), '# new');
+        return { app, staging };
+    };
+    // the new studio.py cannot go in: every move is undone and no journal is left
+    let { app, staging } = make();
+    const failIn = (from, to) => { if (to === path.join(app, 'studio.py') && from.startsWith(staging)) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); fs.renameSync(from, to); };
+    assert.throws(() => swapParts(app, staging, ['addon', 'studio.py'], failIn), (e) => e.undone === true);
+    assert.equal(fs.readFileSync(path.join(app, 'studio.py'), 'utf8'), '# old');
+    assert.ok(!fs.existsSync(path.join(app, '.update-journal')));
+    // ... and one move back fails too: the journal stays for Studio's recover.py
+    ({ app, staging } = make());
+    let undoing = false;
+    const failBoth = (from, to) => {
+        if (to === path.join(app, 'studio.py') && from.startsWith(staging)) { undoing = true; throw Object.assign(new Error('busy'), { code: 'EBUSY' }); }
+        if (undoing && to === path.join(app, 'addon')) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+        fs.renameSync(from, to);
+    };
+    assert.throws(() => swapParts(app, staging, ['addon', 'studio.py'], failBoth), (e) => e.undone === false);
+    const journal = JSON.parse(fs.readFileSync(path.join(app, '.update-journal'), 'utf8'));
+    assert.equal(journal.committed, false);
+    assert.ok(journal.moves.length >= 2);
+});
+
+test('setting up uses Studio\'s own swap (helper swap with the installer\'s add-on) and stops when it refuses', async () => {
+    const root = tmp();
+    const source = path.join(tmp(), 'app');
+    const make = (dir, v) => {
+        for (const d of ['addon/model3d_studio', 'blender/5.3/python/bin', 'ffmpeg']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+        fs.writeFileSync(path.join(dir, 'blender', 'blender.exe'), 'exe');
+        fs.writeFileSync(path.join(dir, 'blender', '5.3', 'python', 'bin', 'python.exe'), '');
+        fs.writeFileSync(path.join(dir, 'studio.py'), `# ${v}`);
+        fs.writeFileSync(path.join(dir, 'version.json'), JSON.stringify({ tool: v, blender: '5.3.0', ffmpeg: '8.1.2' }));
+    };
+    make(source, '0.7.0');
+    const calls = [];
+    let answer = { ok: false, code: 'busy', zh: '忙', en: 'Studio is updating itself.' };
+    const run = async (_py, args, o) => { calls.push({ args: args.slice(-3), addon: o.env.MODEL3D_HELPER_ADDON }); return { code: 0, stdout: `${JSON.stringify(answer)}\n` }; };
+    await createStudio({ root, source, run }).setup();
+    assert.equal(calls.length, 0, 'a first install has nothing to swap');
+    make(source, '0.8.0');
+    await assert.rejects(createStudio({ root, source, run }).setup(), /updating itself/);
+    assert.equal(calls[0].args[1], 'swap');
+    assert.equal(calls[0].addon, path.join(source, 'addon'));
+    assert.equal(fs.readFileSync(path.join(root, 'app', 'studio.py'), 'utf8'), '# 0.7.0', 'nothing swapped by the app itself');
+    // a Studio whose helper has no swap: the app's own copy of it
+    answer = { ok: false, code: 'no-swap' };
+    assert.deepEqual(await createStudio({ root, source, run }).setup(), { changed: true, from: '0.7.0', to: '0.8.0' });
+    assert.equal(fs.readFileSync(path.join(root, 'app', 'studio.py'), 'utf8'), '# 0.8.0');
+});
+
+test('while Studio is open the app never unpacks jobs/: added ZIPs wait for Studio', async () => {
+    const root = fakeRoot();
+    fs.mkdirSync(path.join(root, 'app', 'blender', '5.3', 'python', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'app', 'blender', '5.3', 'python', 'bin', 'python.exe'), '');
+    const stick = tmp();
+    fs.writeFileSync(path.join(stick, 'p2_t003-1.zip'), 'zip');
+    let calls = 0;
+    const run = async () => { calls += 1; return { code: 0, stdout: '{"ok": true, "jobs": [], "errors": []}\n' }; };
+    const studio = createStudio({ root, run, keep: { get: () => process.pid, set: () => {}, isBlender: () => true } });
+    assert.equal(studio.running(), true);
+    const out = await studio.add([path.join(stick, 'p2_t003-1.zip')]);
+    assert.deepEqual(out.added, ['p2_t003-1.zip']);
+    assert.equal(out.waiting, true);
+    assert.equal((await studio.unpackNow()).code, 'studio-open');
+    await studio.listFresh();
+    assert.equal(calls, 0);
 });

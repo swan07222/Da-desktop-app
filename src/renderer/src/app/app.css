@@ -1,6 +1,5 @@
 /* Small parts only the React pages have. Everything else is in public/*.css. */
 .toast.is-bad { border-left-color: var(--c-bad); }
-.cd-panel[hidden] { display: none; }
 .nf { max-width: 560px; margin: 80px auto; padding: 0 16px; }
 /* under the public top (.dl-wrap): that column already has its own side padding and top space */
 .dl-wrap > .nf { margin: 24px auto 0; padding: 0; }

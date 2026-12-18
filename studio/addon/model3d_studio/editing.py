@@ -1,4 +1,5 @@
-"""Precision, contact, timeline and framing tools for the simple editor."""
+"""Precision, contact, timeline and framing tools for the simple editor: what the buttons do. The drawers that show them are in
+editing_ui.py (its functions are also reached from here, as before)."""
 
 from __future__ import annotations
 
@@ -8,8 +9,10 @@ import bpy
 from mathutils import Matrix, Vector
 import numpy as np
 
-from . import flow, fixes, guard, look, model, models, pose_tools as P, scene_tools as S, work
-from .desk import op, pair, prop, words, local
+from . import contact_fixes as CF, flow, fixes, frames as F, look, model, models, pose_tools as P, scene_tools as S, work
+from .geometry import inverse
+from .people import rig_of
+from .desk import local
 from .packcheck import Stop
 from .texts import pick
 
@@ -32,7 +35,7 @@ def error(zh, en):
 
 
 def check_span(a, b):
-    if a > b or guard.conflict(a, b):
+    if a > b or F.conflict(a, b):
         error('请避开切镜和受保护的姿势。', 'Choose frames within one cut, away from protected poses.')
 
 
@@ -43,7 +46,7 @@ def point(rig, bone):
 def place(rig, bone, target):
     pb = rig.pose.bones[bone]
     matrix = pb.matrix.copy()
-    matrix.translation = rig.matrix_world.inverted() @ target
+    matrix.translation = inverse(rig.matrix_world) @ target
     pb.matrix = matrix
 
 
@@ -52,7 +55,7 @@ def keep_pins(rig, before):
         bpy.context.view_layer.update()
         upper, lower, _ = next(t for t in P.CHAINS if t[-1] == key)
         u, l = (rig.pose.bones[P.LIMBS[k]] for k in (upper, lower))
-        if (rig.matrix_world.inverted() @ pos - u.head).length > u.length + l.length + 0.003:
+        if (inverse(rig.matrix_world) @ pos - u.head).length > u.length + l.length + 0.003:
             P.put(rig, before)
             return False
         place(rig, key, pos)
@@ -140,8 +143,8 @@ def offset_work(rig, bone, a, b, kind, obj=None, target=None):
                 else:
                     at += rig.matrix_world.to_quaternion() @ target
                 points.append((f, at))
-            home = rig.pose.bones['master'].matrix @ P._rest(rig, 'master').inverted() @ P._rest(rig, bone)
-            table[f] = {(bone, 'location'): home.inverted() @ (rig.matrix_world.inverted() @ at)}
+            home = rig.pose.bones['master'].matrix @ inverse(P._rest(rig, 'master')) @ P._rest(rig, bone)
+            table[f] = {(bone, 'location'): inverse(home) @ (inverse(rig.matrix_world) @ at)}
             yield f - first + 1, last - first + 1
         P.write(rig, table, 'LINEAR')
         s.frame_set(here)
@@ -195,7 +198,7 @@ def trail(rig, bone, a, b, obj=None):
         for f in range(a, b + 1):
             s.frame_set(f)
             p = s.camera.matrix_world.translation.copy() if bone == 'camera' else point(rig, bone)
-            result.append((f, p, obj.matrix_world.inverted() @ p if obj else p))
+            result.append((f, p, inverse(obj.matrix_world) @ p if obj else p))
     finally:
         s.frame_set(here)
     if obj:
@@ -212,7 +215,7 @@ def run_loop(speed):
         bpy.ops.screen.animation_cancel(restore_frame=False)
     frames = work.preview_frames(m.preview) if m.preview else {}
     a, b = (frames['first'], frames['last']) if frames else work.span()
-    low, high = guard.bounds(min(b, max(a, work.frame())))
+    low, high = F.bounds(min(b, max(a, work.frame())))
     a, b = max(low, a - 3), min(high, b + 3)
     if a > b:
         return
@@ -283,7 +286,7 @@ def align(o, target):
         error('选择相邻物体或墙壁。', 'Choose a different wall or neighbor.')
     o.rotation_euler.z = target.matrix_world.to_euler().z
     bpy.context.view_layer.update()
-    inv = target.matrix_world.inverted()
+    inv = inverse(target.matrix_world)
     corners = [inv @ o.matrix_world @ Vector(c) for c in o.bound_box]
     lo, hi = S.box_of(target)
     delta = min((abs(d), i, d) for i in (0, 1) for d in (hi[i] - min(c[i] for c in corners), lo[i] - max(c[i] for c in corners)))
@@ -291,15 +294,21 @@ def align(o, target):
     work.step('Align to neighbor')
 
 
-def dependents(o):
-    inv = o.matrix_world.inverted()
+ON_TOP = .035          # metres: a thing whose foot is this close to the top of another stands on it (and a foot on a support)
+ON_TOP_EDGE = .01      # metres: and may stand out this far over its edge
+
+
+def dependents(o, people=None):
+    """The things standing on o. people: scene_tools.people_names(), when the caller has it"""
+    inv = inverse(o.matrix_world)
     lo, hi = S.box_of(o)
+    people = S.people_names() if people is None else people
     out = []
     for other in bpy.context.scene.objects:
-        if other == o or not S.movable(other):
+        if other == o or not S.movable(other, people):
             continue
         p = inv @ Vector((*other.matrix_world.translation.xy, S.bottom(other)))
-        if abs(p.z - hi.z) < 0.035 and all(lo[i] - 0.01 <= p[i] <= hi[i] + 0.01 for i in (0, 1)):
+        if abs(p.z - hi.z) < ON_TOP and all(lo[i] - ON_TOP_EDGE <= p[i] <= hi[i] + ON_TOP_EDGE for i in (0, 1)):
             out.append(other)
     return out
 
@@ -310,8 +319,6 @@ def move_support(o, carry, amount):
     if any(t.parent or t.animation_data or t.constraints for t in props):
         error('请选择静止的独立物体。', 'Choose a static surface with independent static props.')
     frames = list(range(s.frame_start, s.frame_end + 1))
-    from .picture import rig_of
-
     actors = []
     if carry:
         for person in model.now.people:
@@ -327,14 +334,17 @@ def move_support(o, carry, amount):
             for root, rig in actors:
                 for side in 'LR':
                     gap = support_gap(root, rig, side, o.name)
-                    if gap is not None and abs(gap) <= 0.035:
+                    if gap is not None and abs(gap) <= ON_TOP:
                         contacts[rig][f] = amount
                         break
             yield i + 1, len(frames)
         names = [x.name for x in props]
         for root, rig in actors:
             if contacts[rig]:
-                fixes._raise(root, rig, contacts[rig])
+                # the person rises with the support where they stand on it, and comes and goes smoothly around those frames: a rise in
+                # one frame would be a jump for the checker
+                eased = CF._eased(CF._runs(contacts[rig]), 0, CF._ease_for(abs(amount)), s.frame_start, s.frame_end, CF._bounds())
+                fixes._raise(root, rig, {f: amount * w for f, w in eased.items()})
                 names.append(root.name)
         for item in props:
             item.location.z += amount
@@ -366,7 +376,7 @@ def solve(camera, pairs):
         return 'need_landmarks'
     s = bpy.context.scene
     f, aspect = S.rays(s, camera)
-    xyz = np.array([tuple(camera.matrix_world.inverted() @ Vector(p)) for p, _ in pairs])
+    xyz = np.array([tuple(inverse(camera.matrix_world) @ Vector(p)) for p, _ in pairs])
     uv = np.array([tuple(q) for _, q in pairs]) - 0.5
     uv[:, 1] *= aspect
     a, b = [], []
@@ -460,8 +470,10 @@ def dispatch(action, arg, context):
             wm.m3ds_video, m.last_view = m.last_view, None
     elif action == 'view':
         work.looking(arg)
-        if arg == 'lines':
-            bpy.context.preferences.themes[0].view_3d.wire = (wm.studio_contrast, 1 - wm.studio_contrast, 1)
+        if arg == 'lines' and m.looking == 'lines':
+            # through look.change, so that Blender's own colour comes back when Studio closes (work.looking puts it back on
+            # leaving the lines view)
+            look.change(bpy.context.preferences.themes[0].view_3d, 'wire', (wm.studio_contrast, 1 - wm.studio_contrast, 1))
     elif action == 'wipe':
         if m.wipe:
             m.wipe = False
@@ -548,7 +560,7 @@ def dispatch(action, arg, context):
     elif action == 'single':
         shift_range(rig, [f] if f in P.pose_frames(rig) else [], int(arg))
     elif action == 'anchor_point' and target:
-        m.anchor = (target.name, target.matrix_world.inverted() @ (Vector(wm.studio_world) if arg else point(rig, bone)))
+        m.anchor = (target.name, inverse(target.matrix_world) @ (Vector(wm.studio_world) if arg else point(rig, bone)))
     elif action in ('anchor', 'foot', 'reuse', 'offset'):
         check_span(a, b)
         if action == 'foot':
@@ -568,200 +580,6 @@ def dispatch(action, arg, context):
         work.preview('contact', [rig], offset_work(rig, bone, a, b, action, target, value))
 
 
-def options(layout, key, items, value):
-    """A row of choices: [(arg, text key)]"""
-    row = layout.row(align=True)
-    for arg, text in items:
-        op(row, key, *pair(text), arg, main=arg == value)
-
-
-def speed_controls(layout):
-    row = layout.row(align=True)
-    for speed, text in [(0.25, '¼×'), (0.5, '½×'), (1, '1×'), (0, '■')]:
-        op(row, 'speed', text, text, speed)
-    prop(row, 'loop', *pair('adv_loop'))
-
-
-def precision(layout, wm, rig):
-    handle = wm.studio_handle
-    op(layout, 'cycle', *pair('adv_next_part'), icon='LOOP_FORWARDS')
-    for group in [('hand_ik.L', 'hand_ik.R'), ('foot_ik.L', 'foot_ik.R'), ('master', 'pelvis', 'head')]:
-        row = layout.row(align=True)
-        for x in group:
-            op(row, 'handle', handle_name(x), handle_name(x), x, main=x == handle)
-    options(layout, 'axis', [('side', 'adv_side'), ('depth', 'adv_depth'), ('z', 'adv_height')], wm.studio_axis)
-    row = layout.row(align=True)
-    prop(row, 'cm', *pair('adv_cm'))
-    for step in (-1, 1):
-        op(row, 'nudge', '−' if step < 0 else '+', '−' if step < 0 else '+', step)
-    if handle in P.ENDS:
-        row = layout.row(align=True)
-        pinned = rig and handle in model.now.pins.get(rig.name, {})
-        op(row, 'pin', *pair('adv_release' if pinned else 'adv_pin'), main=bool(pinned))
-        prop(row, 'bend', *pair('adv_bend'))
-        if wm.studio_bend:
-            row = layout.row(align=True)
-            prop(row, 'angle', *pair('adv_angle'))
-            for n in (-1, 1):
-                op(row, 'swivel', *pair('adv_bend_turn'), n, 'TRIA_LEFT' if n < 0 else 'TRIA_RIGHT')
-    options(layout, 'part', [('all', 'adv_whole'), ('upper', 'adv_upper'), ('lower', 'adv_lower')], wm.studio_proportion)
-    options(layout, 'part', [('R', 'adv_arm_r'), ('L', 'adv_arm_l')], wm.studio_proportion)
-    options(layout, 'part', [('legR', 'adv_leg_r'), ('legL', 'adv_leg_l')], wm.studio_proportion)
-    from .ui_work import act
-
-    row = layout.row()
-    act(row, 'mirror_pose', 'mirror_pose')
-    act(row, 'ready_poses', 'page', 'ready_poses')
-
-
-def target_field(layout, key='target', text='adv_target'):
-    layout.prop_search(bpy.context.window_manager, 'studio_' + key, bpy.context.scene, 'objects', text=pick(pair(text)), translate=False)
-
-
-def contacts(layout, wm):
-    from .ui_work import between
-
-    between(layout, wm)
-    for side in 'LR':
-        target_field(layout, 'support_' + side.lower(), 'adv_support_' + side.lower())
-    op(layout, 'measure', *pair('adv_measure'))
-    gaps = getattr(model.now, 'measure', {})
-    if gaps:
-        gap_text = ' · '.join(k + ' ' + (f'{v * 100:.1f} cm' if v is not None else '—') for k, v in gaps.items())
-        words(layout, gap_text, gap_text)
-        if all(v is not None for v in gaps.values()) and abs(gaps['L'] - gaps['R']) < 0.015:
-            words(layout, *pair('adv_gaps_same'))
-            from .ui_work import act
-
-            act(layout, 'feet_on_floor', 'feet_range')
-        else:
-            words(layout, *pair('adv_gaps_differ'))
-    row = layout.row(align=True)
-    for key in 'LR':
-        op(row, 'foot', *pair('adv_foot_' + key.lower()), key)
-    target_field(layout)
-    op(layout, 'seat', *pair('adv_seat'))
-    prop(layout, 'world', *pair('adv_point'))
-    row = layout.row(align=True)
-    op(row, 'anchor_point', *pair('adv_use_limb'))
-    op(row, 'anchor_point', *pair('adv_use_point'), 'point')
-    op(layout, 'anchor', *pair('adv_follow', limb=handle_name(wm.studio_handle).lower()))      # lower() leaves Chinese as it is
-    prop(layout, 'cm', *pair('adv_move_cm'))
-    row = layout.row(align=True)
-    op(row, 'offset', *pair('adv_down'), -1)
-    op(row, 'offset', *pair('adv_up'), 1)
-    if getattr(model.now, 'last_offset', None) is not None:
-        op(row, 'reuse', *pair('adv_again'))
-    op(layout, 'trail', *pair('adv_path_thing'))
-
-
-def timing(layout, wm, m):
-    from .ui_work import between
-
-    between(layout, wm)
-    speed_controls(layout)
-    f = work.frame()
-    row = layout.row(align=True)
-    op(row, 'protect', *pair('adv_protect'), main=f in m.local.get('protected', []))
-    op(row, 'zoom', *pair('adv_zoom_problem'), 'issue')
-    op(row, 'zoom', *pair('adv_zoom_all'), 'all')
-    row = layout.row(align=True)
-    op(row, 'mark_scene', *pair('adv_event_scene'))
-    op(row, 'mark_video', *pair('adv_event_video'))
-    prop(layout, 'offset', *pair('adv_offset'))
-    prop(layout, 'skip_keys', *pair('adv_skip'))
-    op(layout, 'shift', *pair('adv_shift'))
-    row = layout.row(align=True)
-    op(row, 'trail', *pair('adv_path_part'))
-    op(row, 'trail_camera', *pair('adv_path_camera'))
-    op(row, 'clear_trail', *pair('adv_path_hide'))
-    trail_info(layout, m)
-
-
-def trail_info(layout, m):
-    if len(m.trail) > 1:
-        pairs = sorted([((b[2] - a[2]).length, b[0]) for a, b in zip(m.trail, m.trail[1:])], reverse=True)
-        for delta, frame in pairs[:3]:
-            op(layout, 'jump', *pair('adv_jump', frame=frame, cm=f'{delta * 100:.1f}'), frame)
-
-
-def framing(layout, wm, m):
-    s = bpy.context.scene
-    prop(layout, 'lock', *pair('adv_lock'))
-    if s.camera:
-        layout.label(text=s.camera.name, icon='CAMERA_DATA', translate=False)
-    for marker in s.timeline_markers:
-        if marker.camera:
-            name = f'{marker.frame} · {marker.camera.name}'
-            op(layout, 'jump', name, name, marker.frame)
-    row = layout.row(align=True)
-    op(row, 'video', *pair('adv_video_only'), main=m.last_view is not None)
-    op(row, 'wipe', *pair('adv_wipe'), main=m.wipe)
-    if m.wipe:
-        prop(layout, 'wipe', *pair('adv_divider'))
-    prop(layout, 'contrast', *pair('adv_contrast'))
-    options(layout, 'view', [('over', 'adv_overlay'), ('beside', 'adv_pair'), ('lines', 'adv_lines')], m.looking)
-    words(layout, *pair('adv_points_about'))
-    prop(layout, 'world', *pair('adv_point'))
-    prop(layout, 'uv', *pair('adv_uv'))
-    row = layout.row(align=True)
-    op(row, 'landmark', *pair('adv_add_point'))
-    op(row, 'reset_points', *pair('adv_clear'))
-    for i, (pos, uv) in enumerate(m.landmarks):
-        q = S.to_picture(s, s.camera, Vector(pos)) if s.camera else None
-        if q is not None:
-            layout.label(text=f'{i + 1}  Δ {(q.x - uv[0]) * s.render.resolution_x:.1f}, {(q.y - uv[1]) * s.render.resolution_y:.1f} px')
-    op(layout, 'solve', *pair('adv_solve'))
-
-
-def issue_link(layout, card):
-    from .cards import frames_text
-    span = frames_text(card.frames or ([card.frame] if card.frame is not None else []))
-    label = (span + ' · ' if span else '') + pick(card.title)
-    op(layout, 'issue', label, label, 0, 'BACK')
-
-
-def tools(layout, context, m):
-    """The problem being fixed, over the tools: always on screen"""
-    if flow.job and m.cards:
-        issue_link(layout, m.cards[m.card])
-
-
-def advanced(layout, context, m):
-    """Inside Advanced tools (folded): the notes on the picture and the drawers of the tab (fine moves, contact, timing, camera and cuts)"""
-    from . import desk
-
-    wm = context.window_manager
-    if not flow.job:
-        return
-    if wm.m3ds_tab == 'camera':
-        tabs = [('framing', 'adv_framing'), ('time', 'adv_timing')]
-    elif wm.m3ds_tab == 'room':
-        tabs = [('surface', 'adv_surface'), ('time', 'adv_timing')]
-    else:
-        tabs = [('precision', 'adv_precision'), ('contact', 'adv_contact'), ('time', 'adv_timing')]
-    options(layout, 'drawer', tabs, m.drawer)
-    if m.drawer not in {t[0] for t in tabs}:
-        return
-    box = layout.box()
-    if m.drawer == 'precision':
-        precision(box, wm, work.who()[1])
-    elif m.drawer == 'contact':
-        contacts(box, wm)
-        trail_info(box, m)
-    elif m.drawer == 'time':
-        timing(box, wm, m)
-    elif m.drawer == 'framing':
-        framing(box, wm, m)
-    elif m.drawer == 'surface':
-        o = work.chosen()
-        if o:
-            target_field(box)
-            op(box, 'align', *pair('adv_align'))
-            prop(box, 'cm', *pair('adv_raise_cm'))
-            words(box, *pair('adv_on_top', names=', '.join(x.name for x in dependents(o))))
-            row = box.row()
-            op(row, 'carry', *pair('adv_only_this'), 'one')
-            op(row, 'carry', *pair('adv_carry'), 'all')
-        else:
-            words(box, *pair('adv_pick_thing'))
+# the drawers (kept in editing_ui.py), reached from here as before
+from .editing_ui import (advanced, contacts, framing, issue_link, options, precision, speed_controls, target_field, timing,  # noqa: E402,F401
+                         tools, trail_info)

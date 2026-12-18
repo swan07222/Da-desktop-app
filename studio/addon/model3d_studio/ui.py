@@ -22,9 +22,22 @@ STATUS_SIGN = {'new': 'none', 'working': 'none', 'problems': 'bad', 'ready': 'go
 
 # ---------- Text that fits ----------
 
+_wrapped = {}           # (text, width, size in px) -> lines: the same words are measured once, not on every redraw
+
+
 def wrap(text, width, size=None):
     """Lines of text no wider than width px. Chinese may break anywhere but before a closing mark, English between words"""
-    blf.size(0, look.px(size or look.TEXT * look.SCALE))
+    px = look.px(size or look.TEXT * look.SCALE)
+    key = (text, width, px)
+    if key not in _wrapped:
+        if len(_wrapped) > 2000:
+            _wrapped.clear()
+        _wrapped[key] = _wrap(text, width, px)
+    return list(_wrapped[key])
+
+
+def _wrap(text, width, px):
+    blf.size(0, px)
     wide = lambda s: blf.dimensions(0, s)[0]
     lines, line = [], ''
     for word in _pieces(text):
@@ -97,7 +110,7 @@ def _more_changed(wm, context):
     """Closing Choose's More also clears its search and filter, so no shot stays hidden by a filter that is out of sight"""
     if not wm.m3ds_more and (wm.studio_filter or wm.studio_search):
         m = model.now
-        keep, picked = m.shot, getattr(m, 'picked', False)
+        keep, picked = m.shot, m.picked
         wm.studio_filter = ''
         wm.studio_search = ''
         m.shot, m.picked = keep, picked
@@ -226,7 +239,7 @@ class M3DS_OT_card(Told, bpy.types.Operator):
     def execute(self, context):
         m = model.now
         if self.open == 'others':                # the list of problems that do not come from the tasker's work: open or closed
-            m.show_others = not getattr(m, 'show_others', False)
+            m.show_others = not m.show_others
             if not m.show_others and 0 <= m.card < len(m.cards) and cards.section(m.cards[m.card]) == 'other':
                 m.card = next((i for i, c in enumerate(m.cards) if cards.section(c) != 'other'), m.card)
             redraw()
@@ -265,7 +278,8 @@ class M3DS_OT_show(Told, bpy.types.Operator):
         if point is not None:
             zoom_to(point)
             m.flash = (point, time.monotonic())
-            bpy.app.timers.register(_flashing, first_interval=.04)
+            if not bpy.app.timers.is_registered(_flashing):      # a second press only starts the flash again
+                bpy.app.timers.register(_flashing, first_interval=.04)
         m.shown = True
         redraw()
         return {'FINISHED'}
@@ -299,9 +313,9 @@ def problem_point():
     """Where in the world the open card's problem is: its body part, the gap under the feet, or the middle of the person"""
     from .picture import _gap
     m = model.now
-    if not m.showing_cards or not m.cards:
+    card = m.open_card if m.showing_cards else None
+    if card is None:
         return None
-    card = m.cards[m.card]
     gap = _gap(bpy.context)
     if gap:
         return gap[1]
@@ -357,7 +371,8 @@ DO = {'look_again': flow.look_again, 'open': flow.open_shot, 'practise': flow.pr
       'help_file': lambda: flow.make_help_file(bpy.context.window_manager.m3ds_help_video, bpy.context.window_manager.m3ds_help_blend),
       'begin_work': lambda: begin_work(), 'issues': lambda: show_issues(), 'end_practice': lambda: end_practice(), 'advanced': lambda: bpy.ops.m3ds.advanced('INVOKE_DEFAULT'),
       'install_update': flow.install_update, 'go_back': flow.go_back, 'look_updates': flow.look_for_updates,
-      'save': lambda: save_work(), 'open_at': lambda: open_at(), 'help_file_blend': lambda: flow.make_help_file(False, True), 'remove_here': lambda: remove_here()}
+      'save': lambda: save_work(), 'open_at': lambda: open_at(), 'help_file_blend': lambda: flow.make_help_file(False, True), 'remove_here': lambda: remove_here(),
+      'restart_now': flow.restart_now}
 
 
 def save_work():
@@ -392,7 +407,7 @@ def begin_work():
         return
     if m.result and m.report and not flow.changed():
         m.step, m.reached = 4, 4
-        focus = getattr(m, 'resume_at', None)
+        focus = m.resume_at
         if focus:
             m.card = next((i for i, c in enumerate(m.cards) if list(cards.identity(c)) == focus.get('identity')), 0)
             m.resume_at = None
@@ -501,8 +516,8 @@ class M3DS_OT_play(Told, bpy.types.Operator):
     def execute(self, context):
         # Play or stop, from whichever strip the button is in: the timeline is the one that plays, and every strip is drawn again so
         # the button's words (Play / Stop) follow at once, also when the playing stops by itself
-        window = context.window_manager.windows[0]
-        area = look.areas(window).get('time')
+        window = look.main_window()
+        area = look.areas(window).get('time') if window else None
         region = next((r for r in area.regions if r.type == 'WINDOW'), None) if area else None
         try:
             if region:
@@ -555,9 +570,9 @@ def mark_person(on):
 def show_card():
     """Stand on the open card's worst frame and outline what it is about"""
     m = model.now
-    if not m.showing_cards or not m.cards:
+    card = m.open_card if m.showing_cards else None
+    if card is None:
         return mark(set())
-    card = m.cards[m.card]
     if flow.job and not m.preview:
         from . import desk
         desk.activity()
@@ -599,7 +614,7 @@ def through_camera(on):
             return
         view.view_perspective = 'CAMERA'
         region = next(r for r in area.regions if r.type == 'WINDOW')
-        with bpy.context.temp_override(window=bpy.context.window_manager.windows[0], area=area, region=region):
+        with bpy.context.temp_override(window=look.main_window(), area=area, region=region):
             bpy.ops.view3d.view_center_camera()
     elif view.view_perspective == 'CAMERA':
         # start from the side, far enough to see both the person and the camera, so that where the camera stands is plain
@@ -648,7 +663,7 @@ def step_tip(n):
     m = model.now
     if n == m.step:
         return t('step_here')
-    if m.progress or m.preview or m.peek or getattr(m, 'inspecting', False):
+    if m.progress or m.preview or m.peek or m.inspecting:
         return t('step_wait_busy')
     if n > m.reached:
         return t('step_wait_open' if flow.job is None else 'step_wait_names')
@@ -676,7 +691,7 @@ class M3DS_PT_bar(Strip, bpy.types.Panel):
         row.scale_y = BIG
         big = look.px(1) > 1.2          # large text: the bar is too narrow for every word, so only the step you are on keeps its name
         steps = row.row(align=True)
-        steps.enabled = not (m.progress or m.preview or m.peek or getattr(m, 'inspecting', False))
+        steps.enabled = not (m.progress or m.preview or m.peek or m.inspecting)
         for n in (1, 2, 3, 4):
             part = steps.row(align=True)
             part.enabled = n <= m.reached
@@ -697,7 +712,7 @@ class M3DS_PT_bar(Strip, bpy.types.Panel):
         end = row.row()
         if m.step > 1 and m.progress is None and not big:      # with large text there is no room; Ctrl+Z still works
             history = end.row(align=True)          # the same undo and redo as Ctrl+Z and Ctrl+Shift+Z, where a new person can see them
-            history.enabled = not (m.preview or m.peek or getattr(m, 'inspecting', False))
+            history.enabled = not (m.preview or m.peek or m.inspecting)
             history.operator('ed.undo', text='', icon='LOOP_BACK')
             history.operator('ed.redo', text='', icon='LOOP_FORWARDS')
         end.operator('m3ds.language', text='', icon='WORLD', translate=False)      # a sign only: the tip says what a press does; also in Help, Settings
@@ -718,11 +733,13 @@ class M3DS_PT_side(Strip, bpy.types.Panel):
             row.operator('m3ds.do', text=t('skip_practice'), emboss=False, translate=False).what = 'end_practice'
         if m.trouble:
             trouble_box(self.layout, context, m)
+        if m.restart:                                    # an update is in place: nothing else until Studio starts again
+            return restart_box(self.layout, context, m)
         if m.help:
             return help_page(self.layout, context, m)
         from . import ui_work
         from . import desk
-        if getattr(m, 'inspecting', False):
+        if m.inspecting:
             return desk.op(self.layout, 'return', 'return_to_work', main=True)
         if m.peek:
             return desk.read_only(self.layout, context)
@@ -815,7 +832,9 @@ def coach_target():
     if m.compare:
         return ''
     if m.issues and m.quick and m.to_fix:
-        card = m.cards[m.card]
+        card = m.open_card
+        if card is None:
+            return ''
         return 'fix_' + card.fix if m.shown and card.fix else 'show_me'
     if m.step in (3, 4) and not m.to_fix and m.quick:
         return 'check_work'
@@ -854,13 +873,14 @@ def do(layout, key, what, **options):
     button(layout, key, 'm3ds.do', what=what, **options)
 
 
-def details(layout, context, m, n, text):
-    """The technical words, folded away"""
+def details(layout, context, m, n, text, fold='details'):
+    """The technical words, folded away. fold: 'details' for a card's, 'error_details' for an error's, so that opening one does
+    not open the other"""
     row = layout.row()
     row.alignment = 'LEFT'
-    shown = m.open == 'details'
+    shown = m.open == fold
     op = row.operator('m3ds.card', text=t('details'), icon='TRIA_DOWN' if shown else 'TRIA_RIGHT', emboss=False, translate=False)
-    op.n, op.open = n, 'details'
+    op.n, op.open = n, fold
     if shown:
         paragraph(layout, context, text[-1200:], inset=20)
 
@@ -880,8 +900,11 @@ def choose(layout, context, m):
             box = layout.box()
             paragraph(box, context, pick(bad['text']), inset=20)
             paragraph(box, context, pick(bad['do']), inset=20)
-        details(layout, context, m, m.card, '  '.join(b['details'] for b in m.unfit))
+        details(layout, context, m, m.card, '  '.join(b['details'] for b in m.unfit), 'error_details')
         do(layout, 'look_again', 'look_again', main=True)
+        do(layout, 'make_help_file', 'help_file')            # what the coordinator needs to see why
+        if m.helped:
+            paragraph(layout, context, t('help_made', file=m.helped))
         return
     from . import desk
     coached = bool(flow.settings().get('coached'))
@@ -960,7 +983,7 @@ def handed_in(m):
     """{index: time} of the passed shots whose ZIP was handed in (a job's state is read from the disk, so once per screen)"""
     found = {}
     for i, s in enumerate(m.shots):
-        when = upload.uploaded(flow.bundle, s.job, soon=True) if s.job and s.status == 'ready' else None
+        when = m.upload_state.get(s.job.package) if s.job and s.status == 'ready' else None     # read with the list (flow.refresh)
         if when:
             found[i] = when
     return found
@@ -969,7 +992,7 @@ def handed_in(m):
 def default_shot(m):
     """Until the person has chosen one, the shot to work on is selected: the one worked on last, else the first of the list in order"""
     from . import desk
-    if getattr(m, 'picked', False) or getattr(m, 'listed', None) is m.shots or not m.shots:
+    if m.picked or m.listed is m.shots or not m.shots:
         return
     m.listed = m.shots
     last = desk.continuing(m)
@@ -1124,7 +1147,7 @@ def people_tools(layout, context, m):
 def remove_here():
     """Remove the person asked about, from Identify; the question goes on with the first person that is left"""
     m = model.now
-    if m.peek or getattr(m, 'inspecting', False) or m.progress is not None or m.preview or not m.people:
+    if m.peek or m.inspecting or m.progress is not None or m.preview or not m.people:
         return
     before = len(m.people)
     bpy.ops.m3ds.work(what='remove_person')        # the same press as in Fix: same guards, same Undo step
@@ -1151,7 +1174,7 @@ def prepare(layout, context, m):
         status_row(box, t('names'), t('ok') if good else t('to_answer', n=len(unnamed)) if unnamed else t('look'), 'good' if good else 'warn')
     for key in m.lacks:
         paragraph(layout, context, t(key, **({'a': m.length[0], 'b': m.length[1]} if key == 'other_length' else {})))
-    unknown = getattr(m, 'unknown_people', [])
+    unknown = m.unknown_people
     for found in unknown:       # what a person needs and what was found, not only that the tool cannot read it
         paragraph(layout, context, t('unknown_person', name=found['name'], n=found['found'], missing=desk.part_words(found['missing'])))
     if unknown or any(key in m.lacks for key in ('kept', 'no_people')):
@@ -1220,16 +1243,16 @@ def trouble_box(layout, context, m):
     box = layout.box()
     heading(box, t('trouble'), sign('bad'))
     paragraph(box, context, pick(m.trouble['text']), inset=20)
-    if not getattr(m, 'hand_failed', None) and not m.help:
+    if not m.hand_failed and not m.help:
         paragraph(box, context, t('trouble_help'), inset=20)
         do(box, 'fix_help_file', 'help')
     if m.trouble['details']:
-        details(box, context, m, m.card, m.trouble['details'])
+        details(box, context, m, m.card, m.trouble['details'], 'error_details')
 
 
 def hand_in_buttons(layout, context, m, package, main):
     """usb_buttons, saying "Try again" when the last copy of this shot did not work"""
-    if getattr(m, 'hand_failed', None) not in (package, '*') or not m.drives or flow.handing() is not None:
+    if m.hand_failed not in (package, '*') or not m.drives or flow.handing() is not None:
         return usb_buttons(layout, context, m, package=package, main=main)
     for i, d in enumerate(m.drives):
         button(layout, None, 'm3ds.hand_in', main=main and i == 0, icon='DISK_DRIVE', text=t('usb_retry', drive=d['name']), root=d['root'], package=package)
@@ -1311,7 +1334,7 @@ def check(layout, context, m):
         paragraph(layout, context, pick([result['zh'], result['en']]) if result.get('zh') else t('left_out'))
         more = result.get('details') or '  '.join(result.get('left_out') or [])
         if more:
-            details(layout, context, m, m.card, more)
+            details(layout, context, m, m.card, more, 'error_details')
     elif outcome == 'passed' and not old:
         passed_block(layout, context, m, result)
     if old or outcome == 'unfinished':
@@ -1390,7 +1413,7 @@ def card_list(layout, context, m):
     if m.card in folded:
         m.card = next(i for i, js in inside.items() if m.card in js)
     part = {s: [i for i, c in enumerate(m.cards) if i not in folded and cards.section(c) == s] for s in cards.SECTIONS}
-    opened = bool(getattr(m, 'show_others', False)) or (not m.quick and (m.result or {}).get('outcome') == 'unfinished')
+    opened = bool(m.show_others) or (not m.quick and (m.result or {}).get('outcome') == 'unfinished')
     visible = part['fix'] + part['look'] + (part['other'] if opened else [])
     if visible and m.card not in visible:
         m.card = visible[0]
@@ -1437,7 +1460,7 @@ def draw_card(layout, context, m, i, card):
     else:
         heading(box, pick(card.title), sign('bad' if card.level == 'fail' else 'warn'))
     paragraph(box, context, pick(card.text), inset=20)
-    cost = (m.report.get('dimensions') or {}).get(card.score_part) if card.score_part else None
+    cost = ((m.report or {}).get('dimensions') or {}).get(card.score_part) if card.score_part else None
     cost = cost if cost and cost.get('score') is not None and cost['score'] < 5 else None      # nothing is lost at 5: no cost to show
     note = t('must_fix' if must else LABEL[card.group]) + ('。' if texts.language == 'zh' else '. ')
     paragraph(box, context, note + (t('costs', part=t(card.score_part), n=f"{cost['score']:g}") if cost else ''), inset=20)
@@ -1471,10 +1494,18 @@ def draw_card(layout, context, m, i, card):
             do(box, 'cant_fix', 'help')
     details(box, context, m, i, '\n'.join(f'{c.id}: {c.message}' for c in (card, *also)))
     if m.open == 'details':
-        copied = getattr(m, 'copied_card', None) == card.id
+        copied = m.copied_card == card.id
         op = box.operator('m3ds.card', text=t('copied_for_coordinator' if copied else 'copy_for_coordinator'), icon='CHECKMARK' if copied else 'COPYDOWN',
                           translate=False)
         op.n, op.open = i, 'copy'
+
+
+def restart_box(layout, context, m):
+    """After an update is installed: the code running is not the code on the disk any more, so the one thing left is to start again"""
+    box = layout.box()
+    heading(box, t('restart', version=m.restart), sign('good'))
+    paragraph(box, context, t('restart_about'), inset=20)
+    do(box, 'restart_now', 'restart_now', main=True)
 
 
 def help_page(layout, context, m):
@@ -1482,10 +1513,7 @@ def help_page(layout, context, m):
     wm = context.window_manager
     heading(layout, t('help'))
     if m.restart:
-        box = layout.box()
-        heading(box, t('restart', version=m.restart), sign('good'))
-        paragraph(box, context, t('restart_about'), inset=20)
-        return
+        return restart_box(layout, context, m)
     row = layout.row(align=True)
     row.scale_y = BIG
     row.operator('m3ds.do', text=t('open_guide'), icon='HELP', translate=False).what = 'guide'
@@ -1506,7 +1534,7 @@ def help_page(layout, context, m):
         if flow.job:
             inside.prop(wm, 'm3ds_help_video', text=t('help_video'), translate=False)
             inside.prop(wm, 'm3ds_help_blend', text=t('help_blend'), translate=False)
-        for item in getattr(m, 'help_contents', []):
+        for item in m.help_contents:
             paragraph(inside, context, item, inset=20)
     # Settings: text size and language, set once
     box = folded(layout, wm, 'm3ds_fold_settings', t('settings'))
@@ -1554,7 +1582,7 @@ def help_page(layout, context, m):
 
 def checking(layout, context, m):
     p = m.progress
-    heading(layout, t({'help': 'making_help', 'update': 'updating', 'start': 'starting', 'list': 'listing', 'open': 'opening', 'quick': 'quick_running', 'fix': 'fixing', 'frame':'reading_still', 'import':'reading_model'}.get(p['kind'], 'checking')))
+    heading(layout, t({'help': 'making_help', 'update': 'updating', 'start': 'starting', 'list': 'listing', 'open': 'opening', 'quick': 'quick_running', 'fix': 'fixing', 'frame':'reading_still', 'import':'reading_model', 'look': 'getting_poses'}.get(p['kind'], 'checking')))
     box = layout.box()
     if p['stage']:
         name = t('stage_' + p['stage'], **({'a': p['done'], 'b': p['total']} if p['stage'] == 'render' else {}))
@@ -1567,9 +1595,8 @@ def checking(layout, context, m):
     box.label(text=t('time_passed', time=f"{p['seconds'] // 60}:{p['seconds'] % 60:02d}"), translate=False)
     if p['stage'] == 'render' and p.get('eta'):
         eta = int(p['eta'])
-        left = f'{eta} s' if eta < 90 else pick([f'{round(eta / 60)} 分钟', f'{round(eta / 60)} min'])
-        layout.label(text=pick(['预计剩余 ', 'About ']) + left + pick(['', ' left']), translate=False)
-    if p['kind'] in ('open', 'check', 'quick', 'fix', 'import', 'frame'):
+        layout.label(text=t('eta_seconds', n=eta) if eta < 90 else t('eta_minutes', n=round(eta / 60)), translate=False)
+    if p['kind'] in ('open', 'check', 'quick', 'fix', 'import', 'frame', 'look'):
         paragraph(layout, context, t('cancel_safe'))
         if flow.cancelling():
             blocked(layout, 'cancelling')
@@ -1610,7 +1637,7 @@ def draw_top(self, context):
             layout.label(text=t('unsaved') + '  ', icon_value=sign('bad'), translate=False)
         elif saved_text():
             layout.label(text=saved_text() + '  ', translate=False)
-        if flow.job and not (m.peek or getattr(m, 'inspecting', False)):
+        if flow.job and not (m.peek or m.inspecting):
             save = layout.row()
             save.enabled = flow.can_change()
             save.operator('m3ds.do', text=t('save_now'), icon='FILE_TICK', translate=False).what = 'save'
@@ -1623,7 +1650,7 @@ def saved_text():
     job = flow.job
     if job is None:
         return t('saved', time=m.saved) if m.saved and m.step > 1 else ''      # sample screens: only the time
-    if bpy.data.is_dirty and not (m.peek or getattr(m, 'inspecting', False)):
+    if bpy.data.is_dirty and not (m.peek or m.inspecting):
         return t('unsaved_changes')
     try:
         written = job.blend.stat().st_mtime
@@ -1713,7 +1740,8 @@ def register():
         setattr(wm, key, BoolProperty(default=False, options={'SKIP_SAVE'}))
     wm.m3ds_video = FloatProperty(default=40, min=0, max=100, precision=0, subtype='PERCENTAGE', options={'SKIP_SAVE'}, update=set_video)
     _keys()
-    _blender_top = bpy.types.TOPBAR_HT_upper_bar.draw
+    if bpy.types.TOPBAR_HT_upper_bar.draw is not draw_top:      # registered twice: draw_top must not end up calling itself
+        _blender_top = bpy.types.TOPBAR_HT_upper_bar.draw
     bpy.types.TOPBAR_HT_upper_bar.draw = draw_top
     if not bpy.app.timers.is_registered(_clock):
         bpy.app.timers.register(_clock, first_interval=5.0, persistent=True)
@@ -1727,7 +1755,8 @@ def unregister():
         keymap.keymap_items.remove(item)
     if bpy.app.timers.is_registered(_clock):
         bpy.app.timers.unregister(_clock)
-    bpy.types.TOPBAR_HT_upper_bar.draw = _blender_top
+    if _blender_top is not None:
+        bpy.types.TOPBAR_HT_upper_bar.draw = _blender_top
     for key in ('m3ds_who', 'm3ds_tab', 'm3ds_view', 'm3ds_video', 'm3ds_side', 'm3ds_all_tools', 'm3ds_help_video', 'm3ds_help_blend',
                 'm3ds_advanced', 'm3ds_id_advanced', 'm3ds_more', 'm3ds_notes_more', *FOLDS):
         delattr(bpy.types.WindowManager, key)

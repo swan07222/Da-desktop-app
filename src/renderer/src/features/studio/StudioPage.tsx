@@ -40,7 +40,8 @@ function nextStep(s: StudioShot, t: ReturnType<typeof w>): string {
     if (s.status === 'new') return t.nextNew;
     if (s.status === 'working') return t.nextWorking;
     if (s.status === 'problems') return t.nextProblems;
-    return s.handedIn ? t.handedIn(s.handedIn.at, s.handedIn.to) : t.nextReady;
+    if (s.handedIn) return s.handedIn.pending ? t.handedInPending(s.handedIn.at, s.handedIn.to) : t.handedIn(s.handedIn.at, s.handedIn.to);
+    return s.zip?.verifying ? t.zipVerifying : t.nextReady;
 }
 
 /** The reviewer's note, two lines at most until it is opened */
@@ -104,7 +105,8 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
     const add = async (kind: 'folder' | 'zip') => {
         const out = await run(() => call<StudioAdded>('studio.add', kind), setBusy);
         if (!out || out.cancelled) return;
-        const words = [out.added.length ? t.added(out.added.length) : '', out.there.length ? t.already(out.there.length) : '', ...out.errors.map((e) => said(e))].filter(Boolean);
+        const words = [out.added.length ? t.added(out.added.length) : '', out.there.length ? t.already(out.there.length) : '', out.waiting ? t.zipsWaitForStudio : '',
+            ...(out.errors || []).map((e) => said(e))].filter(Boolean);
         if (words.length) toast(words.join(' · '));
         void loadStudio();
     };
@@ -115,7 +117,7 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
     };
     const ready = Boolean(state?.installed);
     const shots = list?.shots ?? [];
-    const sendable = (s: StudioShot) => s.status === 'ready' && Boolean(s.zip) && !s.handedIn;
+    const sendable = (s: StudioShot) => s.status === 'ready' && Boolean(s.zip) && !s.zip?.verifying && !s.handedIn;
     const atProblem = (s: StudioShot) => s.status === 'problems' && Boolean(s.top);
     const toSend = shots.filter(sendable);
     // the shot to carry on with: one being worked on or with problems first, then a new one
@@ -182,7 +184,7 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                                         <td className="dk-state">
                                             <Status s={s} />
                                             <small>{nextStep(s, t)}</small>
-                                            {atProblem(s) && s.top?.title && <small className="dk-top">{t.mainProblem(said(s.top.title), s.top.count - 1)}</small>}
+                                            {atProblem(s) && s.top?.title && <small className="dk-main-problem">{t.mainProblem(said(s.top.title), s.top.count - 1)}</small>}
                                         </td>
                                         <td className="dk-score">{s.check && typeof s.check.score === 'number' ? `${t.score} ${s.check.score} / 5` : ''}</td>
                                         <td className="dk-row-actions"><div className="dk-act">

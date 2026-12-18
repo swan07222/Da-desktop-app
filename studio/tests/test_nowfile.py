@@ -1,15 +1,11 @@
 """now.json for the Model3D app: only the agreed keys, written whole, on a change and as a heartbeat while there is input"""
-import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
 
-# the source file itself (no bpy in it), also before the built folder has it
-SOURCE = Path(__file__).resolve().parents[1] / 'addon/model3d_studio/nowfile.py'
-spec = importlib.util.spec_from_file_location('m3d_nowfile_test', SOURCE)
-nowfile = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(nowfile)
+from model3d_studio import nowfile
 
 
 class Clock:

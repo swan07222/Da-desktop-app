@@ -1,4 +1,4 @@
-import { t } from '../i18n/i18n';
+import { getLang, t } from '../i18n/i18n';
 
 type Time = string | number | null | undefined;
 
@@ -10,7 +10,6 @@ function parts(value: Time) {
     const [year, month, dd] = day.split('-');
     return { year, day: `${month}/${dd}`, time: time.slice(0, 5) };
 }
-/** Beijing date YYYY-MM-DD (today by default), as the server's dates.dayOf: e.g. the earliest due date a form accepts */
 /** The weekday names, Monday first (common.weekdays) */
 export const weekdays = () => t('common.weekdays').split(',');
 /** 11/16 04:18 this year, otherwise the date */
@@ -19,7 +18,8 @@ export function fmtTime(v: Time) {
     if (!p) return '-';
     return p.year === parts(Date.now())!.year ? `${p.day} ${p.time}` : `${p.year}/${p.day}`;
 }
-export const fmtTimeFull = (v: Time) => (parts(v) ? new Date(v!).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '');
+/** The full date and time in Beijing time, written the way the window's language writes dates */
+export const fmtTimeFull = (v: Time) => (parts(v) ? new Date(v!).toLocaleString(getLang() === 'en' ? 'en-GB' : 'zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '');
 export function fmtMinute(v: Time) {
     const p = parts(v);
     return p ? `${p.year}/${p.day} ${p.time}` : '-';

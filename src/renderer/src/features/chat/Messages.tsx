@@ -3,11 +3,14 @@ import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { t } from '../../shared/i18n/i18n';
 import { fmtBytes } from '../../shared/lib/format';
 import { useNow } from '../../shared/lib/hooks';
+import { path } from '../../shared/lib/path';
+import { useMenuKeys } from '../../shared/ui/menuKeys';
+import { unconfirmed } from './unsent';
 import { cx, Ic, IconButton } from '../../shared/ui/bits';
 import { confirm, Dialog, toast } from '../../shared/ui/overlay';
 import { systemLabel } from './ChatList';
 import { clock, dayKey, dayLabel, Face } from './parts';
-import { ShotCard, ShotChip, TOP } from './Shots';
+import { ShotCard, ShotChip } from './Shots';
 import {
     cancelEdit, discardPending, editPending, loadOlder, loadReplies, recallMsg, retry, setDraft, SHOT_CODE, startEdit, draftText, useChat, wantShots,
     type Msg, type Pending, type Shot
@@ -78,9 +81,13 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
     const { quote, body } = quoteOf(msg ? msg.text : sending!.text);
     const text = msg ? msg.text : sending!.text;
     const file = msg?.file;
-    const href = msg ? `/chat/files/${conv}/${msg.seq}` : '';
+    const href = msg ? path`/chat/files/${conv}/${msg.seq}` : '';
     const cards = msg ? (msg.shots || []).map((id) => shots[id]).filter((s): s is Shot => Boolean(s)) : sending!.shots;
     const press = useRef<ReturnType<typeof setTimeout>>(undefined);
+    useEffect(() => () => clearTimeout(press.current), []);
+    // the action menu by keyboard too: ↑ ↓ Home End, Escape back to ⋯, Tab and a click outside close it
+    const actions = useRef<HTMLDivElement>(null);
+    useMenuKeys(menu, () => onMenu(0), actions);
     const expired = Boolean(file && (file.expired || msg?.fileExpired));
     const photo = Boolean(file?.image && !expired && !text && !cards.length);
     const longPress = msg ? {
@@ -136,8 +143,8 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
                 {sending?.failed && <Unsent p={sending} />}
             </div>
             {msg && (
-                <div className="ch-actions">
-                    <button type="button" className="ch-act-btn" aria-label={t('chat.Messages.messageActions')} title={t('chat.Messages.messageActions')} aria-expanded={menu} onClick={() => onMenu(menu ? 0 : msg.seq)}>⋯</button>
+                <div className="ch-actions" ref={actions}>
+                    <button type="button" className="ch-act-btn" aria-haspopup="menu" aria-label={t('chat.Messages.messageActions')} title={t('chat.Messages.messageActions')} aria-expanded={menu} onClick={() => onMenu(menu ? 0 : msg.seq)}>⋯</button>
                     {menu && (
                         <div className="row-menu-list ch-act-menu" role="menu" ref={(el) => {
                             // opens upward; when there is no room above (the first message), it opens downward
@@ -178,7 +185,7 @@ function SystemCard({ m }: { m: Msg }) {
             {s?.note && <p className="ch-system-note">{s.note}</p>}
             <span className="ch-system-foot">
                 <time>{clock(new Date(m.at))}</time>
-                {s?.url && <a href={s.url} target={TOP}>{t('chat.Messages.openProject')} ↗</a>}
+                {s?.url && <a href={s.url}>{t('chat.Messages.openProject')} ↗</a>}
             </span>
         </div>
     );
@@ -219,6 +226,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     const [photo, setPhoto] = useState<{ src: string; name: string } | null>(null);
     const now = useNow(15000);
     const [hidden, setHidden] = useState<number[]>(() => readHidden(me, id));
+    const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
     useEffect(() => { setHidden(readHidden(me, id)); }, [me, id]);
     // the conversation open now (onHide stays the same function for the bubbles, but saves to this one, not the first)
     const where = useRef({ me, id });
@@ -234,12 +242,16 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
         setTimeout(() => window.dispatchEvent(new Event('m3d:compose')));
     }).current;
 
+    // one Item per message (and per message being sent), kept while the message object is the same: the bubbles (memo) see the
+    // same item and do not draw again when something else in the list changes
+    const made = useRef(new WeakMap<Msg | Pending, Item>());
+    const itemOf = (x: Msg | Pending, make: () => Item) => { let it = made.current.get(x); if (!it) { it = make(); made.current.set(x, it); } return it; };
+    // biome-ignore lint/correctness/useExhaustiveDependencies: itemOf reads only the ref
     const items = useMemo<Item[]>(() => [
-        ...list.filter((m) => !hidden.includes(m.seq)).map((m) => ({ key: `m${m.seq}`, from: m.from, at: new Date(m.at), msg: m })),
-        // a text still "sending" whose message the live push already brought (same text, from me, not older): shown once
-        ...pending.filter((p) => p.conv === id && !(!p.failed && !p.file && p.text && list.some((m) => m.from === me && m.text === p.text && m.seq > (p.after ?? Infinity))))
-            .map((p) => ({ key: `p${p.key}`, from: me, at: new Date(p.at), sending: p }))
-    ], [list, pending, id, me, hidden]);
+        ...list.filter((m) => !hiddenSet.has(m.seq)).map((m) => itemOf(m, () => ({ key: `m${m.seq}`, from: m.from, at: new Date(m.at), msg: m }))),
+        // a text still "sending" whose message the live push already brought: shown once (unsent.ts)
+        ...unconfirmed(pending, list, me, id).map((p) => itemOf(p, () => ({ key: `p${p.key}`, from: me, at: new Date(p.at), sending: p })))
+    ], [list, pending, id, me, hiddenSet]);
 
     // shot cards and shot codes in what is shown
     useEffect(() => {

@@ -23,15 +23,22 @@ def blender_speed(rate):
 
 def probe_video(tools, video, log):
     """{width, height, rate, frames} of a video, its frames counted"""
+    # the answer (JSON) is on stdout alone: a decoder warning on stderr must not make a playable video look broken
+    answer = Path(log).with_name(Path(log).stem + '.json')
     code, said = run(tools, [tools.ffprobe, '-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries',
-                             'stream=width,height,r_frame_rate,nb_read_frames', '-of', 'json', video], log)
+                             'stream=width,height,r_frame_rate,nb_read_frames', '-of', 'json', video], log, out=answer, ceiling=30 * 60)
     try:
-        v = json.loads(said)['streams'][0]
+        text = answer.read_text('utf-8', 'replace')
+    except OSError:
+        text = ''
+    try:
+        v = json.loads(text)['streams'][0]
         facts = {'width': int(v['width']), 'height': int(v['height']), 'rate': Fraction(v['r_frame_rate']), 'frames': int(v['nb_read_frames'])}
-        assert facts['rate'] > 0 and not code
-        return facts
-    except (ValueError, KeyError, IndexError, ZeroDivisionError, AssertionError):
-        raise Stop('原片打不开。请向分发人员重新要一份。', 'The original video cannot be opened. Ask your coordinator for a new copy.', said[-2000:]) from None
+    except (ValueError, KeyError, IndexError, TypeError, ZeroDivisionError):
+        facts = None
+    if code or not facts or facts['rate'] <= 0 or facts['frames'] <= 0 or facts['width'] <= 0 or facts['height'] <= 0:
+        raise Stop('原片打不开。请向分发人员重新要一份。', 'The original video cannot be opened. Ask your coordinator for a new copy.', (said + text)[-2000:])
+    return facts
 
 
 def exact_speed(tools, blend, rate, log):

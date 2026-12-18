@@ -6,6 +6,7 @@ start.blend is never written to; the work is work/<package>.blend.
 from __future__ import annotations
 
 import contextlib
+import datetime
 import hashlib
 import json
 import os
@@ -13,10 +14,12 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import stat
+import tempfile
 import threading
-import uuid
+import time
 import zipfile
 
+from . import fsutil
 from .packcheck import NAME_RE, Stop, split_name
 
 SCHEMA = 1
@@ -52,18 +55,8 @@ def _file_key(path):
 
 
 def write_json(path, value):
-    """Whole or not at all, also when the power goes"""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(f'{path.name}.{os.getpid()}-{threading.get_ident()}-{uuid.uuid4().hex[:8]}.part')     # two writers never share one
-    try:
-        with part.open('w', encoding='utf-8') as stream:
-            json.dump(value, stream, ensure_ascii=False, indent=2)
-            stream.flush()
-            os.fsync(stream.fileno())
-        part.replace(path)
-    finally:
-        part.unlink(missing_ok=True)
+    """Whole or not at all, also when the power goes (fsutil.atomic_write: tried again while Windows holds the file)"""
+    fsutil.write_json(path, value)
 
 
 def read_json(path, default=None):
@@ -74,13 +67,35 @@ def read_json(path, default=None):
     return value if isinstance(value, dict) else default
 
 
+def _read_dict(path):
+    """(value, how): how is 'ok', 'missing', 'damaged' (not JSON, or not an object) or 'unreadable' (held by another program now)"""
+    try:
+        value = json.loads(Path(path).read_text(encoding='utf-8-sig'))
+    except FileNotFoundError:
+        return None, 'missing'
+    except OSError:
+        return None, 'unreadable'
+    except ValueError:
+        return None, 'damaged'
+    return (value, 'ok') if isinstance(value, dict) else (None, 'damaged')
+
+
+NAME_SURROGATE = 0x20000000          # a reparse point that names another place: symbolic links and junctions (mount points)
+
+
 def is_link(path):
-    """A symbolic link or a Windows junction: both can lead out of the folder"""
+    """A symbolic link or a Windows junction: both can lead out of the folder. Other reparse points are ordinary files to us:
+    OneDrive's placeholders (files on demand, in redirected Documents folders), deduplicated and compressed files"""
     try:
         info = os.lstat(path)
     except OSError:
         return False
-    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, 'st_file_attributes', 0) & 0x400)
+    if stat.S_ISLNK(info.st_mode):
+        return True
+    if not getattr(info, 'st_file_attributes', 0) & 0x400:          # FILE_ATTRIBUTE_REPARSE_POINT
+        return False
+    tag = getattr(info, 'st_reparse_tag', None)
+    return True if tag is None else bool(tag & NAME_SURROGATE)
 
 
 def inside(folder, path):
@@ -96,8 +111,7 @@ def inside(folder, path):
 
 # ---------- job.json ----------
 
-def _numbers(text):
-    return tuple(int(x) for x in re.findall(r'\d+', str(text or '')))
+_numbers = fsutil.version_key
 
 
 def know_versions(bundle):
@@ -157,6 +171,7 @@ class Job:
         self.state_file = self.work_dir / 'state.json'
         self.problem = None
         self.facts = {}
+        self._mend_state()
         file = self.folder / 'job.json'
         if file.exists():
             facts = read_json(file) if inside(self.folder, file) else None
@@ -166,6 +181,10 @@ class Job:
             else:
                 self.facts = facts
                 self.problem = too_old(facts)
+        if not self.problem and self.damaged_state():
+            self.problem = Stop('这个镜头的进度文件 work/state.json 损坏了，也没有可用的备份。工作文件没有动。请在“帮助”里生成求助文件发给分发人员。',
+                                'This shot\'s progress file work/state.json is damaged and has no usable backup. Your work file was not touched. '
+                                'Make a help file under Help and send it to your coordinator.', str(self.state_file))
         if not self.problem and self.video is None:
             self.problem = Stop('缺少原片（target 文件夹）。请向分发人员重新要一份。', 'The original video (target folder) is missing. Ask your coordinator for a new copy.')
         elif not self.problem and self.start is None:
@@ -205,13 +224,60 @@ class Job:
         return [p for p in sorted(folder.glob('mark-*')) if p.suffix.lower() in ('.jpg', '.jpeg', '.png') and not is_link(p)] if inside(self.folder, folder) else []
 
     # ---------- How far it is ----------
+    # state.json is the shot's progress; state.json.bak is the version before the last write. A damaged state.json is never taken for
+    # an empty one (that would forget the people, the links and the last check): the backup takes its place, the damaged file is kept
+    # beside it, and without a backup the shot stops with a message and nothing more is written.
+    @property
+    def backup_file(self):
+        return self.state_file.with_name(self.state_file.name + '.bak')
+
+    def damaged_state(self):
+        return _read_dict(self.state_file)[1] == 'damaged'
+
+    def _mend_state(self):
+        """A damaged state.json is put aside (state.json.bad-<time>) and the backup takes its place, when there is a good one"""
+        if not self.damaged_state():
+            return
+        backup, how = _read_dict(self.backup_file)
+        if how != 'ok':
+            return
+        with STATE_LOCK, contextlib.suppress(OSError):
+            self.state_file.replace(self.state_file.with_name(f"state.json.bad-{datetime.datetime.now():%Y%m%d-%H%M%S}"))
+            write_json(self.state_file, backup)
+
     @property
     def state(self):
-        return read_json(self.state_file, {})
+        value, how = _read_dict(self.state_file)
+        if how == 'ok':
+            return value
+        if how == 'damaged':
+            return _read_dict(self.backup_file)[0] or {}
+        return {}
+
+    def write_state(self, value):
+        """state.json whole, the version before kept as state.json.bak. Raises Stop instead of writing over a damaged state.json"""
+        with STATE_LOCK:
+            for wait in (*fsutil.RETRY, None):
+                old, how = _read_dict(self.state_file)
+                if how != 'unreadable' or wait is None:
+                    break
+                time.sleep(wait)
+            if how == 'damaged':
+                self._mend_state()
+                if self.damaged_state():
+                    raise Stop('这个镜头的进度文件 work/state.json 损坏了，没有写入。请在“帮助”里生成求助文件发给分发人员。',
+                               'This shot\'s progress file work/state.json is damaged, so nothing was written. Make a help file under Help and send it to your coordinator.',
+                               str(self.state_file))
+            elif how == 'unreadable':
+                raise OSError(f'{self.state_file} is held by another program')
+            if how == 'ok' and old != value:
+                with contextlib.suppress(OSError):
+                    write_json(self.backup_file, old)
+            write_json(self.state_file, value)
 
     def save_state(self, **changes):
         with STATE_LOCK:
-            write_json(self.state_file, {**self.state, **changes})
+            self.write_state({**self.state, **changes})
 
     def stamp(self):
         """All inputs to a result. Older scene-only stamps need a fresh check."""
@@ -246,10 +312,8 @@ class Job:
     def _verify(self, key, path):
         want = (self.facts.get('sha256') or {}).get(key)
         if want:
-            seen = _file_key(path) if key == 'video' else None
-            got = sha256(path)
-            if seen:
-                self._remember_video(got, seen)          # read anyway: the pose comparison need not read it again
+            # the video: read once per file (size and time written), as video_digest() keeps it; the start file is small
+            got = self.video_digest() if key == 'video' and path == self.video else sha256(path)
             if got != want:
                 raise Stop(f'{path.name} 损坏或被改过。请向分发人员重新要一份。', f'{path.name} is damaged or was changed. Ask your coordinator for a new copy.')
 
@@ -282,19 +346,13 @@ class Job:
             # Retain imported files and notes, but never trust another installation's preparation or approvals.
             if state:
                 write_json(self.work_dir / 'imported-state.json', state)
-            write_json(self.state_file, {**{k: v for k, v in state.items() if k in ('links', 'notes', 'bookmarks', 'protected')},
-                                         'installation': OWN['installation']})
+            self.write_state({**{k: v for k, v in state.items() if k in ('links', 'notes', 'bookmarks', 'protected')},
+                              'installation': OWN['installation']})
         if not self.blend.exists():
             self._verify('start', self.start)
             self.verify_video()
             self.work_dir.mkdir(exist_ok=True)
-            part = self.blend.with_suffix('.part')
-            try:
-                shutil.copyfile(self.start, part)
-                os.utime(part)
-                part.replace(self.blend)
-            finally:
-                part.unlink(missing_ok=True)
+            fsutil.atomic_copy(self.start, self.blend)
         return self.blend
 
 
@@ -382,6 +440,13 @@ def import_zip(file, jobs_dir):
     file, jobs_dir = Path(file), Path(jobs_dir)
     made, there, conflicts, repairs = [], [], [], set()
     name, repair = split_name(file.name)
+    digest = []
+
+    def batch_digest():
+        """The batch's sha256, read at most once however many shots conflict"""
+        if not digest:
+            digest.append(sha256(file))
+        return digest[0]
     try:
         with contextlib.ExitStack() as stack:
             archive = stack.enter_context(zipfile.ZipFile(file))
@@ -396,10 +461,22 @@ def import_zip(file, jobs_dir):
             plan = _plan(archive, single)
             free = shutil.disk_usage(jobs_dir).free - 512 * 1024 ** 2
             if not single:
+                unpacked = None
                 for item in zips:
                     package, repair = split_name(item.filename.rsplit('/', 1)[-1])
-                    # ZipExtFile is seekable. Keep both archives open until extraction.
-                    stream = stack.enter_context(archive.open(item))
+                    if item.compress_type == zipfile.ZIP_STORED:
+                        # ZipExtFile is seekable, and a stored entry seeks without decompressing. Keep both archives open until extraction.
+                        stream = stack.enter_context(archive.open(item))
+                    else:
+                        # a compressed inner ZIP would be decompressed again from its start at every seek: unpack it once to a file
+                        if item.file_size > shutil.disk_usage(jobs_dir).free - 512 * 1024 ** 2:
+                            raise Stop('磁盘空间不够，请清理后重试。', 'Free some disk space and try again.')
+                        if unpacked is None:
+                            unpacked = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='.unpack-', dir=jobs_dir)))
+                        inner_file = unpacked / f'{len(list(unpacked.iterdir()))}.zip'
+                        with archive.open(item) as src, inner_file.open('wb') as dst:
+                            shutil.copyfileobj(src, dst, 1 << 20)
+                        stream = stack.enter_context(inner_file.open('rb'))
                     try:
                         inner = stack.enter_context(zipfile.ZipFile(stream))
                     except zipfile.BadZipFile:
@@ -429,7 +506,7 @@ def import_zip(file, jobs_dir):
                     if (package in repairs and not (target / 'review').is_dir()) or not _same_files(target, files):
                         conflicts.append(package)
                         # Keep a separately inspectable revision, never overlay the working folder.
-                        revision = jobs_dir / '.incoming' / sha256(file)[:16]
+                        revision = jobs_dir / '.incoming' / batch_digest()[:16]
                         if not is_link(revision.parent) and not is_link(revision):
                             revision.mkdir(exist_ok=True, parents=True)
                             if not (revision / package).exists():
@@ -437,7 +514,6 @@ def import_zip(file, jobs_dir):
                                 if need > free:
                                     raise Stop('空间不足。', 'Insufficient room for a revision.')
                                 free -= need
-                                import tempfile
                                 with tempfile.TemporaryDirectory(dir=revision) as tmp:
                                     part = Path(tmp) / package
                                     part.mkdir()
@@ -477,9 +553,27 @@ def import_zip(file, jobs_dir):
         raise Stop(f'{file.name} 无法解压，请检查文件。', f'Cannot unpack {file.name}. Check the file and try again.', str(exc)) from exc
     if conflicts:
         names = ', '.join(conflicts)
-        raise Stop(f'{names} 已有不同版本。已保留原工作。请关闭工具，将原镜头移到 jobs 外备份后重试。',
-                   f'{names} already has different files. Local work was kept. Close Studio, move the old shot outside jobs as a backup, then reopen to import the revision.')
+        stop = Stop(f'{names} 已有不同版本。已保留原工作。请关闭工具，将原镜头移到 jobs 外备份后重试。',
+                    f'{names} already has different files. Local work was kept. Close Studio, move the old shot outside jobs as a backup, then reopen to import the revision.')
+        stop.conflicts = list(conflicts)
+        raise stop
     return made, there
+
+
+CONFLICTS = '.conflicts.json'        # {ZIP name: {mark, shots, zh, en}}: a batch that clashed with local work is not read again until it
+                                     # or one of those shot folders changes
+
+
+def _shots_mark(jobs_dir, packages):
+    """What the clashing shot folders are now: moved away (as the message asks) or changed, the batch is read again"""
+    out = {}
+    for package in packages:
+        with contextlib.suppress(OSError):
+            info = (jobs_dir / package).stat()
+            out[package] = info.st_mtime_ns
+            continue
+        out[package] = None
+    return out
 
 
 def load_all(jobs_dir, unpacked=None):
@@ -489,10 +583,16 @@ def load_all(jobs_dir, unpacked=None):
     jobs_dir.mkdir(parents=True, exist_ok=True)
     errors = []
     done = read_json(jobs_dir / '.unpacked.json', {})
+    clashed = read_json(jobs_dir / CONFLICTS, {})
     for file in sorted(jobs_dir.glob('*.zip')):
         info = file.stat()
         mark = [info.st_size, info.st_mtime_ns]
         if done.get(file.name) == mark:
+            continue
+        seen = clashed.get(file.name)
+        if isinstance(seen, dict) and seen.get('mark') == mark and isinstance(seen.get('shots'), dict) \
+                and _shots_mark(jobs_dir, seen['shots']) == seen['shots']:
+            errors.append((file.name, Stop(str(seen.get('zh', '')), str(seen.get('en', '')))))
             continue
         try:
             made, there = import_zip(file, jobs_dir)
@@ -501,8 +601,15 @@ def load_all(jobs_dir, unpacked=None):
             done[file.name] = mark
             with contextlib.suppress(OSError):
                 write_json(jobs_dir / '.unpacked.json', done)
+            if clashed.pop(file.name, None) is not None:
+                with contextlib.suppress(OSError):
+                    write_json(jobs_dir / CONFLICTS, clashed)
         except Stop as stop:
             errors.append((file.name, stop))
+            if getattr(stop, 'conflicts', None):
+                clashed[file.name] = {'mark': mark, 'shots': _shots_mark(jobs_dir, stop.conflicts), 'zh': stop.zh, 'en': stop.en}
+                with contextlib.suppress(OSError):
+                    write_json(jobs_dir / CONFLICTS, clashed)
     found = [Job(p) for p in sorted(jobs_dir.iterdir()) if p.is_dir() and not is_link(p) and NAME_RE.fullmatch(p.name)]
     return found, errors
 

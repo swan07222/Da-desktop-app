@@ -4,29 +4,31 @@
 // whole picture is on one screen. Each row is one line (areas/workbench/Row.tsx): code, name, state, due time, ONE main button
 // (desk/StudioButtons.tsx NextStep: Download → Fix → Upload → waiting → Approved; a free shot: Take; someone else's: Review /
 // Fix in Studio) and a ⋯ menu for the rare actions; every list keeps itself fresh the site's way (useRows: changes, uploads,
-// moves between tabs). Rare actions for the whole list (download all my to-do tasks) are in the ⋯ at the top.
+// moves between tabs). Rare actions for the whole list (download all my to-do tasks) are in the ⋯ at the top. The panel on the
+// right is TaskDetail.tsx; offline shots matching my tasks are offered by LinkOffline.tsx.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { call, on, type Transfer } from '../../shared/lib/bridge';
 import { getJson, post, ApiError } from '../../shared/lib/api';
 import { startDownload } from '../../shared/lib/downloads';
-import { fmtClock, fmtTime } from '../../shared/lib/format';
-import { useEvent, useShared, useStable } from '../../shared/lib/hooks';
+import { fmtClock } from '../../shared/lib/format';
+import { useEvent, useMounted, useShared, useStable } from '../../shared/lib/hooks';
+import { path } from '../../shared/lib/path';
 import { t } from '../../shared/i18n/i18n';
-import { go, openOutside } from '../../app/router';
+import { go } from '../../app/router';
 import type { Paged, PageObject } from '../../shared/lib/types';
 import { cx, Flash, Ic } from '../../shared/ui/bits';
 import { toast } from '../../shared/ui/overlay';
-import { SeekContext, ShotHistory } from '../../shared/ui/review';
-import { askAboutShot } from '../chat/ask';
 import { Shell } from '../shell/Shell';
 import { OverlayDialog, type Compare } from './Overlay';
 import { WorkError, type Head } from './parts';
-import { Row, RowFacts, type RowData } from './Row';
+import { Row, type RowData } from './Row';
 import { useRows } from './useRows';
 import { PreviewDialog, type Preview } from './WorkPanels';
-import { NextStep, OnThisPc, StudioButton, showError } from '../studio/StudioButtons';
+import { showError } from '../studio/StudioButtons';
 import { shotOfTask, useStudio } from '../studio/studio';
 import { putTasks, tasksDot } from './taskIndex';
+import { Detail } from './TaskDetail';
+import { LinkOffline } from './LinkOffline';
 import { Menu } from '../../shared/ui/Menu';
 import { w } from '../../shared/i18n/words';
 
@@ -39,6 +41,10 @@ type Props = Head & {
 type Part = { rows: RowData[]; paged: Paged | null; failed: boolean };
 
 const ORDER: Tab[] = ['fix', 'todo', 'review', 'approved'];
+/** The other tabs are asked for again with a new page (a form's answer) at most this often; Refresh always asks */
+const OTHERS_AGAIN = 30_000;
+/** Download all into Studio: at most this many at a time */
+const FETCH_MAX = 50;
 const needSignIn = () => t('page.org-work.youAreNotSignedIn');
 
 /** One tab's rows, asked of the site as its own page would be (the same address the site's tab links to) */
@@ -63,19 +69,38 @@ export default function Tasks(props: Props) {
     const [q, setQ] = useState('');
     // like the site's page: one tab shown at a time (Returned first when something came back); the others stay loaded and live
     const [view, setView] = useState<Tab>(() => (props.tab === 'todo' && (props.tabs.find((x) => x.key === 'fix')?.n ?? 0) > 0 ? 'fix' : props.tab));
-    useEffect(() => { setView(props.tab); }, [props.tab, org.id]);
+    // another tab or group in the address shows that tab (the first render keeps the choice above: Returned first)
+    const viewFor = useRef(`${props.tab}\n${org.id}`);
+    useEffect(() => {
+        const key = `${props.tab}\n${org.id}`;
+        if (viewFor.current === key) return;
+        viewFor.current = key;
+        setView(props.tab);
+    }, [props.tab, org.id]);
     const [live, setLive] = useState<Partial<Record<Tab, number>>>({});
     const onTotal = useCallback((k: Tab, n: number) => setLive((x) => (x[k] === n ? x : { ...x, [k]: n })), []);
-    const hrefOf = useCallback((k: Tab) => props.tabs.find((x) => x.key === k)?.href || `/${org.id}/work${k === 'todo' ? '' : `/${k}`}`, [props.tabs, org.id]);
-    // the other tabs, each time the page itself is new (after a form, a refresh)
-    useEffect(() => {
-        let gone = false;
+    const hrefOf = useCallback((k: Tab) => props.tabs.find((x) => x.key === k)?.href || `${path`/${org.id}`}/work${k === 'todo' ? '' : `/${k}`}`, [props.tabs, org.id]);
+    // the other tabs: asked for when the tab or group in the address changes, on Refresh, and with a new page (a form's
+    // answer) when they were last asked for a while ago; between those their rows stay fresh through the live feed (useRows)
+    const othersAsk = useRef(0);
+    const othersAt = useRef(0);
+    const loadOthers = useStable(() => {
+        const ask = ++othersAsk.current;
+        othersAt.current = Date.now();
         for (const k of ORDER) {
             if (k === tab) continue;
-            void loadTab(hrefOf(k)).then((part) => { if (!gone) setParts((x) => ({ ...x, [k]: part })); });
+            void loadTab(hrefOf(k)).then((part) => { if (ask === othersAsk.current) setParts((x) => ({ ...x, [k]: part })); });
         }
-        return () => { gone = true; };
-    }, [props.rows, tab, hrefOf]);
+    });
+    const othersKey = ORDER.map((k) => (k === tab ? '' : hrefOf(k))).join('\n');
+    // biome-ignore lint/correctness/useExhaustiveDependencies: othersKey names the addresses asked for (trigger)
+    useEffect(() => { loadOthers(); return () => { othersAsk.current += 1; }; }, [othersKey]);
+    const rowsSeen = useRef(props.rows);
+    useEffect(() => {
+        if (rowsSeen.current === props.rows) return;
+        rowsSeen.current = props.rows;
+        if (Date.now() - othersAt.current >= OTHERS_AGAIN) loadOthers();
+    }, [props.rows, loadOthers]);
     // a form's result is shown once: a refresh must not show it again
     // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a form result arrives (triggers)
     useEffect(() => {
@@ -87,16 +112,11 @@ export default function Tasks(props: Props) {
 
     // the task shown on the right: picked in a list, named in the address (?open=, #task-…), or the one Studio just closed on
     const [picked, setPicked] = useState(() => new URLSearchParams(location.search).get('open') || (location.hash.startsWith('#task-') ? decodeURIComponent(location.hash.slice(6)) : ''));
-    useEvent('m3d:studio-closed' as keyof WindowEventMap, (e) => {
-        const id = (e as unknown as CustomEvent<{ taskId: string }>).detail?.taskId;
+    useEvent('m3d:studio-closed', (e) => {
+        const id = e.detail?.taskId;
         if (id) { setPicked(id); requestAnimationFrame(() => document.getElementById(`task-${id}`)?.scrollIntoView({ block: 'center' })); }
     });
     useEffect(() => { tasksDot.set(false); }, []);
-    // the picked row is marked in its list
-    useEffect(() => {
-        document.querySelectorAll('.wk-row.is-picked').forEach((el) => el.classList.remove('is-picked'));
-        if (picked) document.getElementById(`task-${picked}`)?.classList.add('is-picked');
-    }, [picked, view, parts, props.rows]);
     const pick = (e: React.MouseEvent) => {
         const el = e.target as Element;
         if (el.closest('a, button, input, select, textarea, summary, label, form, dialog, details.wk-tech')) return;
@@ -105,12 +125,12 @@ export default function Tasks(props: Props) {
     };
     const [preview, setPreview] = useState<Preview | null>(null);
     const [compare, setCompare] = useState<Compare | null>(null);
-    const previewSrc = (r: RowData) => `/${org.id}/work/tasks/${encodeURIComponent(r.id)}/preview?v=${encodeURIComponent(props.v)}`;
+    const previewSrc = (r: RowData) => path`/${org.id}/work/tasks/${r.id}/preview?v=${props.v}`;
     const onPreview = useStable((r: RowData, at?: number) => {
         if (at === undefined) { setPreview({ src: previewSrc(r), title: r.file, note: t('page.org-work.n640PxPreviewStaysOn') }); return; }
         const time = fmtClock(at);
         setPreview({
-            src: r.sub?.comparison ? `/${org.id}/work/tasks/${r.id}/comparison` : previewSrc(r), title: `${r.name} · ${time}`, at,
+            src: r.sub?.comparison ? path`/${org.id}/work/tasks/${r.id}/comparison` : previewSrc(r), title: `${r.name} · ${time}`, at,
             note: r.sub?.comparison ? t('page.org-work.yourComparisonVideoOriginalOn', { time }) : t('page.org-work.originalVideoPreviewPausedAt', { time })
         });
     });
@@ -128,10 +148,10 @@ export default function Tasks(props: Props) {
         }
         return out;
     }, [s.nav]);
-    const here = `/${org.id}/work`;
+    const here = path`/${org.id}/work`;
     const query = q.trim().toLowerCase();
     const count = (k: Tab) => props.tabs.find((x) => x.key === k)?.n ?? 0;
-    const label: Record<Tab, string> = { todo: words.sectionTodo, fix: words.sectionFix, review: words.sectionUploaded, approved: words.sectionDone };
+    const label: Record<Tab, string> = { todo: t('desk.tasks.sectionTodo'), fix: t('desk.tasks.sectionFix'), review: t('desk.tasks.sectionUploaded'), approved: t('desk.tasks.sectionDone') };
     // Download all my to-do tasks into Studio (the main process takes them two at a time): in the list's ⋯ menu
     const { list: inStudio } = useStudio();
     const todoRows = (tab === 'todo' ? props.rows : parts.todo?.rows) ?? [];
@@ -140,8 +160,10 @@ export default function Tasks(props: Props) {
     const fetchAll = async () => {
         setFetching(true);
         try {
-            await call('work.toStudioAll', mineToFetch.slice(0, 50).map((r) => ({ taskId: r.id, name: `${(r.pkg || r.id).replace(/\.zip$/i, '')}.zip`, code: r.code })));
-            toast(words.fetchAllStarted(mineToFetch.length));
+            const some = mineToFetch.slice(0, FETCH_MAX);
+            await call('work.toStudioAll', some.map((r) => ({ taskId: r.id, name: `${(r.pkg || r.id).replace(/\.zip$/i, '')}.zip`, code: r.code })));
+            // more than one round: say how many of them went, so the rest is not thought to be on its way
+            toast(some.length < mineToFetch.length ? t('desk.tasks.fetchAllSome', { n: some.length, total: mineToFetch.length }) : t('desk.tasks.fetchAllStarted', { n: some.length }));
         } catch (e) { showError(e); } finally { setFetching(false); }
     };
 
@@ -170,20 +192,37 @@ export default function Tasks(props: Props) {
     // Upload all finished: my tasks whose ZIP passed the check in Studio and was not handed in yet (never a returned task's old copy)
     const ready = [...new Map([...(tab === 'todo' ? props.rows : parts.todo?.rows) ?? [], ...(tab === 'fix' ? props.rows : parts.fix?.rows) ?? []].map((r) => [r.id, r])).values()]
         .map((r) => ({ r, shot: r.claim === 'mine' && !r.trialOf ? shotOfTask(inStudio, r.id) : null }))
-        .filter((x) => x.shot?.zip && !x.shot.handedIn && !(x.r.state === 'fix' && !x.shot.fix) && !uploading.has(x.r.id));
-    const [sending, setSending] = useState(false);
+        .filter((x) => x.shot?.zip && !x.shot.zip.verifying && !x.shot.handedIn && !(x.r.state === 'fix' && !x.shot.fix) && !uploading.has(x.r.id));
+    // one after another (the main process queues each upload), with how far it got and a Stop; leaving the page does not stop
+    // it (the person asked for these uploads), it only stops drawing the progress
+    const mounted = useMounted();
+    const [sending, setSending] = useState<{ at: number; n: number } | null>(null);
+    const stopSending = useRef(false);
     const sendAll = async () => {
-        setSending(true);
+        const list = ready;
+        stopSending.current = false;
+        setSending({ at: 0, n: list.length });
         let n = 0;
-        for (const { r, shot } of ready) {
+        for (const [i, { r, shot }] of list.entries()) {
+            if (stopSending.current) break;
+            if (mounted()) setSending({ at: i + 1, n: list.length });
             try {
                 await call('work.fromStudio', r.id, shot!.package);
                 n += 1;
-                setUploading((s) => new Set(s).add(r.id));
+                if (mounted()) setUploading((s) => new Set(s).add(r.id));
             } catch (e) { showError(e); }
         }
-        if (n) toast(words.uploadAllStarted(n));
-        setSending(false);
+        if (stopSending.current) toast(t('desk.tasks.sendingStopped', { done: n, n: list.length }));
+        else if (n) toast(t('desk.tasks.uploadAllStarted', { n }));
+        if (mounted()) setSending(null);
+    };
+    const tabKeys = (e: React.KeyboardEvent) => {
+        const i = ORDER.indexOf(view);
+        const next = { ArrowRight: ORDER[(i + 1) % ORDER.length], ArrowLeft: ORDER[(i + ORDER.length - 1) % ORDER.length], Home: ORDER[0], End: ORDER[ORDER.length - 1] }[e.key];
+        if (!next) return;
+        e.preventDefault();
+        setView(next);
+        document.getElementById(`tab-${next}`)?.focus();
     };
 
     return (
@@ -196,7 +235,7 @@ export default function Tasks(props: Props) {
                     </div>
                     <div className="dk-actions">
                         {groups.length > 1 && (
-                            <label className="wk-select"><span className="sr-only">{words.groupPick}</span>
+                            <label className="wk-select"><span className="sr-only">{t('desk.tasks.groupPick')}</span>
                                 <select value={groups.some((g) => g.href === here) ? here : ''} onChange={(e) => { if (e.target.value) void go(e.target.value); }}>
                                     {!groups.some((g) => g.href === here) && <option value="">{org.name}</option>}
                                     {groups.map((g) => <option key={g.href} value={g.href}>{g.name}</option>)}
@@ -204,13 +243,22 @@ export default function Tasks(props: Props) {
                             </label>
                         )}
                         <label className="wk-search dk-search">
-                            <span className="sr-only">{words.search}</span>
-                            <input type="search" placeholder={words.search} value={q} onChange={(e) => setQ(e.target.value)} />
+                            <span className="sr-only">{t('desk.tasks.search')}</span>
+                            <input type="search" placeholder={t('desk.tasks.search')} value={q} onChange={(e) => setQ(e.target.value)} />
                         </label>
-                        <button type="button" className="btn" onClick={() => void go(location.pathname + location.search, { keep: true })}><Ic name="undo" />{words.refresh}</button>
-                        <button type="button" className="btn btn-primary" disabled={sending || !ready.length} title={ready.length ? words.uploadAllTitle : words.uploadAllNone} onClick={() => void sendAll()}><Ic name="upload" />{words.uploadAll(ready.length)}</button>
-                        <Menu label="⋯" title={words.listMore} align="right" items={[
-                            { label: words.fetchAll(mineToFetch.length), icon: 'download', disabled: fetching || !mineToFetch.length, onClick: () => void fetchAll() }
+                        <button type="button" className="btn" onClick={() => { loadOthers(); void go(location.pathname + location.search, { keep: true }); }}><Ic name="undo" />{words.refresh}</button>
+                        {sending ? (
+                            <>
+                                <span className="dk-note" role="status">{t('desk.tasks.sending', { done: sending.at, n: sending.n })}</span>
+                                <button type="button" className="btn" onClick={() => { stopSending.current = true; }}>{t('desk.tasks.stopSending')}</button>
+                            </>
+                        ) : (
+                            <button type="button" className="btn btn-primary" disabled={!ready.length} title={ready.length ? t('desk.tasks.uploadAllTitle') : t('desk.tasks.uploadAllNone')} onClick={() => void sendAll()}>
+                                <Ic name="upload" />{ready.length ? t('desk.tasks.uploadAllN', { n: ready.length }) : t('desk.tasks.uploadAll')}
+                            </button>
+                        )}
+                        <Menu label="⋯" title={t('desk.tasks.listMore')} align="right" items={[
+                            { label: t('desk.tasks.fetchAll', { n: mineToFetch.length }), icon: 'download', disabled: fetching || !mineToFetch.length, onClick: () => void fetchAll() }
                         ]} />
                     </div>
                 </header>
@@ -219,14 +267,15 @@ export default function Tasks(props: Props) {
                 <WorkError text={props.errorMsg} />
                 {props.qUnread > 0 && (
                     <p className="wk-qnote" role="status">{props.qUnread === 1 ? t('page.org-work.theDispatcherRepliedToYour') : t('page.org-work.theDispatcherRepliedToOf', { n: props.qUnread })}{' '}
-                        <a href={`/${org.id}/work/questions`}>{t('page.org-work.readTheReply')}</a></p>
+                        <a href={path`/${org.id}/work/questions`}>{t('page.org-work.readTheReply')}</a></p>
                 )}
                 <LinkOffline org={org.id} />
-                <nav className="wk-tabs dk-task-tabs" role="tablist" aria-label={t('workbench.parts.taskStatus')}>
+                {/* the tab list takes the arrow keys, Home and End (one tab in the Tab order) */}
+                <nav className="wk-tabs dk-task-tabs" role="tablist" aria-label={t('workbench.parts.taskStatus')} onKeyDown={tabKeys}>
                     {ORDER.map((k) => {
                         const n = live[k] ?? count(k);
                         return (
-                            <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={view === k} aria-controls={`sec-${k}`}
+                            <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={view === k} aria-controls={`sec-${k}`} tabIndex={view === k ? 0 : -1}
                                 className={cx('wk-tab', view === k && 'is-active', k === 'fix' && n > 0 && 'is-alert')} onClick={() => setView(k)}>
                                 {label[k]} <span className="wk-count">{n}</span>
                             </button>
@@ -234,13 +283,13 @@ export default function Tasks(props: Props) {
                     })}
                 </nav>
                 <div className="dk-split">
-                    {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: the rows' own buttons are the keyboard way; a click on a row also shows it on the right */}
+                    {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: each row's name is its button for the keyboard (Row onPick); a click anywhere on a row also shows it on the right */}
                     <div className="dk-split-list" onClick={pick}>
                         {ORDER.map((k) => {
                             const part: Part | undefined = k === tab ? { rows: props.rows, paged: props.paged, failed: false } : parts[k];
                             return (
                                 <Section key={k} tab={k} title={label[k]} n={count(k)} part={part} org={org.id} member={props.member} production={props.production}
-                                    query={query} shown={view === k} more={hrefOf(k)} picked={picked} onCompare={onCompare} onTotal={onTotal} />
+                                    query={query} shown={view === k} more={hrefOf(k)} picked={picked} onPick={setPicked} onCompare={onCompare} onTotal={onTotal} />
                             );
                         })}
                     </div>
@@ -255,12 +304,42 @@ export default function Tasks(props: Props) {
 
 const NO_ROWS: RowData[] = [];
 
-function Section({ tab, title, n, part, org, member, production, query, shown: visible, more, picked, onCompare, onTotal }: {
+/** A tab's address for one of its pages (only Approved is in pages: 200 a page) */
+function pageOf(href: string, page: number) {
+    const u = new URL(href, 'http://x');
+    u.searchParams.set('page', String(page));
+    return u.pathname + u.search;
+}
+
+function Section({ tab, title, n, part, org, member, production, query, shown: visible, more, picked, onPick, onCompare, onTotal }: {
     tab: Tab; title: string; n: number; part: Part | undefined; org: string; member: boolean; production: string; query: string; shown: boolean; more: string;
-    picked: string; onCompare: (c: Compare) => void; onTotal: (k: Tab, n: number) => void;
+    picked: string; onPick: (id: string) => void; onCompare: (c: Compare) => void; onTotal: (k: Tab, n: number) => void;
 }) {
     const words = w();
-    const list = useRows(org, tab, part?.rows ?? NO_ROWS, tab !== 'approved', production, visible);
+    // Show more: the tab's next pages, asked of the site here and added under the first (a new first page drops them)
+    const [added, setAdded] = useState<{ of: RowData[]; rows: RowData[]; paged: Paged } | null>(null);
+    const extra = added && added.of === part?.rows ? added : null;
+    const paged = extra?.paged ?? part?.paged ?? null;
+    const [loadingMore, setLoadingMore] = useState(false);
+    const mounted = useMounted();
+    const base = useMemo(() => {
+        const first = part?.rows ?? NO_ROWS;
+        if (!extra) return first;
+        const have = new Set(first.map((r) => r.id));
+        return [...first, ...extra.rows.filter((r) => !have.has(r.id))];
+    }, [part?.rows, extra]);
+    const showMore = async () => {
+        if (!part || !paged || loadingMore) return;
+        const of = part.rows;
+        setLoadingMore(true);
+        const next = await loadTab(pageOf(more, paged.page + 1));
+        if (!mounted()) return;
+        setLoadingMore(false);
+        if (next.failed || !next.paged) { toast.error(words.loadFailed); return; }
+        const got = next.paged;
+        setAdded((was) => ({ of, rows: [...(was && was.of === of ? was.rows : []), ...next.rows], paged: got }));
+    };
+    const list = useRows(org, tab, base, tab !== 'approved', production, visible);
     useEffect(() => { putTasks(org, tab, list.rows); }, [org, tab, list.rows]);
     const downloading = useRef(new Set<string>());
     const onDownload = useStable(async (r: RowData, href: string, name: string, task: boolean) => {
@@ -294,136 +373,25 @@ function Section({ tab, title, n, part, org, member, production, query, shown: v
             {!part && <p className="dk-empty">…</p>}
             {part?.failed && <p className="dk-empty">{words.loadFailed} <button type="button" className="dk-link" onClick={() => void go(more)}>{words.refresh}</button></p>}
             {part && !part.failed && !shown.length && (
-                <p className="dk-empty">{words.sectionEmpty}
-                    {tab === 'todo' && <> <button type="button" className="dk-link" onClick={() => void call('studio.open', 'practice').catch(showError)}>{words.practiceLink}</button></>}
+                <p className="dk-empty">{t('desk.tasks.sectionEmpty')}
+                    {tab === 'todo' && <> <button type="button" className="dk-link" onClick={() => void call('studio.open', 'practice').catch(showError)}>{t('desk.tasks.practiceLink')}</button></>}
                 </p>
             )}
             {shown.length > 0 && (
                 <ul className="wk-list is-compact">
                     {shown.map((r) => (
                         <Row key={r.id} r={r} org={org} tab={tab} member={member} hidden={false} strip={list.strips[r.id]} gone={Boolean(list.gone[r.id])}
-                            note={list.notes[r.id]} chip={list.chips[r.id]} onCompare={onCompare} onDownload={onDownload} onRefresh={onRefresh} />
+                            note={list.notes[r.id]} chip={list.chips[r.id]} picked={r.id === picked} onPick={onPick}
+                            onCompare={onCompare} onDownload={onDownload} onRefresh={onRefresh} />
                     ))}
                 </ul>
             )}
-            {part?.paged && part.paged.pages > 1 && (
-                <p className="dk-more"><button type="button" className="dk-link" onClick={() => openOutside(more)}>{words.loadMore}</button></p>
+            {paged && paged.page < paged.pages && (
+                <p className="dk-more">
+                    <span className="dk-note">{t('desk.tasks.shownOf', { n: base.length, total: paged.total })}</span>{' '}
+                    <button type="button" className="dk-link" disabled={loadingMore} aria-busy={loadingMore} onClick={() => void showMore()}>{t('desk.tasks.loadMore')}</button>
+                </p>
             )}
         </section>
-    );
-}
-
-/** The row of a task is on screen: its own main button is in view, so the panel does not draw a second one */
-function useRowInView(id: string, loaded: unknown) {
-    const [seen, setSeen] = useState(false);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: loaded is the trigger (the row may appear after its section loads)
-    useEffect(() => {
-        setSeen(false);
-        const el = id ? document.getElementById(`task-${id}`) : null;
-        if (!el) return undefined;
-        const io = new IntersectionObserver(([e]) => setSeen(Boolean(e?.isIntersecting)));
-        io.observe(el);
-        return () => io.disconnect();
-    }, [id, loaded]);
-    return seen;
-}
-
-/**
- * The task picked, on the right: its state, the reviewer's note with the marked frames, pay, deadlines, where it belongs, its
- * file and last upload (RowFacts), the video, the history, ask about it. The main button only when its row is not in view.
- */
-function Detail({ org, id, v, onPreview, onClose }: { org: string; id: string; v: string; onPreview: (r: RowData, at?: number) => void; onClose: () => void }) {
-    const words = w();
-    const [r, setR] = useState<RowData | null>(null);
-    const [failed, setFailed] = useState(false);
-    useEffect(() => {
-        setR(null);
-        setFailed(false);
-        if (!id) return undefined;
-        let gone = false;
-        void getJson<RowData>(`/${org}/work/tasks/${encodeURIComponent(id)}/row`, { cache: 'no-store' })
-            .then((x) => {
-                if (gone) return;
-                setR(x);
-                // the size before downloading: the row's can be 0, the main process asks the site's download answer then
-                if (!x.size) void call<{ size: number | null }>('work.size', id).then((z) => { if (!gone && z?.size) setR((y) => (y ? { ...y, size: z.size as number } : y)); }, () => {});
-            }, () => { if (!gone) setFailed(true); });
-        return () => { gone = true; };
-    }, [org, id]);
-    const inView = useRowInView(id, r);
-    if (!id) return <aside className="dk-split-detail is-empty"><p className="dk-empty">{words.pickTask}</p></aside>;
-    const base = `/${org}/work/tasks/${encodeURIComponent(id)}`;
-    const own = r?.claim === 'mine' && !r.trialOf;
-    return (
-        <aside className="dk-split-detail" aria-label={words.taskDetail}>
-            <div className="dk-detail-head">
-                <h2>{r ? `${r.code} · ${r.name}` : id}</h2>
-                <button type="button" className="btn btn-quiet btn-icon" aria-label={words.close} onClick={onClose}><Ic name="x" /></button>
-            </div>
-            {failed && <p className="dk-empty">{words.loadFailed}</p>}
-            {r && (
-                <SeekContext.Provider value={(at) => onPreview(r, at)}>
-                    <p className="dk-detail-meta">
-                        <span className={cx('dk-chip', `is-${r.state}`)}>{words.states[r.state] || r.state}</span>
-                        {r.dueMs > 0 && <span className={cx('dk-due', r.dueMs < Date.now() && (r.state === 'todo' || r.state === 'fix') && 'is-late')}>{words.due} {fmtTime(r.dueMs)}</span>}
-                        <OnThisPc taskId={r.id} />
-                    </p>
-                    <div className="dk-actions">
-                        {!inView && (own ? <NextStep r={r} /> : (r.sub || r.state === 'fix') && <StudioButton org={org} taskId={r.id} code={r.code} mode={r.sub && r.state !== 'fix' ? 'review' : 'fix'} primary />)}
-                        <button type="button" className="btn" onClick={() => void askAboutShot(r.id)}><Ic name="chat" />{words.askAbout}</button>
-                    </div>
-                    <RowFacts r={r} org={org} />
-                    {r.video && (
-                        // biome-ignore lint/a11y/useMediaCaption: a shot's source clip has no words
-                        <video className="dk-detail-video" controls preload="metadata" src={`${base}/preview?v=${encodeURIComponent(v)}`} />
-                    )}
-                    {r.history && <ShotHistory h={r.history} />}
-                </SeekContext.Provider>
-            )}
-        </aside>
-    );
-}
-
-/**
- * After sign-in (studio.matchTasks, asked once per Tasks visit): shots made offline in Studio whose names match tasks of mine,
- * to link to them (studio.link; nothing uploads by itself), and linked shots that passed their check but are not uploaded,
- * to upload now or not (studio.askedUpload: not asked again for that ZIP)
- */
-type Match = { link: { package: string; taskId: string; code: string; state: string }[]; ask: { package: string; taskId: string; code: string; zip: string }[] };
-function LinkOffline({ org }: { org: string }) {
-    const words = w();
-    const [m, setM] = useState<Match | null>(null);
-    useEffect(() => { void call<Match>('studio.matchTasks').then(setM, () => {}); }, [org]);
-    if (!m || (!m.link.length && !m.ask.length)) return null;
-    const link = async () => {
-        let n = 0;
-        for (const x of m.link) { try { await call('studio.link', x.package, x.taskId, x.code); n += 1; } catch (e) { showError(e); } }
-        if (n) toast(words.linked(n));
-        setM((was) => was && { ...was, link: [] });
-    };
-    const answer = async (x: Match['ask'][number], up: boolean) => {
-        try {
-            await call('studio.askedUpload', x.package);
-            if (up) await call('work.fromStudio', x.taskId, x.package);
-        } catch (e) { showError(e); }
-        setM((was) => was && { ...was, ask: was.ask.filter((y) => y.package !== x.package) });
-    };
-    return (
-        <>
-            {m.link.length > 0 && (
-                <div className="dk-banner is-info" role="status">
-                    <span>{words.linkOffline(m.link.length)} <small>{m.link.map((x) => `${x.package} → ${x.code}`).join(', ')}</small></span>
-                    <button type="button" className="btn btn-primary" onClick={() => void link()}>{words.linkOfflineBtn}</button>
-                    <button type="button" className="btn" onClick={() => setM((was) => was && { ...was, link: [] })}>{words.later}</button>
-                </div>
-            )}
-            {m.ask.map((x) => (
-                <div key={x.package} className="dk-banner is-info" role="status">
-                    <span>{words.askUpload(x.code || x.package)}</span>
-                    <button type="button" className="btn btn-primary" onClick={() => void answer(x, true)}>{words.uploadPassedZip}</button>
-                    <button type="button" className="btn" onClick={() => void answer(x, false)}>{words.notNow}</button>
-                </div>
-            ))}
-        </>
     );
 }

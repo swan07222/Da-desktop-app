@@ -4,11 +4,12 @@
 // (admin, dispatch, billing …) is the account menu's one "Open website", in the browser. Around it: one banner while the site is out of reach, Ctrl+K
 // search, the last screen remembered, and Blender closing brings the window back to that task.
 // Every screen renders its own <main id="main"> inside.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { call, on, type UpdateStatus } from '../../shared/lib/bridge';
 import { mentioned } from '../chat/store';
-import { startLive, useLive } from '../../shared/lib/live';
-import { go } from '../../app/router';
+import { useLive } from '../../shared/lib/live';
+import { chatPath, go } from '../../app/router';
+import { t as tr } from '../../shared/i18n/i18n';
 import { toast } from '../../shared/ui/overlay';
 import { errorText } from '../../shared/lib/errorText';
 import { useShared } from '../../shared/lib/hooks';
@@ -31,15 +32,15 @@ function useMentions() {
     useEffect(() => on('chat-mention', (d: { id?: string; seq?: number; from?: string; fromName?: string }) => {
         if (!d?.id) return;
         mentioned(d.id);
-        if (location.pathname === `/chat/c/${encodeURIComponent(d.id)}`) return;
-        toast(w().mentioned(d.fromName || ''), <button type="button" className="dk-link" onClick={() => void go(`/chat/c/${encodeURIComponent(d.id!)}`)}>{w().openChat}</button>);
+        const there = chatPath(d.id);
+        if (location.pathname === there) return;
+        toast(w().mentioned(d.fromName || ''), <button type="button" className="dk-link" onClick={() => void go(there)}>{w().openChat}</button>);
     }), []);
 }
 
 /** Meetings only when the site has a meeting server (meet.available, asked once per run) */
 let meetAsked: Promise<boolean> | null = null;
-// the last answer: every screen draws its own rail, which starts from it, so Meetings does not drop out of the rail (and the
-// buttons under it jump) for a moment on each click
+// the last answer: a rail drawn again (after signing in again) starts from it, so Meetings does not drop out for a moment
 let meetKnown = false;
 function useMeetings() {
     const [yes, setYes] = useState(meetKnown);
@@ -128,8 +129,20 @@ function UpdateBanner() {
     );
 }
 
-/** Rail and screen of every signed-in page. */
+/** Inside the rail drawn by the page host: a page's own <Shell> adds nothing */
+const Framed = createContext(false);
+
+/**
+ * Rail and screen of every signed-in page. The page host (app/PageHost) draws the rail once above the page (ShellFrame), so
+ * it stays while moving between screens; a page's own <Shell> then only passes its screen through (and draws the rail itself
+ * when shown without the host's, as a fallback).
+ */
 export function Shell({ children }: { children: ReactNode }) {
+    return useContext(Framed) ? <>{children}</> : <ShellFrame>{children}</ShellFrame>;
+}
+
+/** The rail and the pane the screen goes in */
+export function ShellFrame({ children }: { children: ReactNode }) {
     const s = useShared();
     const ses = useStore(session);
     // a shot changed or returned while I look at another screen: the rail's dot (cleared when Tasks opens). Here, not in
@@ -170,15 +183,16 @@ export function Shell({ children }: { children: ReactNode }) {
     ];
     const acc = ses.kind === 'online' ? ses.account : null;
     // the app's own screens (/desk/…) have no page account: the signed-in one stands in
-    const me = s.me || (acc ? { ...acc, initials: acc.name.split(/\s+/).map((x) => x[0] || '').join('').slice(0, 2).toUpperCase(), photo: '', active: true } as unknown as NonNullable<typeof s.me> : null);
-    // signed in: the main process's live connection is passed on here on every screen (Team now, chat, tasks)
-    useEffect(() => { startLive(); }, []);
+    const me: typeof s.me = s.me || (acc ? {
+        id: acc.id, name: acc.name, email: acc.email, roles: acc.roles, about: '', photo: '', active: true, staff: false, tasker: false, admin: false,
+        initials: acc.name.split(/\s+/).map((x) => x[0] || '').join('').slice(0, 2).toUpperCase()
+    } : null);
     return (
-        <>
+        <Framed.Provider value>
             <TestSite />
             <SkipLink />
             <div className="dk-app">
-                <nav className="dk-rail" aria-label="Ybtianke">
+                <nav className="dk-rail" aria-label={tr('desk.rail')}>
                     <img className="dk-rail-logo" src="/static/img/logo-64.webp" alt="Ybtianke" width={32} height={32} />
                     {items.map((it) => (
                         <a key={it.key} className={cx('dk-rail-item', it.on && 'is-on')} href={it.href} aria-current={it.on ? 'page' : undefined} title={it.name}>
@@ -198,6 +212,6 @@ export function Shell({ children }: { children: ReactNode }) {
                 </div>
                 <SearchBox tasks={tasks} />
             </div>
-        </>
+        </Framed.Provider>
     );
 }

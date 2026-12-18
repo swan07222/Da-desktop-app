@@ -8,8 +8,10 @@ import subprocess
 import tempfile
 import uuid
 
-from . import checks, jobs, recovery, storage
+from . import checks, fsutil, jobs, storage
 from .packcheck import Stop
+
+QUEUE_LOCK = 'queue.lock'            # in app/settings: one queue worker at a time (apart from update.lock, which an update needs)
 
 
 def snapshot(j):
@@ -18,7 +20,8 @@ def snapshot(j):
     stamp = j.stamp()
     if any(not stamp['links'].get(p['object']) for p in j.state['people']):
         raise Stop('请先完成人物命名。', 'Identify everyone before queueing.')
-    return dict(stamp=stamp, scene=jobs.sha256(j.blend), video=jobs.sha256(j.video))
+    # the video is read once per file (video_digest keeps its hash with its size and time); the scene is small and changes
+    return dict(stamp=stamp, scene=jobs.sha256(j.blend), video=j.video_digest())
 
 
 def enqueue(bundle, j):
@@ -33,7 +36,12 @@ def drain(bundle, shots, run):
     ok = True
     by_name = {j.package: j for j in shots}
     folder = bundle.settings / 'queue'
-    with recovery.exclusive(bundle.app):
+    try:
+        held = fsutil.lock(bundle.settings / QUEUE_LOCK)
+        held.__enter__()
+    except OSError as exc:
+        raise Stop('检查队列已经在另一个窗口里运行。', 'The check queue is already running in another window.', str(exc)) from exc
+    try:
         for path in sorted(folder.glob('*.json')):
             j = by_name.get(path.stem)
             if not j:
@@ -58,6 +66,8 @@ def drain(bundle, shots, run):
             except (Stop, OSError) as exc:
                 print(j.package, exc)
                 ok = False
+    finally:
+        held.__exit__(None, None, None)
     return ok
 
 
@@ -66,26 +76,32 @@ def still(bundle, blend, frame, tmp):
     shutil.copyfile(blend, copy)
     out.unlink(missing_ok=True)
     script = Path(__file__).parent / 'in_blender' / 'review_frame.py'
-    result = subprocess.run(
-        [
-            bundle.blender,
-            '-b',
-            '--factory-startup',
-            '--offline-mode',
-            '--disable-autoexec',
-            copy,
-            '--python-exit-code',
-            '1',
-            '--python',
-            script,
-            '--',
-            str(frame),
-            out,
-        ],
-        env=bundle.env(tmp),
-        capture_output=True,
-        timeout=120,
-    )
+    try:
+        result = subprocess.run(
+            [
+                bundle.blender,
+                '-b',
+                '--factory-startup',
+                '--offline-mode',
+                '--disable-autoexec',
+                copy,
+                '--python-exit-code',
+                '1',
+                '--python',
+                script,
+                '--',
+                str(frame),
+                out,
+            ],
+            env=bundle.env(tmp),
+            capture_output=True,
+            timeout=120,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise Stop('生成审阅图片用的时间太长，已经停止。请再试一次。', 'Rendering the review image took too long and was stopped. Try again.',
+                   (exc.stdout or b'').decode('utf-8', 'replace')[-600:]) from None
+    except OSError as exc:
+        raise Stop('Blender 无法启动，没有生成审阅图片。', 'Blender did not start, so no review image was made.', str(exc)) from exc
     if result.returncode or not out.is_file():
         raise Stop(
             '无法生成图片，请检查相机。',
@@ -130,7 +146,5 @@ def sheet(bundle, j):
         text.append('</ol><h2>画面备注 · Visual notes</h2><ul>')
         for item in state.get('bookmarks', []):
             text.append('<li>' + escape(str(item['frame']) + ' · ' + item['note']) + (' ✓' if item.get('done') else '') + '</li>')
-        temp = file.with_suffix('.part')
-        temp.write_text('\n'.join(text) + '</ul>', 'utf-8')
-        temp.replace(file)
+        fsutil.atomic_write(file, '\n'.join(text) + '</ul>')
         return file

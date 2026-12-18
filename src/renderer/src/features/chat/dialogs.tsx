@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getJson, post } from '../../shared/lib/api';
 import { t } from '../../shared/i18n/i18n';
-import { Dialog } from '../../shared/ui/overlay';
+import { confirm, Dialog } from '../../shared/ui/overlay';
+import { useMounted } from '../../shared/lib/hooks';
+import { path } from '../../shared/lib/path';
 import { Ic, IconButton } from '../../shared/ui/bits';
 import { Face } from './parts';
 import { hideConv, loadFailed, loadList, reason, type Conv } from './store';
@@ -202,7 +204,7 @@ export function GroupDialog({ convId, have = [], onClose, onDone }: { convId?: s
         setError('');
         try {
             if (convId) {
-                await post(`/chat/api/c/${convId}/members`, JSON.stringify({ members: picked }), json);
+                await post(path`/chat/api/c/${convId}/members`, JSON.stringify({ members: picked }), json);
                 onDone(convId);
             } else {
                 const d = await post<{ id: string }>('/chat/api/groups', JSON.stringify({ name: name.trim(), members: picked }), json);
@@ -254,25 +256,33 @@ export function GroupInfoDialog({ conv, me, onClose, onInvite, onLeft }: { conv:
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const owner = conv.owner === me;
-    async function act(path: string, body: unknown, after?: () => void) {
+    const alive = useMounted();
+    async function act(to: string, body: unknown, after?: () => void) {
         if (busy) return;
         setBusy(true);
         setError('');
         try {
-            await post(path, body === undefined ? undefined : JSON.stringify(body), body === undefined ? undefined : json);
+            await post(to, body === undefined ? undefined : JSON.stringify(body), body === undefined ? undefined : json);
             await loadList().catch(() => {});
             after?.();
         } catch (err) {
-            setError(reason(err));
+            if (alive()) setError(reason(err));
         }
-        setBusy(false);
+        if (alive()) setBusy(false);
     }
+    // taking someone out, or leaving: asked first (one click must not do it)
+    const removeMember = async (m: { id: string; name: string }) => {
+        if (await confirm(t('chat.dialogs.removeMemberQ', { name: m.name || '?' }), { ok: t('chat.dialogs.remove'), danger: true })) void act(path`/chat/api/c/${conv.id}/members/${m.id}/remove`, undefined);
+    };
+    const leave = async () => {
+        if (await confirm(t('chat.dialogs.leaveGroupQ', { title: conv.title }), { ok: t('chat.dialogs.leaveGroup'), danger: true })) void act(path`/chat/api/c/${conv.id}/leave`, undefined, onLeft);
+    };
     return (
         <Dialog className="ch-dlg" labelledBy="chatInfoTitle" onClose={onClose}>
             <div className="ch-dlg-box">
                 <Head id="chatInfoTitle" title={t('chat.dialogs.groupInfo')} onClose={onClose} />
                 <Notice text={error} />
-                <form className="ch-rename" onSubmit={(e) => { e.preventDefault(); if (name.trim() && name.trim() !== conv.title) void act(`/chat/api/c/${conv.id}/rename`, { name: name.trim() }); }}>
+                <form className="ch-rename" onSubmit={(e) => { e.preventDefault(); if (name.trim() && name.trim() !== conv.title) void act(path`/chat/api/c/${conv.id}/rename`, { name: name.trim() }); }}>
                     <input type="text" maxLength={60} value={name} aria-label={t('chat.dialogs.groupName')} onChange={(e) => setName(e.target.value)} />
                     <button className="btn" type="submit" disabled={busy || !name.trim() || name.trim() === conv.title}>{t('chat.dialogs.rename')}</button>
                 </form>
@@ -283,13 +293,13 @@ export function GroupInfoDialog({ conv, me, onClose, onInvite, onLeft }: { conv:
                             <Face id={m.id} initials={(m.name || '?').slice(0, 1).toUpperCase()} photo={m.photo} online={Boolean(m.online)} />
                             <span className="ch-person-text"><b>{m.name}{m.id === me ? ` (${t('chat.dialogs.you')})` : ''}</b>{m.id === conv.owner && <small>{t('chat.dialogs.groupOwner')}</small>}</span>
                             {owner && m.id !== me && (
-                                <button type="button" className="btn btn-small" disabled={busy} onClick={() => void act(`/chat/api/c/${conv.id}/members/${m.id}/remove`, undefined)}>{t('chat.dialogs.remove')}</button>
+                                <button type="button" className="btn btn-small" disabled={busy} onClick={() => void removeMember(m)}>{t('chat.dialogs.remove')}</button>
                             )}
                         </li>
                     ))}
                 </ul>
                 <footer className="ch-pick-foot">
-                    <button className="btn is-danger" type="button" disabled={busy} onClick={() => void act(`/chat/api/c/${conv.id}/leave`, undefined, onLeft)}>{t('chat.dialogs.leaveGroup')}</button>
+                    <button className="btn btn-danger" type="button" disabled={busy} onClick={() => void leave()}>{t('chat.dialogs.leaveGroup')}</button>
                     <button className="btn btn-primary" type="button" onClick={onInvite}>{t('chat.dialogs.invitePeople')}</button>
                 </footer>
             </div>

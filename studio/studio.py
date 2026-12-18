@@ -23,9 +23,9 @@ OUTCOME = {'passed': '通过 PASSED', 'problems': '有问题 PROBLEMS FOUND', 'u
 STAGE = {'copy': '复制工程 copying', 'pack': '打包 packing', 'render': '渲染 rendering', 'check': '自检 checking', 'deliver': '生成 ZIP making the ZIP'}
 
 
-def self_test(bundle):
+def self_test(bundle, full=False):
     ok = True
-    for r in selftest.run(bundle):
+    for r in selftest.run(bundle, full=full):
         if r['ok']:
             print(f"  ok    {r['id']}")
         else:
@@ -123,15 +123,15 @@ def main():
     bundle = Bundle(HERE.parent)
     jobs.know_versions(bundle)
     if ns.command == 'selftest':
-        return 0 if self_test(bundle) else 1
+        return 0 if self_test(bundle, full=True) else 1         # asked for: every tool file is read again
     if ns.command == 'help-file':
         job = next((j for j in jobs.load_all(bundle.jobs)[0] if j.package == ns.package), None) if ns.package else None
         print(f'  {helpfile.make(bundle, job, ns.video, ns.blend)}')
         return 0
     if ns.command == 'update':
-        for f in update.look(bundle):
+        for f in update.look(bundle, declined_too=True):
             print(f"  {f.file.name}: {f.version}" + (f'  {f.problem}' if f.problem else ''))
-        found = update.offered(bundle)
+        found = update.offered(bundle, declined_too=True)          # asked for by name: also a version gone back from
         if found is None:
             print('  没有可以安装的更新。 No update to install.')
             return 1

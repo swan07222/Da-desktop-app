@@ -233,7 +233,6 @@ a.st-row:hover { background: var(--c-subtle); text-decoration: none; }
 .aa-dlg-who b, .aa-dlg-who small { display: block; }
 .aa-dlg-who small { color: var(--c-muted); font-size: var(--fs-sm); }
 .aa-dlg .ac-help { margin: 4px 0 0; font-size: var(--fs-xs); }
-.aa-form label[hidden] { display: none !important; }
 
 /* Payouts */
 .ern-row { grid-template-columns: 100px minmax(0, 1.4fr) minmax(0, 1.4fr) 90px minmax(90px, 1.2fr); }

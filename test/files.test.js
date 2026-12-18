@@ -156,3 +156,40 @@ test('download: a 206 that starts somewhere else than the part ends is not stitc
     assert.deepEqual(fs.readFileSync(out), bytes);
     assert.equal(asked[0], 'bytes=1000-');
 });
+
+test('upload: a lost answer to finish is asked again (no answer, 408, 429, 5xx); a refusal is not', async (t) => {
+    const { finishWithRetry } = require('../src/main/transfers/files');
+    const { ApiError } = require('../src/main/net/api');
+    const waits = [];
+    const wait = async (ms) => { waits.push(ms); };
+    let n = 0;
+    const answers = [new ApiError(0, 'network', 'timeout'), new ApiError(503, 'http-503'), new ApiError(429, 'http-429'), { ok: true, state: 'checking' }];
+    const out = await finishWithRetry(async () => { const a = answers[n++]; if (a instanceof Error) throw a; return a; }, { wait });
+    assert.deepEqual(out, { ok: true, state: 'checking' });
+    assert.equal(waits.length, 3);
+    n = 0;
+    await assert.rejects(finishWithRetry(async () => { n += 1; throw new ApiError(409, 'gone'); }, { wait }), (e) => e.status === 409);
+    assert.equal(n, 1, 'a refusal is final');
+    await assert.rejects(finishWithRetry(async () => { throw new ApiError(0, 'aborted'); }, { wait }), (e) => e.code === 'aborted');
+});
+
+test('download: stopped mid-body (the site still sending) ends at once as Stopped, the part kept for a resume', async (t) => {
+    const { Stopped } = require('../src/main/transfers/pieces');
+    const dir = tmp(t);
+    const ctrl = new AbortController();
+    const api = {
+        authed: async (_url, opts) => {
+            const body = new ReadableStream({
+                start(c) { c.enqueue(new TextEncoder().encode('first bytes')); },
+                // as fetch does: the request's signal ends its body too
+                pull(c) { return new Promise((resolve) => opts.signal.addEventListener('abort', () => { c.error(new DOMException('stopped', 'AbortError')); resolve(); }, { once: true })); }
+            });
+            setTimeout(() => ctrl.abort(), 50);
+            return new Response(body, { status: 200, headers: { 'content-length': '100000', 'content-disposition': 'attachment; filename="a.zip"' } });
+        }
+    };
+    const started = Date.now();
+    await assert.rejects(download(api, { path: '/g1/work/tasks/t1/download', dir, name: 'a.zip', signal: ctrl.signal }), (e) => e instanceof Stopped);
+    assert.ok(Date.now() - started < 5000);
+    assert.ok(!fs.existsSync(path.join(dir, 'a.zip')));
+});

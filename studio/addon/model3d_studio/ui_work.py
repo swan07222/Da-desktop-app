@@ -1,10 +1,12 @@
 """The Work step: its three tabs, a page for every tool, the preview of a change and the look at every pose. Draws model.now; work.py does."""
 from __future__ import annotations
 
+import time
+
 from . import editing, desk, cards, flow, model, models, pose_tools, scene_tools, versions, work
 from .camera_numbers import CAMERA
 from .texts import pick, t
-from .ui import BIG, button, do, folded, heading, paragraph, people_row
+from .ui import BIG, _cached, button, do, folded, heading, paragraph, people_row
 from .work_buttons import ready_icon
 
 # a button that opens a page -> the page
@@ -123,10 +125,10 @@ def comparing(layout, context, m):
     radio(layout, [(t('view_' + how), m.looking == how, 'looking', how) for how in ('over', 'beside', 'lines')])
     act(layout, 'matches', 'compare_next', main=True)
     act(layout, 'matches_not', 'compare_fix')
-    desk.prop(layout,'note','备注','Note')
+    desk.prop(layout, 'note', *desk.pair('note'))
     desk.op(layout,'unclear','cannot_tell')
     if len(c['frames'])>10:
-        layout.label(text=pick(('组','Set'))+f" {c['i']//10+1} / {(len(c['frames'])+9)//10}",translate=False)
+        layout.label(text=t('compare_set', n=c['i'] // 10 + 1, of=(len(c['frames']) + 9) // 10), translate=False)
     if c['i']:
         act(layout, 'one_back', 'compare_back')
 
@@ -136,8 +138,8 @@ def comparing(layout, context, m):
 def step(layout, context, m):
     wm = context.window_manager
     if m.page:
-        if m.cards:
-            editing.issue_link(layout, m.cards[m.card])
+        if m.open_card:
+            editing.issue_link(layout, m.open_card)
         name = next((k for k, v in PAGE_OF.items() if v == m.page), m.page)
         heading(layout, t('hold_shift' if name == 'more_poses' else name))
         PAGES[m.page](layout, context, m, wm)
@@ -455,24 +457,21 @@ def page_models(layout, context, m, wm):
     shelves.scale_y = BIG
     shelves.prop(wm, 'm3ds_models', expand=True, translate=False)
     group = wm.m3ds_models
-    found = [x for x in models.found(flow.bundle) if (x['where'] == 'own') == (group == 'own')]
-    from .desk import op, prop, words
-    if group != 'own':
-        found = [x for x in found if x['group'] == group]
-    prop(layout, 'model_search', '搜索模型', 'Find a model')
+    from .desk import op, pair, prop, words
+    prop(layout, 'model_search', *pair('model_search'))
     row = layout.row(align=True)
-    for key, zh, en in [('all','全部','All'), ('favorites','收藏','Favorites'), ('recent','最近','Recent')]:
-        op(row, 'catalog', zh, en, key, main=wm.studio_sort == key)
-    if wm.studio_sort != 'all':
-        ids = getattr(m, wm.studio_sort, [])
-        found = sorted((x for x in models.found(flow.bundle) if x['id'] in ids), key=lambda x:ids.index(x['id']))
+    for key in ('all', 'favorites', 'recent'):
+        op(row, 'catalog', 'catalog_' + key, arg=key, main=wm.studio_sort == key)
+    ids = tuple(getattr(m, wm.studio_sort, ())) if wm.studio_sort != 'all' else ()
     query = wm.studio_model_search.strip().casefold()
-    found = [x for x in found if query in ' '.join([x['id'], *x['name']]).casefold()]
+    every = models.found(flow.bundle)
+    # filtered once per change of the choices, not on every redraw
+    found = _cached('models', (id(every), len(every), group, wm.studio_sort, ids, query), lambda: _models(every, group, wm.studio_sort, ids, query)) or []
     if group == 'own':
         row = layout.row(align=True)
         for unit in ('m','cm','mm'):
             op(row, 'unit', unit, unit, unit, main=wm.studio_unit == unit)
-    if getattr(m, 'staged', None):
+    if m.staged:
         dims = ' × '.join(f'{n:.3g}' for n in m.staged[1]['size']) + ' m'
         words(layout, dims, dims)
         row = layout.row(align=True)
@@ -490,7 +489,7 @@ def page_models(layout, context, m, wm):
         if x.get('size'):
             cell.label(text='×'.join(f'{v:.1f}' for v in x['size']) + ' m', translate=False)      # width × depth × height
         sub = cell.row(align=True)
-        op(sub, 'favorite', '', '', x['id'], 'SOLO_ON' if x['id'] in getattr(m, 'favorites', []) else 'SOLO_OFF')
+        op(sub, 'favorite', '', '', x['id'], 'SOLO_ON' if x['id'] in m.favorites else 'SOLO_OFF')
         if work.chosen():
             op(sub, 'replace', 'replace_model', arg=x['id'])
         if x['where'] == 'own':
@@ -502,10 +501,19 @@ def page_models(layout, context, m, wm):
         paragraph(layout, context, t('add_model_about'))
 
 
+def _models(every, group, sort, ids, query):
+    """The models of the page: of the shelf (all, favourites or recent), then those whose name has the words looked for"""
+    if sort != 'all':
+        found = sorted((x for x in every if x['id'] in ids), key=lambda x: ids.index(x['id']))
+    else:
+        found = [x for x in every if (x['where'] == 'own') == (group == 'own') and (group == 'own' or x['group'] == group)]
+    return [x for x in found if query in ' '.join([x['id'], *x['name']]).casefold()]
+
+
 def page_clip(layout, context, m, wm):
     """A body inside a thing (or inside another person): how deep, on which frames, and the ways out"""
     from .editing import handle_name
-    info = getattr(m, 'clip', None)
+    info = m.clip
     if not info:
         paragraph(layout, context, t('clip_none'))
         act(layout, 'clip_again', 'clip_measure', icon='VIEWZOOM')
@@ -539,8 +547,9 @@ def page_place(layout, context, m, wm):
     paragraph(layout, context, t('place_about'))
     if m.looking != 'over' or wm.m3ds_view != 'camera':
         act(layout, 'view_over', 'looking', 'over', icon='IMAGE_BACKGROUND')
-    card = m.cards[m.card] if m.cards and m.card < len(m.cards) and m.cards[m.card].id in ('alignment_iou', 'alignment_unverified') else None
-    frames = (card.frames if card and card.frames else work.look_frames())[:12]
+    card = m.open_card if m.open_card and m.open_card.id in ('alignment_iou', 'alignment_unverified') else None
+    # the key poses are looked for in every person's keys: once a second at most, not on every redraw
+    frames = (card.frames if card and card.frames else _cached('look_frames', (str(flow.job and flow.job.folder), int(time.monotonic())), work.look_frames) or [])[:12]
     if frames:
         paragraph(layout, context, t('place_frames'))
         g = layout.grid_flow(row_major=True, columns=6, even_columns=True, align=True)
@@ -598,11 +607,13 @@ def page_cameras(layout, context, m, wm):
 
 def page_earlier(layout, context, m, wm):
     paragraph(layout, context, t('earlier_about'))
-    found = versions.all_of(flow.job) if flow.job else []
+    # the folder of versions is listed every two seconds at most (a version is made beside the window after a save)
+    found = _cached('earlier', (str(flow.job and flow.job.folder), m.saved, int(time.monotonic() / 2)),
+                    lambda: [(p.name, versions.title(flow.job, p)) for p in versions.all_of(flow.job)] if flow.job else []) or []
     if not found:
         paragraph(layout, context, t('earlier_none'))
-    for i, p in enumerate(found):
-        act(layout, 'earlier', 'go_back', i, text=versions.title(flow.job, p))
+    for name, title in found:
+        act(layout, 'earlier', 'go_back', name, text=title)
 
 
 PAGES = {'copy': page_copy, 'feet': page_feet, 'pin': page_pin, 'ready': page_ready, 'walk': page_walk, 'smooth': page_smooth, 'more_poses': page_more_poses, 'hold': page_hold,
@@ -616,6 +627,8 @@ def quick(layout, context, m, card_list, status_row, sign):
     """What the quick check found; after a fix, the problem before and after"""
     q, n = m.quick, len(m.to_fix)
     heading(layout, t('quick_title'))
+    if q.get('saved'):
+        paragraph(layout, context, t('quick_as_of', time=q['saved']))
     stale = flow.changed()
     if stale:
         paragraph(layout, context, t('stale'))
@@ -631,7 +644,7 @@ def quick(layout, context, m, card_list, status_row, sign):
             heading(box, t('new_findings', n=len(q['added'])), sign('warn'))
             for finding in q['added']:
                 paragraph(box, context, pick(finding.title), inset=20)
-        if getattr(m, 'restore_fix', None) and m.restore_fix[1] == m.quick_stamp and not stale:     # a link in the box it undoes
+        if m.restore_fix and m.restore_fix[1] == m.quick_stamp and not stale:     # a link in the box it undoes
             row = box.row()
             row.alignment = 'LEFT'
             desk.op(row, 'undo_fix', *desk.pair('undo_fix'), icon='LOOP_BACK', emboss=False)

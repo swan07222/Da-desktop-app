@@ -7,6 +7,7 @@ import contextlib
 import csv
 import ctypes
 import datetime
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -111,13 +112,43 @@ def handed_record(bundle, job, soon=False):
     return None
 
 
+MARK_REQUEST = 'mark-request.json'     # in work/: a mark the desktop app's helper left while Studio held the shot (studio-helper.py)
+
+
+def _request(bundle, job, path):
+    """The helper's mark request for this very ZIP (name and stamp), or None"""
+    file = job.work_dir / MARK_REQUEST
+    if not path or not file.exists():
+        return None
+    asked = jobs.read_json(file, None)
+    if isinstance(asked, dict) and asked.get('zip') == path.name and asked.get('stamp') == _stamp(path):
+        return asked
+    return None
+
+
 def uploaded(bundle, job, soon=False):
-    """When the tasker marked this shot's ZIP as uploaded, or None (also when the ZIP was made again since)"""
+    """When the tasker marked this shot's ZIP as uploaded, or None (also when the ZIP was made again since). A mark the app asked for
+    while Studio held the shot counts already; take_mark_request() writes it into the state"""
     path = finished_zip(bundle, job, soon=soon)
     mark = job.state.get('uploaded') or {}
     if path and mark.get('zip') == path.name and mark.get('stamp') == _stamp(path):
         return mark.get('at')
-    return None
+    asked = _request(bundle, job, path)
+    return asked.get('at') if asked else None
+
+
+def take_mark_request(bundle, job):
+    """Write the mark the desktop app asked for into the shot's state, when it is still for the ZIP in finished/; drop it either way.
+    Call only while this Studio holds the shot (storage.writer). True when a mark was written"""
+    file = job.work_dir / MARK_REQUEST
+    if not file.exists():
+        return False
+    path = finished_zip(bundle, job)
+    asked = _request(bundle, job, path)
+    if asked:
+        mark(bundle, job, True, to=str(asked.get('to') or ''), checked=True, at=str(asked.get('at') or '') or None)
+    file.unlink(missing_ok=True)
+    return bool(asked)
 
 
 def waiting(bundle, found, soon=False):
@@ -130,13 +161,16 @@ def waiting(bundle, found, soon=False):
     return out
 
 
-def mark(bundle, job, done=True, to=''):
-    path = finished_zip(bundle, job, verify=True)
+def mark(bundle, job, done=True, to='', checked=False, at=None):
+    """checked: the ZIP was read and compared with its hash a moment ago (to_usb), so it is not read once more. at: when (now)"""
+    path = finished_zip(bundle, job, verify=not checked)
     if done and path:
-        job.save_state(uploaded={'zip': path.name, 'stamp': _stamp(path), 'at': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),
+        job.save_state(uploaded={'zip': path.name, 'stamp': _stamp(path), 'at': at or datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),
                                  'to': to})
     elif not done:
         job.save_state(uploaded=None)
+    if done is False or path:
+        (job.work_dir / MARK_REQUEST).unlink(missing_ok=True)        # this mark, or its undoing, is the newer word
 
 
 def drives():
@@ -158,7 +192,25 @@ def drives():
     return found
 
 
+FAT_LIMIT = (4 << 30) - 1             # the largest file FAT32 can hold
+TOO_BIG_FOR_STICK = ('这个 U 盘是 FAT32 格式，放不下 4 GB 及以上的文件。请把 U 盘格式化为 exFAT（会清空 U 盘上的所有文件），或换一个 exFAT/NTFS 格式的 U 盘。',
+                     'This USB stick uses FAT32, which cannot hold files of 4 GB or more. Format the stick as exFAT (this erases everything on it), or use an exFAT or NTFS stick.')
+
+
+def file_system(root):
+    """'FAT32', 'exFAT', 'NTFS' … of the drive root is on; '' when it cannot be told"""
+    if sys.platform != 'win32':
+        return ''
+    name = ctypes.create_unicode_buffer(64)
+    root = str(Path(root).anchor or root)
+    if not ctypes.windll.kernel32.GetVolumeInformationW(root, None, 0, None, None, None, name, 64):
+        return ''
+    return name.value
+
+
 def _fail(exc):
+    if getattr(exc, 'winerror', None) == 223:                  # ERROR_FILE_TOO_LARGE
+        return Stop(*TOO_BIG_FOR_STICK, str(exc))
     if getattr(exc, 'winerror', None) in (39, 112) or exc.errno == 28:
         return Stop('U 盘满了。请换一个 U 盘，或在 U 盘上空出空间。', 'The USB stick is full. Use another stick or free some space on it.', str(exc))
     if getattr(exc, 'winerror', None) in (19,) or exc.errno == 30:
@@ -166,28 +218,62 @@ def _fail(exc):
     return Stop('复制到 U 盘时出错。请不要拔出 U 盘，再试一次。', 'Copying to the USB stick went wrong. Keep the stick plugged in and try again.', f'{type(exc).__name__}: {exc}')
 
 
-class _Counted:
-    """A file being read, telling how many bytes have gone by (for the progress line)"""
-
-    def __init__(self, f, tell):
-        self.f, self.tell = f, tell
-
-    def read(self, n=-1):
-        data = self.f.read(n)
-        self.tell(len(data))
-        return data
+def read_back(path):
+    """sha256 of a file as it is on the disk itself, not as Windows still holds it in memory: a stick that lost the end of a write
+    shows it here. Falls back to an ordinary read where the uncached one is not possible"""
+    if sys.platform != 'win32':
+        return jobs.sha256(path)
+    from ctypes import wintypes as w
+    api = ctypes.WinDLL('kernel32', use_last_error=True)
+    api.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE]
+    api.CreateFileW.restype = w.HANDLE
+    api.ReadFile.argtypes = [w.HANDLE, w.LPVOID, w.DWORD, ctypes.POINTER(w.DWORD), w.LPVOID]
+    api.VirtualAlloc.argtypes = [w.LPVOID, ctypes.c_size_t, w.DWORD, w.DWORD]
+    api.VirtualAlloc.restype = w.LPVOID
+    api.VirtualFree.argtypes = [w.LPVOID, ctypes.c_size_t, w.DWORD]
+    api.CloseHandle.argtypes = [w.HANDLE]
+    # GENERIC_READ, share read, OPEN_EXISTING, FILE_FLAG_NO_BUFFERING | FILE_FLAG_SEQUENTIAL_SCAN
+    handle = api.CreateFileW(str(path), 0x80000000, 1, None, 3, 0x20000000 | 0x08000000, None)
+    if handle == w.HANDLE(-1).value:
+        return jobs.sha256(path)
+    size = 1 << 20                                         # a whole number of sectors of any disk; VirtualAlloc gives aligned memory
+    buffer = api.VirtualAlloc(None, size, 0x3000, 0x04)
+    try:
+        if not buffer:
+            return jobs.sha256(path)
+        value, got = hashlib.sha256(), w.DWORD(0)
+        while True:
+            if not api.ReadFile(handle, buffer, size, ctypes.byref(got), None):
+                raise ctypes.WinError(ctypes.get_last_error())
+            if not got.value:
+                return value.hexdigest()
+            value.update(ctypes.string_at(buffer, got.value))
+    finally:
+        if buffer:
+            api.VirtualFree(buffer, 0, 0x8000)
+        api.CloseHandle(handle)
 
 
 def _copy(path, target, want, tell=lambda n: None):
     """path to target through a .part file, flushed to the stick and read back: a stick pulled out too early never leaves a
-    whole-looking ZIP behind. tell(n): n more bytes copied"""
+    whole-looking ZIP behind. The ZIP is hashed while it is copied (so it is read once), and the copy is read back from the stick
+    itself. tell(n): n more bytes copied"""
     part = target.with_name(target.name + '.part')
+    stamp = _stamp(path)
     try:
+        value = hashlib.sha256()
         with path.open('rb') as src, part.open('wb') as dst:
-            shutil.copyfileobj(_Counted(src, tell), dst, 1 << 20)
+            for block in iter(lambda: src.read(1 << 20), b''):
+                value.update(block)
+                dst.write(block)
+                tell(len(block))
             dst.flush()
             os.fsync(dst.fileno())
-        if jobs.sha256(part) != want:
+        if value.hexdigest() != want or _stamp(path) != stamp:
+            raise Stop('finished 里的 ZIP 刚刚变了或已损坏，没有交出。请重新检查这个镜头。',
+                       'The ZIP in finished changed or is damaged, so it was not handed in. Check the shot again.', path.name)
+        remember(path, want)
+        if read_back(part) != want:
             raise Stop('复制到 U 盘的文件不完整。请换一个 U 盘再试。', 'The copy on the USB stick is not whole. Try again with another stick.')
         os.replace(part, target)
     finally:
@@ -199,7 +285,8 @@ def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext(), tell=
     write lock while it is marked). Returns [(package, 'copied' | 'already')]. Raises Stop when the stick is missing, full
     or fails. Touches no Blender data, so it can run in a thread; tell(done, total): bytes copied so far, of all"""
     root = Path(root)
-    items = [(job, finished_zip(bundle, job, verify=True)) for job in found]
+    # the digest known for each ZIP (read once per ZIP); the copy below reads each ZIP again anyway and compares it
+    items = [(job, finished_zip(bundle, job)) for job in found]
     items = [(job, path) for job, path in items if path]
     if not items:
         raise Stop('没有已通过检查的 ZIP 可以交出。', 'There is no passed ZIP to hand in.')
@@ -209,6 +296,8 @@ def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext(), tell=
     try:
         folder.mkdir(exist_ok=True)
         need = sum(path.stat().st_size for job, path in items)
+        if any(path.stat().st_size > FAT_LIMIT for job, path in items) and file_system(root).upper().startswith('FAT'):
+            raise Stop(*TOO_BIG_FOR_STICK)
         if shutil.disk_usage(folder).free < need + (16 << 20):
             raise Stop(f'U 盘空间不够：需要 {need / 1e6:.0f} MB。请换一个 U 盘，或空出空间。',
                        f'Not enough space on the USB stick: {need / 1e6:.0f} MB is needed. Use another stick or free some space.')
@@ -221,31 +310,41 @@ def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext(), tell=
         for job, path in items:
             want = job.state['last']['zip_sha256']
             target = folder / path.name
-            if target.is_file() and target.stat().st_size == path.stat().st_size and jobs.sha256(target) == want:
+            if target.is_file() and target.stat().st_size == path.stat().st_size and read_back(target) == want:
                 done.append((job.package, 'already'))
                 went(path.stat().st_size)
+                checked = False                    # the ZIP in finished itself was not read now
             else:
                 _copy(path, target, want, went)
                 done.append((job.package, 'copied'))
                 _listed(folder, job, path, want, bundle.version.get('tool', ''))
+                checked = True
             with hold(job):
-                mark(bundle, job, True, to=root.drive or str(root))
+                mark(bundle, job, True, to=root.drive or str(root), checked=checked)
         return done
     except OSError as exc:
         raise _fail(exc) from exc
 
 
 def _listed(folder, job, path, want, tool):
-    file = folder / LIST
-    new = not file.is_file()
-    with file.open('a', encoding='utf-8-sig' if new else 'utf-8', newline='') as f:
-        out = csv.writer(f)
-        if new:
-            out.writerow(('package', 'repair', 'zip', 'bytes', 'sha256', 'copied_at', 'tool'))
-        out.writerow((job.package, int(bool(job.fix)), path.name, path.stat().st_size, want,
-                      datetime.datetime.now().astimezone().isoformat(timespec='seconds'), tool))
-        f.flush()
-        os.fsync(f.fileno())
+    """A line in hand-in.csv for the team leader. The list only describes the copies: when it cannot be written (open in Excel,
+    which locks it) the line goes into hand-in-<time>.csv beside it, and when that fails too the good copy still counts"""
+    row = (job.package, int(bool(job.fix)), path.name, path.stat().st_size, want,
+           datetime.datetime.now().astimezone().isoformat(timespec='seconds'), tool)
+    for file in (folder / LIST, folder / f"{Path(LIST).stem}-{datetime.datetime.now():%Y%m%d-%H%M%S}.csv"):
+        try:
+            new = not file.is_file()
+            with file.open('a', encoding='utf-8-sig' if new else 'utf-8', newline='') as f:
+                out = csv.writer(f)
+                if new:
+                    out.writerow(('package', 'repair', 'zip', 'bytes', 'sha256', 'copied_at', 'tool'))
+                out.writerow(row)
+                f.flush()
+                os.fsync(f.fileno())
+            return file
+        except OSError:
+            continue
+    return None
 
 
 def show(path):

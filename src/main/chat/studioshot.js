@@ -1,0 +1,34 @@
+'use strict';
+
+// "Send Studio screenshot": which window is Studio's. By Blender's process id (its main window handle, asked of Windows),
+// else only a window titled exactly as Blender titles its own ("Blender", "<file> - Blender 5.3"); never any window that
+// merely has "blender" in its name (a browser tab on the Blender manual). No Electron here, for tests.
+
+const { execFile } = require('child_process');
+
+/** Blender's own window titles: "Blender", "Blender 5.3", "[*]<file> - Blender 5.3[.1]" (Blender adds the version) */
+const BLENDER_TITLE = /^(?:\*?\s*\S.* - )?Blender(?: \d+\.\d+(?:\.\d+)?)?(?: \[[^\]]*\])?$/;
+
+/** The source of the window with handle hwnd (desktopCapturer ids are "window:<hwnd>:<n>"), else by Blender's exact title */
+function studioWindow(sources, hwnd = '') {
+    const list = (Array.isArray(sources) ? sources : []).filter((x) => x && x.thumbnail && !x.thumbnail.isEmpty());
+    if (hwnd) {
+        const own = list.find((x) => String(x.id || '').split(':')[1] === String(hwnd));
+        if (own) return own;
+    }
+    const titled = list.filter((x) => BLENDER_TITLE.test(String(x.name || '').trim()));
+    return titled.length === 1 ? titled[0] : null; // two Blenders: not guessed
+}
+
+/** The main window handle of a process, as a decimal string ('' when it has none or Windows did not say) */
+function windowOf(pid) {
+    if (!Number.isSafeInteger(pid) || pid <= 0 || process.platform !== 'win32') return Promise.resolve('');
+    return new Promise((resolve) => {
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${pid}).MainWindowHandle`], { windowsHide: true, timeout: 8000 }, (err, out) => {
+            const h = String(out || '').trim();
+            resolve(!err && /^[1-9]\d*$/.test(h) ? h : '');
+        });
+    });
+}
+
+module.exports = { studioWindow, windowOf, BLENDER_TITLE };

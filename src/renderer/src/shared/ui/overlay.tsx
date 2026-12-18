@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '../i18n/i18n';
 
@@ -58,7 +58,7 @@ export function Dialog({ onClose, className = '', label, labelledBy, children, m
  * cannot clip it). Esc, a click outside and ✕ close it. Wide content scrolls inside it.
  */
 export function Modal({ title, onClose, className = '', wide = false, children }: { title: ReactNode; onClose: () => void; className?: string; wide?: boolean; children: ReactNode }) {
-    const id = useRef(`m3d-modal-${Math.random().toString(36).slice(2, 8)}`).current;
+    const id = `m3d-modal-${useId()}`;
     return createPortal(
         <Dialog className={['m3d-modal', wide && 'is-wide', className].filter(Boolean).join(' ')} onClose={onClose} labelledBy={id}>
             <header className="m3d-modal-head">
@@ -183,8 +183,7 @@ export function Menu({ className = '', summary, summaryClass, label, title, chil
     }, [open]);
     // near the bottom of the window the menu opens upward, when there is room above
     const [up, setUp] = useState(false);
-    // the menu hangs to the left of its button; one near the left edge (a phone, a narrow column) would run off screen, or under
-    // the fixed sidebar (a 1024 px window): it hangs right then
+    // the menu hangs to the left of its button; one near the left edge (a narrow column) would run off screen: it hangs right then
     const [right, setRight] = useState(false);
     useLayoutEffect(() => {
         const head = ref.current?.querySelector('summary');
@@ -194,9 +193,7 @@ export function Menu({ className = '', summary, summaryClass, label, title, chil
         const wide = list.getBoundingClientRect().width;
         const box = head.getBoundingClientRect();
         setUp(need > innerHeight - box.bottom && box.top > need);
-        const side = document.querySelector('.sb');
-        const edge = side && getComputedStyle(side).position === 'fixed' ? Math.max(0, side.getBoundingClientRect().right) : 0;
-        setRight(box.right - wide < edge + 8 && box.left + wide <= innerWidth - 8);
+        setRight(box.right - wide < 8 && box.left + wide <= innerWidth - 8);
     }, [open]);
     return (
         <details ref={ref} className={[className, up && 'opens-up', right && 'opens-right'].filter(Boolean).join(' ')} open={open}>

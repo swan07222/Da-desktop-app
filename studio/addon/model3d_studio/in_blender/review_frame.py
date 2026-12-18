@@ -9,5 +9,7 @@ r.engine = 'BLENDER_WORKBENCH'
 r.use_compositing = r.use_sequencer = r.use_border = r.use_multiview = False
 r.resolution_percentage = max(1, min(100, round(72000 / max(r.resolution_x, r.resolution_y))))
 r.image_settings.file_format = 'JPEG'
-r.filepath = sys.argv[-1]
-bpy.ops.render.render(write_still=True)
+# Saved by name rather than through render.filepath: Blender reads # in that path as the frame number, so a folder called
+# "Shot #2" would have been written somewhere else
+bpy.ops.render.render()
+bpy.data.images['Render Result'].save_render(filepath=sys.argv[-1], scene=s)

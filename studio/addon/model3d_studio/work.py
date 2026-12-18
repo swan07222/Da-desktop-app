@@ -24,7 +24,14 @@ _camera_at = 0.0
 # ---------- Help for all ----------
 
 def window():
-    return bpy.context.window_manager.windows[0]
+    return look.main_window()
+
+
+def opened():
+    """A shot was opened: nothing of the last one's camera move or line colours goes on"""
+    global _camera, _camera_at
+    _camera, _camera_at = None, 0.0
+    _bright_lines(False)
 
 
 def step(name):
@@ -65,7 +72,7 @@ def page(name):
     if m.page in ('feet', 'pin', 'walk', 'hold', 'smooth'):
         s, f = bpy.context.scene, frame()
         a, b = (s.frame_start, s.frame_end) if m.page == 'walk' else (f, min(s.frame_end, f + 12))
-        card = m.cards[m.card] if m.showing_cards and m.cards else None
+        card = m.open_card if m.showing_cards else None
         if card and card.frames:
             a, b = card.frames[0], card.frames[-1]
         wm.m3ds_from, wm.m3ds_to = a, b
@@ -279,6 +286,8 @@ def sync_people():
 def add_person(place):
     """A new person of the practice shot's build, standing on a place"""
     scene, m = bpy.context.scene, model.now
+    if not flow.can_change():
+        return
     source = str(flow.bundle.app / 'sample/start.blend')
     libraries = {x.name for x in bpy.data.libraries}
     with bpy.data.libraries.load(source, link=False) as (there, here):
@@ -323,8 +332,10 @@ def add_person(place):
 
 def remove_person():
     m = model.now
+    if not flow.can_change():
+        return
     root, _ = who()
-    if root is None:
+    if root is None or not 0 <= m.asked < len(m.people):
         return
     m.known[root.name] = m.people[m.asked]
     people.remove([*root.children_recursive, root])
@@ -586,8 +597,9 @@ def preview(key, owners, work, card=None, size=0):
     if not flow.can_change():
         return
     m.said = None
+    before = _before_fix() if card else None        # the work as it is now, before anything of the fix: "Undo fix" goes back to it
     p = fixes.Preview(key, [o for o in owners if o], work, size)
-    p.card = card
+    p.card, p.before = card, before
 
     def made(_):
         from . import storage
@@ -605,6 +617,7 @@ def preview(key, owners, work, card=None, size=0):
             bpy.context.scene.frame_set(card.frame if card and card.frame in near else near[len(near) // 2])
 
     def failed(stop):
+        _drop_before(p)
         p.finish(False)
         m.preview = None
         if isinstance(stop, fixes.Stuck):
@@ -638,6 +651,22 @@ def preview_swap():
         model.now.preview.swap()
 
 
+def _before_fix():
+    """A copy of the work as it is in Blender now (also what is not saved yet), beside the work file; None when it could not be made"""
+    if not flow.job:
+        return None
+    part = flow.job.work_dir / 'before-fix.part.blend'
+    with contextlib.suppress(OSError):
+        part.unlink()
+    return part if flow.save_copy(part) and part.is_file() else None
+
+
+def _drop_before(p):
+    if getattr(p, 'before', None):
+        with contextlib.suppress(OSError):
+            p.before.unlink()
+
+
 def preview_keep():
     m = model.now
     p = m.preview
@@ -645,10 +674,10 @@ def preview_keep():
         return
     if p.card and flow.job:
         try:
+            if not getattr(p, 'before', None):
+                raise OSError('the copy before the fix was not made')
             path = flow.job.work_dir / 'before-fix.blend'
-            tmp = path.with_suffix('.part')
-            shutil.copyfile(flow.job.blend, tmp)
-            tmp.replace(path)
+            p.before.replace(path)
             m.restore_fix = (path, None)
         except OSError as exc:
             return flow.say(Stop('无法备份，请检查空间。', 'Cannot back up this fix. Check disk space.', str(exc)))
@@ -670,6 +699,7 @@ def preview_drop():
     p, m.preview = m.preview, None
     if p:
         m.play_range = None
+        _drop_before(p)
         p.finish(False)
         if getattr(p, 'saved', False):
             step('Fix dropped')
@@ -682,6 +712,7 @@ def preview_wider():
     if p:
         size = next((n for n in fixes.SIZES if n > p.size), p.size + 6)
         model.now.preview = None
+        _drop_before(p)
         p.finish(False)
         preview(p.key, p.owners, p.work, p.card, size)
 
@@ -689,9 +720,9 @@ def preview_wider():
 def fix(kind):
     """The button of a card"""
     m = model.now
-    if not m.showing_cards or not m.cards:
+    card = m.open_card if m.showing_cards else None
+    if card is None:
         return
-    card = m.cards[m.card]
     root, rig = who()
     if kind in ('feet_on_floor','add_floor','smooth','pin_foot','smooth_camera','object_down') and flow.changed():
         return quick_check()
@@ -872,23 +903,23 @@ def quick_check(card=None):
     if not flow.can_change() or not flow.job:
         return
     m.said = None
-    if not flow.save():
+    if not flow.save():                 # the check reads the work file: what is on the screen is saved first, or there is no check
         return
     j, report = flow.job, m.full or m.report
     was = m.cards
-    stamp = j.stamp()
-    if card and getattr(m, 'restore_fix', None):
+    stamp, saved = j.stamp(), m.saved
+    if card and m.restore_fix:
         m.restore_fix = m.restore_fix[0], stamp
     size = [flow.facts.get('width'), flow.facts.get('height')]
 
     def then(raw):
         m.full = report if not (report or {}).get('quick') else m.full
-        m.report, m.quick = raw, {'before': None, 'after': None}
+        m.report, m.quick = raw, {'before': None, 'after': None, 'saved': saved}      # saved: the time of the save it looked at
         m.cards = cards.cards(raw, m.names())
         m.card, m.step, m.reached, m.open, m.page, m.shown = 0, 3, 4, '', '', False
         m.quick_stamp, m.issues = stamp, True
         m.stats = raw.get('timings', {})
-        focus = getattr(m, 'resume_at', None)
+        focus = m.resume_at
         if focus:
             m.card = next((i for i,c in enumerate(m.cards) if list(cards.identity(c)) == focus.get('identity')), 0)
             m.resume_at = None
@@ -906,7 +937,7 @@ def quick_check(card=None):
         if m.zoomed:
             ui.through_camera(True)
         ui.show_card()
-        if m.cards and m.cards[m.card].frame is not None and not m.practice and not m.stale:
+        if m.open_card and m.open_card.frame is not None and not m.practice and not m.stale:
             bpy.ops.m3ds.show()
 
     def failed(stop):
@@ -967,7 +998,7 @@ def _sight(meshes=None):
     meshes = {} if meshes is None else meshes
     if flow.job:
         h.update(str(flow.facts.get('stamp')).encode())
-        h.update(getattr(model.now, 'video_identity', '').encode())
+        h.update(model.now.video_identity.encode())
     depsgraph = None
     for o in sorted(bpy.context.scene.objects, key=lambda o: o.name):
         if o.type in ('MESH', 'CAMERA', 'ARMATURE') and not o.hide_render:
@@ -1011,7 +1042,7 @@ def video_identity():
     if not flow.job:
         return ''
     if _warming and _warming[0] == flow.job.folder:
-        _warming[1].join()
+        _warming[1].join(30)        # not for ever: a stuck read of the video must not hang the window; then it is read here
     return flow.job.video_digest()
 
 
@@ -1027,20 +1058,35 @@ def warm(job):
 
 
 def compare(check):
-    """Show the poses over the video one by one. check: go on to the full check when all were seen; poses already seen are not asked again"""
+    """Show the poses over the video one by one. check: go on to the full check when all were seen; poses already seen are not asked again.
+    A task: the video's digest is read beside the window, the poses are looked at a few at a time, with progress and Cancel"""
+    def ready(identity):
+        model.now.video_identity = identity
+        return _compare(check)
+    flow.begin('look', lambda tell, cancelled: video_identity(), ready)
+
+
+def _compare(check):
     m, s = model.now, bpy.context.scene
-    if flow.job:
-        model.now.video_identity = video_identity()
     here, seen = frame(), (flow.job.state.get('looked') or {}) if flow.job else {}
     todo, signs, meshes = [], {}, {}
-    for f in look_frames():
-        s.frame_set(f)
-        signs[f] = _sight(meshes)
-        if not check or seen.get(str(f)) != signs[f]:
-            todo.append(f)
+    frames, done = look_frames(), False
+    try:
+        for i, f in enumerate(frames, 1):
+            s.frame_set(f)
+            signs[f] = _sight(meshes)
+            if not check or seen.get(str(f)) != signs[f]:
+                todo.append(f)
+            flow.tell_progress(i, len(frames), 'look')
+            yield
+        done = True
+    finally:
+        if not done:                     # cancelled: back on the frame the tasker was on
+            s.frame_set(here)
     if not todo:
         s.frame_set(here)
-        return flow.full_check()
+        bpy.app.timers.register(_full_check_later, first_interval=.05)     # once this task has ended: one task at a time
+        return
     m.compare = {'frames': todo, 'signs': signs, 'i': 0, 'check': check}
     m.page, m.said = '', None
     s.frame_set(todo[0])
@@ -1049,10 +1095,17 @@ def compare(check):
         bpy.context.window_manager.m3ds_video = 50
 
 
+def _full_check_later():
+    flow.full_check()
+    return None
+
+
 def compare_next(confirmed=True):
     """This pose matches"""
     m, s = model.now, bpy.context.scene
     c = m.compare
+    if not c or c['i'] >= len(c['frames']):
+        return
     f = c['frames'][c['i']]
     if flow.job:
         seen = {k: v for k, v in (flow.job.state.get('looked') or {}).items() if k.isdigit() and int(k) in c['signs']}
@@ -1075,7 +1128,7 @@ def compare_next(confirmed=True):
 
 def compare_back():
     m = model.now
-    if m.compare['i']:
+    if m.compare and m.compare['i']:
         m.compare['i'] -= 1
         bpy.context.scene.frame_set(m.compare['frames'][m.compare['i']])
 
@@ -1083,6 +1136,8 @@ def compare_back():
 def compare_fix():
     """This one does not match: to Work, on this frame"""
     from .desk import add_note
+    if not model.now.compare:
+        return
     add_note(bpy.context.window_manager.studio_note, 'adjust')
     bpy.context.window_manager.studio_note = ''
     model.now.compare = None
@@ -1117,11 +1172,13 @@ _wire = None
 
 
 def _bright_lines(on):
-    """Lines of the model that stand out on any video; Blender's own colour again afterwards. The theme is not saved"""
+    """Lines of the model that stand out on any video; Blender's own colour again afterwards (look.restore_look also puts it back when
+    Studio closes in the lines view). The theme is not saved"""
     global _wire
     theme = bpy.context.preferences.themes[0].view_3d
     if on and _wire is None:
-        _wire, theme.wire = tuple(theme.wire), (.2, .95, 1)
+        _wire = tuple(theme.wire)
+        look.change(theme, 'wire', (.2, .95, 1))
     elif not on and _wire is not None:
         theme.wire, _wire = _wire, None
 
@@ -1150,12 +1207,13 @@ def _left_half(area, view):
 
 # ---------- Earlier versions ----------
 
-def go_back(n):
+def go_back(name):
+    """name: the file name of the version, as the button showed it (the list may have changed since it was drawn)"""
     m = model.now
     found = versions.all_of(flow.job) if flow.job else []
-    if n >= len(found) or flow.working():
-        return
-    version = found[n]
+    version = next((v for v in found if v.name == name), None)
+    if version is None or flow.working():
+        return tell('version_gone') if version is None else None
     # bring_back stages the chosen version before rotating the history.
     if not flow.save(snapshot=False):
         return
@@ -1163,7 +1221,8 @@ def go_back(n):
         versions.bring_back(flow.job, version)
     except OSError as exc:
         return flow.say(Stop('没有换成以前的版本。你的工作没有变。', 'The earlier version could not be opened. Your work is unchanged.', str(exc)))
-    flow.reopen()
+    if not flow.reopen():
+        return
     m.page = ''
     tell('went_back', time=versions.when(version).strftime('%m-%d %H:%M'))
 

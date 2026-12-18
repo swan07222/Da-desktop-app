@@ -12,6 +12,7 @@ import bpy
 from mathutils import Matrix, Vector
 import numpy as np
 
+from . import geometry
 from .people import curves
 
 KIND, SIZE = 'm3ds_kind', 'm3ds_size'
@@ -181,23 +182,23 @@ def people_names():
     return {x.name for p in model.now.people for o in [bpy.data.objects.get(p.object)] if o for x in (o, *o.children_recursive)}
 
 
-def movable(o):
-    """A part of the room that may be moved by hand"""
-    return o.type == 'MESH' and o.name not in people_names() and not curves(o) and o.parent is None and o.library is None
+def movable(o, people=None):
+    """A part of the room that may be moved by hand. people: people_names(), when the caller already has it (it is asked for many
+    objects in a row, also while drawing)"""
+    return o.type == 'MESH' and not curves(o) and o.parent is None and o.library is None and o.name not in (people_names() if people is None else people)
 
 
-def draggable(o):
+def draggable(o, people=None):
     """What the X, Y and Z arrows may move: anything of the room that is not part of a person, also the camera, a light, and things that
-    move by themselves (then their whole path moves). Every wall, door and piece of furniture of the starter file is one"""
+    move by themselves (then their whole path moves). Every wall, door and piece of furniture of the starter file is one. people: as for movable"""
     if o is None or o.library is not None or o.parent is not None or o.type not in ('MESH', 'CAMERA', 'LIGHT', 'EMPTY', 'CURVE'):
         return False
-    return o.name not in people_names() and o.visible_get() and not o.name.startswith('WGT')    # a rig's hidden handle shapes are not things
+    if not o.visible_get() or o.name.startswith('WGT'):         # a rig's hidden handle shapes are not things
+        return False
+    return o.name not in (people_names() if people is None else people)
 
 
-def box_of(o):
-    """(lowest corner, highest corner) in the thing's own axes"""
-    c = [Vector(p) for p in o.bound_box]
-    return Vector(map(min, zip(*c))), Vector(map(max, zip(*c)))
+box_of = geometry.box_of
 
 
 def size_of(o):
@@ -239,9 +240,9 @@ def stretch(o, axis, side, metres):
     bpy.context.view_layer.update()
 
 
-def bottom(o):
-    lo, hi = box_of(o)
-    return min((o.matrix_world @ Vector((x, y, z))).z for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z))
+def bottom(o, depsgraph=None):
+    """Height of the lowest point of a thing: of its mesh, so that a tilted thing stands on its lowest corner (geometry.bottom)"""
+    return geometry.bottom(o, depsgraph)
 
 
 def under_ray(scene, depsgraph, eye, way, skip):
@@ -319,11 +320,14 @@ def free_camera(camera):
     if not camera.parent and not camera.constraints:
         return
     scene = bpy.context.scene
-    here = scene.frame_current
+    was = scene.frame_current
+    here = min(max(was, scene.frame_start), scene.frame_end)      # the playhead may stand outside the shot
     where = {}
-    for f in range(scene.frame_start, scene.frame_end + 1):
+    for f in range(scene.frame_start, max(scene.frame_start, scene.frame_end) + 1):
         scene.frame_set(f)
         where[f] = camera.matrix_world.copy()
+    here = here if here in where else scene.frame_start
+    # everything is sampled before anything is taken away
     camera.parent = None
     while camera.constraints:
         camera.constraints.remove(camera.constraints[0])
@@ -333,7 +337,7 @@ def free_camera(camera):
     camera.matrix_world = where[here]
     if not still:
         _camera_keys(camera, where, {})
-    scene.frame_set(here)
+    scene.frame_set(was)
 
 
 def _camera_keys(camera, places, lenses):

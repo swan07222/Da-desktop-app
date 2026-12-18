@@ -39,8 +39,9 @@ module.exports = (ctx) => {
         'app.setReportErrors': (on) => { settings.set('reportErrors', on === true); return on === true; },
         /** A new site address: kept when a Model3D site answers there */
         'app.setSite': async (value) => {
-            const site = cleanSite(value);
-            need(site, 'not an address');
+            // an installed app takes https, or http only on this computer (settings.clean)
+            const site = settings.clean ? settings.clean(value) : cleanSite(value);
+            need(site, 'not an address (https only)');
             let ok = false;
             try {
                 const r = await fetch(`${site}/api/v1/app/release?platform=windows`, { headers: api.clientHeaders(), signal: AbortSignal.timeout(10_000) });

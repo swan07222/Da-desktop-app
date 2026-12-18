@@ -1,6 +1,8 @@
 """Colours, text size and the simple window: steps bar, 3D view, side panel, buttons and timeline."""
 from __future__ import annotations
 
+import traceback
+
 import bpy
 
 SCALE = 1.2              # on top of Windows' own scale: text 14.4 px, one row 24 px, at 100%
@@ -20,27 +22,60 @@ _size = None
 _watch = False
 _side = False       # the original video beside the camera view
 _light = False      # Light mode: a lighter picture for a slow PC
+_originals = {}     # (preferences struct, setting) -> (the struct, its value before Studio changed it); put back by restore_look()
+
+
+def main_window():
+    """Studio's own window: the first one that is not a child of another (a pop-up Blender opens comes later); None before there is one"""
+    windows = bpy.context.window_manager.windows
+    return next((w for w in windows if w.parent is None), windows[0] if len(windows) else None)
+
+
+def change(owner, key, value):
+    """Set a preference or theme value, keeping what it was the first time, so that restore_look() can put it back"""
+    old = getattr(owner, key)
+    try:
+        hash(owner)                 # Blender's structs: the same one, whatever Python object stands for it now
+        name = owner, key
+    except TypeError:
+        name = id(owner), key
+    _originals.setdefault(name, (owner, tuple(old) if hasattr(old, '__len__') and not isinstance(old, str) else old))
+    setattr(owner, key, value)
+
+
+def restore_look():
+    """Blender's preferences and theme as they were before Studio started (on leaving, and when the add-on is taken out).
+    Whether preferences are saved by themselves is left off: they hold nothing of Studio's then, but nothing has to be written either"""
+    for (_, key), (owner, old) in reversed(list(_originals.items())):
+        try:
+            setattr(owner, key, old)
+        except (AttributeError, TypeError, ValueError, ReferenceError):
+            pass
+    _originals.clear()
 
 
 def set_look():
     """The tool's own colours and text size, for this run only"""
     prefs = bpy.context.preferences
-    prefs.use_preferences_save = False
+    prefs.use_preferences_save = False      # nothing of this is kept in Blender's own preferences file
     view = prefs.view
-    view.ui_scale, view.show_splash = SCALE * EXTRA * SIZE, False
-    view.use_save_prompt = False         # flow.py saves by itself, also on leaving
-    view.show_developer_ui = view.show_area_handle = view.show_navigate_ui = False
-    prefs.system.use_region_overlap = False
-    prefs.filepaths.use_scripts_auto_execute = False
+    change(view, 'ui_scale', SCALE * EXTRA * SIZE)
+    change(view, 'show_splash', False)
+    change(view, 'use_save_prompt', False)         # flow.py saves by itself, also on leaving
+    for key in ('show_developer_ui', 'show_area_handle', 'show_navigate_ui'):
+        change(view, key, False)
+    change(prefs.system, 'use_region_overlap', False)
+    change(prefs.filepaths, 'use_scripts_auto_execute', False)
     theme, style = prefs.themes[0], prefs.ui_styles[0]
     for s in (style.panel_title, style.widget):
-        s.points = TEXT
+        change(s, 'points', TEXT)
     ui = theme.user_interface
     dark, panel, field, line, blue, text = (29, 31, 33), (40, 43, 46), (62, 67, 72), (84, 90, 96), (40, 112, 190), (255, 255, 255)   # white on dark: the dimmed words of a step not yet open stay readable
     for name in ('wcol_regular', 'wcol_tool', 'wcol_toolbar_item', 'wcol_radio', 'wcol_toggle', 'wcol_option', 'wcol_menu', 'wcol_pulldown', 'wcol_num',
                  'wcol_numslider', 'wcol_text', 'wcol_box', 'wcol_list_item', 'wcol_tooltip', 'wcol_menu_back', 'wcol_menu_item', 'wcol_progress'):
         w = getattr(ui, name)
-        w.roundness, w.show_shaded = .14, False     # nearly square corners, like the desktop app
+        change(w, 'roundness', .14)                # nearly square corners, like the desktop app
+        change(w, 'show_shaded', False)
         _paint(w, text=text, text_sel=(255, 255, 255), outline=line, inner=field, inner_sel=blue)
     for w in (ui.wcol_radio, ui.wcol_toggle):        # chosen, but not the next thing to do
         _paint(w, inner_sel=(52, 73, 93), outline_sel=(140, 196, 255))
@@ -60,7 +95,7 @@ def set_size(percent):
     """Everything bigger or smaller; the window is built again at the new size on the next tick"""
     global SIZE
     SIZE = (percent if percent in SIZES else 100) / 100
-    bpy.context.preferences.view.ui_scale = SCALE * EXTRA * SIZE
+    change(bpy.context.preferences.view, 'ui_scale', SCALE * EXTRA * SIZE)
 
 
 def _paint(theme, **colours):
@@ -68,7 +103,7 @@ def _paint(theme, **colours):
     for key, rgb in colours.items():
         old = getattr(theme, key, None)
         if old is not None:
-            setattr(theme, key, (*(c / 255 for c in rgb), 1)[:len(old)])
+            change(theme, key, (*(c / 255 for c in rgb), 1)[:len(old)])
 
 
 def px(n):
@@ -93,8 +128,10 @@ def bring_panels_back():
 
 def areas(window=None):
     """{'view', 'bar', 'side', 'buttons', 'time'} of the simple window"""
-    window = window or bpy.context.window_manager.windows[0]
+    window = window or main_window()
     found = {}
+    if window is None:
+        return found
     for a in window.screen.areas:
         name = role(window.screen, a)
         if name:
@@ -141,7 +178,7 @@ def _drawn(screen):
 
 def _build():
     """The window is cut in steps, because Blender works out the sizes only between two drawings"""
-    window = bpy.context.window_manager.windows[0]
+    window = main_window()
     screen = window.screen
     screen.show_statusbar = False
     keep = max((a for a in screen.areas if a.type == 'VIEW_3D'), key=lambda a: a.width * a.height, default=None)
@@ -228,7 +265,7 @@ def _beside(window, view):
 
 def link_video():
     """The video beside the camera view is the one behind the camera (it is loaded again after every save)"""
-    window = bpy.context.window_manager.windows[0] if bpy.context.window_manager.windows else None
+    window = main_window()
     camera = bpy.context.scene.camera
     back = next((b for b in camera.data.background_images if b.image), None) if camera and camera.type == 'CAMERA' else None
     for area in window.screen.areas if window else ():
@@ -242,10 +279,18 @@ def link_video():
             area.tag_redraw()
 
 
+def unlink_video():
+    """The image editor beside the camera view lets go of the original (before a save: an unused picture is not written)"""
+    window = main_window()
+    for area in window.screen.areas if window else ():
+        if area.type == 'IMAGE_EDITOR' and area.spaces.active.image:
+            area.spaces.active.image = None
+
+
 def fit_both(window=None):
     """The whole picture in both halves"""
-    window = window or bpy.context.window_manager.windows[0]
-    for area in window.screen.areas:
+    window = window or main_window()
+    for area in window.screen.areas if window else ():
         region = next((r for r in area.regions if r.type == 'WINDOW'), None)
         if not region:
             continue
@@ -270,9 +315,9 @@ def _view(space):
 
 def show_all_frames():
     time = areas().get('time')
-    if time:
-        region = next(r for r in time.regions if r.type == 'WINDOW')
-        with bpy.context.temp_override(window=bpy.context.window_manager.windows[0], area=time, region=region):
+    region = next((r for r in time.regions if r.type == 'WINDOW'), None) if time else None
+    if region:
+        with bpy.context.temp_override(window=main_window(), area=time, region=region):
             bpy.ops.action.view_all()
 
 
@@ -290,7 +335,7 @@ def show_frames(first, last):
     if right - left >= scene.frame_end - scene.frame_start:
         show_all_frames()                 # as wide as the whole shot: nothing to zoom in on
         return True
-    window = bpy.context.window_manager.windows[0]
+    window = main_window()
     try:
         with bpy.context.temp_override(window=window, screen=window.screen, area=time, region=region):
             bpy.ops.action.view_all()      # first the whole shot, so that the frames have known places
@@ -310,7 +355,7 @@ def set_light(on):
     """Light mode: no cavity shading and no soft ghosts, for a PC that draws slowly. Only the way the picture is drawn changes, never the work"""
     global _light
     _light = bool(on)
-    window = bpy.context.window_manager.windows[0] if bpy.context.window_manager.windows else None
+    window = main_window()
     for area in window.screen.areas if window else ():
         if area.type == 'VIEW_3D':
             area.spaces.active.shading.show_cavity = not _light
@@ -324,12 +369,29 @@ def is_light():
 _job = None
 
 
+_failed = [None]    # the size at which building the window went wrong, so that it is not tried again and again
+
+
 def _tick():
-    """Build the window; build it again when it changed size, as Blender stretches every strip with it"""
+    """Build the window; build it again when it changed size, as Blender stretches every strip with it. It must never raise:
+    Blender would drop the timer, and building() would stay true for the rest of the session"""
     global _job, _size
     if not _watch:
         return None
-    window = bpy.context.window_manager.windows[0] if bpy.context.window_manager.windows else None
+    try:
+        return _tick_once()
+    except Exception as exc:                # noqa: BLE001 - the window stays as far as it was built; the work goes on
+        _job = None
+        if _failed[0] != _size:             # said once per size; a new size tries again
+            _failed[0] = _size
+            traceback.print_exc()
+            _say(exc)
+        return .5
+
+
+def _tick_once():
+    global _job, _size
+    window = main_window()
     if window is None:
         return .5
     if _job is None and _size != (window.width, window.height, px(100)):
@@ -342,6 +404,16 @@ def _tick():
             _job = None
     _keep_simple(window)
     return .5
+
+
+def _say(exc):
+    """In the panel: the window could not be laid out (the details for the coordinator)"""
+    try:
+        from . import flow, texts
+        from .packcheck import Stop
+        flow.say(Stop(*texts.TEXTS['window_failed'], f'{type(exc).__name__}: {exc}{flow.where(exc)}'))
+    except Exception:                       # noqa: BLE001 - only the message
+        traceback.print_exc()
 
 
 def _keep_simple(window):
@@ -389,6 +461,7 @@ def simple():
     put_panels_away()
     lock_keys()
     _size, _job, _watch = None, None, True
+    _failed[0] = None
     if not bpy.app.timers.is_registered(_tick):
         bpy.app.timers.register(_tick, first_interval=.1, persistent=True)
 

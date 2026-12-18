@@ -17,14 +17,21 @@ function keptInstallers(dir) {
     return names.map((n) => INSTALLER_RE.exec(n)).filter(Boolean).map((m) => ({ version: m[1], file: path.join(dir, m[0]) }))
         .sort((a, b) => compareVersions(b.version, a.version));
 }
-/** Keep a downloaded installer (and only the KEEP newest) */
-function keepInstaller(dir, file, version) {
-    if (!file || !/^\d+\.\d+\.\d+$/.test(String(version))) return;
+/** Keep a downloaded installer (and only the KEEP newest): copied in the background (100+ MB never holds up the app), as a
+ * .part file first so a half copy is never taken for an installer. Never rejects */
+async function keepInstaller(dir, file, version) {
+    if (!file || !/^\d+\.\d+\.\d+$/.test(String(version))) return false;
+    const to = path.join(dir, `Model3D-Setup-${version}.exe`);
     try {
-        fs.mkdirSync(dir, { recursive: true });
-        fs.copyFileSync(file, path.join(dir, `Model3D-Setup-${version}.exe`));
-        for (const old of keptInstallers(dir).slice(KEEP)) fs.rmSync(old.file, { force: true });
-    } catch (_) { /* going back is then by hand */ }
+        await fs.promises.mkdir(dir, { recursive: true });
+        await fs.promises.copyFile(file, `${to}.part`);
+        await fs.promises.rename(`${to}.part`, to);
+        for (const old of keptInstallers(dir).slice(KEEP)) await fs.promises.rm(old.file, { force: true });
+        return true;
+    } catch (_) {
+        await fs.promises.rm(`${to}.part`, { force: true }).catch(() => {});
+        return false; // going back is then by hand
+    }
 }
 /** The newest kept installer older than this version, or null */
 function previousInstaller(dir, current) {

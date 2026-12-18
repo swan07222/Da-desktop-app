@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Shell } from '../shell/Shell';
-import { calls, lobbyNext, useCalls, type CallView, type Lang, type LobbyPerson } from './callStore';
+import { calls, lobbyNext, useCalls, type Lang } from './callStore';
 import { askAlerts, copyLink, errorKey } from './CallLayer';
 import { DevicePicker, MeetingScreen, SpeakerCheck } from './MeetingScreen';
 import { clock, downloadText, notesFileName, notesText, readLine, type MeetingNotes } from './meetingNotes';
@@ -10,10 +10,13 @@ import { ApiError, getJson, post, postJson } from '../../shared/lib/api';
 import { fmtTime } from '../../shared/lib/format';
 import { getLang, t } from '../../shared/i18n/i18n';
 import { useShared } from '../../shared/lib/hooks';
+import { path } from '../../shared/lib/path';
 import { useConnected, useLive, usePoll } from '../../shared/lib/live';
 import { visit } from '../../app/router';
 import { Avatar, cx, Ic } from '../../shared/ui/bits';
 import { confirm, Modal, toast } from '../../shared/ui/overlay';
+import { codeOf, pickedFirst, roomState, shown, type History, type Room } from './rooms';
+import { joinedBefore, markJoined, MicCheck } from './MicCheck';
 
 /**
  * Meetings (/meet): voice meeting rooms with a link to share, like other apps' meeting links. My rooms (made by me or
@@ -22,41 +25,11 @@ import { confirm, Modal, toast } from '../../shared/ui/overlay';
  * shows the meeting full-size (areas/calls/MeetingScreen); the corner call bar takes over when I browse to other pages.
  * Past meetings with captions on keep their notes: read here (each line in my language) or downloaded as a text file.
  */
-type History = { id: string; startedAt: string; endedAt: string; minutes: number; people: number; notes: number };
-type Room = {
-    id: string; code: string; title: string; createdAt: string; mine: boolean; allowedIn: boolean;
-    createdBy: LobbyPerson; invited: LobbyPerson[]; cohosts: string[]; amCohost: boolean;
-    history: History[];
-    live: { people: number; locked: boolean } | null;
-    me: string; call: CallView | null;
-};
 type Props = { me: string; code: string; enabled: boolean; allowed: boolean };
 
 const fail = (e: unknown) => toast.error(t(`calls.error.${errorKey((e as Error).message)}`));
 // Beijing time, as everywhere on the site (the computer's own zone would show another hour)
 const when = (iso: string) => fmtTime(iso);
-/**
- * A room's state on its card: live now (people in it), or closed since its last meeting ended, or never held
- */
-/** Listed: a meeting going on with people in it (or my own, just started), or one not held yet. One that has ended and has
- *  nobody in it is not shown */
-export function shown(r: Pick<Room, 'live' | 'history' | 'mine'>): boolean {
-    const s = roomState(r);
-    return s.kind === 'never' || (s.kind === 'live' && (s.people > 0 || r.mine));
-}
-
-export function roomState(r: Pick<Room, 'live' | 'history'>): { kind: 'live'; people: number } | { kind: 'closed'; endedAt: string } | { kind: 'never' } {
-    if (r.live) return { kind: 'live', people: r.live.people };
-    const last = r.history.find((h) => h.endedAt) || r.history[0];
-    return last ? { kind: 'closed', endedAt: last.endedAt || last.startedAt } : { kind: 'never' };
-}
-/** A code typed or pasted (a whole link, upper case, spaces): the code, or '' */
-function codeOf(value: string) {
-    const v = String(value || '').trim();
-    const fromLink = v.match(/\/meet\/([A-Za-z-]+)/);
-    const letters = (fromLink ? fromLink[1] : v).toLowerCase().replace(/[^a-z]/g, '');
-    return letters.length === 10 ? `${letters.slice(0, 3)}-${letters.slice(3, 7)}-${letters.slice(7)}` : '';
-}
 
 export default function Meet({ code, enabled, allowed }: Props) {
     return (
@@ -86,11 +59,11 @@ function Rooms() {
         e.preventDefault();
         const c = codeOf(typed);
         if (!c) { toast.error(t('calls.meet.badCode')); return; }
-        void visit(`/meet/${c}`);
+        void visit(path`/meet/${c}`);
     };
     const remove = async (r: Room) => {
         if (!(await confirm(t('calls.meet.deleteConfirm'), { danger: true, ok: t('calls.meet.delete') }))) return;
-        try { await post(`/meet/api/rooms/${r.id}/delete`); void load(); } catch (e) { fail(e); }
+        try { await post(path`/meet/api/rooms/${r.id}/delete`); void load(); } catch (e) { fail(e); }
     };
 
     return (
@@ -126,17 +99,17 @@ function Rooms() {
                             </div>
                             <RoomStateTag r={r} />
                             <div className="meet-actions">
-                                <a className="btn btn-primary" href={`/meet/${r.code}`}>{t('calls.meet.join')}</a>
+                                <a className="btn btn-primary" href={path`/meet/${r.code}`}>{t('calls.meet.join')}</a>
                                 <button type="button" className="btn" onClick={() => copyLink(r.code)}><Ic name="link" />{t('calls.meet.copyLink')}</button>
                                 {r.mine && <button type="button" className="btn" onClick={() => setEditing(r)}>{t('calls.meet.edit')}</button>}
                                 {r.mine && <button type="button" className="btn" onClick={() => void remove(r)} aria-label={t('calls.meet.delete')} title={t('calls.meet.delete')}><Ic name="trash" /></button>}
                             </div>
-                            {SHOW_ENDED && r.history.length > 0 && <History room={r} />}
+                            {r.mine && r.history.some((h) => h.id) && <History room={r} />}
                         </li>
                     ))}
                 </ul>
             )}
-            {making && <RoomForm onClose={() => setMaking(false)} onDone={(r) => { setMaking(false); void visit(`/meet/${r.code}`); }} />}
+            {making && <RoomForm onClose={() => setMaking(false)} onDone={(r) => { setMaking(false); void visit(path`/meet/${r.code}`); }} />}
             {editing && <RoomForm room={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); void load(); }} />}
         </>
     );
@@ -145,37 +118,30 @@ function Rooms() {
 function RoomStateTag({ r }: { r: Room }) {
     const s = roomState(r);
     if (s.kind === 'live') return <span className="meet-live">{t('calls.meet.liveNow', { n: s.people })}</span>;
-    if (!SHOW_ENDED) return null; // a meeting that has ended is not shown: no "closed since", no past meetings
+    // only my own rooms are listed when not running (shown() leaves out others' ended meetings)
     return <span className="meet-closed">{s.kind === 'closed' ? t('calls.meet.closedSince', { time: when(s.endedAt) }) : t('calls.meet.neverHeld')}</span>;
 }
 
-/** Ended meetings (the "closed since" tag and the past meetings with their notes) are left out of the list */
-const SHOW_ENDED = false;
 const HISTORY_SHOWN = 5;
-/** A room's past meetings: the latest few, and all of them on request */
+/** My room's past meetings, folded under a "Past meetings" link: the latest few, and all of them on request (notes to read or download) */
 function History({ room }: { room: Room }) {
+    const [open, setOpen] = useState(false);
     const [all, setAll] = useState(false);
-    const shown = all ? room.history : room.history.slice(0, HISTORY_SHOWN);
+    const past = room.history.filter((h) => h.id);
+    const shown = all ? past : past.slice(0, HISTORY_SHOWN);
+    if (!open) return <div className="meet-history"><button type="button" className="meet-link" aria-expanded={false} onClick={() => setOpen(true)}>{t('calls.meet.pastMeetings', { n: past.length })}</button></div>;
     return (
         <ul className="meet-history">
             {shown.map((h) => <HistoryLine key={h.id || h.startedAt} room={room} h={h} />)}
-            {room.history.length > HISTORY_SHOWN && (
+            {past.length > HISTORY_SHOWN && (
                 <li>
                     <button type="button" className="meet-link" aria-expanded={all} onClick={() => setAll(!all)}>
-                        {all ? t('calls.meet.showFewer') : t('calls.meet.showAll', { n: room.history.length })}
+                        {all ? t('calls.meet.showFewer') : t('calls.meet.showAll', { n: past.length })}
                     </button>
                 </li>
             )}
         </ul>
     );
-}
-
-/** People for the invite list: those picked first (also when a search would hide them), then the others matching the search */
-export function pickedFirst<P extends { id: string; name: string }>(people: P[], picked: string[], q: string): P[] {
-    const query = q.trim().toLowerCase();
-    const on = people.filter((p) => picked.includes(p.id));
-    const rest = people.filter((p) => !picked.includes(p.id) && (!query || p.name.toLowerCase().includes(query)));
-    return [...on, ...rest];
 }
 
 /** A past meeting: when, how long, how many; its notes (captions were on) open beneath, to read or download */
@@ -188,7 +154,7 @@ function HistoryLine({ room, h }: { room: Room; h: History }) {
         if (notes) return notes;
         setFailed(false);
         try {
-            const n = await getJson<MeetingNotes>(`/meet/api/rooms/${room.id}/notes/${encodeURIComponent(h.id)}`);
+            const n = await getJson<MeetingNotes>(path`/meet/api/rooms/${room.id}/notes/${h.id}`);
             setNotes(n);
             return n;
         } catch (e) { setFailed(true); fail(e); return null; }
@@ -255,7 +221,7 @@ function RoomForm({ room, onClose, onDone }: { room?: Room; onClose: () => void;
         setBusy(true);
         try {
             const body = { title, accounts: picked, cohosts: cohosts.filter((id) => picked.includes(id)) };
-            const r = await postJson<{ room: Room }>(room ? `/meet/api/rooms/${room.id}/edit` : '/meet/api/rooms', body);
+            const r = await postJson<{ room: Room }>(room ? path`/meet/api/rooms/${room.id}/edit` : '/meet/api/rooms', body);
             onDone(r.room);
         } catch (err) { fail(err); } finally { setBusy(false); }
     };
@@ -466,73 +432,5 @@ function JoinScreen({ code }: { code: string }) {
                 </>
             )}
         </section>
-    );
-}
-
-const JOINED = 'm3d.meet.joinedBefore';
-/** Whether this browser has joined a meeting before (the device checks start folded then) */
-function joinedBefore() { try { return localStorage.getItem(JOINED) === '1'; } catch { return false; } }
-function markJoined() { try { localStorage.setItem(JOINED, '1'); } catch { /* private window */ } }
-
-/** Microphone check before joining: a level bar from the microphone (asked for only when pressed), stopped when leaving */
-function MicCheck() {
-    const mic = useCalls((x) => x.devices.mic);
-    const [level, setLevel] = useState(-1);
-    const stop = useRef<() => void>(() => {});
-    const starting = useRef(false);
-    const gone = useRef(false);
-    useEffect(() => { gone.current = false; return () => { gone.current = true; stop.current(); }; }, []);
-    const start = async () => {
-        if (starting.current) return; // a second click before the browser answers: one microphone stream only
-        starting.current = true;
-        try {
-            // the microphone picked below (or the browser's default)
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: mic ? { deviceId: { ideal: mic } } : true });
-            if (gone.current) { stream.getTracks().forEach((x) => x.stop()); return; }
-            const ctx = new AudioContext();
-            const an = ctx.createAnalyser();
-            an.fftSize = 512;
-            ctx.createMediaStreamSource(stream).connect(an);
-            const data = new Uint8Array(an.fftSize);
-            let raf = 0;
-            const tick = () => {
-                an.getByteTimeDomainData(data);
-                let peak = 0;
-                for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
-                setLevel(Math.min(100, Math.round((peak / 128) * 160)));
-                raf = requestAnimationFrame(tick);
-            };
-            tick();
-            stop.current = () => { cancelAnimationFrame(raf); stream.getTracks().forEach((x) => x.stop()); void ctx.close(); };
-        } catch {
-            setLevel(-2);
-        } finally {
-            starting.current = false;
-        }
-    };
-    // another microphone picked while checking: check that one
-    const first = useRef(true);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: starts again only when another microphone (mic) is chosen; level and start are read as they are then
-    useEffect(() => {
-        if (first.current) { first.current = false; return; }
-        if (level < 0) return;
-        stop.current();
-        stop.current = () => {};
-        void start();
-    }, [mic]);
-    // refused or no microphone: the button stays, to try again after allowing it
-    if (level < 0) {
-        return (
-            <div>
-                {level === -2 && <p className="ac-state-tag is-bad" role="alert">{t('calls.error.mic')}</p>}
-                <button type="button" className="btn" onClick={() => void start()}><Ic name="mic" />{level === -2 ? t('common.tryAgain') : t('calls.meet.checkMic')}</button>
-            </div>
-        );
-    }
-    return (
-        <div>
-            <p className="meet-muted">{t('calls.meet.speakNow')}</p>
-            <div className={cx('meet-level')} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={level} aria-label={t('calls.meet.micLevel')}><span style={{ width: `${level}%` }} /></div>
-        </div>
     );
 }

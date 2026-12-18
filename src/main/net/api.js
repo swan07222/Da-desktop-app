@@ -46,12 +46,23 @@ function redirectPath(r, base) {
 }
 
 /** The answer's body: JSON when it says so, else text ('' when it cannot be read) */
+/** The ApiError(0) for a request that ended early: stopped by its caller ('aborted'), out of time ('timeout'), or the network */
+function stopped(e, signal) {
+    if (e instanceof ApiError) return e;
+    const name = e && e.name;
+    // the time limit's reason is a TimeoutError; a stop by the caller is an AbortError
+    if ((signal && signal.aborted && name !== 'TimeoutError') || (!signal && name === 'AbortError')) return new ApiError(0, 'aborted');
+    return new ApiError(0, 'network', name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : String(e?.message || e));
+}
+
+/** The answer's body (JSON or text; '' when it is not readable). A stop or the time limit mid-body throws ApiError(0) */
 async function bodyOf(r) {
     const type = r.headers.get('content-type') || '';
     try {
         if (type.includes('json')) return await r.json();
         return await r.text();
-    } catch (_) {
+    } catch (e) {
+        if (e && (e.name === 'AbortError' || e.name === 'TimeoutError')) throw stopped(e);
         return '';
     }
 }
@@ -111,27 +122,22 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         if (!anyway && !isSignedIn() && !SIGN_IN.test(String(path).split('?')[0])) throw new ApiError(0, 'offline-mode', 'Not signed in: the app works offline');
         const base = site();
         if (!base) throw new ApiError(0, 'no-site', 'No site address');
-        const ctrl = new AbortController();
-        const stop = () => ctrl.abort();
-        if (signal) {
-            if (signal.aborted) throw new ApiError(0, 'aborted');
-            signal.addEventListener('abort', stop, { once: true });
-        }
-        const timer = timeoutMs ? setTimeout(stop, timeoutMs) : null;
+        if (signal && signal.aborted) throw new ApiError(0, 'aborted');
+        // the caller's signal and the time limit stay on the answer's body too: a stop or a site that stalls mid-body ends the read
+        const parts = [signal, timeoutMs ? AbortSignal.timeout(timeoutMs) : null].filter(Boolean);
+        const linked = parts.length ? AbortSignal.any(parts) : undefined;
+        // a body given as a function (a streamed file): each try reads it afresh
+        if (typeof body === 'function') body = body();
         try {
             const res = await doFetch(base + path, {
-                method, body, redirect: 'manual', signal: ctrl.signal,
+                method, body, redirect: 'manual', signal: linked,
                 headers: { ...clientHeaders(), Accept: 'application/json', ...(auth && access ? { Authorization: `Bearer ${access}` } : {}), ...headers },
                 ...(body && typeof body.getReader === 'function' ? { duplex: 'half' } : {})
             });
             try { onReached(); } catch (_) { /* only a signal */ }
             return res;
         } catch (e) {
-            if (signal?.aborted) throw new ApiError(0, 'aborted');
-            throw new ApiError(0, 'network', e && e.name === 'AbortError' ? 'timeout' : String(e?.message || e));
-        } finally {
-            if (timer) clearTimeout(timer);
-            if (signal) signal.removeEventListener('abort', stop);
+            throw stopped(e, signal);
         }
     }
 
@@ -166,7 +172,10 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         const started = generation;
         const run = (async () => {
             const token = store.load()?.refresh;
-            if (!token) return false;
+            if (!token) {
+                if (access) { forget(); try { onSignedOut(); } catch (_) { /* only a signal */ } }
+                return false;
+            }
             const r = await raw('/api/v1/auth/refresh', {
                 method: 'POST', auth: false, anyway: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: token })
             });
@@ -175,6 +184,8 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             if (started !== generation) return false;
             if (r.status === 401 || r.status === 400) {
                 forget();
+                // every caller (a request, the live socket) learns the sign-in ended, once
+                try { onSignedOut(); } catch (_) { /* only a signal */ }
                 return false;
             }
             if (!r.ok || !body || !body.accessToken) throw errorOf(r.status, body);
@@ -189,19 +200,13 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
     async function authed(path, opts = {}) {
         if (!access && store.load()?.refresh) {
             const still = await refresh().catch((e) => { if (e.status === 0) throw e; return true; });
-            if (!still) {
-                onSignedOut();
-                throw new ApiError(401, 'signed-out');
-            }
+            if (!still) throw new ApiError(401, 'signed-out');      // refresh() told onSignedOut
         }
         let r = await raw(path, opts);
         if (signedOutAnswer(r)) {
             await drain(r);
             if (await refresh()) r = await raw(path, opts);
-            else {
-                onSignedOut();
-                throw new ApiError(401, 'signed-out');
-            }
+            else throw new ApiError(401, 'signed-out');      // refresh() told onSignedOut
             if (signedOutAnswer(r)) {
                 await drain(r);
                 forget();
@@ -223,7 +228,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
 
     /** JSON in (object, URLSearchParams or FormData) and JSON out */
     async function call(method, path, data, opts = {}) {
-        const json = data !== undefined && !(data instanceof URLSearchParams) && !(typeof FormData !== 'undefined' && data instanceof FormData);
+        const json = data !== undefined && typeof data !== 'function' && !(data instanceof URLSearchParams) && !(typeof FormData !== 'undefined' && data instanceof FormData);
         const r = await authed(path, {
             ...opts, method,
             headers: { ...(json ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) },

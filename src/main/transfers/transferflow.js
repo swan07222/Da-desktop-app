@@ -8,6 +8,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { app, Notification, shell, dialog, powerSaveBlocker } = require('electron');
 const { sitePath } = require('../shared/rules');
+const { keepNote } = require('../app/notes');
+const { isActive, pct } = require('../shared/shots');
 const { ApiError } = require('../net/api');
 const { download, uploadResult, finishVerdict, safeName, Stopped, PieceError } = require('./files');
 const { createTransfers } = require('./transfers');
@@ -44,7 +46,7 @@ function createTransferFlow(ctx) {
     }
     function transferNote(ok, title, body, file) {
         if (!Notification.isSupported() || !notifyOn()) return;
-        const n = new Notification({ title, body, icon: icon() });
+        const n = keepNote(new Notification({ title, body, icon: icon() }));
         n.on('click', () => { if (ok && file) shell.showItemInFolder(file); else ctx.show(); });
         n.show();
     }
@@ -72,7 +74,7 @@ function createTransferFlow(ctx) {
     function runDownload({ urlPath, dir, name, fallbackName, meta = {}, key = crypto.randomBytes(6).toString('hex') }) {
         // tried again: the same address into the same folder (a new key, so it is remembered for the next sign-in again)
         // the same file already coming: not a second transfer on the same .part file
-        const going = [...transferList.values()].find((x) => x.info.kind === 'down' && x.info.urlPath === urlPath && x.info.dir === dir && ['queued', 'running', 'retry'].includes(x.info.state));
+        const going = [...transferList.values()].find((x) => x.info.kind === 'down' && x.info.urlPath === urlPath && x.info.dir === dir && isActive(x.info.state));
         if (going) { forgetPending(key); return { id: going.info.id }; }
         const again = () => { forgetPending(key); return runDownload({ urlPath, dir, name, fallbackName, meta }); };
         const t = transferStart('down', name || fallbackName || 'download', { ...meta, pendingKey: key, urlPath, dir }, again);
@@ -83,7 +85,7 @@ function createTransferFlow(ctx) {
             // the site's name for it: kept, so after a restart the part file is found again
             onName: (n) => { if (!name) rememberPending(key, { urlPath, dir, name: n, fallbackName, meta }); t.update({ name: n }); },
             onPart: (p) => { partFile = p; },
-            onProgress: (received, total) => t.update({ received, total, pct: total ? Math.min(99, Math.floor((received / total) * 100)) : 0, state: 'running', text: '' }),
+            onProgress: (received, total) => t.update({ received, total, pct: pct(received, total), state: 'running', text: '' }),
             onRetry: (seconds) => t.update({ state: 'retry', text: String(seconds), resumes: true })
         })).then((file) => {
             forgetPending(key);
@@ -99,14 +101,14 @@ function createTransferFlow(ctx) {
             if (stopped && !kept && partFile) fs.promises.rm(partFile, { force: true }).catch(() => {});
             t.update({ state: stopped ? 'stopped' : 'failed', ...(stopped ? { text: '' } : failed(err)) });
             if (!stopped) transferNote(false, T().downloadFailed, `${t.info.name}: ${errorText(err)}`);
-        }).finally(() => t.done());
+        }).catch(() => { /* recorded on the transfer above */ }).finally(() => t.done());
         return { id: t.id };
     }
     // downloads stopped by a forced sign-out: their part and entry are kept for the same account's next sign-in
     const keepOnStop = new Set();
     function stopForSignOut() {
         for (const x of transferList.values()) {
-            if (x.info.kind === 'down' && x.info.pendingKey && ['queued', 'running', 'retry'].includes(x.info.state)) keepOnStop.add(x.info.pendingKey);
+            if (x.info.kind === 'down' && x.info.pendingKey && isActive(x.info.state)) keepOnStop.add(x.info.pendingKey);
         }
         transferList.cancelAll();
     }
@@ -140,14 +142,14 @@ function createTransferFlow(ctx) {
      * its checks included (see uploadPicked, uploadFromStudio), for "Retry"
      */
     function startUpload(group, taskId, file, after = async () => {}, fields = {}, again = null) {
-        const busy = [...transfers.values()].some((t) => t.info.taskId === taskId && t.info.kind === 'up' && ['queued', 'running', 'retry'].includes(t.info.state));
+        const busy = [...transfers.values()].some((t) => t.info.taskId === taskId && t.info.kind === 'up' && isActive(t.info.state));
         need(!busy, 'already uploading');
         const t = transferStart('up', path.basename(file), { taskId, ...(fields.unchecked ? { unchecked: true } : {}) }, again);
         t.turn().then(() => uploadResult(api, {
             org: group, taskId, file, signal: t.signal, fields,
             on: {
-                start: (received, total) => t.update({ received, total, resumed: received > 0, pct: total ? Math.min(99, Math.floor((received / total) * 100)) : 0 }),
-                progress: (received, total) => t.update({ received, total, state: 'running', text: '', pct: total ? Math.min(99, Math.floor((received / total) * 100)) : 99 }),
+                start: (received, total) => t.update({ received, total, resumed: received > 0, pct: pct(received, total) }),
+                progress: (received, total) => t.update({ received, total, state: 'running', text: '', pct: total ? pct(received, total) : 99 }),
                 retry: (seconds) => t.update({ state: 'retry', text: String(seconds) }),
                 back: () => t.update({ state: 'running', text: '' })
             }
@@ -155,13 +157,16 @@ function createTransferFlow(ctx) {
             const v = finishVerdict(end);
             t.update({ state: v.good ? 'done' : 'failed', pct: 100, result: { ...end, ...v }, text: v.waiting ? '' : end.text });
             transferNote(v.good, v.good ? T().uploaded : T().uploadFailed, t.info.name);
-            if (v.good) await after();
+            if (!v.good) return;
+            // what comes after (the upload mark in Studio): the site has the ZIP, so the upload stays done; what failed is
+            // said on it (afterFailed), never an unhandled rejection
+            try { await after(); } catch (err) { t.update({ afterFailed: true, text: err && (err.said || err.en || err.message) || 'error', hint: hintOf(err) }); }
         }, (err) => {
             const stopped = err instanceof Stopped || (err && err.stopped);
             const status = err instanceof PieceError || err instanceof ApiError ? err.status : 0;
             t.update({ state: stopped ? 'stopped' : 'failed', status, text: stopped ? '' : err.said || (err instanceof ApiError && err.status ? err.message : ''), ...(stopped ? {} : { hint: hintOf(err) }) });
             if (!stopped) transferNote(false, T().uploadFailed, t.info.name);
-        }).finally(() => t.done());
+        }).catch(() => { /* recorded on the transfer above */ }).finally(() => t.done());
         return { id: t.id };
     }
 

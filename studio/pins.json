@@ -15,7 +15,8 @@
     "sha256": {
       "white-model-reference-pack": "b544431da7445d488a720d10b4dce2f505a1d44a3c04cd6d4c38e4c443457ce6",
       "white-model-script-qc": "185f1dbdc942c2d372b1dc83bf4479b7909c02d58c02b7db1ea08d5cf2ad25de"
-    }
+    },
+    "release_sha256": "2c7020ae8aa13bde11f19b728b183643a2207c419deb35cf3731c028236421ca"
   },
   "packcheck": {
     "path": "shared/packcheck.py"

@@ -238,3 +238,40 @@ test('signing out while a refresh is on its way: its answer does not sign back i
     assert.equal(await refreshing, false);
     assert.equal(store.peek(), null, 'nothing kept from the late answer');
 });
+
+test('a refused refresh asked for directly (the live socket) also ends the sign-in: onSignedOut once', async () => {
+    let out = 0;
+    const store = memoryStore({ refresh: 'R0', account: ACCOUNT });
+    const { api } = make({ 'POST /api/v1/auth/refresh': () => json(400, { ok: false, error: 'bad-token' }) }, { store, onSignedOut: () => out++ });
+    const [a, b] = await Promise.all([api.refresh(), api.refresh()]);
+    assert.equal(a, false);
+    assert.equal(b, false);
+    assert.equal(out, 1, 'one refresh, one sign-out for every caller waiting on it');
+    assert.equal(store.peek(), null);
+});
+
+/** A real local server that sends the head of a body, then stalls (a site stuck mid-answer) */
+function stallingServer() {
+    const http = require('http');
+    const server = http.createServer((req, res) => {
+        res.writeHead(200, { 'content-type': 'application/json', 'content-length': '1000' });
+        res.write('{"ok": true, "pad": "');
+    });
+    return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+test('the time limit and the caller\'s stop hold until the body is read, not only the headers', async (t) => {
+    const server = await stallingServer();
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    const site = `http://127.0.0.1:${server.address().port}`;
+    const api = createApi({ site: () => site, version: '1', store: memoryStore({ refresh: 'R', account: ACCOUNT }) });
+    // the site stalls mid-body: the request ends at its time limit as a network 'timeout'
+    const started = Date.now();
+    await assert.rejects(api.raw('/x', { timeoutMs: 300 }).then((r) => require('../src/main/net/api').bodyOf(r)), (e) => e instanceof ApiError && e.status === 0 && e.message === 'timeout');
+    assert.ok(Date.now() - started < 5000);
+    // stopped by the caller mid-body: 'aborted'
+    const ctrl = new AbortController();
+    const r = await api.raw('/x', { timeoutMs: 0, signal: ctrl.signal });
+    setTimeout(() => ctrl.abort(), 50);
+    await assert.rejects(require('../src/main/net/api').bodyOf(r), (e) => e instanceof ApiError && e.code === 'aborted');
+});

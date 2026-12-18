@@ -14,6 +14,7 @@ import { confirm, toast } from '../../shared/ui/overlay';
 import { account } from '../session/session';
 import { loadStudio, lookAt, shotOfTask, useStudio } from './studio';
 import { said, w } from '../../shared/i18n/words';
+import { t as tr } from '../../shared/i18n/i18n';
 import { errorText } from '../../shared/lib/errorText';
 
 const ID = /^[A-Za-z0-9_.:-]{1,120}$/;
@@ -180,7 +181,7 @@ export function NextStep({ r }: { r: Task }) {
     const stale = Boolean(found && r.state === 'fix' && !found.fix);
     const shot = stale ? null : found;
     // only a ZIP that was not handed in already goes up: never the one just uploaded or rejected again
-    const canUpload = Boolean(shot?.zip && !shot.handedIn);
+    const canUpload = Boolean(shot?.zip && !shot.zip.verifying && !shot.handedIn);
     // uploaded: waiting for review, and still open to fix in Studio (a new upload replaces the one waiting)
     if (r.state === 'review') {
         return (
@@ -221,7 +222,7 @@ export function NextStep({ r }: { r: Task }) {
     };
     const [icon, text] = !shot
         ? ['download', r.state === 'fix' ? t.fix : t.toStudio]
-        : canUpload ? ['upload', t.uploadPassedZip] : ['pencil', t.fix];
+        : canUpload ? ['upload', tr('desk.tasks.uploadPassedZip')] : ['pencil', t.fix];
     const size = !shot && r.size ? ` · ${Math.max(1, Math.round(r.size / 1048576))} MB` : '';
     return (
         <button type="button" className="btn btn-primary dk-next" disabled={Boolean(busy)} aria-busy={Boolean(busy) || undefined} onClick={() => void act()}>
@@ -237,5 +238,5 @@ export function OnThisPc({ taskId }: { taskId: string }) {
     if (!shot) return null;
     const t = w();
     const score = shot.check && typeof shot.check.score === 'number' ? ` · ${shot.check.score}` : '';
-    return <span className={cx('dk-chip dk-onpc', shot.zip && 'is-ok')} title={shot.package}><Ic name="cube" />{t.onThisPc}{score}{shot.zip ? ` · ${t.passedZip}` : ''}</span>;
+    return <span className={cx('dk-chip dk-onpc', shot.zip && 'is-ok')} title={shot.package}><Ic name="cube" />{t.onThisPc}{score}{shot.zip ? ` · ${shot.zip.verifying ? t.zipVerifying : t.passedZip}` : ''}</span>;
 }

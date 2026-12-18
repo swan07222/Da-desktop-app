@@ -18,6 +18,7 @@ import { usePeopleList } from '../chat/dialogs';
 import { attention, loadTeamNow, useTeamNow, type Tasker } from './teamNow';
 import { account } from '../session/session';
 import { w } from '../../shared/i18n/words';
+import { t as tr } from '../../shared/i18n/i18n';
 
 async function directWith(id: string) {
     const d = await post<{ id: string }>('/chat/api/direct', JSON.stringify({ with: id }), { headers: { 'content-type': 'application/json' } });
@@ -140,7 +141,7 @@ export function TeamNow() {
                                                     <dt>{t.lastSeen}</dt><dd>{x.at ? `${hhmm(x.at)} · ${fmtAgo(x.at)}` : '—'}</dd>
                                                 </dl>
                                                 <div className="dk-actions">
-                                                    {x.taskId && org && <button type="button" className="btn" onClick={() => void go(`/${encodeURIComponent(org)}/work?open=${encodeURIComponent(x.taskId)}`)}><Ic name="list" />{t.taskDetail}</button>}
+                                                    {x.taskId && org && <button type="button" className="btn" onClick={() => void go(`/${encodeURIComponent(org)}/work?open=${encodeURIComponent(x.taskId)}`)}><Ic name="list" />{tr('desk.tasks.taskDetail')}</button>}
                                                     {x.taskId && <StudioButton org={org} taskId={x.taskId} code={x.code} mode="fix" />}
                                                 </div>
                                             </td>

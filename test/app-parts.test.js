@@ -192,17 +192,19 @@ test('every error says what to do next', () => {
     assert.match(hintOf(new ApiError(0, 'network')).en, /Retry/);
 });
 
-test('installers kept for going back: the two newest, and the newest older than this version', (t) => {
+test('installers kept for going back: the two newest, and the newest older than this version', async (t) => {
     const dir = tmp(t);
     const src = path.join(dir, 'x.exe');
     fs.writeFileSync(src, 'exe');
     const keep = path.join(dir, 'installers');
-    for (const v of ['1.0.1', '1.0.2', '1.0.3']) keepInstaller(keep, src, v);
+    for (const v of ['1.0.1', '1.0.2', '1.0.3']) assert.equal(await keepInstaller(keep, src, v), true);
     assert.deepEqual(keptInstallers(keep).map((x) => x.version), ['1.0.3', '1.0.2']);
     assert.equal(previousInstaller(keep, '1.0.3').version, '1.0.2');
     assert.equal(previousInstaller(keep, '1.0.2'), null);
-    keepInstaller(keep, src, '../evil');
+    assert.equal(await keepInstaller(keep, src, '../evil'), false);
+    assert.equal(await keepInstaller(keep, path.join(dir, 'missing.exe'), '1.0.4'), false);
     assert.equal(keptInstallers(keep).length, 2);
+    assert.deepEqual(fs.readdirSync(keep).filter((n) => n.endsWith('.part')), [], 'no half copy left');
 });
 
 test('status reports while the site cannot be reached: tried again, and only the latest is sent', async () => {
@@ -377,4 +379,54 @@ test('the main process writes no log lines (they could hold the site address, a 
     assert.ok(files.length > 30, 'the main process files were found');
     for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /console\.(log|info|warn|error|debug)\(/, f);
     assert.match(fs.readFileSync(path.join(dir, 'main', 'updates', 'updates.js'), 'utf8'), /autoUpdater\.logger = null/);
+});
+
+const { createSessionStore } = require('../src/main/net/session-store');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** safeStorage as Electron 45 has it: async calls, and a value sealed with an old key says so */
+const asyncSafe = () => ({
+    sealed: 0,
+    isEncryptionAvailable: () => true,
+    encryptString: () => { throw new Error('sync encrypt used'); },
+    decryptString: () => { throw new Error('sync decrypt used'); },
+    async encryptStringAsync(s) { this.sealed += 1; return Buffer.from(`v2:${s}`); },
+    async decryptStringAsync(b) { const t = String(b); return { result: t.slice(3), shouldReEncrypt: t.startsWith('v1:') }; }
+});
+
+test('chat copy: read and written the async way, one write when it settles, none after sign-out', async (t) => {
+    const dir = tmp(t);
+    const safe = asyncSafe();
+    fs.writeFileSync(path.join(dir, 'chat-cache.bin'), `v1:${JSON.stringify({ account: 'a1', conversations: [{ id: 'c1' }], messages: { c1: [{ seq: 1, text: 'old' }] } })}`);
+    const c = createChatCache(dir, safe, { saveMs: 20 });
+    c.putMessages('a1', 'c1', { messages: [{ seq: 2, text: 'new' }] });
+    await c.ready('a1');
+    assert.deepEqual(c.messages('a1', 'c1').map((m) => m.text), ['old', 'new'], 'what was kept, merged under what came since');
+    assert.deepEqual(c.list('a1').map((x) => x.id), ['c1']);
+    c.putMessages('a1', 'c1', { messages: [{ seq: 3, text: 'x' }] });
+    c.putMessages('a1', 'c1', { messages: [{ seq: 4, text: 'y' }] });
+    await wait(80);
+    assert.equal(safe.sealed, 1, 'sealed again with the new key, once for all the changes');
+    assert.match(fs.readFileSync(path.join(dir, 'chat-cache.bin'), 'utf8'), /^v2:/);
+    c.putMessages('a1', 'c1', { messages: [{ seq: 5, text: 'z' }] });
+    c.clear();
+    await wait(80);
+    assert.equal(fs.existsSync(path.join(dir, 'chat-cache.bin')), false, 'a write after sign-out never brings the copy back');
+});
+
+test('session store: read the async way at start, sealed again with a new key, nothing written back after sign-out', async (t) => {
+    const dir = tmp(t);
+    const safe = asyncSafe();
+    fs.writeFileSync(path.join(dir, 'session.bin'), `v1:${JSON.stringify({ refresh: 'R1', account: { id: 'a1' } })}`);
+    const s = createSessionStore(dir, safe);
+    assert.equal((await s.ready()).refresh, 'R1');
+    await s.flush();
+    assert.match(fs.readFileSync(path.join(dir, 'session.bin'), 'utf8'), /^v2:/);
+    assert.equal(s.load().refresh, 'R1');
+    s.save({ refresh: 'R2' });
+    s.clear();
+    await s.flush();
+    assert.equal(fs.existsSync(path.join(dir, 'session.bin')), false);
+    assert.equal(s.load(), null);
+    const none = createSessionStore(tmp(t), safe);
+    assert.equal(await none.ready(), null);
 });

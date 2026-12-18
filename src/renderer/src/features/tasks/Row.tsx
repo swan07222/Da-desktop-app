@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from 'react';
 import { useClock } from '../../shared/lib/hooks';
+import { path } from '../../shared/lib/path';
 import { t } from '../../shared/i18n/i18n';
 import { fmtBytes, fmtClock, fmtCnyMinor, fmtDur, fmtTime } from '../../shared/lib/format';
 import { cx, Ic } from '../../shared/ui/bits';
@@ -76,6 +77,9 @@ type RowProps = {
     onCompare: (c: Compare) => void;
     onDownload: (r: RowData, href: string, name: string, task: boolean) => void;
     onRefresh: () => void;
+    /** shown on the right now; onPick: show it there (the code and name are its button, for the keyboard too) */
+    picked?: boolean;
+    onPick?: (id: string) => void;
 };
 
 const toTop = (p: PageObject | null) => { if (p?.props.errorMsg) window.scrollTo(0, 0); };
@@ -93,7 +97,7 @@ const askWithdraw = () => {
  */
 export const Row = memo(function Row(p: RowProps) {
     const { r, org, strip, gone } = p;
-    const base = `/${org}/work/tasks/${r.id}`;
+    const base = path`/${org}/work/tasks/${r.id}`;
     // a ZIP picked by hand (the ⋯ menu): only the owner's or a free shot, never one someone else holds
     const canUpload = r.state !== 'approved' && r.state !== 'final' && !r.trialOf && r.claim !== 'other';
     const hand = useHandUpload(targetOf(org, r), Boolean(strip?.lock) || gone);
@@ -124,7 +128,7 @@ export const Row = memo(function Row(p: RowProps) {
     return (
         <li id={`task-${r.id}`} data-task={r.id} data-state={r.state} data-claim={r.claim} hidden={p.hidden}
             className={cx('wk-row is-lean', `is-${r.state}`, r.test && 'is-test', late && 'is-late', `is-phase-${r.phase}`, overdue && 'is-overdue',
-                gone && 'is-gone', Boolean(strip?.lock) && 'is-live-other')}>
+                gone && 'is-gone', Boolean(strip?.lock) && 'is-live-other', p.picked && 'is-picked')}>
             <div className="wk-body">
                 <TitleLine p={p} />
                 {why && <p className="wk-why" title={why}>{why}</p>}
@@ -148,7 +152,7 @@ function useStateWord(r: RowData) {
     const shot = r.claim === 'mine' ? shotOfTask(list, r.id) : null;
     // a returned shot whose copy here is the old one (not the repair) is still "Returned"
     const here = shot && (r.state === 'todo' || shot.fix) ? shot : null;
-    if (here?.zip && !here.handedIn) return { kind: 'ok', text: words.stChecked };
+    if (here?.zip && !here.handedIn) return { kind: 'ok', text: here.zip.verifying ? w().zipVerifying : words.stChecked };
     if (r.state === 'fix') return { kind: 'bad', text: words.states.fix };
     if (here || (r.claim === 'mine' && r.takenAt)) return { kind: 'taken', text: words.stInProgress };
     return { kind: 'idle', text: words.states.todo };
@@ -164,10 +168,13 @@ function TitleLine({ p }: { p: RowProps }) {
         <div className="wk-title-line">
             {r.sample ? <span className="test-tag is-sample" title={t('workbench.Samples.tagTitle')}>{t('workbench.Samples.tag')}</span>
                 : r.test && <span className="test-tag" title={t('workbench.Row.testTaskForTryingThe')}>{t('common.test2')}</span>}
-            <strong className="wk-name" title={`${r.project ? `${r.project} · ` : ''}${r.code} · ${r.file}`}>
-                {r.code && <span className="wk-code">{r.code}</span>}
-                <span className="wk-film"> {r.code && r.name.endsWith(` · ${r.code}`) ? r.name.slice(0, -r.code.length - 3) : r.name}</span>
-            </strong>
+            {/* the task's name shows it on the right (the row's click does the same for the mouse) */}
+            <button type="button" className="wk-pick-btn" aria-pressed={Boolean(p.picked)} onClick={() => p.onPick?.(r.id)}>
+                <strong className="wk-name" title={`${r.project ? `${r.project} · ` : ''}${r.code} · ${r.file}`}>
+                    {r.code && <span className="wk-code">{r.code}</span>}
+                    <span className="wk-film"> {r.code && r.name.endsWith(` · ${r.code}`) ? r.name.slice(0, -r.code.length - 3) : r.name}</span>
+                </strong>
+            </button>
             {own ? <span className={`wk-status js-status is-${own.kind}`}>{own.text}</span>
                 : <span className={cx('wk-status js-status', `is-${p.chip || word.kind}`)}
                     title={r.state === 'approved' && r.review ? t('workbench.Row.passedReviewBy', { name: r.review.by, time: fmtTime(r.review.at) }) : undefined}>{word.text}</span>}
@@ -211,7 +218,7 @@ function DueIn({ at }: { at: number }) {
  */
 export function RowFacts({ r, org }: { r: RowData; org: string }) {
     const words = w();
-    const base = `/${org}/work/tasks/${r.id}`;
+    const base = path`/${org}/work/tasks/${r.id}`;
     const where = [r.client, r.production, r.project, r.folder].filter(Boolean).join(' / ');
     const half = r.halfPay && r.payMinor !== null && !r.test ? halfWhy(r) : '';
     return (
@@ -521,7 +528,7 @@ export function Appeal({ r, org, tab }: { r: RowData; org: string; tab: string }
         <details className="wk-appeal">
             <summary>{t('workbench.Row.disagreeAskAnotherReviewerTo')}</summary>
             <p className="wk-appeal-note">{t('workbench.Row.appealPausesClock')}</p>
-            <Form action={`/${org}/work/tasks/${r.id}/appeal?tab=${tab}`} keep after={toTop}>
+            <Form action={path`/${org}/work/tasks/${r.id}/appeal?tab=${tab}`} keep after={toTop}>
                 <textarea name="reason" rows={3} maxLength={500} required placeholder={t('workbench.Row.whyYouDisagreeEG')} aria-label={t('workbench.Row.whyYouDisagree')} />
                 <Submit className="btn">{t('workbench.Row.askForASecondCheck')}</Submit>
                 <small>{t('workbench.Row.oncePerVersionYouCan')}</small>

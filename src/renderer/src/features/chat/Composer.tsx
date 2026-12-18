@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { w } from '../../shared/i18n/words';
 import { cx, Ic, IconButton } from '../../shared/ui/bits';
-import { toast } from '../../shared/ui/overlay';
+import { Modal, toast } from '../../shared/ui/overlay';
 import {
-    attachShot, cancelEdit, chatState, sendBy, detachShot, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping, setDraft, SHOT_CODE, stageFile,
+    attachShot, cancelEdit, chatState, previewStudioShot, sendBy, detachShot, type ShotPreview, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping, setDraft, SHOT_CODE, stageFile,
     useChat, useDraft, wantShots
 } from './store';
 
@@ -18,6 +18,14 @@ export function Composer({ id, title }: { id: string; title: string }) {
     const replies = useChat((s) => s.replies);
     const codes = useChat((s) => s.codes[id]);
     const [chips, setChips] = useState(false); // the quick replies, behind their small button
+    // a Studio screenshot shown first; sent only when the person says so
+    const [look, setLook] = useState<ShotPreview | null>(null);
+    const [taking, setTaking] = useState(false);
+    const takeShot = async () => {
+        if (taking) return;
+        setTaking(true);
+        try { setLook(await previewStudioShot(id)); } finally { setTaking(false); }
+    };
     // @mentions: typing "@" and a few letters offers the conversation's members
     const members = useChat((s) => s.convs.find((c) => c.id === id)?.members);
     const [at, setAt] = useState<{ q: string; from: number } | null>(null);
@@ -39,11 +47,13 @@ export function Composer({ id, title }: { id: string; title: string }) {
         requestAnimationFrame(() => { const p = at.from + name.length + 2; el.focus(); el.setSelectionRange(p, p); });
     };
     const text = useRef<HTMLTextAreaElement>(null);
-    const pick = useRef<HTMLInputElement>(null);
     const attach = useRef<HTMLButtonElement>(null);
     const typingAt = useRef(0);
 
     useEffect(() => loadReplies(), []);
+    // the @ list closes a moment after the box loses focus (a click on a name comes first)
+    const blurTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    useEffect(() => () => clearTimeout(blurTimer.current), []);
     // biome-ignore lint/correctness/useExhaustiveDependencies: resizes the box when the text changes (a trigger)
     useLayoutEffect(() => {
         const el = text.current!;
@@ -100,6 +110,19 @@ export function Composer({ id, title }: { id: string; title: string }) {
     const left = MAX - draft.text.length;
     return (
         <div className={cx('ch-composer', editing && 'is-editing')}>
+            {look && (
+                <Modal title={w().shotPreviewTitle} wide onClose={() => setLook(null)}>
+                    <p className="ac-lead">{w().shotPreviewLead}</p>
+                    <img className="ch-shot-preview" src={look.preview} alt={look.name} />
+                    <div className="dk-actions">
+                        <button type="button" className="btn btn-primary" onClick={() => { const token = look.token; setLook(null); void sendBy(id, 'chat.studioShot', { token }); }}>
+                            <Ic name="send" />{w().shotSend}
+                        </button>
+                        <button type="button" className="btn" disabled={taking} onClick={() => void takeShot()}>{w().shotRetake}</button>
+                        <button type="button" className="btn btn-quiet" onClick={() => setLook(null)}>{w().shotCancel}</button>
+                    </div>
+                </Modal>
+            )}
             {editing && (
                 <div className="ch-editing">
                     <Ic name="pencil" /><span>{t('chat.Composer.editingMessage')}</span>
@@ -133,24 +156,23 @@ export function Composer({ id, title }: { id: string; title: string }) {
                 </div>
             )}
             {atList.length > 0 && (
-                <ul className="dk-at-list" role="listbox" aria-label="@">
+                // the box keeps the focus; ↑ ↓ move the choice (aria-activedescendant), Enter or Tab takes it, a click too
+                <ul className="dk-at-list" id={`chatAt-${id}`} role="listbox" aria-label={t('chat.Composer.mention')}>
                     {atList.map((m, i) => (
-                        <li key={m.id} role="option" aria-selected={i === atPick}>
-                            <button type="button" className={i === atPick ? 'is-on' : ''} onMouseDown={(e) => { e.preventDefault(); putAt(m.name); }}>@{m.name}</button>
-                        </li>
+                        // biome-ignore lint/a11y/useKeyWithClickEvents: chosen from the message box's keys (a combobox)
+                        <li key={m.id} id={`chatAt-${id}-${i}`} role="option" aria-selected={i === atPick} onMouseDown={(e) => { e.preventDefault(); putAt(m.name); }}>@{m.name}</li>
                     ))}
                 </ul>
             )}
             <form className="ch-compose" onSubmit={submit}>
-                <input ref={pick} type="file" hidden aria-label={t('chat.Composer.attach')} onChange={(e) => { const f = e.target.files?.[0]; if (f) stageFile(id, f); e.target.value = ''; }} />
                 {!editing && (
                     <button ref={attach} className="ch-attach" type="button" title={t('chat.Composer.attachAFileOrImage')} onClick={() => void sendBy(id, 'chat.sendFile')}>
                         <Ic name="clip" /><span className="sr-only">{t('chat.Composer.attach')}</span>
                     </button>
                 )}
                 {!editing && (
-                    <button className="ch-attach dk-shot-btn" type="button" title={w().studioShot} onClick={() => void sendBy(id, 'chat.studioShot')}>
-                        <Ic name="cube" /><span className="sr-only">{w().studioShot}</span>
+                    <button className="ch-attach dk-shot-btn" type="button" title={taking ? w().shotTaking : w().studioShot} aria-busy={taking} disabled={taking} onClick={() => void takeShot()}>
+                        <Ic name="cube" /><span className="sr-only">{taking ? w().shotTaking : w().studioShot}</span>
                     </button>
                 )}
                 {!editing && replies && replies.length > 0 && (
@@ -160,8 +182,10 @@ export function Composer({ id, title }: { id: string; title: string }) {
                     </button>
                 )}
                 <textarea ref={text} rows={1} maxLength={MAX} placeholder={write} aria-describedby="chatComposeHint"
+                    role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={atList.length > 0}
+                    aria-controls={atList.length ? `chatAt-${id}` : undefined} aria-activedescendant={atList.length ? `chatAt-${id}-${atPick}` : undefined}
                     aria-label={t('chat.Composer.message', { title }).trim()} value={draft.text}
-                    onChange={(e) => { type(e.target.value); lookForAt(e.target); }} onBlur={() => { stopTyping(); setTimeout(() => setAt(null), 150); }}
+                    onChange={(e) => { type(e.target.value); lookForAt(e.target); }} onBlur={() => { stopTyping(); clearTimeout(blurTimer.current); blurTimer.current = setTimeout(() => setAt(null), 150); }}
                     onKeyDown={(e) => {
                         if (atList.length) {
                             if (e.key === 'ArrowDown') { e.preventDefault(); setAtPick((n) => Math.min(atList.length - 1, n + 1)); return; }

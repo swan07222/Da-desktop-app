@@ -5,10 +5,8 @@ from __future__ import annotations
 import contextlib
 from fractions import Fraction
 import os
-from pathlib import Path
 import re
 import shutil
-import tempfile
 import threading
 import time
 
@@ -162,24 +160,54 @@ def read_only_button(layout, shot):
 
 
 def read_only(layout, context):
-    words(layout, '只读副本 · ' + model.now.peek, 'Read-only copy · ' + model.now.peek)
+    words(layout, *pair('read_only_copy', name=model.now.peek))
     op(layout, 'back', 'back_to_shots', icon='BACK', main=True)
+
+
+LOOK = 'look'        # the folder in temp of the copy open to look at (peek, the original): it stays until the next copy or going back
+
+
+def look_copy(source, name):
+    """A copy of a .blend to look at. Its folder stays while it is open: Blender reads beside the file it opened, and Ctrl+S
+    writes there. The copy before it goes now"""
+    folder = flow.bundle.temp / LOOK
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    file = folder / name
+    shutil.copyfile(source, file)
+    return file
+
+
+def drop_look_copy():
+    shutil.rmtree(flow.bundle.temp / LOOK, ignore_errors=True)
+
+
+def absolute_paths(folder):
+    """Pictures, sounds and clips the opened copy names relative to its own place ('//textures/a.png'): from the original's folder"""
+    for kind in ('images', 'movieclips', 'sounds', 'fonts', 'cache_files', 'volumes'):
+        for item in getattr(bpy.data, kind, ()):
+            path = getattr(item, 'filepath', '')
+            if path.startswith('//') and item.library is None and not getattr(item, 'packed_file', None):
+                with contextlib.suppress(Exception):
+                    item.filepath = bpy.path.abspath(path, start=str(folder))
 
 
 def peek(j):
     if not flow.before_switch():
         return
-    with tempfile.TemporaryDirectory(dir=flow.bundle.temp) as d:
-        file = Path(d) / 'review.blend'
-        shutil.copyfile(j.blend if j.blend.is_file() else j.start, file)
-        flow._load(file)
-        flow._lease.release()
-        flow.job = None
-        m = model.now
-        m.step, m.reached, m.peek, m.practice, m.people = 1, 1, j.package, False, []
-        from .ui import through_camera
+    original = j.blend if j.blend.is_file() else j.start
+    file = look_copy(original, 'review.blend')
+    flow._load(file)
+    absolute_paths(original.parent)
+    flow._lease.release()
+    flow.job = None
+    m = model.now
+    m.reset_shot()
+    m.step, m.reached, m.peek, m.practice, m.people = 1, 1, j.package, False, []
+    m.trouble = m.said = None
+    from .ui import through_camera
 
-        through_camera(True)
+    through_camera(True)
 
 
 LIMBS = {'大臂': 'upper arm', '小臂': 'forearm', '大腿': 'thigh', '小腿': 'shin'}
@@ -383,9 +411,15 @@ def add_note(text, kind='visual'):
     local(bookmarks=[*m.local.get('bookmarks', []), item])
 
 
+def icon_of(slot, path):
+    """The icon of a picture, in the previews under slot ('reference', 'still'); the slot's picture before it is let go"""
+    for key in [k for k in _images if k.split('|', 1)[0] == slot]:
+        del _images[key]          # frees the preview
+    return _images.load(f'{slot}|{time.monotonic_ns()}', str(path), 'IMAGE').icon_id
+
+
 def image_at(path, frame):
-    icon = _images.load(str(time.monotonic_ns()), str(path), 'IMAGE').icon_id
-    model.now.reference = icon, frame
+    model.now.reference = icon_of('reference', path), frame
 
 
 def show_frame(frame, crop=False):
@@ -421,8 +455,12 @@ def extract(j, seconds, vf):
     b = flow.bundle
     key = hashlib.sha256(str((j.video, j.stamp()['video'], seconds, vf)).encode()).hexdigest()
     dest = b.temp / ('ref-' + key + '.jpg')
-    if not dest.is_file():
-        tmp = dest.with_suffix(f'.{os.getpid()}.jpg')
+    if dest.is_file():
+        with contextlib.suppress(OSError):
+            os.utime(dest)                     # used now: pruned last
+    else:
+        prune_refs(b.temp)
+        tmp = dest.with_suffix(f'.{os.getpid()}-{threading.get_ident()}.jpg')     # the still and a frame may be made at once
         try:
             subprocess.run(
                 [b.ffmpeg, '-v', 'error', '-y', '-ss', str(max(seconds, 0)), '-i', j.video, '-frames:v', '1', '-vf', vf, tmp],
@@ -437,17 +475,39 @@ def extract(j, seconds, vf):
     return dest
 
 
+REFS_KEPT = 60       # pictures of video frames kept in temp; the oldest go
+
+
+def prune_refs(folder, keep=REFS_KEPT):
+    """Only the newest pictures of frames stay: every shot and every frame looked at made one more"""
+    found = []
+    for path in folder.glob('ref-*.jpg'):
+        with contextlib.suppress(OSError):
+            found.append((path.stat().st_mtime, path))
+    for _, path in sorted(found, reverse=True)[keep:]:
+        with contextlib.suppress(OSError):
+            path.unlink()
+
+
 _still_thread = None
 _still_result = None
 _images = None
 
 
+_steady = [None]      # (frame, part) the last tick saw: the poses next to it are looked at once it stays for a tick
+
+
 def tick():
     global _still_thread, _still_result
     m = model.now
-    if m.step == 3 and flow.job and bpy.context.window_manager.m3ds_ghosts and not (m.preview or m.holding or m.compare or m.issues):
-        from .picture import sample_neighbors
-        sample_neighbors()
+    wm = bpy.context.window_manager
+    if m.step == 3 and flow.job and wm.m3ds_ghosts and not (m.preview or m.holding or m.compare or m.issues):
+        # it changes the frame twice: never while the tasker plays, drags or moves through the frames (only when they stopped)
+        here = bpy.context.scene.frame_current, wm.studio_handle
+        if here == _steady[0] and not flow._busy():
+            from .picture import sample_neighbors
+            sample_neighbors()
+        _steady[0] = here
     if m.step != 1 or m.peek or not m.current or not m.current.job or m.current.problem:
         return
     j = m.current.job
@@ -458,10 +518,9 @@ def tick():
         _still_result = None
         if item == j and path:
             with contextlib.suppress(Exception):
-                icon = _images.load(str(time.monotonic_ns()), str(path), 'IMAGE').icon_id
-                m.still = j.package, icon, seconds
+                m.still = j.package, icon_of('still', path), seconds
                 flow.redraw()
-    if getattr(m, 'requested', None) is j:
+    if m.requested is j:
         return
     m.requested = j
 
@@ -481,7 +540,12 @@ def tick():
 
 def resume(id):
     m = model.now
-    m.shot = next(i for i, s in enumerate(m.shots) if s.name == id)
+    index = next((i for i, s in enumerate(m.shots) if s.name == id), None)
+    if index is None:                  # the shot remembered is not in jobs any more
+        m.resume = ''
+        flow.look_again()
+        raise Stop(*TEXTS['shot_gone'], id)
+    m.shot = index
     flow.open_shot()
 
     def ready():
@@ -530,9 +594,10 @@ def dispatch(action, arg, context):
     elif action == 'back':
         flow._load(None)
         m.peek = ''
+        drop_look_copy()
     elif action == 'handoff':
         path = storage.handoff(flow.bundle, [shot.job for shot in m.shots if shot.job and shot.status == 'ready'])
-        os.startfile(path.parent)
+        flow.open_file(path.parent)
     elif action == 'jump':
         s.frame_set(int(arg))
     elif action == 'audit':
@@ -542,6 +607,7 @@ def dispatch(action, arg, context):
     elif action == 'return':
         flow._load(j.blend)
         m.inspecting = False
+        drop_look_copy()
         flow._opened(j.state['people'])
     elif action == 'retain':
         if not flow.save():
@@ -646,10 +712,9 @@ def view_original():
     if not flow.save():
         return
     frame = work.frame()
-    with tempfile.TemporaryDirectory(dir=flow.bundle.temp) as d:
-        file = Path(d) / 'view.blend'
-        shutil.copyfile(j.work_dir / 'before-preparation.blend', file)
-        flow._load(file)
+    file = look_copy(j.work_dir / 'before-preparation.blend', 'view.blend')
+    flow._load(file)
+    absolute_paths(j.work_dir)
     m.inspecting = True
     bpy.context.scene.frame_set(frame)
     flow.show_video()
@@ -770,7 +835,9 @@ def activity(accepted=False):
     m = model.now
     if not getattr(m, 'record_effort', False) or m.practice or not flow.job or not m.cards:
         return
-    card = m.cards[m.card]
+    card = m.open_card
+    if card is None:
+        return
     # Use the same category across people, but count repeats only within this issue.
     key = card.id, card.who, card.frame
     now = time.monotonic()
@@ -800,6 +867,6 @@ def effort_panel(layout):
         for key, rows in m.effort.items():
             if rows:
                 value = f'{key} · {median(x[0] for x in rows):.1f}s · {sum(x[1] for x in rows)}/{len(rows)}'
-                words(box, '中位数和重复次数 ' + value, 'Median and repeats ' + value)
+                words(box, *pair('effort_median', value=value))
     else:
         op(box, 'effort', 'effort_start')

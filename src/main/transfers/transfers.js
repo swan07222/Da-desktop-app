@@ -8,7 +8,7 @@
 const crypto = require('crypto');
 
 const MAX_RUNNING = 2;
-const ACTIVE = new Set(['queued', 'running', 'retry']);
+const { ACTIVE } = require('../shared/shots');
 /** Only these can be tried again (a stopped one was stopped by the person, a finished one is there) */
 const FAILED = new Set(['failed', 'error']);
 

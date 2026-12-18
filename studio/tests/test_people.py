@@ -5,10 +5,12 @@ import subprocess
 import unittest
 
 from model3d_studio import people_limits
+import model3d_studio
 from model3d_studio.bundle import Bundle
 
 HERE = Path(__file__).resolve().parent
 BUNDLE = Bundle(HERE.parent / 'dist/Model3D-Offline-Studio')
+ADDON = Path(model3d_studio.__file__).resolve().parents[1]      # Blender runs the add-on these tests import: built, or the source (run.py --source)
 OLD = next((p / 'website/frontend/public/models/character-base.blend' for p in HERE.parents[1:3] if (p / 'website/frontend/public/models/character-base.blend').is_file()),
            HERE.parents[1] / 'website/frontend/public/models/character-base.blend')
 
@@ -18,7 +20,7 @@ class People(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         done = subprocess.run([BUNDLE.blender, '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '3', '--python-expr',
-                               f'import sys; sys.path.insert(0, {str(BUNDLE.app / "addon")!r})', '--python', HERE / 'people_in_blender.py', '--',
+                               f'import sys; sys.path.insert(0, {str(ADDON)!r})', '--python', HERE / 'people_in_blender.py', '--',
                                OLD, HERE / 'sample/start.blend', BUNDLE.skills], capture_output=True, timeout=300)
         said = (done.stdout + done.stderr).decode('utf-8', 'replace')
         assert done.returncode == 0, said[-3000:]

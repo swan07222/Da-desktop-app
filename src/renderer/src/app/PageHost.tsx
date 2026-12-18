@@ -11,8 +11,10 @@ import { misses } from '../shared/lib/api';
 import { SharedContext } from '../shared/lib/hooks';
 import { useStore } from '../shared/lib/store';
 import { loadLocale, setLang, t } from '../shared/i18n/i18n';
-import { endLive, startLive } from '../shared/lib/live';
-import { hashElement, onBusy, onPage, setPage } from './router';
+import { startLive } from '../shared/lib/live';
+import { hashElement, onBusy, onPage, setPage, wantsRail } from './router';
+import { ShellFrame } from '../features/shell/Shell';
+import { session } from '../features/session/session';
 import type { PageObject } from '../shared/lib/types';
 import { DeskSettings, DeskStudio, OnWebsite } from './deskPages';
 import { TeamNow } from '../features/team/TeamNowPage';
@@ -110,6 +112,8 @@ function Stale() {
 /** The main process's uploads and downloads (work, chat files, briefs, any site file) in the site's transfer dock */
 const mirrored = new Map<string, ReturnType<typeof addTransfer>>();
 let mirroring = false;
+/** uploads whose afterFailed was said already (the transfer is told again when it ends) */
+const toldAfter = new Set<string>();
 /** Speed and time left of a transfer (the main process measures them); a retry says it goes on by itself */
 function howFast(x: Transfer) {
     const w = desk();
@@ -125,6 +129,11 @@ export function mirrorTransfers() {
     if (mirroring) return;
     mirroring = true;
     on('transfer', (x: Transfer) => {
+        // the upload went through, but what came after it (the upload mark in Studio) did not: said once, with why
+        if (x.afterFailed && !toldAfter.has(x.id)) {
+            toldAfter.add(x.id);
+            toast.error([desk().afterFailed, x.text, said(x.hint)].filter(Boolean).join(' '));
+        }
         let it = mirrored.get(x.id);
         if (!it) {
             if (x.state !== 'running' && x.state !== 'retry' && x.state !== 'queued') return;
@@ -215,14 +224,15 @@ export function SiteApp({ first, view }: { first: PageObject; view: View }) {
     }, []);
     const { page, view: View, n } = state;
     const active = Boolean(page.shared.me?.active);
-    useEffect(() => {
-        if (!active) return undefined;
-        startLive();
-        return endLive;
-    }, [active]);
+    const online = useStore(session).kind === 'online';
+    // the rail once, above the page: moving between screens changes only the page under it
+    const framed = wantsRail(page.page, page.shared.me, online);
+    // signed in: the main process's live connection is passed on to the screens (it keeps the connection itself)
+    useEffect(() => { if (active || framed) startLive(); }, [active, framed]);
+    const shown = <Boundary k={`${page.page}${n}`}><View key={`${page.page}:${n}:${page.shared.lang}`} {...page.props} /></Boundary>;
     return (
         <SharedContext.Provider value={page.shared}>
-            <Boundary k={`${page.page}${n}`}><View key={`${page.page}:${n}:${page.shared.lang}`} {...page.props} /></Boundary>
+            {framed ? <ShellFrame>{shown}</ShellFrame> : shown}
             <Hosts active={active} />
             <p className="sr-only" role="status" aria-live="polite">{said}</p>
         </SharedContext.Provider>

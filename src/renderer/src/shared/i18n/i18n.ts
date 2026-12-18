@@ -61,7 +61,6 @@ export async function loadLocale(next: Lang, page?: string) {
     if (next === lang) dict = words;
 }
 
-/** The text for a key in the current language (the key itself if it is missing, so gaps are easy to spot). */
 /** In development a key the locale files lack is said once in the console (review item 141). */
 const warned = new Set<string>();
 function warnMissing(key: string) {
@@ -70,6 +69,7 @@ function warnMissing(key: string) {
     console.warn(`i18n: no words for "${key}" in ${lang}`);
 }
 
+/** The text for a key in the current language (the key itself if it is missing, so gaps are easy to spot). */
 export function t(key: string, vars?: Vars): string {
     const raw = dict[key];
     if (raw === undefined) { if (import.meta.env.DEV && import.meta.env.MODE !== 'test') warnMissing(key); return key; }

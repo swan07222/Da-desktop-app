@@ -6,12 +6,12 @@ const crypto = require('crypto');
 const path = require('path');
 const { validId } = require('../shared/rules');
 const { safeName } = require('../transfers/files');
-const { NAME_RE } = require('../studio/studio');
+const { NAME_RE } = require('../shared/shots');
 
 const TABS = { todo: '', fix: '/fix', review: '/review', approved: '/approved', final: '/final' };
 
 module.exports = (ctx) => {
-    const { api, org, mayDownload, startDownload, pickFile, uncheckedFiles, uploadPicked, uploadFromStudio, otherTask, packageOfFile, passedZip, toStudio, need, str } = ctx;
+    const { api, org, mayDownload, startDownload, pickFile, uncheckedFiles, uploadPicked, uploadFromStudio, otherTask, pickedZip, toStudio, need, str } = ctx;
     return {
         /** One tab of the tasker's workbench (the site's page as data): { props: { tabs, rows, paged, summary, … } } */
         'work.page': (tab, pageNo) => {
@@ -48,8 +48,10 @@ module.exports = (ctx) => {
             }
             const file = await pickFile({ zip: true });
             if (!file) return { cancelled: true };
-            otherTask(packageOfFile(file), taskId);
-            if (!passedZip(file)) {
+            // one reading of Studio's shots for every check of this pick, every finished ZIP read first
+            const { shots, pkg, passed } = await pickedZip(file);
+            otherTask(pkg, taskId, shots);
+            if (!passed) {
                 const token = crypto.randomBytes(12).toString('hex');
                 uncheckedFiles.set(token, file);
                 const timer = setTimeout(() => uncheckedFiles.delete(token), 10 * 60e3);

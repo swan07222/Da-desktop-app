@@ -8,11 +8,13 @@ from types import SimpleNamespace
 import unittest
 
 from model3d_studio import cards
+import model3d_studio
 from model3d_studio.bundle import Bundle
 from model3d_studio.quick import quick_check
 
 HERE = Path(__file__).resolve().parent
 BUNDLE = Bundle(HERE.parent / 'dist/Model3D-Offline-Studio')
+ADDON = Path(model3d_studio.__file__).resolve().parents[1]      # Blender runs the add-on these tests import: built, or the source (run.py --source)
 # fault -> the finding it must give
 WANT = {'floating': 'contact', 'sunk': 'contact', 'jump': 'person_jump', 'moved': 'person_jump', 'snap': 'limb_snap', 'slide': 'foot_slide', 'camera': 'camera_jump', 'zoom': 'camera_zoom_jump',
         'nofloor': 'no_ground'}
@@ -20,7 +22,7 @@ WANT = {'floating': 'contact', 'sunk': 'contact', 'jump': 'person_jump', 'moved'
 
 def blender(*args):
     done = subprocess.run([BUNDLE.blender, '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '3', '--python-expr',
-                           f'import sys; sys.path.insert(0, {str(BUNDLE.app / "addon")!r})', '--python', HERE / 'fixes_in_blender.py', '--', *args], capture_output=True, timeout=600)
+                           f'import sys; sys.path.insert(0, {str(ADDON)!r})', '--python', HERE / 'fixes_in_blender.py', '--', *args], capture_output=True, timeout=600)
     said = (done.stdout + done.stderr).decode('utf-8', 'replace')
     assert done.returncode == 0, said[-3000:]
     return [json.loads(x[5:]) for x in said.splitlines() if x.startswith('CASE ')]

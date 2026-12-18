@@ -6,6 +6,8 @@ const { app, Notification, shell } = require('electron');
 const { builtInSite } = require('../app/settings');
 const { externalUrl } = require('../shared/rules');
 const { startAtLogin } = require('../app/login');
+const { keepNote } = require('../app/notes');
+const { opened } = require('../shared/helpers');
 
 module.exports = (ctx) => {
     const { api, settings, live, reporter, transferList, lang, icon, notifyOn, activeAccount, busyNow, need, str, said, APP_DIR } = ctx;
@@ -16,7 +18,7 @@ module.exports = (ctx) => {
             if (ctx.win && !ctx.win.isDestroyed() && ctx.win.isVisible() && ctx.win.isFocused()) return false;
             if (ctx.win && !ctx.win.isDestroyed()) ctx.win.flashFrame(true);
             if (!notifyOn() || !Notification.isSupported()) return false;
-            const n = new Notification({ title: str(title, 120) || 'Ybtianke', body: str(body, 200), icon: icon() });
+            const n = keepNote(new Notification({ title: str(title, 120) || 'Ybtianke', body: str(body, 200), icon: icon() }));
             n.on('click', () => { if (ctx.win && !ctx.win.isDestroyed()) { ctx.win.show(); ctx.win.focus(); } });
             n.show();
             return true;
@@ -44,11 +46,10 @@ module.exports = (ctx) => {
         'app.installUpdate': () => (ctx.updates && ctx.updates.ready() ? ctx.updates.install() : false),
         /** The window is in a call (or not): an update never restarts the app under a call */
         'app.setInCall': (on) => { ctx.inCall = on === true; return true; },
-        'app.openExternal': (url) => {
+        'app.openExternal': async (url) => {
             const href = externalUrl(url, settings.site());
             need(href, 'not a web address');
-            shell.openExternal(href);
-            return true;
+            return opened(shell.openExternal, href);
         },
         'app.showItem': (file) => {
             const known = transferList.list().some((t) => t.path === file);

@@ -6,6 +6,8 @@ import { getLang } from '../../shared/i18n/i18n';
 import { createStore, useStore } from '../../shared/lib/store';
 import { Ic } from '../../shared/ui/bits';
 import { said, w } from '../../shared/i18n/words';
+import { useMounted } from '../../shared/lib/hooks';
+import { isForeign, lru } from './foreign';
 
 const KEY = 'm3d.chat.autoTranslate';
 const read = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
@@ -15,10 +17,10 @@ export function setAutoTranslate(on: boolean) {
     autoTranslate.set(on);
 }
 
-const CJK = /[㐀-鿿]/;
-/** The text is in the other language than mine (Chinese for an English reader, or the other way round) */
-const foreign = (text: string) => (getLang() === 'en' ? CJK.test(text) : /[A-Za-z]{3,}/.test(text) && !CJK.test(text));
-const cache = new Map<string, string>();
+/** The text is in the other language than mine (foreign.ts) */
+const foreign = (text: string) => isForeign(text, getLang());
+// the last translations (a long day of chats does not keep them all)
+const cache = lru<string>(500);
 
 export function Translate({ conv, seq, text }: { conv: string; seq: number; text: string }) {
     const auto = useStore(autoTranslate);
@@ -31,6 +33,7 @@ export function Translate({ conv, seq, text }: { conv: string; seq: number; text
     // the text shown now: an answer for an older text (edited meanwhile) is kept for that text, not shown for this one
     const current = useRef(key);
     current.current = key;
+    const alive = useMounted();
     const run = async () => {
         if (busy || cache.get(key)) return;
         const asked = key;
@@ -40,10 +43,10 @@ export function Translate({ conv, seq, text }: { conv: string; seq: number; text
             const r = await call<{ text?: string; data?: { text?: string } }>('chat.translate', conv, seq, getLang());
             const t = r?.text ?? r?.data?.text ?? '';
             cache.set(asked, t);
-            if (current.current === asked) setOut(t);
+            if (alive() && current.current === asked) setOut(t);
         } catch (e) {
-            if (current.current === asked) setErr(said(e as { zh?: string; en?: string }) || w().translateFailed);
-        } finally { setBusy(false); }
+            if (alive() && current.current === asked) setErr(said(e as { zh?: string; en?: string }) || w().translateFailed);
+        } finally { if (alive()) setBusy(false); }
     };
     // biome-ignore lint/correctness/useExhaustiveDependencies: once per message, when the setting is on
     useEffect(() => { if (auto && text && foreign(text)) void run(); }, [auto, key]);

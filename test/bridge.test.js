@@ -48,7 +48,40 @@ test('the renderer\'s types name the same channels and events', () => {
         return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
     };
     assert.deepEqual(union('Channel').sort(), [...CHANNELS].sort());
-    assert.deepEqual(union('EventName').sort(), [...EVENTS].sort());
+    // the events: the keys of EventMap (what each one carries), and EventName is those keys
+    const map = /export type EventMap = \{([\s\S]*?)\n\};/.exec(ts);
+    assert.ok(map, 'EventMap');
+    const keys = [...map[1].matchAll(/^\s{4}(?:'([^']+)'|([A-Za-z]+))\??:/gm)].map((x) => x[1] || x[2]);
+    assert.deepEqual(keys.sort(), [...EVENTS].sort());
+    assert.match(ts, /export type EventName = keyof EventMap;/);
+    // no untyped events: on() gives each callback its event's own data
+    assert.doesNotMatch(ts, /cb: \(data: any\)/);
+});
+
+test('one list: every name is given once, channels look like area.name and events like kebab-case', () => {
+    assert.equal(new Set(CHANNELS).size, CHANNELS.length, 'a channel listed twice');
+    assert.equal(new Set(EVENTS).size, EVENTS.length, 'an event listed twice');
+    for (const c of CHANNELS) assert.match(c, /^[a-z]+\.[A-Za-z]+$/, c);
+    for (const e of EVENTS) assert.match(e, /^[a-z]+(-[a-z]+)*$/, e);
+    // the channels the upload layer needs, and the event its progress comes in
+    assert.ok(CHANNELS.includes('site.cancel'));
+    assert.ok(EVENTS.includes('upload'));
+});
+
+test('the preload grants file paths only from real drop, paste and file-input events, and never takes one from the page', () => {
+    const preload = read('src/preload.js');
+    assert.match(preload, /webUtils\.getPathForFile/);
+    for (const ev of ['drop', 'paste', 'change']) {
+        const at = preload.indexOf(`addEventListener('${ev}', (e) => {`);
+        assert.ok(at > 0, ev);
+        assert.match(preload.slice(at, preload.indexOf('}, true);', at)), /e\.isTrusted/, ev);
+    }
+    assert.match(preload, /ipcRenderer\.send\('m3d:grant'/);
+    // the page gets pathOf (reads a path), never a way to grant one
+    const exposed = /exposeInMainWorld\('m3d', \{([\s\S]*)\}\);/.exec(preload)[1];
+    assert.doesNotMatch(exposed, /grant/);
+    // and the main process listens only to the app's own window for it
+    assert.match(read('src/main/index.js'), /ipcMain\.on\('m3d:grant', \(e, paths\) => \{\s*if \(!fromAppWindow\(e, win\)/);
 });
 
 test('the window is locked down: sandbox, context isolation, no node, strict CSP', () => {

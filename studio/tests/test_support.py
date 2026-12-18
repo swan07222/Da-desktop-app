@@ -28,9 +28,9 @@ class Updates(unittest.TestCase):
         self.write('skills/qc/rules.py', 'old rules')
         self.write('blender/blender.exe', 'blender')
         self.write('settings/studio.json', '{}')
-        real = update.PUBLIC_KEY
-        update.PUBLIC_KEY = signature.public_key(KEY)
-        self.addCleanup(setattr, update, 'PUBLIC_KEY', real)
+        patch = mock.patch.dict(update.TRUSTED, {'test': signature.public_key(KEY)}, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def write(self, rel, text):
         p = self.root / 'app' / rel
@@ -42,7 +42,8 @@ class Updates(unittest.TestCase):
 
     def make(self, version='0.5.0', files=None, blender='5.3.0', key=KEY, extra=None, listed_extra=None, tamper=None):
         files = files or {'version.json': json.dumps({'tool': version, 'blender': blender, 'ffmpeg': '8.1.2'}),
-                          'addon/model3d_studio/a.py': 'new a', 'skills/qc/rules.py': 'new rules'}
+                          'addon/model3d_studio/a.py': 'new a', 'skills/qc/rules.py': 'new rules', 'scripts/startup/x.py': 'x',
+                          'sample/p.txt': 'p', 'guide/guide-en.html': 'g', 'studio.py': 's', 'SOURCES.txt': 'src'}
         hashes = {}
         for rel, text in {**files, **(listed_extra or {})}.items():
             p = self.root / 'scratch' / rel

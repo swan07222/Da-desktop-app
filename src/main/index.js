@@ -13,38 +13,45 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFile } = require('child_process');
 const { app, nativeTheme, BrowserWindow, Tray, Menu, Notification, shell, ipcMain, nativeImage, dialog, protocol, safeStorage, session, desktopCapturer } = require('electron');
-const { createSettings, builtInSite } = require('./app/settings');
+const { createSettings, builtInSite, updateSite } = require('./app/settings');
+const { createLog } = require('./app/log');
+const { guarded, fromAppWindow } = require('./app/guard');
+const { isActive, pct } = require('./shared/shots');
 const { externalUrl } = require('./shared/rules');
 const { createUpdates } = require('./updates/updates');
 const textsFor = require('./app/texts');
-const { createApi, ApiError } = require('./net/api');
+const { createApi } = require('./net/api');
 const { createSessionStore } = require('./net/session-store');
 const { createLive } = require('./net/live');
-const { download, PieceError } = require('./transfers/files');
+const { createGrants, createCalls } = require('./net/upload');
+const { download, Stopped } = require('./transfers/files');
 const { CHANNELS } = require('./app/channels');
 const { createStudio } = require('./studio/studio');
 const { createReview } = require('./studio/review');
-const { hintOf } = require('./shared/hints');
 const { createTeamNow } = require('./team/teamnow');
 const { createChatCache } = require('./chat/chatcache');
 const { createReporter } = require('./app/reporter');
-const { need, str, said } = require('./shared/helpers');
+const { need, str, said, failed } = require('./shared/helpers');
 const { createStudioOpen } = require('./studio/studioopen');
 const { createAlerts } = require('./app/alerts');
 const { createTransferFlow } = require('./transfers/transferflow');
 const { createWorkFlow } = require('./work/workflow');
 const { MEDIA_ASKS, createProtocol } = require('./app/protocol');
 const { startAtLogin, setStartAtLogin } = require('./app/login');
+const { pickShare } = require('./app/sharepick');
+const { appUserModelId } = require('./app/appid');
+const { keepNote } = require('./app/notes');
 
 // The window's calls, one file per area: each exports (ctx) => ({ 'channel.name': handler, … })
 const HANDLERS = ['app', 'settings', 'auth', 'chat', 'work', 'studio', 'team', 'briefs', 'site', 'transfer'].map((n) => require(`./handlers/${n}`));
 
 const APP_DIR = path.join(__dirname, '..', '..');
 const UNREAD_MS = 60_000;
-// Windows groups taskbar buttons by this ID: the installer's shortcuts (package.json build.appId), the app and Studio share it
-const APP_USER_MODEL_ID = 'cn.model3d.desktop';   // package.json build.appId: electron-builder drops the build section from the installed package.json
+// Windows groups taskbar buttons by this ID: the installer's shortcuts, the app and Studio share it; a development run has its
+// own (src/main/app/appid.js)
+const APP_USER_MODEL_ID = appUserModelId(app.isPackaged);
 
 // The window's pages come from app://m3d/ (the built files in src/renderer/dist), never from the network
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: false, stream: true } }]);
@@ -62,7 +69,10 @@ if (!app.requestSingleInstanceLock()) {
     let told = false;
     let online = true;
     let updates = null;
-    const settings = createSettings(app.getPath('userData'), builtInSite(APP_DIR));
+    // the main process's log (logs/main.log): errors nothing caught, failed updates; scrubbed like error reports
+    const log = createLog(path.join(app.getPath('userData'), 'logs', 'main.log'), { home: app.getPath('home') });
+    // an installed app takes https only (plain http only for a site on this computer)
+    const settings = createSettings(app.getPath('userData'), builtInSite(APP_DIR), { packaged: app.isPackaged, onError: (e) => log.write('settings', e) });
     const lang = () => (settings.get('lang', 'zh') === 'en' ? 'en' : 'zh');
     const T = () => textsFor(lang());
     const icon = () => nativeImage.createFromPath(path.join(APP_DIR, 'build', 'icon.png'));
@@ -70,12 +80,27 @@ if (!app.requestSingleInstanceLock()) {
     const send = (channel, data) => { if (win && !win.isDestroyed()) win.webContents.send('m3d:event', channel, data); };
 
     // Model3D Studio: Documents\Model3D Studio (MODEL3D_DOCUMENTS stands in for Documents, for tests), set up from the copy
-    // the installer carries (resources/studio/app; a development run uses studio/dist, or MODEL3D_STUDIO_APP)
-    const studioRoot = path.join(process.env.MODEL3D_DOCUMENTS || app.getPath('documents'), 'Model3D Studio');
-    const studioSource = process.env.MODEL3D_STUDIO_APP
+    // the installer carries (resources/studio/app; a development run uses studio/dist, or MODEL3D_STUDIO_APP). The two
+    // variables are for development only: the installed app ignores them (no one else can point it at other files)
+    const dev = (name) => (!app.isPackaged ? process.env[name] || '' : '');
+    const studioRoot = path.join(dev('MODEL3D_DOCUMENTS') || app.getPath('documents'), 'Model3D Studio');
+    const studioSource = dev('MODEL3D_STUDIO_APP')
         || (app.isPackaged ? path.join(process.resourcesPath, 'studio', 'app') : path.join(APP_DIR, 'studio', 'dist', 'Model3D-Offline-Studio', 'app'));
     let studioError = null;
+    // is a pid a running blender.exe? asked of tasklist in the background: the answer kept is used meanwhile, never waited for
     let blenderSeen = { pid: 0, is: false, at: 0 };
+    let blenderAsking = false;
+    const askBlender = (pid) => {
+        if (blenderAsking) return;
+        blenderAsking = true;
+        execFile('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }, (err, out) => {
+            blenderAsking = false;
+            const is = !err && /blender\.exe/i.test(String(out));
+            const changed = blenderSeen.pid === pid && blenderSeen.is !== is;
+            blenderSeen = { pid, is, at: Date.now() };
+            if (changed) send('studio', { changed: true });
+        });
+    };
     const studio = createStudio({
         root: studioRoot,
         source: fs.existsSync(path.join(studioSource, 'version.json')) ? studioSource : '',
@@ -88,13 +113,9 @@ if (!app.requestSingleInstanceLock()) {
             set: (k, v) => settings.set(k, v),
             /** a Studio started by an app that has quit since: still there when its id is a running blender.exe */
             isBlender: (pid) => {
-                if (blenderSeen.pid === pid && Date.now() - blenderSeen.at < 10_000) return blenderSeen.is;
-                let is = false;
-                try {
-                    is = /blender\.exe/i.test(execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }));
-                } catch (_) { /* not there */ }
-                blenderSeen = { pid, is, at: Date.now() };
-                return is;
+                if (blenderSeen.pid !== pid) blenderSeen = { pid, is: true, at: 0 };   // until tasklist says: the pid is alive
+                if (Date.now() - blenderSeen.at >= 10_000) askBlender(pid);
+                return blenderSeen.is;
             }
         }
     });
@@ -107,7 +128,22 @@ if (!app.requestSingleInstanceLock()) {
         // any answer from the site (a cached chat list or a local call is not one) ends the offline banner
         onReached: () => setOnline(true)
     });
-    const review = createReview({ api, studio: { ...studio, open: (pkg) => openShot(pkg) }, root: studioRoot, download, lang });
+    // a review's files as transfers the window shows (progress, Stop; an update waits for them)
+    const reviewTrack = async (name, work, signal) => {
+        const t = ctx.transferStart('down', name, { review: true });
+        try {
+            await t.turn();
+            const file = await work(signal ? AbortSignal.any([t.signal, signal]) : t.signal, (received, total) => t.update({ received, total, pct: pct(received, total), state: 'running' }));
+            t.update({ state: 'done', pct: 100, path: file });
+            return file;
+        } catch (err) {
+            t.update({ state: err instanceof Stopped || (err && err.stopped) ? 'stopped' : 'failed', ...failed(err) });
+            throw err;
+        } finally {
+            t.done();
+        }
+    };
+    const review = createReview({ api, studio: { ...studio, open: (pkg) => openShot(pkg) }, root: studioRoot, download, lang, track: reviewTrack });
     const chatCache = createChatCache(app.getPath('userData'), safeStorage);
     const teamNow = createTeamNow({ get: () => api.get('/api/v1/app/now'), onChange: (v) => send('team-now', v) });
     const reporter = createReporter({
@@ -116,17 +152,27 @@ if (!app.requestSingleInstanceLock()) {
         version: app.getVersion(), os: process.platform === 'win32' ? 'Windows' : process.platform, home: app.getPath('home')
     });
     const activeAccountSafe = () => { try { return activeAccount(); } catch (_) { return false; } };
-    // an error nothing caught: written to logs/main.log in the app's data (the last 1 MB), and reported when reporting is on
-    const crashLog = path.join(app.getPath('userData'), 'logs', 'main.log');
+    // an error nothing caught: written to logs/main.log (scrubbed), and reported when reporting is on. One that was thrown
+    // (not a rejected promise) may have left the app half broken: once nothing is busy the person is offered a restart
+    let offeredRestart = false;
     const crashed = (kind) => (err) => {
-        const line = `${new Date().toISOString()} ${kind} ${err && err.stack ? err.stack : String(err)}\n`;
-        try {
-            fs.mkdirSync(path.dirname(crashLog), { recursive: true });
-            if ((fs.statSync(crashLog, { throwIfNoEntry: false })?.size || 0) > 1024 * 1024) fs.renameSync(crashLog, `${crashLog}.old`);
-            fs.appendFileSync(crashLog, line);
-        } catch (_) { /* nowhere to write */ }
+        log.write(kind, err);
         reporter.report('main', err).catch(() => {});
+        if (kind === 'uncaught' && !offeredRestart && app.isReady()) offerRestart();
     };
+    function offerRestart() {
+        offeredRestart = true;
+        const ask = () => {
+            if (busyNow()) { setTimeout(ask, 30_000).unref(); return; }
+            const en = lang() === 'en';
+            dialog.showMessageBox({
+                type: 'warning', title: 'Ybtianke', buttons: en ? ['Restart', 'Later'] : ['重新启动', '稍后'], defaultId: 0, cancelId: 1,
+                message: en ? 'Something went wrong inside Ybtianke.' : 'Ybtianke 内部出错了。',
+                detail: en ? 'Restart it so it works properly again. Your work in Studio is not affected.' : '请重新启动，让它恢复正常。Studio 里的工作不受影响。'
+            }).then(({ response }) => { if (response === 0) { quitting = true; app.relaunch(); app.quit(); } }, () => {});
+        };
+        ask();
+    }
     process.on('uncaughtException', crashed('uncaught'));
     process.on('unhandledRejection', crashed('unhandled-rejection'));
     const live = createLive({
@@ -143,6 +189,8 @@ if (!app.requestSingleInstanceLock()) {
         lang, T, icon, notifyOn, send, show, activeAccount, accountChanged, signedOut, refreshTray, trayMenu,
         busyNow: () => busyNow(), // (a const further down)
         need, str, said, APP_DIR,
+        // the files the person gave the app (dropped, pasted, picked in the window), and the calls the window may stop by id
+        grants: createGrants(), calls: createCalls(),
         get win() { return win; },
         get tray() { return tray; },
         get updates() { return updates; },
@@ -209,6 +257,7 @@ if (!app.requestSingleInstanceLock()) {
         live.stop();
         nowShare.stop();
         chatCache.clear();
+        ctx.grants.clear();
         teamNow.clear();
         setViewing({ screen: '', id: '' });
         setUnread(0);
@@ -223,21 +272,19 @@ if (!app.requestSingleInstanceLock()) {
     for (const name of CHANNELS) {
         const fn = handlers[name];
         if (!fn) throw new Error(`no handler for ${name}`);
-        ipcMain.handle(`m3d:${name}`, async (e, ...args) => {
-            if (!win || e.sender !== win.webContents || !String(e.senderFrame?.url || '').startsWith('app://m3d/')) return { ok: false, error: { status: 403, code: 'forbidden', message: 'forbidden' } };
-            try {
-                const value = await fn(...args);
-                return { ok: true, value: value === undefined ? null : value };
-            } catch (err) {
-                const status = err instanceof ApiError || err instanceof PieceError ? err.status : 500;
-                const code = err instanceof ApiError ? err.code : 'error';
-                if (status === 0 && code === 'network') setOnline(false);
-                const words = err && typeof err.zh === 'string' && typeof err.en === 'string' ? { zh: err.zh, en: err.en } : {};
-                if (status >= 500 && !(err instanceof ApiError)) reporter.report(name, err).catch(() => {});
-                return { ok: false, error: { status, code, message: String(err && (err.said || err.message) || 'error').slice(0, 1000), retryAfter: err && err.retryAfter, ...words, hint: hintOf(err), ...(err && err.data && typeof err.data.page === 'string' ? { page: err.data.page } : {}) } };
-            }
-        });
+        // only the app's own window, on its own page (src/main/app/guard.js)
+        ipcMain.handle(`m3d:${name}`, guarded(name, fn, () => win, (channel, err, answer) => {
+            if (answer.error.status === 0 && answer.error.code === 'network') setOnline(false);
+            if (answer.error.status >= 500 && answer.error.code === 'error') reporter.report(channel, err).catch(() => {});
+        }));
     }
+
+    // The preload grants the paths of files the person dropped, pasted or picked in the window (trusted events only, from its
+    // own isolated world): only those may be sent by path (src/main/net/upload.js)
+    ipcMain.on('m3d:grant', (e, paths) => {
+        if (!fromAppWindow(e, win) || !Array.isArray(paths) || paths.length > 50) return;
+        ctx.grants.grant(paths.filter((p) => typeof p === 'string'));
+    });
 
     // ---------- Window ----------
     function createWindow() {
@@ -277,7 +324,7 @@ if (!app.requestSingleInstanceLock()) {
             win.hide();
             if (!told && Notification.isSupported()) {
                 told = true;
-                new Notification({ title: T().stillRunning, body: T().stillRunningBody, icon: icon() }).show();
+                keepNote(new Notification({ title: T().stillRunning, body: T().stillRunningBody, icon: icon() })).show();
             }
         });
         const wc = win.webContents;
@@ -286,11 +333,18 @@ if (!app.requestSingleInstanceLock()) {
         wc.on('will-redirect', (e, url) => { if (!url.startsWith('app://m3d/')) e.preventDefault(); });
         wc.setWindowOpenHandler(({ url }) => {
             const href = externalUrl(url);
-            if (href && !url.startsWith('app:')) shell.openExternal(href);
+            if (href && !url.startsWith('app:')) shell.openExternal(href).catch((e) => log.write('open', e));
             return { action: 'deny' };
         });
         wc.on('will-attach-webview', (e) => e.preventDefault());
-        wc.on('render-process-gone', (_e, d) => { reporter.report('window', { message: `window gone: ${d && d.reason}` }).catch(() => {}); });
+        // the page crashed or was reloaded: whatever call it was in is over (an update may restart the app again), and a crashed
+        // page is loaded again
+        wc.on('render-process-gone', (_e, d) => {
+            ctx.inCall = false;
+            reporter.report('window', { message: `window gone: ${d && d.reason}` }).catch(() => {});
+            if (d && d.reason !== 'clean-exit' && !quitting && !win.isDestroyed()) setTimeout(() => { if (win && !win.isDestroyed()) win.loadURL('app://m3d/index.html'); }, 1000);
+        });
+        wc.on('did-start-navigation', (d) => { if (d && d.isMainFrame && !d.isSameDocument) ctx.inCall = false; });
         win.loadURL('app://m3d/index.html');
     }
 
@@ -310,7 +364,7 @@ if (!app.requestSingleInstanceLock()) {
     /** One line for the tray: online or not, unread messages, transfers, Studio */
     function statusLine() {
         const t = T();
-        const moving = transferList.list().filter((i) => ['queued', 'running', 'retry'].includes(i.state)).length;
+        const moving = transferList.list().filter((i) => isActive(i.state)).length;
         const parts = [!activeAccount() ? t.offlineTasker : online ? t.online : t.offline];
         const unread = ctx.unreadNow();
         if (unread) parts.push(t.unread(unread));
@@ -319,7 +373,7 @@ if (!app.requestSingleInstanceLock()) {
         return parts.join(' · ');
     }
     function quitApp() {
-        const moving = transferList.list().filter((i) => ['queued', 'running', 'retry'].includes(i.state)).length;
+        const moving = transferList.list().filter((i) => isActive(i.state)).length;
         if (moving) {
             const pick = dialog.showMessageBoxSync({ type: 'warning', buttons: [T().quitAnyway, T().keepRunning], defaultId: 1, cancelId: 1, title: 'Ybtianke', message: T().quitWhileMoving(moving) });
             if (pick !== 0) return;
@@ -351,7 +405,7 @@ if (!app.requestSingleInstanceLock()) {
         contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     });
 
-    app.whenReady().then(() => {
+    app.whenReady().then(async () => {
         if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
         protocol.handle('app', ctx.serveUi);
         // The camera, the microphone and the screen for calls, to the app's own window (app://m3d) only, and no other
@@ -359,14 +413,15 @@ if (!app.requestSingleInstanceLock()) {
         session.defaultSession.setPermissionRequestHandler((wc, p, done) => done(MEDIA_ASKS.includes(p) && ctx.isAppWindow(wc)));
         session.defaultSession.setPermissionCheckHandler((wc, p) => MEDIA_ASKS.includes(p) && ctx.isAppWindow(wc));
         session.defaultSession.setDevicePermissionHandler(() => false);
-        // sharing the screen in a call: the first whole screen (Electron has no picker of its own)
+        // sharing the screen in a call: the person picks the screen or window to share (never one chosen for them)
         session.defaultSession.setDisplayMediaRequestHandler((request, done) => {
             if (!win || win.isDestroyed() || !String(request.securityOrigin || '').startsWith('app://m3d')) return done({});
-            desktopCapturer.getSources({ types: ['screen'] }).then((sources) => done(sources[0] ? { video: sources[0] } : {}), () => done({}));
+            pickShare({ desktopCapturer, dialog }, win, lang()).then((source) => done(source ? { video: source } : {}), () => done({}));
         });
         // The window loads nothing from the network itself, but the media server of a call it joined
         session.defaultSession.webRequest.onBeforeRequest((details, done) => done({ cancel: !ctx.mayLoad(details.url) }));
         createWindow();
+        await store.ready().catch(() => null);
         // Model3D Studio: the folders, and the app inside it from the installer when its version differs
         studio.setup().then(() => { studioError = null; send('studio', { changed: true }); }, (err) => {
             studioError = { zh: err.zh || String(err.message || err), en: err.en || String(err.message || err) };
@@ -376,7 +431,9 @@ if (!app.requestSingleInstanceLock()) {
         lookAtStudio();
         setInterval(lookAtStudio, 5000);
         updates = createUpdates({
-            site: () => settings.site(),
+            // the build's own site only (build/site.json), never an address set in the app; https in an installed app
+            site: () => updateSite(builtInSite(APP_DIR), { packaged: app.isPackaged, fallback: settings.site() }),
+            log: (e) => log.write('update', e),
             release: (pressed) => api.get(`/api/v1/app/release?platform=windows&version=${encodeURIComponent(app.getVersion())}`, { anyway: Boolean(pressed) }),
             may: activeAccount,
             texts: T, icon,

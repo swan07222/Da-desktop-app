@@ -7,8 +7,8 @@ const path = require('path');
 const { dialog, shell } = require('electron');
 const { compareVersions, validId } = require('../shared/rules');
 const { download, Stopped } = require('../transfers/files');
-const { NAME_RE } = require('../studio/studio');
-const { failed } = require('../shared/helpers');
+const { NAME_RE, pct } = require('../shared/shots');
+const { failed, opened } = require('../shared/helpers');
 
 module.exports = (ctx) => {
     const { api, settings, studio, studioRoot, review, send, T, lang, openShot, lookAtStudio, nowState, org, transferStart, need, str, said } = ctx;
@@ -46,7 +46,7 @@ module.exports = (ctx) => {
             if (!file) return { cancelled: true };
             need(/^studio-update-\d+\.\d+\.\d+\.zip$/i.test(path.basename(file)), 'not a studio-update ZIP');
             const to = path.join(studioRoot, path.basename(file));
-            if (path.resolve(file).toLowerCase() !== path.resolve(to).toLowerCase()) fs.copyFileSync(file, to);
+            if (path.resolve(file).toLowerCase() !== path.resolve(to).toLowerCase()) await fs.promises.copyFile(file, to);
             const out = await studio.studioPy('update');
             send('studio', { changed: true });
             return out;
@@ -55,14 +55,12 @@ module.exports = (ctx) => {
         'studio.guide': async () => {
             const p = studio.guide(lang());
             need(p, 'no guide');
-            await shell.openPath(p);
-            return true;
+            return opened(shell.openPath, p);
         },
         'studio.folder': async (which) => {
             const dir = path.join(studioRoot, ['jobs', 'finished', 'help'].includes(which) ? which : '');
-            fs.mkdirSync(dir, { recursive: true });
-            await shell.openPath(dir);
-            return true;
+            await fs.promises.mkdir(dir, { recursive: true });
+            return opened(shell.openPath, dir);
         },
         'studio.now': () => nowState(),
         /**
@@ -149,7 +147,7 @@ module.exports = (ctx) => {
                 await t.turn();
                 const file = await download(api, {
                     path: url, dir: studioRoot, name, signal: t.signal, sha256: String(l.sha256 || ''),
-                    onProgress: (received, total) => t.update({ received, total, pct: total ? Math.min(99, Math.floor((received / total) * 100)) : 0, state: 'running' })
+                    onProgress: (received, total) => t.update({ received, total, pct: pct(received, total), state: 'running' })
                 });
                 t.update({ state: 'done', pct: 100, path: file });
             } catch (err) {

@@ -11,6 +11,9 @@ export function errorText(e: unknown): string {
     if (own) return own;
     const code = String(x.code || x.message || '').toLowerCase();
     const status = typeof x.status === 'number' ? x.status : -1;
+    // codes with their own words (before the status: 'studio-open' is a 409, 'open-failed' a 500)
+    if (code === 'studio-open') return t.errStudioOpen;
+    if (code === 'open-failed') return t.errOpenFailed;
     // fetch's own failure (no answer at all) or a status 0 from the main process
     if (status === 0 || (e instanceof TypeError && /fetch|network|load failed/i.test(e.message)) || /network|failed to fetch|offline|timeout|unreachable/.test(code)) return t.errNetwork;
     if (status === 401 || /signed[- ]out|login/.test(code)) return t.errSignedOut;

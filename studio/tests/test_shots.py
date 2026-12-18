@@ -13,7 +13,7 @@ import zipfile
 from model3d_studio import checks, jobs
 from model3d_studio.bundle import Bundle
 
-TOOL = Path(os.environ['PYTHONPATH']).parents[1]
+TOOL = Path(__file__).resolve().parents[1] / 'dist/Model3D-Offline-Studio'     # the built programs and skills, whether the add-on comes from source or the build
 FRAMES = 36
 
 

@@ -87,6 +87,70 @@ class Model:
     updates: list = field(default_factory=list)   # update files found: {'name', 'version', 'text' (why not usable) or None, 'new'}
     previous: str = ''                            # the version "Go back" returns to
     restart: str = ''                             # an update or a going back was done: the version to start again in
+    # the list and the session (kept from shot to shot)
+    help_contents: list = field(default_factory=list)  # what the help file would hold, shown on Help
+    incoming: list = field(default_factory=list)  # jobs.Job of read-only copies the app put in jobs/.incoming
+    hand_failed: str | None = None                # the package (or '*') whose copy to a USB stick failed: its button says Try again
+    picked: bool = False                          # the tasker chose a shot in the list: it is not put in order again
+    listed: object = None                         # the shots list the order was made for
+    still: tuple | None = None                    # (package, icon, seconds): the chosen shot's picture in the list
+    requested: object = None                      # the job whose picture is being made
+    favorites: list = field(default_factory=list)
+    recent: list = field(default_factory=list)
+    record_effort: bool = False                   # the tasker agreed to time their edits (desk)
+    effort: dict = field(default_factory=dict)
+    copied_card: str | None = None                # the card whose details were just copied
+    show_others: bool = False                     # the "other notes" of the problem list are open
+    staged: tuple | None = None                   # (models import, facts): a model waiting to be accepted
+    upload_state: dict = field(default_factory=dict)  # package -> what upload.py says about its ZIP, read when the list is (see flow.refresh)
+    # the open shot (reset_shot puts them back for each shot)
+    resume_at: object = None
+    inspecting: bool = False                      # an earlier version or the original is open to look at, not to change
+    edit_clock: tuple | None = None
+    actors: list = field(default_factory=list)
+    drawer: str = ''
+    restore_fix: tuple | None = None              # (the file before the fix, quick stamp): "Undo fix"
+    last_offset: object = None
+    anchor: tuple = (None, None)
+    invalid_line: object = None
+    wipe: bool = False
+    wipe_frame: int | None = None
+    wipe_image: object = None
+    old_opacity: float | None = None
+    reference: tuple | None = None
+    mark: object = None
+    trail: list = field(default_factory=list)
+    support: str = ''
+    pins: dict = field(default_factory=dict)
+    landmarks: list = field(default_factory=list)
+    measure: dict = field(default_factory=dict)
+    focus: object = None
+    last_view: object = None
+    play_range: object = None
+    neighbors: tuple | None = None
+    unknown_people: list = field(default_factory=list)
+    unsupported: list = field(default_factory=list)
+    video_identity: str = ''
+    placing_on: str = ''
+    footprint: str = ''
+
+    SHOT = ('resume_at', 'inspecting', 'edit_clock', 'actors', 'drawer', 'preview_info', 'restore_fix', 'last_offset', 'anchor', 'invalid_line',
+            'wipe', 'wipe_frame', 'wipe_image', 'old_opacity', 'reference', 'mark', 'trail', 'support', 'pins', 'landmarks', 'measure', 'focus',
+            'last_view', 'play_range', 'neighbors', 'unknown_people', 'unsupported', 'video_identity', 'placing_on', 'footprint', 'inventory',
+            'copied_card', 'show_others', 'page', 'thing', 'said', 'preview', 'compare', 'lines', 'clip', 'copied', 'placing', 'holding',
+            'card', 'cards', 'open', 'quick', 'quick_stamp', 'full', 'report', 'result', 'checked_stamp', 'stale', 'issues', 'cancelled',
+            'people', 'known', 'asked', 'ready', 'lacks', 'length', 'shown', 'zoomed', 'flash', 'no_auto_side', 'local')
+
+    def reset_shot(self):
+        """Everything about one shot back to how a new Model has it, so that nothing of the last shot shows on the next"""
+        fresh = Model()
+        for name in self.SHOT:
+            setattr(self, name, getattr(fresh, name))
+
+    @property
+    def open_card(self):
+        """The card shown, or None when there is none (a stale index after the cards changed)"""
+        return self.cards[self.card] if 0 <= self.card < len(self.cards) else None
 
     @property
     def showing_cards(self):

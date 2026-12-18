@@ -1,4 +1,8 @@
 // The window's only way out: window.m3d (src/preload.js). Every call goes to the main process, which talks to the website.
+// The channel and event lists are src/main/app/channels.js; test/bridge.test.js checks that this file and the preload name
+// the same ones.
+import type { Conv, Msg } from '../../features/chat/store';
+import type { TeamNowAnswer } from '../../features/team/teamNow';
 
 export type Channel =
     | 'app.info' | 'app.setSite' | 'app.setLang' | 'app.setTheme' | 'app.setNotify' | 'app.setStartAtLogin' | 'app.checkUpdate' | 'app.installUpdate'
@@ -15,24 +19,56 @@ export type Channel =
     | 'site.visit' | 'site.call' | 'site.download'
     | 'work.toStudioAll' | 'work.size' | 'studio.matchTasks' | 'studio.link' | 'studio.askedUpload' | 'studio.updateCheck' | 'studio.updateFromSite' | 'chat.pin'
     | 'chat.studioShot' | 'meet.available' | 'auth.logoutCheck' | 'app.setLast' | 'app.setPcName' | 'app.setReportErrors' | 'app.reportError' | 'app.goBack'
-    | 'me.scores' | 'team.day' | 'team.dayCsv' | 'review.list' | 'app.setInCall';
+    | 'me.scores' | 'team.day' | 'team.dayCsv' | 'review.list' | 'app.setInCall' | 'site.cancel';
 
-export type EventName = 'live' | 'live-state' | 'net' | 'unread' | 'transfer' | 'update' | 'signed-out' | 'open' | 'chat-file' | 'brief-sample' | 'studio' | 'studio-now'
-    | 'team-now' | 'chat-list' | 'chat-messages' | 'studio-opening' | 'chat-mention';
+/** What each event from the main process carries (src/main/index.js and its modules send them) */
+export type EventMap = {
+    live: { event: string; data: Record<string, unknown> };
+    'live-state': boolean;
+    net: { online?: boolean } | boolean;
+    unread: number | { n?: number; unread?: number; total?: number };
+    transfer: Transfer;
+    update: UpdateStatus;
+    'signed-out': Record<string, never>;
+    open: { screen?: string; id?: string; taskId?: string; package?: string; next?: string };
+    'chat-file': { id: string; cid?: string; name: string; size: number };
+    'brief-sample': { id?: string; ok?: boolean; zh?: string; en?: string };
+    /** what changed in Studio ('shots', 'state', …) */
+    studio: unknown;
+    'studio-now': NowShared;
+    'team-now': TeamNowAnswer;
+    'chat-list': { conversations?: Conv[] };
+    'chat-messages': { id?: string; messages?: Msg[] };
+    'studio-opening': { package?: string; state?: string; zh?: string; en?: string };
+    'chat-mention': { id?: string; seq?: number; from?: string; fromName?: string };
+    /** a file going out (site.call with an id, a chat file by its cid): bytes sent so far */
+    upload: { id: string; loaded: number; total: number };
+};
+export type EventName = keyof EventMap;
 
 declare global {
     interface Window {
         m3d: {
             invoke(channel: Channel, ...args: unknown[]): Promise<unknown>;
-            on(event: EventName, cb: (data: any) => void): () => void;
+            on<K extends EventName>(event: K, cb: (data: EventMap[K]) => void): () => void;
+            /** the path of a file the person dropped, pasted or picked ('' when it is not on disk) */
+            pathOf?(file: File): string;
         };
+    }
+    /** The window's own events between screens */
+    interface WindowEventMap {
+        'm3d:studio-closed': CustomEvent<{ taskId?: string; next?: string }>;
+        'm3d:compose': Event;
+        'm3d:lang': Event;
     }
 }
 
 export type BridgeError = { status: number; code: string; message: string; retryAfter?: number };
 
 export const call = <T = unknown>(channel: Channel, ...args: unknown[]) => window.m3d.invoke(channel, ...args) as Promise<T>;
-export const on = (event: EventName, cb: (data: any) => void) => window.m3d.on(event, cb);
+export const on = <K extends EventName>(event: K, cb: (data: EventMap[K]) => void) => window.m3d.on(event, cb);
+/** The path of a file the person gave the window ('' when it has none: a pasted picture, an older app) */
+export const pathOf = (file: File) => { try { return window.m3d.pathOf?.(file) || ''; } catch { return ''; } };
 
 export const isUnknownChannel = (e: unknown) => Boolean(e && typeof e === 'object' && (e as { code?: string }).code === 'unknown-channel');
 
@@ -59,6 +95,8 @@ export type Transfer = {
     state: 'queued' | 'running' | 'retry' | 'done' | 'failed' | 'stopped'; text: string; at: number; path?: string; taskId?: string; status?: number;
     resumed?: boolean; resumes?: boolean; speed?: number; secondsLeft?: number; hint?: { zh?: string; en?: string } | null;
     package?: string; opened?: boolean; linked?: boolean; unchecked?: boolean; askSwitch?: boolean; canRetry?: boolean; current?: string; result?: { state: string; ok: boolean; text: string; good: boolean; waiting: boolean };
+    /** an upload that went through, but what comes after it (the upload mark in Studio) failed: text says why */
+    afterFailed?: boolean;
 };
 
 export type SignInAnswer = { account?: Account; pendingToken?: string };
@@ -69,10 +107,12 @@ export type CodeStep = { verifyToken: string; sentTo: string };
 export type Words = { zh: string; en: string };
 export type StudioShot = {
     package: string; fix: boolean; status: 'new' | 'working' | 'problems' | 'ready' | 'broken'; problem: Words | null; notes: string;
-    check: { outcome: string; score: number | null } | null; zip: { name: string; size: number } | null;
+    /** zip.verifying: the ZIP is still being read (its checksum not known yet): not to be sent until it is */
+    check: { outcome: string; score: number | null } | null; zip: { name: string; size: number; verifying?: boolean } | null;
     /** The problem Studio shows first for the last check (its card's title), when the shot has problems */
     top: { id: string; level: 'fail' | 'warn'; title: Words | null; count: number } | null;
-    handedIn: { at: string; to: string } | null;
+    /** pending: asked while Studio held the shot; Studio writes it down itself */
+    handedIn: { at: string; to: string; pending?: boolean } | null;
     site: { taskId: string; org: string; code: string; downloadedAt: string } | null;
 };
 export type StudioState = {
@@ -94,4 +134,5 @@ export type NowBody = {
     active?: boolean; studioOpen: boolean;
 };
 export type StudioList = { shots: StudioShot[]; zips: string[]; zipErrors?: Record<string, Words>; finished: string; jobs: string };
-export type StudioAdded = { added: string[]; there: string[]; skipped: string[]; errors: (Words & { zip?: string; details?: string })[]; cancelled?: boolean };
+/** waiting: Studio is open, so the ZIPs added wait in its jobs folder for Studio to unpack them */
+export type StudioAdded = { added: string[]; there: string[]; skipped: string[]; errors: (Words & { zip?: string; details?: string })[]; cancelled?: boolean; waiting?: boolean };

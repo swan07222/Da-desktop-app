@@ -19,17 +19,21 @@ const { app, Notification } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { compareVersions } = require('../shared/rules');
 const { keepInstaller, previousInstaller } = require('./installers');
+const { keepNote } = require('../app/notes');
 
 const EVERY_MS = 4 * 3600e3;
 const BUSY_WAIT_MS = 30_000;
+/** The kept installer of the version before, run as electron-updater runs an update: no pages, the app started after it */
+const GO_BACK_ARGS = ['/S', '--force-run'];
 /**
  * site(): the site's address; release(): GET /api/v1/app/release for this version (through the app's API client);
  * texts(), icon(); onChange(status): tell the window and the tray; beforeInstall(): the app is about to quit for it
  */
-function createUpdates({ site, release, texts, icon, onChange, beforeInstall, installFailed = () => {}, may = () => true, busy = () => false, idle = () => false, installers = path.join(app.getPath('userData'), 'installers') }) {
+function createUpdates({ site, release, texts, icon, onChange, beforeInstall, installFailed = () => {}, may = () => true, busy = () => false, idle = () => false, log = () => {}, installers = path.join(app.getPath('userData'), 'installers') }) {
     let status = { state: 'idle', version: app.getVersion(), latest: null, required: false, percent: 0, error: '', checkedAt: 0 };
     let downloaded = '';
-    const short = (err) => String(err?.message || err).split('\n')[0].slice(0, 200);
+    // the window gets the first line; the whole error goes to the app's log (scrubbed there: src/main/app/log.js)
+    const short = (err) => { try { log(err); } catch (_) { /* only a note */ } return String(err?.message || err).split('\n')[0].slice(0, 200); };
     const set = (patch) => {
         status = { ...status, ...patch };
         onChange(status);
@@ -39,7 +43,7 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
     autoUpdater.allowDowngrade = false;
     autoUpdater.logger = null;
 
-    const note = (title, body) => { if (Notification.isSupported()) new Notification({ title, body, icon: icon() }).show(); };
+    const note = (title, body) => { if (Notification.isSupported()) keepNote(new Notification({ title, body, icon: icon() })).show(); };
 
     autoUpdater.on('checking-for-update', () => set({ state: 'checking', error: '' }));
     autoUpdater.on('update-not-available', () => set({ state: 'none' }));
@@ -49,11 +53,11 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
     autoUpdater.on('error', (err) => {
         set({ state: 'error', error: short(err) });
         // quitAndInstall did not happen: the app goes on as before (closing the window hides it again)
-        if (installing) { installing = false; installFailed(); }
+        if (installing) { installing = false; started = false; autoUpdater.autoInstallOnAppQuit = !busy(); installFailed(); }
     });
     autoUpdater.on('update-downloaded', (info) => {
         downloaded = info.version;
-        keepInstaller(installers, info.downloadedFile, info.version);
+        keepInstaller(installers, info.downloadedFile, info.version).catch(() => {});
         set({ state: 'ready', percent: 100, latest: { ...(status.latest || {}), version: info.version } });
         if (status.required) {
             note(texts().updateRequired, texts().updateRequiredBody(info.version));
@@ -72,9 +76,12 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
     }, 60_000).unref();
 
     let waitTimer = null;
+    // one installer run per process: a second (the quit's autoInstallOnAppQuit, another press) would overlap the first, whose
+    // old uninstaller removes the Installed-apps entry the new one writes only at its end
+    let started = false;
     function install() {
         if (!downloaded) return false;
-        if (installing) return true;     // one installer per version: a second run in the middle of the first loses the app's Windows entry
+        if (started) return true;
         // never while Studio is open or a transfer runs: wait, then install (a required update) or keep it ready
         if (busy()) {
             set({ waiting: true });
@@ -85,10 +92,12 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         set({ waiting: false });
         beforeInstall();
         installing = true;
-        autoUpdater.autoInstallOnAppQuit = false;     // quitAndInstall starts the installer itself: quitting must not start another
+        started = true;
+        autoUpdater.autoInstallOnAppQuit = false;
         setImmediate(() => {
-            // silent (no installer pages), and the app starts again afterwards
-            try { autoUpdater.quitAndInstall(true, true); } catch (err) { set({ state: 'error', error: short(err) }); installing = false; installFailed(); }
+            // silent (no installer pages: a closed or cancelled installer left the old version, and the update came again),
+            // and the app started again after it, hidden if it was (hiddenAfterUpdate)
+            try { autoUpdater.quitAndInstall(true, true); } catch (err) { set({ state: 'error', error: short(err) }); installing = false; started = false; autoUpdater.autoInstallOnAppQuit = !busy(); installFailed(); }
         });
         return true;
     }
@@ -139,7 +148,7 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         ready: () => Boolean(downloaded),
         install,
         /** The app is quitting: a ready update installs now only when nothing is busy */
-        quitting() { autoUpdater.autoInstallOnAppQuit = !installing && !busy(); },
+        quitting() { autoUpdater.autoInstallOnAppQuit = !started && !busy(); },
         /** Run the previous version's installer (the app quits for it): its version, or null when none is kept */
         goBack() {
             if (busy()) return { busy: true };
@@ -147,7 +156,8 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
             if (!prev) return null;
             return new Promise((resolve) => {
                 let child;
-                try { child = spawn(prev.file, [], { detached: true, stdio: 'ignore' }); } catch (_) { resolve({ failed: true }); return; }
+                // silent as an update (/S), and the app started again after it (--force-run)
+                try { child = spawn(prev.file, GO_BACK_ARGS, { detached: true, stdio: 'ignore' }); } catch (_) { resolve({ failed: true }); return; }
                 // the app quits only once the installer runs: one that cannot start (antivirus, file gone) leaves the app open
                 child.once('error', () => resolve({ failed: true }));
                 child.once('spawn', () => {
@@ -161,4 +171,4 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
     };
 }
 
-module.exports = { createUpdates };
+module.exports = { createUpdates, GO_BACK_ARGS };

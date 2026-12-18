@@ -8,7 +8,7 @@ const { EventEmitter } = require('events');
 const os = require('os');
 const path = require('path');
 
-const updater = Object.assign(new EventEmitter(), { installs: 0, quitAndInstall() { this.installs += 1; } });
+const updater = Object.assign(new EventEmitter(), { installs: 0, args: [], quitAndInstall(...a) { this.installs += 1; this.args.push(a); } });
 const fakes = {
     electron: { app: { getVersion: () => '1.0.0', getPath: () => os.tmpdir(), quit() {} }, Notification: { isSupported: () => false } },
     'electron-updater': { autoUpdater: updater }
@@ -41,6 +41,30 @@ test('a ready update waits while busy (a call), installs once free, and a failed
     assert.equal(u.install(), true);
     await tick();
     assert.equal(updater.installs, 1);
+    assert.deepEqual(updater.args.at(-1), [true, true], 'silent, no installer pages, and the app started again');
     updater.emit('error', new Error('could not run the installer'));
     assert.equal(failed, 1, 'the app is told the install did not happen');
+});
+
+test('going back runs the kept installer of the version before silently, the app started again after it', () => {
+    const { GO_BACK_ARGS } = require('../src/main/updates/updates');
+    assert.deepEqual(GO_BACK_ARGS, ['/S', '--force-run']);
+});
+
+test('one installer run per process: no second install, and none at quit, once quitAndInstall has started', async () => {
+    updater.installs = 0;
+    updater.args = [];
+    const u = createUpdates({
+        site: () => 'https://platform.test', release: async () => ({}), texts: () => ({ updateReady: '', updateReadyBody: () => '' }), icon: () => null,
+        onChange() {}, beforeInstall() {}, busy: () => false, idle: () => false, installers: path.join(os.tmpdir(), 'm3d-test-installers')
+    });
+    updater.emit('update-downloaded', { version: '1.0.2', downloadedFile: path.join(os.tmpdir(), 'none.exe') });
+    assert.equal(u.install(), true);
+    assert.equal(updater.autoInstallOnAppQuit, false, 'the quit does not start a second installer');
+    assert.equal(u.install(), true);
+    u.quitting();
+    assert.equal(updater.autoInstallOnAppQuit, false);
+    await tick();
+    assert.equal(updater.installs, 1);
+    assert.deepEqual(updater.args, [[true, true]]);
 });

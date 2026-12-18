@@ -36,6 +36,7 @@
     },
     "Composer": {
       "attach": "Attach",
+      "mention": "Mention someone",
       "attachAFileOrImage": "Attach a file or image",
       "message": "Message {title}",
       "removeAttachment": "Remove attachment",
@@ -112,6 +113,8 @@
       "groupOwner": "Group owner",
       "remove": "Remove",
       "leaveGroup": "Leave group",
+      "leaveGroupQ": "Leave “{title}”? You will no longer get its messages.",
+      "removeMemberQ": "Remove {name} from the group?",
       "invitePeople": "Invite people",
       "invited": "Invitation sent"
     },
@@ -697,6 +700,7 @@
       "speakerFailed": "The sound didn't play: check the speaker picked, or click again.",
       "closedSince": "Closed · last meeting ended {time}",
       "neverHeld": "No meeting held yet",
+      "pastMeetings": "Past meetings ({n})",
       "more": "More",
       "myDevices": "My devices and language",
       "hostTools": "Host",
@@ -726,5 +730,43 @@
     "captionsNoService": "No captions are coming: the captions service isn't running on the server. Captions need it; ask an admin to start it.",
     "langZh": "Chinese",
     "langEn": "English"
+  },
+  "desk": {
+    "rail": "App menu",
+    "tasks": {
+      "groupPick": "Work group",
+      "search": "Search shot, code or file name",
+      "uploadAll": "Upload all finished",
+      "uploadAllN": "Upload all finished ({n})",
+      "uploadAllTitle": "Upload every task that passed the check in Studio",
+      "uploadAllNone": "No finished tasks to upload",
+      "listMore": "List actions",
+      "fetchAll": "Download my {n} to-do tasks into Studio",
+      "fetchAllStarted": "{n} tasks are downloading into Studio",
+      "fetchAllSome": "{n} of {total} tasks are downloading into Studio (at most {n} at a time). Run it again for the rest once they are in.",
+      "uploadAllStarted": "{n} tasks are uploading",
+      "sending": "Uploading {done} of {n}…",
+      "stopSending": "Stop",
+      "sendingStopped": "Stopped: {done} of {n} tasks were sent for upload.",
+      "sectionTodo": "To do",
+      "sectionFix": "Returned",
+      "sectionUploaded": "Uploaded",
+      "sectionDone": "Approved",
+      "sectionEmpty": "No tasks here.",
+      "practiceLink": "Practise in Studio first",
+      "loadMore": "Show more",
+      "shownOf": "{n} of {total} shown",
+      "pickTask": "Pick a task on the left to see it here.",
+      "taskDetail": "Task details",
+      "due": "Due",
+      "askAbout": "Ask about this task",
+      "linkOffline": "{n} shots made offline on this PC have the names of your tasks. Link them to the tasks? (Nothing is uploaded.)",
+      "linkOfflineBtn": "Link to my tasks",
+      "later": "Later",
+      "linked": "{n} shots linked",
+      "askUpload": "{code} passed its check in Studio and is not uploaded yet. Upload it now?",
+      "uploadPassedZip": "Upload",
+      "notNow": "Not now"
+    }
   }
 }

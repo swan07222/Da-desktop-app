@@ -12,7 +12,9 @@ from mathutils import Matrix, Quaternion, Vector
 from mathutils.geometry import intersect_line_plane
 import numpy as np
 
-from .people import BONES, CHAINS, LIMBS, _frame, curves
+from . import frames as F
+from .geometry import inverse, lowest_point, transform, two_bone, world_points
+from .people import BONES, CHAINS, LIMBS, _frame, curves, is_leg, limb_of_side
 
 ENDS = tuple(ik for *_, ik in CHAINS)
 PLACED = ('master', 'pelvis', *ENDS)                         # these have a place of their own
@@ -21,6 +23,10 @@ CHANNELS = [(b, 'location') for b in PLACED] + [(b, 'rotation_quaternion') for b
 REACH = {'one': 0, 'near': 6, 'far': 15, 'all': 1e9}         # frames before and after that follow a change, less and less
 UP, FRONT = Vector((0, 0, 1)), Vector((0, -1, 0))
 MIRROR = Matrix.Diagonal((-1, 1, 1))
+FLAT = .3               # a surface carries when the up part of its normal is more than this (about 73 degrees from level at most)
+SEAT = .25              # metres: hips this close above a surface sit on it
+DRAG_FAR = 15           # metres: the body is not dragged further than this from where it was in one move
+LANDS = .4              # metres: after a walk, a step this close to the surface under it is put on it
 
 
 def is_standard(rig):
@@ -79,7 +85,9 @@ def _style(rig):
 
 
 def write(rig, table, style=None):
-    """Save {frame: {channel: value}}; the rig's present values stay"""
+    """Save {frame: {channel: value}}; the rig's present values stay. An empty table saves nothing"""
+    if not table:
+        return
     style = style or _style(rig)
     present = values(rig)
     was = _all_at(rig, min(table)), _all_at(rig, max(table))
@@ -147,13 +155,14 @@ def commit(rig, frame, before, reach='one', first=None, last=None):
     moved = [k for k in now if max(abs(x - y) for x, y in zip(now[k], before.get(k, now[k]))) > 1e-6]
     frames = sorted({*poses, *([first, last] if first is not None else [])} - {frame})
     table = {frame: now}
+    cuts = F.cuts()
+    blocked = {f for f in frames if F.conflict(min(f, frame), max(f, frame), known=cuts)}     # across a cut or a protected pose
     for key in moved:
         own = {round(k.co.x) for c in (found.get(key) or {}).values() for k in c.keyframe_points}
         for f in frames:
             d = abs(f - frame)
             w = 1 if far > 1e6 else (math.cos(math.pi * d / (far + 1)) + 1) / 2 if d <= far else 0
-            from . import guard
-            if guard.conflict(min(f,frame),max(f,frame)):
+            if f in blocked:
                 w = 0
             if not w and f in own:
                 continue
@@ -200,7 +209,8 @@ def _fence(rig, first, last):
     """Save the poses just outside a range, so that a change inside does not reach further"""
     scene = bpy.context.scene
     outside = {f: _all_at(rig, f) for f in (first - 1, last + 1) if scene.frame_start <= f <= scene.frame_end}
-    write(rig, outside)
+    if outside:                                                     # a range over the whole shot has nothing outside it
+        write(rig, outside)
 
 
 # ---------- A pose by itself ----------
@@ -264,12 +274,11 @@ class _Body:
         a = (_rest(self.rig, l).translation - _rest(self.rig, u).translation).length
         b = self.rig.data.bones[l].length
         way = at - start
-        d = min(max(way.length, abs(a - b) + .001), (a + b) * .999)
+        d, x, h = two_bone(a, b, way.length)
         way = way.normalized() if way.length > 1e-6 else -UP
-        x = (a * a - b * b + d * d) / (2 * d)
         side = forward - way * forward.dot(way)
         side = side.normalized() if side.length > 1e-4 else way.orthogonal().normalized()
-        knee = start + way * x + side * (math.sqrt(max(0, a * a - x * x)) * (1 if upper.endswith('腿') else -1))
+        knee = start + way * x + side * (h * (1 if is_leg(upper) else -1))
         tip = start + way * d
         for bone, p, q in ((u, start, knee), (l, knee, tip)):
             rest = _rest(self.rig, bone).to_3x3().col[1]
@@ -322,7 +331,7 @@ def ready(rig, name):
     floor = rig.pose.bones['master'].matrix.translation.z
     body = _Body(rig)
     height, lean = pose['hips']
-    below = rest(LIMBS['左大腿']).z - rest('pelvis').z                # the leg joints may lie under the hips' own point
+    below = rest(LIMBS[limb_of_side('L', 'thigh')]).z - rest('pelvis').z                # the leg joints may lie under the hips' own point
     body.set('pelvis', turn @ _tilt(lean), at + Vector((0, 0, floor + ankle + leg * height - below)))
     body.set('chest', turn @ _tilt(pose['chest']))
     body.set('head', turn @ _tilt(pose['head']))
@@ -342,12 +351,11 @@ def _bend(start, end, a, b, front, sign):
     front: the way a knee points. Returns (middle, end)"""
     way = end - start
     long = float(np.hypot(*way))
-    d = min(max(long, abs(a - b) + .001), (a + b) * .999)
+    d, x, h = two_bone(a, b, long)
     way = way / long if long > 1e-6 else np.array((0.0, -1.0))
-    x = (a * a - b * b + d * d) / (2 * d)
     side = front - way * float(front @ way)
     side = side / np.hypot(*side) if np.hypot(*side) > 1e-4 else np.array((-way[1], way[0]))
-    return start + way * x + side * (math.sqrt(max(0, a * a - x * x)) * sign), start + way * d
+    return start + way * x + side * (h * sign), start + way * d
 
 
 def ready_picture(name, size=64):
@@ -413,42 +421,34 @@ def body_meshes(root):
 
 
 def _points(o, depsgraph):
-    e = o.evaluated_get(depsgraph)
-    mesh = e.to_mesh()
-    co = np.empty(len(mesh.vertices) * 3, np.float32)
-    mesh.vertices.foreach_get('co', co)
-    e.to_mesh_clear()
-    m = np.array(e.matrix_world)
-    return co.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
+    return world_points(o, depsgraph)
 
 
 def _low(meshes, depsgraph):
     """The lowest point of some meshes"""
-    best = None
-    for o in meshes:
-        p = _points(o, depsgraph)
-        if len(p):
-            q = p[p[:, 2].argmin()]
-            if best is None or q[2] < best.z:
-                best = Vector(map(float, q))
-    return best
+    return lowest_point(meshes, depsgraph)
 
 
 def surface(scene, depsgraph, at, skip, above=.5):
     """Height of the surface nearest to a point, looking straight down from a little above it. None when there is nothing"""
     best = None
+    top = at.z + above
     for o in scene.objects:
         if o.type != 'MESH' or o.name in skip or o.hide_render or not o.visible_get():
             continue
         e = o.evaluated_get(depsgraph)
-        inverse = e.matrix_world.inverted_safe()
-        start, way = inverse @ (at + Vector((0, 0, above))), inverse.to_3x3() @ Vector((0, 0, -1))
+        corners = transform(np.array([tuple(c) for c in e.bound_box]), e.matrix_world)
+        lo, hi = corners.min(axis=0) - 1e-4, corners.max(axis=0) + 1e-4
+        if not (lo[0] <= at.x <= hi[0] and lo[1] <= at.y <= hi[1] and lo[2] <= top):
+            continue                                   # the line straight down from the point misses its box: nothing to meet
+        back = e.matrix_world.inverted_safe()
+        start, way = back @ (at + Vector((0, 0, above))), back.to_3x3() @ Vector((0, 0, -1))
         for _ in range(40):
             hit, p, normal, _ = e.ray_cast(start, way)
             if not hit:
                 break
             z = (e.matrix_world @ p).z
-            flat = abs((inverse.transposed().to_3x3() @ normal).normalized().z) > .3
+            flat = abs((back.transposed().to_3x3() @ normal).normalized().z) > FLAT
             if flat and (best is None or abs(z - at.z) < abs(best - at.z)):
                 best = z
             if z < at.z:
@@ -469,7 +469,7 @@ def gap(scene, root, skip):
     seat = _low([o for o in meshes if o.name.endswith(('躯干', '骨盆'))], depsgraph)
     if seat is not None:
         on = surface(scene, depsgraph, seat, skip, .2)
-        if on is not None and seat.z - on < .25 and (best is None or abs(seat.z - on) < abs(best)):
+        if on is not None and seat.z - on < SEAT and (best is None or abs(seat.z - on) < abs(best)):
             best = seat.z - on
     return best
 
@@ -479,7 +479,7 @@ def lift(root, rig, by):
     if is_standard(rig):
         pb = rig.pose.bones['master']
         m = rig.matrix_world.to_3x3() @ _rest(rig, 'master').to_3x3()
-        pb.location = pb.location + m.inverted() @ Vector((0, 0, by))
+        pb.location = pb.location + inverse(m) @ Vector((0, 0, by))
     else:
         m = root.matrix_world.copy()
         m.translation.z += by
@@ -495,7 +495,7 @@ def sit(scene, root, rig, skip):
         return False
     pb = rig.pose.bones['pelvis']
     m = pb.matrix.copy()
-    m.translation += rig.matrix_world.to_3x3().inverted() @ Vector((0, 0, on - seat.z))
+    m.translation += inverse(rig.matrix_world.to_3x3()) @ Vector((0, 0, on - seat.z))
     pb.matrix = m
     return True
 
@@ -520,9 +520,9 @@ def pin(rig, ik, first, last, ease=4):
         w = w * w * (3 - 2 * w)
         p = Vector((place[f].x + (spot.x - place[f].x) * w, place[f].y + (spot.y - place[f].y) * w,
                     place[f].z if ik.startswith('foot') else place[f].z + (spot.z - place[f].z) * w))
-        local = rig.matrix_world.inverted() @ p
+        local = inverse(rig.matrix_world) @ p
         home = place[f, 'm'] @ _rest(rig, 'master').inverted() @ _rest(rig, ik)
-        table[f] = {(ik, 'location'): home.inverted() @ local}
+        table[f] = {(ik, 'location'): inverse(home) @ local}
     write(rig, table, 'LINEAR')
     return a, b
 
@@ -531,11 +531,11 @@ def walk(rig, first, last, to, skip=()):
     """Walk from where the person is on first to a point on the floor on last: whole steps, the standing foot does not slide. What comes
     later goes on from the new place"""
     scene = bpy.context.scene
-    inverse = rig.matrix_world.inverted()
+    to_rig = inverse(rig.matrix_world)
     scene.frame_set(first)
     start = capture(rig)['at']
     floor = rig.pose.bones['master'].matrix.translation.z
-    goal = inverse @ to
+    goal = to_rig @ to
     goal.z = 0
     way = goal - start
     if way.length < .2 or last - first < 4:
@@ -549,8 +549,9 @@ def walk(rig, first, last, to, skip=()):
     angle = math.atan2(way.x, -way.y)
     legs = CHAINS[1::2]
     rest = lambda b: _rest(rig, b).translation
-    leg = (rest(LIMBS['左小腿']) - rest(LIMBS['左大腿'])).length + rig.data.bones[LIMBS['左小腿']].length
-    tall = rest('foot_ik.L').z + leg + rest('pelvis').z - rest(LIMBS['左大腿']).z         # the hips with straight legs
+    thigh, shin = LIMBS[limb_of_side('L', 'thigh')], LIMBS[limb_of_side('L', 'shin')]
+    leg = (rest(shin) - rest(thigh)).length + rig.data.bones[shin].length
+    tall = rest('foot_ik.L').z + leg + rest('pelvis').z - rest(thigh).z         # the hips with straight legs
     steps = max(1, round(way.length / (leg * .65)))
     steps = max(1, min(steps, (last - first) // 2 - 1))
     each = way / steps
@@ -599,11 +600,12 @@ def walk(rig, first, last, to, skip=()):
     write(rig, table, 'LINEAR')
     for f, held in later.items():
         held['master', 'location'] = held['master', 'location'] + rest_master.to_3x3().inverted() @ Vector((move.x, move.y, 0))
-    write(rig, later)
+    if later:                                                  # nothing saved after the walk when it ends on the last pose
+        write(rig, later)
     for f in sorted(table):                                    # on the real surface, whatever the feet look like
         scene.frame_set(f)
         off = gap(scene, rig.parent, skip)
-        if off is not None and abs(off) < .4:
+        if off is not None and abs(off) < LANDS:
             lift(rig.parent, rig, -off)
             rig.pose.bones['master'].keyframe_insert('location', frame=f, group='master')
     for c in curves(rig):
@@ -634,7 +636,7 @@ class Drag:
         if self.bone == 'master' and self.mode == 'move':
             eye, way = region_2d_to_origin_3d(self.region, self.view, xy), region_2d_to_vector_3d(self.region, self.view, xy)
             p = intersect_line_plane(eye, eye + way, self.point, UP)
-            if p is not None and (p - eye).dot(way) > 0 and (p - self.point).length < 15:
+            if p is not None and (p - eye).dot(way) > 0 and (p - self.point).length < DRAG_FAR:
                 return p
             return getattr(self, 'last', self.point)
         return region_2d_to_location_3d(self.region, self.view, xy, self.point)
@@ -713,12 +715,11 @@ def sticks(rig, frame):
         end = m[ik].translation
         long = [(led - a).length, rig.data.bones[l].length]
         way = end - a
-        d = min(max(way.length, abs(long[0] - long[1]) + .001), sum(long) * .999)
+        d, x, h = two_bone(long[0], long[1], way.length)
         way = way.normalized() if way.length > 1e-6 else -UP
-        x = (long[0] ** 2 - long[1] ** 2 + d * d) / (2 * d)
         side = (led - a) - way * (led - a).dot(way)
         side = side.normalized() if side.length > 1e-5 else Vector()
-        knee = a + way * x + side * math.sqrt(max(0, long[0] ** 2 - x * x))
+        knee = a + way * x + side * h
         lines += [(a, knee), (knee, a + way * d)]
     lines += [(lines[3][0], lines[7][0]), (lines[5][0], lines[9][0])] if len(lines) >= 11 else []
     return [(rig.matrix_world @ p, rig.matrix_world @ q) for p, q in lines]

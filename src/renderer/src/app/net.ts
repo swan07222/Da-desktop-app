@@ -7,11 +7,18 @@
  *
  * site.call(method, path, data): data is one of
  *   { json } | { form: {name: value} } | { text, type } | { multipart: Part[] } | { raw: Uint8Array, type }
- * plus { headers } (X-Piece-SHA256 and the like). site.visit(path, { method, body?: urlencoded, multipart?: Part[], from? }).
+ * plus { headers } (X-Piece-SHA256 and the like) and { id }: the main process tells a file's real progress by it ('upload'
+ * events) and stops the call when the site's code aborts it (site.cancel). site.visit(path, { method, body?: urlencoded,
+ * multipart?: Part[], from? }).
+ *
+ * A file on disk (dropped, pasted or picked) goes by its path: the main process reads it from disk as it sends it, so a big file
+ * is never read into the window nor copied over IPC. Only a file with no path (a pasted picture) goes as its bytes.
  */
-import { call, isBridgeError } from '../shared/lib/bridge';
+import { call, isBridgeError, on, pathOf } from '../shared/lib/bridge';
 
-export type Part = { name: string; value: string } | { name: string; file: { name: string; type: string; bytes: Uint8Array } };
+export type Part = { name: string; value: string }
+    | { name: string; file: { name: string; type: string; path: string } }
+    | { name: string; file: { name: string; type: string; bytes: Uint8Array } };
 type Data = { json?: unknown; form?: Record<string, string>; text?: string; type?: string; multipart?: Part[]; raw?: Uint8Array; headers?: Record<string, string> };
 
 /** What came back: enough for a Response or an XHR */
@@ -25,7 +32,19 @@ const isSite = (u: URL) => u.origin === ORIGIN && !LOCAL.test(u.pathname);
 const PASS_HEADERS = /^(x-piece-sha256|x-m3d-from|x-requested-with|if-match|x-m3d-.+)$/i;
 
 async function bytesOf(b: Blob) { return new Uint8Array(await b.arrayBuffer()); }
+/** A file part: by its path when it has one on disk, else its bytes */
+async function filePart(name: string, v: Blob): Promise<Part> {
+    const fileName = (v as File).name || 'blob';
+    const type = v.type || 'application/octet-stream';
+    const at = v instanceof File ? pathOf(v) : '';
+    return at ? { name, file: { name: fileName, type, path: at } } : { name, file: { name: fileName, type, bytes: await bytesOf(v) } };
+}
 
+let ids = 0;
+/** An id for one request, so the main process can tell its progress and stop it */
+const newId = () => `r${Date.now().toString(36)}-${(ids += 1)}`;
+/** Stop a request in the main process too (it may be sending a big file) */
+const cancel = (id: string) => { void call('site.cancel', id).catch(() => {}); };
 function formOf(params: URLSearchParams): Data {
     const keys = [...params.keys()];
     // a name given twice: as text (an object would keep one)
@@ -49,13 +68,13 @@ export async function encode(body: unknown, contentType: string): Promise<Data |
         const parts: Part[] = [];
         for (const [name, v] of entries) {
             if (typeof v === 'string') parts.push({ name, value: v });
-            else parts.push({ name, file: { name: (v as File).name || 'blob', type: v.type || 'application/octet-stream', bytes: await bytesOf(v) } });
+            else parts.push(await filePart(name, v));
         }
         return { multipart: parts };
     }
     if (body instanceof Blob) {
         const t = body.type || contentType;
-        if (/json/.test(t)) { try { return { json: JSON.parse(await body.text()) }; } catch { /* as bytes */ } }
+        if (/json/.test(t) && body.size <= 2_000_000) { try { return { json: JSON.parse(await body.text()) }; } catch { /* as bytes */ } }
         return { raw: await bytesOf(body), type: t || 'application/octet-stream' };
     }
     if (body instanceof ArrayBuffer) return { raw: new Uint8Array(body.slice(0)), type: contentType || 'application/octet-stream' };
@@ -70,7 +89,7 @@ const errorBody = (message: string) => json({ error: message });
  * One request of the site's code, through the main process. Throws TypeError('Failed to fetch') when the site is out of reach
  * (as fetch does), so the site's own "no network" handling applies.
  */
-export async function siteRequest(method: string, url: URL, headers: Headers, body: unknown): Promise<Answer> {
+export async function siteRequest(method: string, url: URL, headers: Headers, body: unknown, id = ''): Promise<Answer> {
     const path = url.pathname + url.search;
     const m = method.toUpperCase();
     const data = m === 'GET' || m === 'HEAD' ? undefined : await encode(body, headers.get('content-type') || '');
@@ -87,7 +106,8 @@ export async function siteRequest(method: string, url: URL, headers: Headers, bo
             if (r.external !== undefined) return { status: 200, body: '', type: 'text/html', page: false, url: new URL(r.external, ORIGIN).href, redirected: true };
             return { status: r.status || 200, body: json(r.page), type: 'application/json', page: true, url: new URL(r.url || path, ORIGIN).href, redirected: Boolean(r.redirected) };
         }
-        const payload = data ? { ...data, ...(Object.keys(extra).length ? { headers: extra } : {}) } : (Object.keys(extra).length ? { headers: extra } : undefined);
+        const more = { ...(Object.keys(extra).length ? { headers: extra } : {}), ...(id ? { id } : {}) };
+        const payload = data ? { ...data, ...more } : (Object.keys(more).length ? more : undefined);
         const r = await call<{ status: number; data: unknown }>('site.call', m, path, payload);
         // the main process says 401 for a redirect to the sign-in page: the site's code reads that as "signed out"
         const out = r.status === 401 && r.data === null;
@@ -186,17 +206,29 @@ class SiteXHR extends EventTarget {
         target.dispatchEvent(ev);
     }
 
+    private id = '';
+    private off: (() => void) | null = null;
+
     send(body?: Document | XMLHttpRequestBodyInit | null) {
         if (this.native) { this.native.timeout = this.timeout; this.native.responseType = this.responseType; this.native.send(body as XMLHttpRequestBodyInit); return; }
         const url = this.url!;
-        const size = body instanceof Blob ? body.size : typeof body === 'string' ? body.length : body instanceof FormData
+        let size = body instanceof Blob ? body.size : typeof body === 'string' ? body.length : body instanceof FormData
             ? [...body.values()].reduce((n, v) => n + (typeof v === 'string' ? v.length : v.size), 0) : 0;
+        const id = newId();
+        this.id = id;
+        // the real progress, as the main process reads the file out ('upload' { id, loaded, total }: total is the whole body)
+        this.off = on('upload', (u) => {
+            if (u.id !== id || this.done) return;
+            size = u.total || size;
+            this.fire('progress', this.upload, { lengthComputable: true, loaded: Math.min(u.loaded, size), total: size });
+        });
         let timer: ReturnType<typeof setTimeout> | undefined;
         if (this.timeout > 0) timer = setTimeout(() => this.end('timeout'), this.timeout);
         this.fire('loadstart', this);
         this.fire('loadstart', this.upload, { lengthComputable: true, loaded: 0, total: size });
-        siteRequest(this.method, url, this.headers, body ?? undefined).then((a) => {
+        siteRequest(this.method, url, this.headers, body ?? undefined, id).then((a) => {
             clearTimeout(timer);
+            this.stopListening();
             if (this.done) return;
             this.fire('progress', this.upload, { lengthComputable: true, loaded: size, total: size });
             this.fire('load', this.upload, { lengthComputable: true, loaded: size, total: size });
@@ -214,8 +246,12 @@ class SiteXHR extends EventTarget {
             this.fire('loadend', this);
         }, () => { clearTimeout(timer); this.end('error'); });
     }
+    private stopListening() { this.off?.(); this.off = null; }
     private end(how: 'error' | 'abort' | 'timeout') {
+        this.stopListening();
         if (this.done) return;
+        // stopped here (abort, timeout): stopped in the main process too
+        if (how !== 'error' && this.id) cancel(this.id);
         this.done = true;
         this.status = 0;
         this.readyState = 4;
@@ -246,10 +282,12 @@ export function installNet() {
         if (signal?.aborted) throw abortError();
         const headers = new Headers(init.headers ?? req?.headers);
         const body = init.body ?? (req && req.method !== 'GET' && req.method !== 'HEAD' ? await req.blob() : undefined);
-        const asked = siteRequest(init.method || req?.method || 'GET', url, headers, body).then(toResponse);
+        const id = signal ? newId() : '';
+        const asked = siteRequest(init.method || req?.method || 'GET', url, headers, body, id).then(toResponse);
         if (!signal) return asked;
         return new Promise<Response>((ok, fail) => {
-            const stop = () => fail(abortError());
+            // aborted: the main process stops the request too (it may be sending a big file)
+            const stop = () => { cancel(id); fail(abortError()); };
             signal.addEventListener('abort', stop, { once: true });
             asked.then((r) => { signal.removeEventListener('abort', stop); ok(r); }, (e) => { signal.removeEventListener('abort', stop); fail(e); });
         });

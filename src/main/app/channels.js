@@ -16,10 +16,10 @@ const CHANNELS = [
     'site.visit', 'site.call', 'site.download',
     'work.toStudioAll', 'work.size', 'studio.matchTasks', 'studio.link', 'studio.askedUpload', 'studio.updateCheck', 'studio.updateFromSite', 'chat.pin', 'chat.sendData', 'app.alert',
     'chat.studioShot', 'meet.available', 'auth.logoutCheck', 'app.setLast', 'app.setPcName', 'app.setReportErrors', 'app.reportError', 'app.goBack',
-    'me.scores', 'team.day', 'team.dayCsv', 'review.list', 'app.setInCall'
+    'me.scores', 'team.day', 'team.dayCsv', 'review.list', 'app.setInCall', 'site.cancel'
 ];
 
 /** Events the main process sends the window */
-const EVENTS = ['live', 'live-state', 'net', 'unread', 'transfer', 'update', 'signed-out', 'open', 'chat-file', 'brief-sample', 'studio', 'studio-now', 'team-now', 'chat-list', 'chat-messages', 'studio-opening', 'chat-mention'];
+const EVENTS = ['live', 'live-state', 'net', 'unread', 'transfer', 'update', 'signed-out', 'open', 'chat-file', 'brief-sample', 'studio', 'studio-now', 'team-now', 'chat-list', 'chat-messages', 'studio-opening', 'chat-mention', 'upload'];
 
 module.exports = { CHANNELS, EVENTS };

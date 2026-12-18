@@ -271,8 +271,28 @@ async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fie
     } finally {
         await fh.close();
     }
-    const end = await api.call('POST', `${url}/${start.id}/finish`, undefined, { signal });
+    const end = await finishWithRetry(() => api.call('POST', `${url}/${start.id}/finish`, undefined, { signal }), { signal, wait: wait || sleep, onRetry: on.retry });
     return { state: String(end.state || ''), ok: Boolean(end.ok), text: String(end.text || '') };
+}
+
+/** Worth asking the site again: no answer, too slow, too many requests, or the site's own trouble */
+const passing = (e) => e instanceof ApiError && e.code !== 'aborted' && (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500);
+/**
+ * The last step of an upload, asked again on a passing failure with the pieces' waits (a lost answer to "finish" must not
+ * throw away a whole upload that arrived); the site's finish answers a second ask of the same upload as the first
+ */
+async function finishWithRetry(ask, { signal, wait = sleep, onRetry = () => {}, tries = MAX_TRIES } = {}) {
+    for (let n = 1; ; n++) {
+        if (signal?.aborted) throw new Stopped();
+        try {
+            return await ask();
+        } catch (e) {
+            if (!passing(e) || n >= tries) throw e;
+            const seconds = WAITS[Math.min(n - 1, WAITS.length - 1)];
+            onRetry?.(seconds);
+            await wait(seconds * 1000, signal);
+        }
+    }
 }
 
 /** What a finished upload means for the person: waiting for its check, passed, or refused */
@@ -282,4 +302,4 @@ function finishVerdict(end) {
     return { waiting, good };
 }
 
-module.exports = { download, partPath, digestOf, fileSha256, uploadResult, headHash, safeName, freePath, dispositionName, finishVerdict, Stopped, PieceError, ZIP_RE };
+module.exports = { finishWithRetry, download, partPath, digestOf, fileSha256, uploadResult, headHash, safeName, freePath, dispositionName, finishVerdict, Stopped, PieceError, ZIP_RE };

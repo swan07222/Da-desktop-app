@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { getJson, post, postJson } from '../../shared/lib/api';
+import { path } from '../../shared/lib/path';
 import { getLang } from '../../shared/i18n/i18n';
 
 /**
@@ -208,15 +209,24 @@ export function createCallStore(makeRoom: RoomMaker) {
         const id = state.active?.id;
         if (!id || state.active?.connecting) return Promise.resolve();
         const after = state.chat.length ? state.chat[state.chat.length - 1].n : 0;
-        chatLoading = getJson<{ messages: ChatMessage[] }>(`/chat/api/calls/${id}/chat?after=${after}`)
+        chatLoading = getJson<{ messages: ChatMessage[] }>(path`/chat/api/calls/${id}/chat?after=${after}`)
             .then((r) => { if (state.active?.id === id) set({ chat: mergeChat(state.chat, r.messages || []) }); }, () => { /* next hint */ })
             .finally(() => { chatLoading = null; });
         return chatLoading;
     }
 
+    // the calls list is asked again often (hints, reconnects, joins): an answer older than the last one asked, or asked before the
+    // call I'm in started, must not overwrite newer news (an old list without my new call would hang it up)
+    let asked = 0;
+    let answered = 0;
     async function refresh() {
+        const mine = ++asked;
+        const callAtAsk = state.active?.id || '';
         try {
             const r = await getJson<{ enabled: boolean; calls: CallView[] }>('/chat/api/calls');
+            if (mine < answered) return;
+            answered = mine;
+            if ((state.active?.id || '') !== callAtAsk) { void refresh(); return; }
             set({ enabled: r.enabled, loaded: true, calls: r.calls });
             if (state.active && !state.active.connecting) void loadChat();
             // the call I was in has ended (or I'm no longer in it): hang up here too
@@ -338,7 +348,7 @@ export function createCallStore(makeRoom: RoomMaker) {
         dropAudio();
         save('');
         set({ active: null, captions: [], chat: [], chatRead: 0, ...(why ? { error: why } : {}) });
-        if (tellServer && id) { try { await post(`/chat/api/calls/${id}/leave`); } catch { /* the media server tells the site too */ } }
+        if (tellServer && id) { try { await post(path`/chat/api/calls/${id}/leave`); } catch { /* the media server tells the site too */ } }
         void refresh();
     }
 
@@ -361,7 +371,7 @@ export function createCallStore(makeRoom: RoomMaker) {
         async sendChat(text: string) {
             const id = state.active?.id;
             if (!id || !text.trim()) return;
-            const r = await post<{ message: ChatMessage }>(`/chat/api/calls/${id}/chat`, { text });
+            const r = await post<{ message: ChatMessage }>(path`/chat/api/calls/${id}/chat`, { text });
             if (state.active?.id === id && r.message) set({ chat: mergeChat(state.chat, [r.message]), chatRead: Math.max(state.chatRead, r.message.n) });
         },
         /** I've seen the chat up to its last message (the panel is open) */
@@ -372,31 +382,31 @@ export function createCallStore(makeRoom: RoomMaker) {
         /** Call the other person of a direct chat (or join the call already running there) */
         async start(conversationId: string) {
             if (state.active) await hangUp(true);
-            const j = await post<Joined>(`/chat/api/c/${conversationId}/call`, { lang: state.lang });
+            const j = await post<Joined>(path`/chat/api/c/${conversationId}/call`, { lang: state.lang });
             update(j.call);
             await connect(j);
         },
         async join(callId: string) {
             if (state.active?.id === callId) return;
             if (state.active) await hangUp(true);
-            const j = await post<Joined>(`/chat/api/calls/${callId}/join`, { lang: state.lang });
+            const j = await post<Joined>(path`/chat/api/calls/${callId}/join`, { lang: state.lang });
             update(j.call);
             await connect(j);
         },
         async decline(callId: string) {
             set({ calls: state.calls.filter((c) => c.id !== callId) });
-            try { await post(`/chat/api/calls/${callId}/decline`); } catch { /* it rings out by itself */ }
+            try { await post(path`/chat/api/calls/${callId}/decline`); } catch { /* it rings out by itself */ }
         },
         leave: () => hangUp(true),
         async invite(ids: string[]) {
             if (!state.active || !ids.length) return;
             // JSON: a list of ids (a form would send them joined into one value)
-            const r = await postJson<{ call: CallView }>(`/chat/api/calls/${state.active.id}/invite`, { accounts: ids });
+            const r = await postJson<{ call: CallView }>(path`/chat/api/calls/${state.active.id}/invite`, { accounts: ids });
             update(r.call);
         },
         /** Join a meeting room from its link: in at once if allowed, else the lobby (the page asks again when let in) */
         async enterRoom(code: string): Promise<EnterResult> {
-            const r = await post<Partial<Joined> & { state?: 'waiting' | 'notstarted' }>(`/meet/api/r/${encodeURIComponent(code)}/join`, { lang: state.lang });
+            const r = await post<Partial<Joined> & { state?: 'waiting' | 'notstarted' }>(path`/meet/api/r/${code}/join`, { lang: state.lang });
             if (!r.token || !r.call) return { state: r.state === 'waiting' ? 'waiting' : 'notstarted' };
             if (state.active && state.active.id !== r.call.id) await hangUp(true);
             update(r.call);
@@ -405,12 +415,12 @@ export function createCallStore(makeRoom: RoomMaker) {
         },
         /** Stop waiting in a room's lobby */
         async cancelRoom(code: string) {
-            try { await post(`/meet/api/r/${encodeURIComponent(code)}/cancel`); } catch { /* the wait runs out by itself */ }
+            try { await post(path`/meet/api/r/${code}/cancel`); } catch { /* the wait runs out by itself */ }
         },
         /** Host controls of a meeting room's call */
         async host(action: 'admit' | 'remove' | 'mute' | 'lock' | 'end', body: Record<string, string | boolean> = {}) {
             if (!state.active) return;
-            const r = await post<{ call: CallView | null }>(`/chat/api/calls/${state.active.id}/${action}`, body);
+            const r = await post<{ call: CallView | null }>(path`/chat/api/calls/${state.active.id}/${action}`, body);
             if (r.call) update(r.call);
             if (action === 'end') await hangUp(false);
         },
@@ -418,12 +428,12 @@ export function createCallStore(makeRoom: RoomMaker) {
             set({ lang });
             try { localStorage.setItem('m3d.callLang', lang); } catch { /* private window */ }
             if (!state.active) return;
-            const r = await post<{ call: CallView }>(`/chat/api/calls/${state.active.id}/lang`, { lang });
+            const r = await post<{ call: CallView }>(path`/chat/api/calls/${state.active.id}/lang`, { lang });
             update(r.call);
         },
         async setCaptions(on: boolean) {
             if (!state.active) return;
-            const r = await post<{ call: CallView }>(`/chat/api/calls/${state.active.id}/captions`, { on });
+            const r = await post<{ call: CallView }>(path`/chat/api/calls/${state.active.id}/captions`, { on });
             update(r.call);
         },
         async toggleMute() {
@@ -486,8 +496,6 @@ export function createCallStore(makeRoom: RoomMaker) {
 
 export type CallStore = ReturnType<typeof createCallStore>;
 
-declare global { interface Window { __m3dCalls?: CallStore } }
-
 const liveKit: RoomMaker = async () => {
     const lk = await import('livekit-client');
     const room = new lk.Room({ adaptiveStream: false, dynacast: false, audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -515,25 +523,19 @@ const liveKit: RoomMaker = async () => {
 };
 
 let local: CallStore | null = null;
-/** The tab's store: the top window's, also from inside the chat iframe (same site) */
+/** The window's one call store */
 export function calls(): CallStore {
-    try {
-        if (window.top && window.top !== window && window.top.__m3dCalls) return window.top.__m3dCalls;
-    } catch { /* another site's frame: not ours */ }
     if (!local) {
         local = createCallStore(liveKit);
-        if (window.top === window) {
-            window.__m3dCalls = local;
-            // the main process holds a ready update back while a call runs (it would quit the app under it)
-            let inCall = false;
-            const store = local;
-            store.subscribe(() => {
-                const now = Boolean(store.get().active);
-                if (now === inCall) return;
-                inCall = now;
-                try { void window.m3d?.invoke('app.setInCall', now).catch(() => {}); } catch { /* no bridge (tests) */ }
-            });
-        }
+        // the main process holds a ready update back while a call runs (it would quit the app under it)
+        let inCall = false;
+        const store = local;
+        store.subscribe(() => {
+            const now = Boolean(store.get().active);
+            if (now === inCall) return;
+            inCall = now;
+            try { void window.m3d?.invoke('app.setInCall', now).catch(() => {}); } catch { /* no bridge (tests) */ }
+        });
     }
     return local;
 }

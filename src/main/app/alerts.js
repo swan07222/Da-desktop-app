@@ -7,6 +7,10 @@ const { app, Notification, nativeImage } = require('electron');
 const { badgeText, validId } = require('../shared/rules');
 const { sortConversations } = require('../chat/chatcache');
 const { str } = require('../shared/helpers');
+const { keepNote } = require('./notes');
+
+/** A conversation's changes coming fast (many messages a second) are fetched once they pause this long */
+const CHAT_SETTLE_MS = 300;
 
 function createAlerts(ctx) {
     const { api, settings, teamNow, chatCache, send, T, icon, notifyOn } = ctx;
@@ -29,7 +33,7 @@ function createAlerts(ctx) {
         if (event === 'chat' && data.typing === undefined) {
             clearTimeout(unreadTimer);
             unreadTimer = setTimeout(() => checkUnread({ tell: data.id }), 400);
-            if (validId(String(data.id || ''))) chatChanged(String(data.id)).catch(() => {});
+            if (validId(String(data.id || ''))) chatSoon(String(data.id));
         }
         if (event === 'open') checkUnread();
         if (event === 'notice' && !data.read && !data.change) {
@@ -64,6 +68,13 @@ function createAlerts(ctx) {
      * messages of that conversation, at once, so the window never waits for its own fetch: 'chat-list' { conversations }
      * and 'chat-messages' { id, messages } (after the newest one the app has; the whole newest page when it has none)
      */
+    const chatTimers = new Map();
+    function chatSoon(id) {
+        clearTimeout(chatTimers.get(id));
+        const t = setTimeout(() => { chatTimers.delete(id); chatChanged(id).catch(() => {}); }, CHAT_SETTLE_MS);
+        if (t.unref) t.unref();
+        chatTimers.set(id, t);
+    }
     let chatBusy = null;
     async function chatChanged(id) {
         const a = api.account();
@@ -93,7 +104,7 @@ function createAlerts(ctx) {
         if (!c || !c.unread || !Notification.isSupported()) return;
         const last = c.last || {};
         const text = last.text || (last.file ? `[${T().file}] ${typeof last.file === 'string' ? last.file : last.file.name || ''}` : T().newMessage);
-        const n = new Notification({ title: c.title || T().newMessage, body: `${last.fromName && c.type === 'project' ? `${last.fromName}: ` : ''}${text}`.slice(0, 200), icon: icon() });
+        const n = keepNote(new Notification({ title: c.title || T().newMessage, body: `${last.fromName && c.type === 'project' ? `${last.fromName}: ` : ''}${text}`.slice(0, 200), icon: icon() }));
         n.on('click', () => { ctx.show(); send('open', { screen: 'chats', id }); });
         n.show();
     }
@@ -104,7 +115,7 @@ function createAlerts(ctx) {
             const out = await api.get('/notices/api?limit=1');
             const item = (out.items || [])[0];
             if (!item || item.read) return;
-            const n = new Notification({ title: T().newNotice, body: [item.text, item.projectTitle].filter(Boolean).join(' · ').slice(0, 200), icon: icon() });
+            const n = keepNote(new Notification({ title: T().newNotice, body: [item.text, item.projectTitle].filter(Boolean).join(' · ').slice(0, 200), icon: icon() }));
             n.on('click', () => { ctx.show(); send('open', { screen: 'notices' }); });
             n.show();
         } catch (_) { /* the window shows it anyway */ }
@@ -114,6 +125,8 @@ function createAlerts(ctx) {
     function setUnread(n, again = false) {
         const before = shownUnread;
         unread = n;
+        // what a new message is counted from (0 at sign-out: the next account's first message is told)
+        lastUnread = n;
         send('unread', { total: n });
         if (!ctx.win || ctx.win.isDestroyed()) return;
         if (n === before && !again) return;

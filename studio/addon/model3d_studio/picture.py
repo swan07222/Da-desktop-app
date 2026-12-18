@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import time
+import traceback
 
 import blf
 import bpy
@@ -146,7 +147,7 @@ def rig_of(root):
 def person():
     """(root object, its armature) of the person being worked on"""
     m = model.now
-    card = m.cards[m.card] if m.showing_cards and m.cards else None
+    card = m.open_card if m.showing_cards else None
     name = card.who if card and card.who else m.people[min(m.asked, len(m.people) - 1)].object if m.people else None
     root = bpy.data.objects.get(name) if name else None
     return root, rig_of(root)
@@ -254,8 +255,8 @@ class M3DS_GT_handle(bpy.types.Gizmo):
 class PoseDrag(pose_tools.Drag):
     def done(self):
         from . import work
-        if max(abs(x - y) for k, v in pose_tools.values(self.rig).items() for x, y in zip(v, self.before[k])) < 1e-6:
-            return
+        if max((abs(x - y) for k, v in pose_tools.values(self.rig).items() for x, y in zip(v, self.before.get(k, v))), default=0) < 1e-6:
+            return                       # not moved (or nothing to compare): no step for Ctrl+Z
         frame = bpy.context.scene.frame_current
         from . import editing, guard
         if guard.conflict(frame,frame) or not editing.keep_pins(self.rig,self.before):
@@ -374,6 +375,7 @@ class AxisDrag:
         self.snap = [[(k.co.x, k.co.y, k.handle_left.x, k.handle_left.y, k.handle_right.x, k.handle_right.y) for k in c.keyframe_points] for c in self.keyed]
         self.base = o.location[self.index]
         self.added = []
+        self.shown_at = 0.0             # when the frame was last worked out again (at most 30 times a second while dragging)
 
     def _along(self, xy):
         eye, way = region_2d_to_origin_3d(self.region, self.view, xy), region_2d_to_vector_3d(self.region, self.view, xy)
@@ -410,8 +412,17 @@ class AxisDrag:
                     c.keyframe_points.insert(self.frame, here + metres, options={'FAST'})
                     self.added.append(c)
                 c.update()
-        scene = bpy.context.scene
-        scene.frame_set(scene.frame_current)          # a moved path shows at once
+        self._show(force=metres == 0.0)
+
+    def _show(self, force=False):
+        """A moved path shows at once; a thing without keys has moved already. Worked out again at most 30 times a second while the
+        mouse moves, and always when the drag ends"""
+        if not self.keyed:
+            return
+        if force or time.monotonic() - self.shown_at > 1 / 30:
+            self.shown_at = time.monotonic()
+            scene = bpy.context.scene
+            scene.frame_set(scene.frame_current)
 
     def move(self, xy, fine=False):
         by = self._along(xy) - self.grip
@@ -426,6 +437,7 @@ class AxisDrag:
 
     def done(self):
         from . import guard, work
+        self._show(force=True)                        # the last move may not be shown yet
         if not (self.moved and self.by):
             return
         # keys that moved: never on a protected pose, and (Near frames) never across a cut
@@ -630,10 +642,27 @@ def _on_frame(frame, p):
     return Vector((x0 + (x1 - x0) * p.x, y0 + (y1 - y0) * p.y))
 
 
+_changes = [0]          # depsgraph updates seen: what is drawn from the scene is worked out again only after one
+_gap_seen = [None, None]
+
+
+@bpy.app.handlers.persistent
+def _changed(*_):
+    _changes[0] += 1
+
+
 def _gap(context):
-    """(height in metres, point on the body, point on the floor) when the open card is about the floor and this is one of its frames"""
+    """(height in metres, point on the body, point on the floor) when the open card is about the floor and this is one of its frames.
+    Measured once per frame and change of the scene: the handles and the drawing of the view both ask on every redraw"""
     m = model.now
-    card = m.cards[m.card] if m.showing_cards and m.cards and m.progress is None and not m.preview else None
+    card = m.open_card if m.showing_cards and m.progress is None and not m.preview else None
+    key = (_changes[0], context.scene.frame_current, id(card), m.asked, len(m.people))
+    if _gap_seen[0] != key:
+        _gap_seen[:] = [key, _measure_gap(context, card)]
+    return _gap_seen[1]
+
+
+def _measure_gap(context, card):
     root, rig = person()
     if not (card and rig and card.id in ('contact', 'floating') and context.scene.frame_current in card.frames):
         return None
@@ -651,7 +680,7 @@ def _draw_lines(region, view):
         return
     for i, (p, q) in enumerate(held['lines']):
         a, b = _on_frame(frame, p), _on_frame(frame, q)
-        _line([a, b], (1,.15,.15,1) if i == getattr(model.now,'invalid_line',None) else (.95, .7, .25, 1) if i < 2 else (.45, .8, 1, 1), look.px(3))
+        _line([a, b], (1,.15,.15,1) if i == model.now.invalid_line else (.95, .7, .25, 1) if i < 2 else (.45, .8, 1, 1), look.px(3))
         _tag(a.lerp(b, .5), t('line_deep' if i < 2 else 'line_side'))
     for p, key in zip(held['dots'], ('dot_feet', 'dot_head')):
         _tag(_on_frame(frame, p) + Vector((look.px(16), -look.px(8))), t(key))
@@ -666,12 +695,12 @@ def sample_neighbors():
     from . import flow
     m, wm = model.now, bpy.context.window_manager
     root, rig = person()
-    if not pose_tools.is_standard(rig) or not wm.windows or wm.windows[0].screen.is_animation_playing:
+    if not pose_tools.is_standard(rig) or look.main_window() is None or look.main_window().screen.is_animation_playing:
         return
     scene = bpy.context.scene
     now, part = scene.frame_current, wm.studio_handle
     key = root.name, now, part
-    if getattr(m, 'neighbors', None) and m.neighbors[0] == key:
+    if m.neighbors and m.neighbors[0] == key:
         return
     names = {ik: (upper, lower) for upper, lower, ik in pose_tools.CHAINS}
     names.update(head=('头',), master=('躯干', '骨盆'), pelvis=('骨盆',))
@@ -700,7 +729,7 @@ def _draw_ghosts(region, view):
     root, rig = person()
     if not pose_tools.is_standard(rig):
         return
-    sampled = getattr(model.now, 'neighbors', None)
+    sampled = model.now.neighbors
     key = root.name, bpy.context.scene.frame_current, bpy.context.window_manager.studio_handle
     if sampled and sampled[0] == key and any(sampled[1]):
         for pieces, color in zip(sampled[1], ((1, .75, .35), (.4, .9, .75))):
@@ -713,11 +742,10 @@ def _draw_ghosts(region, view):
                     _fill(hull, (*color, .16))
                     _line(hull, (*color, .85), look.px(1.5), closed=True)
         return
-    now, frames = bpy.context.scene.frame_current, pose_tools.pose_frames(rig)
-    for f, colour, dashed in ((max((f for f in frames if f < now), default=None), (1, .75, .35, .9), True), (min((f for f in frames if f > now), default=None), (.4, .9, .75, .9), False)):
+    for colour, dashed, sticks in _ghost_sticks(rig, key):
         handle = bpy.context.window_manager.studio_handle
         indices = {ik: [3+i*2, 4+i*2] for i,(_,_,ik) in enumerate(pose_tools.CHAINS)}
-        for index,(p,q) in enumerate(pose_tools.sticks(rig,f) if f is not None else ()):
+        for index,(p,q) in enumerate(sticks):
             if handle in indices and index not in indices[handle]:
                 continue
             a, b = location_3d_to_region_2d(region, view, p), location_3d_to_region_2d(region, view, q)
@@ -725,6 +753,22 @@ def _draw_ghosts(region, view):
                 n = max(1, round((a - b).length / look.px(12))) if dashed else 1
                 for k in range(n):
                     _line([a.lerp(b, k / n), a.lerp(b, (k + (.55 if dashed else 1)) / n)], colour, look.px(2.5))
+
+
+_ghosts = [None, ()]
+
+
+def _ghost_sticks(rig, key):
+    """The sticks of the saved poses before and after this frame: worked out once per frame and change of the scene, not on every redraw"""
+    key = (key, rig.name, _changes[0])
+    if _ghosts[0] != key:
+        now, frames = bpy.context.scene.frame_current, pose_tools.pose_frames(rig)
+        out = []
+        for f, colour, dashed in ((max((f for f in frames if f < now), default=None), (1, .75, .35, .9), True),
+                                  (min((f for f in frames if f > now), default=None), (.4, .9, .75, .9), False)):
+            out.append((colour, dashed, list(pose_tools.sticks(rig, f)) if f is not None else []))
+        _ghosts[:] = [key, out]
+    return _ghosts[1]
 
 
 CAMERA_COLOUR = (*look.ACCENT, 1)
@@ -784,7 +828,7 @@ def _draw_camera(region, view):
 
 def _draw_tools(region,view,m,wm):
     frame = camera_frame(region,view) if view.view_perspective=='CAMERA' else None
-    if frame and getattr(m,'wipe',False) and bpy.context.scene.frame_current==m.wipe_frame and m.wipe_image:
+    if frame and m.wipe and bpy.context.scene.frame_current==m.wipe_frame and m.wipe_image:
         (x,y),(u,v) = frame
         ratio = wm.studio_wipe
         d = x+(u-x)*ratio
@@ -794,13 +838,13 @@ def _draw_tools(region,view,m,wm):
         batch_for_shader(shader,'TRI_FAN',{'pos':[(x,y),(d,y),(d,v),(x,v)],'texCoord':[(0,0),(ratio,0),(ratio,1),(0,1)]}).draw(shader)
         _line([(d,y),(d,v)],(.95,.95,1,1),2)
     if frame and m.drawer=='framing' and wm.m3ds_advanced:      # the points are drawn while their drawer is on screen
-        for p,q in getattr(m,'landmarks',[]):
+        for p,q in m.landmarks:
             a = location_3d_to_region_2d(region,view,Vector(p))
             b = _on_frame(frame,Vector(q))
             if a is not None:
                 _line([a,b],(1,.65,.2,1),2)
                 _line(_circle(*b,6),(.2,.95,1,1),2,True)
-    trail = getattr(m,'trail',[])
+    trail = m.trail
     if trail and not m.preview:
         points = [location_3d_to_region_2d(region,view,p) for _,p,_ in trail]
         for i,(p,q) in enumerate(zip(points,points[1:])):
@@ -810,14 +854,14 @@ def _draw_tools(region,view,m,wm):
             if p:
                 _tag(p,str(row[0]))
     if m.placing=='thing':
-        o = bpy.data.objects.get(getattr(m,'footprint',''))
+        o = bpy.data.objects.get(m.footprint)
         if o:
             lo,hi = scene_tools.box_of(o)
             pts = [location_3d_to_region_2d(region,view,o.matrix_world @ Vector((x,y,lo.z)))
                    for x,y in [(lo.x,lo.y),(hi.x,lo.y),(hi.x,hi.y),(lo.x,hi.y)]]
             if all(pts):
                 _line(pts,(.35,1,.7,1),2,True)
-                _tag(pts[0],getattr(m,'placing_on',''))
+                _tag(pts[0],m.placing_on)
 
 
 # ---------- Keys, buttons and cards over the picture ----------
@@ -863,7 +907,7 @@ def back_to_camera():
         wm.m3ds_view = 'camera'                      # its update goes through the camera
     else:
         ui.through_camera(True)                      # the tab says "camera" already but the view was turned by hand
-    for area in wm.windows[0].screen.areas:
+    for area in look.main_window().screen.areas if look.main_window() else ():
         area.tag_redraw()
 
 
@@ -992,7 +1036,7 @@ def listed():
     inside = ui.related(m.cards)
     folded = {j for js in inside.values() for j in js}
     part = {s: [i for i, c in enumerate(m.cards) if i not in folded and cards.section(c) == s] for s in cards.SECTIONS}
-    opened = bool(getattr(m, 'show_others', False)) or (not m.quick and (m.result or {}).get('outcome') == 'unfinished')
+    opened = bool(m.show_others) or (not m.quick and (m.result or {}).get('outcome') == 'unfinished')
     return part['fix'] + part['look'] + (part['other'] if opened else [])
 
 
@@ -1019,7 +1063,7 @@ class M3DS_OT_problem(_Told, bpy.types.Operator):
 def _range():
     """The frames to play again and again: the red stretch the playhead is in (else the open card's first one), at least 12 frames; the whole shot without a card"""
     m, scene = model.now, bpy.context.scene
-    card = m.cards[m.card] if m.showing_cards and 0 <= m.card < len(m.cards) and not m.preview else None
+    card = m.open_card if m.showing_cards and not m.preview else None
     runs = runs_of(card.frames) if card else []
     if not runs:
         return scene.frame_start, scene.frame_end
@@ -1042,7 +1086,7 @@ def toggle_loop(slow):
         return
     m, scene = model.now, bpy.context.scene
     wm = bpy.context.window_manager
-    if wm.windows and wm.windows[0].screen.is_animation_playing:
+    if look.main_window() is not None and look.main_window().screen.is_animation_playing:
         bpy.ops.screen.animation_cancel(restore_frame=False)
     a, b = _range()
     _loop = {'a': a, 'b': b, 'pos': 0.0, 't': time.monotonic(), 'fps': scene.render.fps / scene.render.fps_base, 'slow': slow, 'start': scene.frame_current,
@@ -1072,7 +1116,7 @@ def _loop_tick():
     if now is None:
         return None
     m, scene, wm = model.now, bpy.context.scene, bpy.context.window_manager
-    playing = bool(wm.windows) and wm.windows[0].screen.is_animation_playing
+    playing = look.main_window() is not None and look.main_window().screen.is_animation_playing
     if (scene.frame_current != now['frame'] or playing or m.holding or m.progress is not None or not look.is_simple()
             or now['here'] != (m.card if m.showing_cards else None, m.step)):
         stop_loop(False)
@@ -1224,11 +1268,33 @@ def _make_marks(card):
 
 def _open_card():
     m = model.now
-    return m.cards[m.card] if m.showing_cards and m.cards and 0 <= m.card < len(m.cards) and not m.preview else None
+    return m.open_card if m.showing_cards and not m.preview else None
+
+
+_errors = set()         # the errors of the drawing and the watch already printed: each once, not on every redraw
+
+
+def _once(where):
+    text = traceback.format_exc()
+    if (where, text) not in _errors:
+        if len(_errors) > 50:
+            _errors.clear()
+        _errors.add((where, text))
+        print(f'Studio ({where}):')
+        print(text, end='')
 
 
 def _watch():
-    """Every half second: when another card is opened, show its frames in the timeline and work out its lines; and look at the size of the scene"""
+    """Every half second: when another card is opened, show its frames in the timeline and work out its lines; and look at the size
+    of the scene. It must never raise: Blender would drop the timer for the rest of the session"""
+    try:
+        return _watch_once()
+    except Exception:                       # noqa: BLE001 - printed once; the timer goes on
+        _once('watch')
+        return .5
+
+
+def _watch_once():
     global _seen, _marks, _heavy, _beat, _loop
     if not look.is_simple() or look.building():
         _seen = None
@@ -1543,10 +1609,10 @@ def _draw_time():
     for kind, values in kinds.items():
         shape, colour = SIGNS[kind]
         _tris([p for f in values for p in _sign(shape, at(f), region.height * .13, look.px(5))], colour)
-    card = m.cards[m.card] if not m.preview and m.step >= 3 and m.cards and 0 <= m.card < len(m.cards) else None
+    card = m.open_card if not m.preview and m.step >= 3 else None
     frames = m.preview.facts.get('frames', []) if m.preview else card.frames if card else []
     if m.progress is not None or not frames:
-        return gpu.state.blend_set('NONE')
+        return
     title = pick(card.title) if card else ''
     shape, colour = SIGNS[kind_of(card)] if card else SIGNS['other']
     ly, last = region.height * .52, 0
@@ -1587,12 +1653,28 @@ def _keys():
             _keymaps.append((keymap, keymap.keymap_items.new('m3ds.range', 'LEFTMOUSE', 'PRESS')))
 
 
+def _safe(draw):
+    """A draw callback that never leaves the blend state set (the rest of Blender's drawing would be see-through) and prints an
+    error once, not on every redraw"""
+    def safe():
+        try:
+            draw()
+        except Exception:                   # noqa: BLE001 - one wrong drawing must not stop the others
+            _once(draw.__name__)
+        finally:
+            gpu.state.blend_set('NONE')
+    safe.__name__ = draw.__name__
+    return safe
+
+
 def register():
     for c in classes:
         bpy.utils.register_class(c)
     for space, draw in ((bpy.types.SpaceView3D, _draw_view), (bpy.types.SpaceDopeSheetEditor, _draw_time), (bpy.types.SpaceImageEditor, _draw_video_side), (bpy.types.SpaceProperties, _draw_now)):
-        _handlers.append((space, space.draw_handler_add(draw, (), 'WINDOW', 'POST_PIXEL')))
+        _handlers.append((space, space.draw_handler_add(_safe(draw), (), 'WINDOW', 'POST_PIXEL')))
     _keys()
+    if _changed not in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.append(_changed)
     bpy.app.timers.register(_watch, first_interval=1, persistent=True)
 
 
@@ -1602,6 +1684,8 @@ def unregister():
         if bpy.app.timers.is_registered(timer):
             bpy.app.timers.unregister(timer)
     _loop = None
+    if _changed in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.remove(_changed)
     while _keymaps:
         keymap, item = _keymaps.pop()
         keymap.keymap_items.remove(item)

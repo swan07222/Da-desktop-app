@@ -18,8 +18,10 @@ export function Menu({ label, icon, items, primary = false, align = 'left', titl
             </button>
             {open && (
                 <div className={cx('dk-menu-list', align === 'right' && 'is-right')} role="menu">
-                    {items.map((it) => (
-                        <button key={it.label} type="button" role="menuitem" className="dk-menu-item" disabled={it.disabled}
+                    {/* by place: two items may share a label (and the list does not reorder while open) */}
+                    {items.map((it, i) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list while the menu is open
+                        <button key={i} type="button" role="menuitem" className="dk-menu-item" disabled={it.disabled}
                             onClick={() => { setOpen(false); it.onClick(); }}>
                             {it.icon && <Ic name={it.icon} />}{it.label}
                         </button>

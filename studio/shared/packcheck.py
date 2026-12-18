@@ -26,6 +26,11 @@ REBUILD_SCRIPT = 'model_3d/reconstruction/reconstruct.py'
 NAME_RE = re.compile(r'[a-z0-9]+(?:_[a-z0-9]+)*-\d+')
 WINDOWS = os.name == 'nt'
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+# A program that writes nothing to its log and makes no files for this long is taken as hung and ended (seconds)
+QUIET = 30 * 60
+LOOK_EVERY = 5                       # seconds between looks at the log's and the output's size
+# The packer and the checker never take longer than this: a base, and some seconds per frame of the shot
+CEILING, PER_FRAME = 60 * 60, 30
 
 
 class Stop(Exception):
@@ -116,15 +121,36 @@ def _end_tree(proc):
         proc.wait(timeout=20)
 
 
-def run(tools, args, log, watch=None):
-    """Run a command to its end with its output in log: (exit code, output). Cancel ends its whole process tree"""
+def _grown(log, grows):
+    """How much the program has written so far: its log and the files in the folders it makes"""
+    total = 0
+    for path in (log, *grows):
+        with contextlib.suppress(OSError):
+            path = Path(path)
+            if path.is_dir():
+                total += sum(p.stat().st_size for p in path.rglob('*') if p.is_file())
+            elif path.exists():
+                total += path.stat().st_size
+    return total
+
+
+def run(tools, args, log, watch=None, *, out=None, quiet=QUIET, ceiling=None, grows=()):
+    """Run a command to its end with its output in log: (exit code, output). Cancel ends its whole process tree.
+    out: a file for the program's standard output alone (its messages, stderr, still go to log), for programs whose answer is on stdout.
+    quiet: seconds without any growth of the log, out or the grows folders after which the program counts as hung; ceiling: seconds
+    it may take at most. Either one ends the process tree and raises Stop"""
     env = {**(tools.env or os.environ), 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
     log.parent.mkdir(parents=True, exist_ok=True)
     how = {'creationflags': NO_WINDOW} if WINDOWS else {'start_new_session': True}
-    with log.open('wb') as stream:
+    with contextlib.ExitStack() as files:
+        stream = files.enter_context(log.open('wb'))
+        answer = files.enter_context(Path(out).open('wb')) if out else None
         # stdin closed: Blender and ffmpeg would otherwise eat the start of the next answer typed
-        proc = subprocess.Popen([str(a) for a in args], stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, env=env, **how)
+        proc = subprocess.Popen([str(a) for a in args], stdin=subprocess.DEVNULL, stdout=answer or stream,
+                                stderr=stream if answer else subprocess.STDOUT, env=env, **how)
         job = _Job(proc) if WINDOWS else None
+        began = last = time.monotonic()
+        seen, look = None, began
         try:
             while True:
                 try:
@@ -135,6 +161,20 @@ def run(tools, args, log, watch=None):
                         raise Cancelled from None
                     if watch:
                         watch()
+                    now = time.monotonic()
+                    if ceiling and now - began > ceiling:
+                        raise Stop(f'这一步用的时间太长（超过 {ceiling // 60:.0f} 分钟），已经停止。请再试一次；仍然这样，请在“帮助”里生成求助文件。',
+                                   f'This step took too long (over {ceiling // 60:.0f} minutes) and was stopped. Try again; if it happens again, make a help file under Help.',
+                                   f'{args}') from None
+                    if quiet and now >= look:
+                        look = now + LOOK_EVERY
+                        size = _grown(log, (*grows, *([out] if out else [])))
+                        if size != seen:
+                            seen, last = size, now
+                        elif now - last > quiet:
+                            raise Stop(f'这一步已经 {quiet // 60:.0f} 分钟没有任何进展，已经停止。请再试一次；仍然这样，请在“帮助”里生成求助文件。',
+                                       f'This step made no progress for {quiet // 60:.0f} minutes and was stopped. Try again; if it happens again, make a help file under Help.',
+                                       f'{args}') from None
         finally:
             # Close our kill-on-close job first. taskkill may not be available on
             # restricted desktops, and waiting for it used to delay Cancel by 20s.
@@ -162,7 +202,7 @@ def pack(tools, work, name, out, options=None, frames=0):
         tools.tell('render' if done else 'pack', done, frames)
 
     tools.tell('pack')
-    code, said = run(tools, args, out.parent / f'{out.name}.log', watch)
+    code, said = run(tools, args, out.parent / f'{out.name}.log', watch, grows=(out,), ceiling=CEILING + PER_FRAME * max(0, frames))
     result = {}
     for line in reversed(said.splitlines()):
         if line.startswith('{'):
@@ -194,7 +234,10 @@ def rewrite(source, target, links=None):
                 if name == META and links:
                     data = json.loads(old.read(item).decode('utf-8-sig'))
                     data['actor_links'] = links
-                    new.writestr(name, json.dumps(data, ensure_ascii=False, indent=2))
+                    # the entry keeps the time of the one it replaces: the same package and names give the same bytes
+                    info = zipfile.ZipInfo(name, item.date_time)
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    new.writestr(info, json.dumps(data, ensure_ascii=False, indent=2))
                     continue
                 info = zipfile.ZipInfo(name, item.date_time)
                 info.compress_type = zipfile.ZIP_DEFLATED  # a ZipInfo does not take the archive's own setting
@@ -212,7 +255,11 @@ def rebuild_hash(made):
     """SHA-256 of the rebuild script in a package the pack skill made a moment ago. Never call it on a package from elsewhere:
     the hash is what allows the checker to run that script."""
     with zipfile.ZipFile(made) as archive:
-        name = next(n for n in archive.namelist() if n == REBUILD_SCRIPT or n.endswith('/' + REBUILD_SCRIPT))
+        name = next((n for n in archive.namelist() if n == REBUILD_SCRIPT or n.endswith('/' + REBUILD_SCRIPT)), None)
+        if name is None:
+            raise Stop('打包结果里没有重建脚本，无法检查。请再检查一次；仍然这样，请在“帮助”里生成求助文件。',
+                       'The package has no rebuild script, so it cannot be checked. Check again; if it happens again, make a help file under Help.',
+                       f'{REBUILD_SCRIPT} not in {Path(made).name}')
         return hashlib.sha256(archive.read(name)).hexdigest()
 
 
@@ -257,14 +304,14 @@ class Answer:
         return Path(path) if path else None
 
 
-def check(tools, package, out, script_sha256=None):
+def check(tools, package, out, script_sha256=None, frames=0):
     """Run the QC skill on a package"""
     args = [tools.python, tools.script('white-model-script-qc', 'run_qc.py'), package, '--mode', 'machine', '--native', '--out', out,
             *tools.options('blender', 'ffmpeg', 'ffprobe')]
     if script_sha256:
         args += ['--approved-script-sha256', script_sha256]
     tools.tell('check')
-    code, said = run(tools, args, out.parent / f'{out.name}.log')
+    code, said = run(tools, args, out.parent / f'{out.name}.log', grows=(out,), ceiling=CEILING + PER_FRAME * max(0, frames))
     try:
         items = json.loads((out / 'summary.json').read_text(encoding='utf-8'))['items']
         if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
@@ -291,12 +338,12 @@ def pack_and_check(tools, work, name, temp, *, options=None, links=None, ask=Non
     made = pack(tools, work, name, temp / 'pack', options, frames)
     approved = rebuild_hash(made)
     package = rewrite(made, temp / f'{name}.zip', links)
-    answer = check(tools, package, temp / 'check-1', approved)
+    answer = check(tools, package, temp / 'check-1', approved, frames)
     if answer.needs_names and ask:
         links = ask(answer.characters)
         if links:
             package = rewrite(package, temp / 'named' / f'{name}.zip', links)
-            answer = check(tools, package, temp / 'check-2', approved)
+            answer = check(tools, package, temp / 'check-2', approved, frames)
     return package, answer
 
 
@@ -308,8 +355,9 @@ def deliver(package, answer, target):
 
 
 def new_folder(parent):
-    """A fresh work folder with a short name: the tools add about 110 characters to it and Windows stops at 260"""
-    stamp = f'{datetime.datetime.now():%m%d%H%M%S}'
+    """A fresh work folder with a short name: the tools add about 110 characters to it and Windows stops at 260. The name begins with
+    the year (two digits: within selftest.LONGEST_ROOT's budget), so names sort by time across New Year"""
+    stamp = f'{datetime.datetime.now():%y%m%d%H%M%S}'
     for n in range(100):
         folder = Path(parent) / f'{stamp}{n or ""}'
         with contextlib.suppress(FileExistsError):

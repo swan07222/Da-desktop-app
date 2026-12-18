@@ -1,12 +1,14 @@
 """Start-up test: is this portable folder whole, and can it work on this PC? Every failure says what to do."""
 from __future__ import annotations
 
+import contextlib
 import re
 import shutil
 import subprocess
 import uuid
 
-from .jobs import sha256
+from . import fsutil
+from .jobs import read_json, sha256
 from .packcheck import NO_WINDOW
 
 NEED_FREE = 5 * 1024 ** 3
@@ -14,6 +16,7 @@ NEED_FREE = 5 * 1024 ** 3
 LONGEST_ROOT = 100
 
 COPY_AGAIN = ('请重新复制整个工具文件夹。', 'Copy the whole tool folder again.')
+CHECKED = 'files-checked.json'      # in app/settings: {tool, files: {rel: [size, time written, sha256]}} of the files hashed before
 
 
 def _run(bundle, args, timeout=90):
@@ -24,10 +27,35 @@ def _run(bundle, args, timeout=90):
         return -1, str(exc)
 
 
-def files(bundle, _):
+def files(bundle, _, full=False):
+    """Every file version.json lists is there with its size; those it gives a hash for have it. A file hashed at an earlier start and
+    not written since (same size and time) is not read again, so a start from a USB stick stays quick. full: read them all (Repair)"""
     version = bundle.version
-    bad = [rel for rel, want in version['sha256'].items() if not (bundle.app / rel).is_file() or sha256(bundle.app / rel) != want]
-    bad += [rel for rel, size in version['sizes'].items() if not (bundle.app / rel).is_file() or (bundle.app / rel).stat().st_size != size]
+    bad = [rel for rel, size in version['sizes'].items() if not (bundle.app / rel).is_file() or (bundle.app / rel).stat().st_size != size]
+    cache_file = bundle.settings / CHECKED
+    cache = read_json(cache_file, {}) if not full else {}
+    known = cache.get('files') if cache.get('tool') == version.get('tool') and isinstance(cache.get('files'), dict) else {}
+    fresh = {}
+    for rel, want in version['sha256'].items():
+        path = bundle.app / rel
+        try:
+            info = path.stat()
+        except OSError:
+            bad.append(rel)
+            continue
+        key = [info.st_size, info.st_mtime_ns]
+        seen = known.get(rel)
+        if isinstance(seen, list) and len(seen) == 3 and seen[:2] == key and seen[2] == want:
+            fresh[rel] = seen
+            continue
+        got = sha256(path)
+        if got != want:
+            bad.append(rel)
+        else:
+            fresh[rel] = [*key, got]
+    if fresh != known:
+        with contextlib.suppress(OSError):
+            fsutil.write_json(cache_file, {'tool': version.get('tool'), 'files': fresh}, indent=None, sync=False)
     if bad:
         return f'{len(bad)} 个工具文件缺失或损坏。', f'{len(bad)} tool file(s) are missing or damaged.', COPY_AGAIN, '\n'.join(bad[:50])
     return None
@@ -98,14 +126,14 @@ def render(bundle, temp):
 CHECKS = {'files': files, 'path': path, 'write': write, 'space': space, 'python': python, 'ffmpeg': ffmpeg, 'blender': blender, 'render': render}
 
 
-def run(bundle, only=None):
-    """[{id, ok, zh, en, do_zh, do_en, details}], one per test"""
+def run(bundle, only=None, full=False):
+    """[{id, ok, zh, en, do_zh, do_en, details}], one per test. full: hash every tool file again, also those hashed at an earlier start"""
     out = []
     for name, test in CHECKS.items():
         if only and name not in only:
             continue
         try:
-            bad = test(bundle, bundle.temp)
+            bad = files(bundle, bundle.temp, full) if test is files else test(bundle, bundle.temp)
         except Exception as exc:  # a damaged folder may break a test itself: that is a failure too, never a pass
             bad = ('工具文件夹不完整。', 'The tool folder is not complete.', COPY_AGAIN, f'{type(exc).__name__}: {exc}')
         if bad:

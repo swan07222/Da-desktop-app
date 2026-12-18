@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useShared } from '../lib/hooks';
+import { cssUrl } from '../lib/path';
 import { wasQuiet } from '../../app/router';
 import type { Person } from '../lib/types';
 import { toast } from './overlay';
@@ -16,8 +17,8 @@ export function IconButton({ label, icon = 'x', className, ...rest }: { label: s
 }
 
 export function Avatar({ person, className = 'acct-av' }: { person: Pick<Person, 'initials' | 'photo'> | null; className?: string }) {
-    const photo = person?.photo;
-    return <span className={cx(className, photo && 'has-img')} aria-hidden="true" style={photo ? { backgroundImage: `url('${photo}')` } : undefined}>{photo ? '' : person?.initials ?? '?'}</span>;
+    const photo = cssUrl(person?.photo);
+    return <span className={cx(className, photo && 'has-img')} aria-hidden="true" style={photo ? { backgroundImage: photo } : undefined}>{photo ? '' : person?.initials ?? '?'}</span>;
 }
 
 /** The note after an action becomes a toast (once per page), the error stays where the person is looking. */

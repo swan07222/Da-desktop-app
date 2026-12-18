@@ -5,14 +5,17 @@ import contextlib
 import csv
 import datetime
 import hashlib
+import io
 import json
 import os
 import threading
 import time
 import uuid
 
-from . import jobs
+from . import fsutil, jobs
 from .packcheck import Stop
+
+ARCHIVE_KEPT = 2                     # archived ZIPs of a shot kept besides the one its last check made: the newest ones
 
 
 def installation(bundle):
@@ -123,7 +126,7 @@ def archive(bundle, job, restore=False):
     if active.is_file():
         folder.mkdir(exist_ok=True, parents=True)
         held = folder / f'{uuid.uuid4().hex}{UNNAMED}'
-        active.replace(held)                        # out of finished at once; reading it for its name can take a while
+        fsutil.replace(active, held)                # out of finished at once; reading it for its name can take a while
         threading.Thread(target=_name_all, args=(folder,), daemon=True).start()
 
 
@@ -137,7 +140,7 @@ def _name_all(folder):
     with _naming:
         for held in folder.glob('*' + UNNAMED):
             with contextlib.suppress(OSError):
-                held.replace(folder / (jobs.sha256(held) + '.zip'))
+                fsutil.replace(held, folder / (jobs.sha256(held) + '.zip'))
 
 
 def reconcile(bundle, job):
@@ -153,8 +156,8 @@ def publish(job, staged, target, record):
     if target.exists():
         folder = job.work_dir / 'archive'
         folder.mkdir(exist_ok=True)
-        target.replace(folder / (jobs.sha256(target) + '.zip'))
-    staged.replace(target)
+        fsutil.replace(target, folder / (jobs.sha256(target) + '.zip'))
+    fsutil.replace(staged, target)
     job.save_state(last=record, uploaded=None)
     pending.unlink(missing_ok=True)
 
@@ -172,8 +175,27 @@ def recover_delivery(job, finished):
     pending.unlink(missing_ok=True)
 
 
+def prune_archive(job, kept=ARCHIVE_KEPT):
+    """Archived ZIPs (work/archive/<sha256>.zip) grow with every check that is made again: keep the one the shot's last check made
+    (it may be put back into finished) and the newest few, delete the others. ZIPs still waiting for their name are left alone"""
+    folder = job.work_dir / 'archive'
+    if not jobs.inside(job.folder, folder):
+        return
+    current = (job.state.get('last') or {}).get('zip_sha256')
+    found = []
+    for p in folder.glob('*.zip'):
+        with contextlib.suppress(OSError):
+            if p.is_file() and not jobs.is_link(p) and jobs.SHA_RE.fullmatch(p.stem):
+                found.append((p.stat().st_mtime_ns, p))
+    others = [p for _, p in sorted(found, reverse=True) if p.stem != current]
+    for p in others[kept:]:
+        with contextlib.suppress(OSError):
+            p.unlink()
+
+
 def prune(job, limit=100 * 1024**2, days=30):
-    """Prune generated diagnostics only. Never touch scenes, snapshots or archives."""
+    """Prune generated diagnostics, and archived ZIPs beyond the newest few (prune_archive). Never touch scenes or snapshots."""
+    prune_archive(job)
     root = job.work_dir / 'checks'
     latest = (job.state.get('last') or {}).get('check')
     size = 0
@@ -192,19 +214,15 @@ def handoff(bundle, shots):
     folder = bundle.root / 'handoff'
     folder.mkdir(exist_ok=True)
     file = folder / 'verified.csv'
-    tmp = file.with_suffix('.' + uuid.uuid4().hex)
-    try:
-        with tmp.open('w', encoding='utf-8-sig', newline='') as f:
-            out = csv.writer(f)
-            out.writerow(('package', 'repair', 'revision', 'zip', 'bytes', 'sha256', 'verified_at', 'manual_upload_mark'))
-            for j in shots:
-                state = j.state
-                last = state.get('last') or {}
-                if not state.get('running') and finished_zip(bundle, j, verify=True) and last == j.state.get('last'):
-                    out.writerow((j.package, int(j.fix), revision(last['stamp']), last['zip'], last['zip_bytes'],
-                                  last['zip_sha256'], datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
-                                  (state.get('uploaded') or {}).get('at', '')))
-        tmp.replace(file)
-    finally:
-        tmp.unlink(missing_ok=True)
+    text = io.StringIO(newline='')
+    out = csv.writer(text)
+    out.writerow(('package', 'repair', 'revision', 'zip', 'bytes', 'sha256', 'verified_at', 'manual_upload_mark'))
+    for j in shots:
+        state = j.state
+        last = state.get('last') or {}
+        if not state.get('running') and finished_zip(bundle, j, verify=True) and last == j.state.get('last'):
+            out.writerow((j.package, int(j.fix), revision(last['stamp']), last['zip'], last['zip_bytes'],
+                          last['zip_sha256'], datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
+                          (state.get('uploaded') or {}).get('at', '')))
+    fsutil.atomic_write(file, text.getvalue(), encoding='utf-8-sig')
     return file

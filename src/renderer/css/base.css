@@ -490,7 +490,7 @@ html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap
     .m3d-modal, .m3d-modal.is-wide { width: 100vw; max-height: 100dvh; height: 100dvh; border: 0; border-radius: 0; }
 }
 .policy-modal .wk-policy { max-width: none; }
-.policy-modal .wk-policy-lead { margin-top: 0 !important; }
+.policy-modal .wk-policy-lead { margin-top: 0; }
 .policy-modal-note { margin: 0; color: var(--c-muted); }
 .policy-modal-foot { margin: 16px 0 0; font-size: var(--fs-sm); }
 .rm-modal { width: min(1200px, calc(100vw - 32px)); max-width: none; max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-surface); color: var(--c-text); overflow: hidden; }
@@ -670,21 +670,6 @@ html.sb-moving body:has(.sb) { transition: padding-left .18s ease; }
 .ic-calendar { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='1.5'/%3E%3Cpath d='M3.5 9.5h17M8 3v4M16 3v4M7.5 13h2M11 13h2M14.5 13h2M7.5 16.5h2M11 16.5h2'/%3E%3C/svg%3E"); }
 
 
-/* Bottom-right chat dock (like LinkedIn): a small button normally; when open, a chat panel fixed at bottom right */
-/* Chat window in the bottom-right corner: one column (list, then a conversation), opened from the top bar's Chat button */
-.cd-panel { position: fixed; right: 16px; bottom: 16px; z-index: 81; display: none; flex-direction: column; width: min(360px, calc(100vw - 32px)); height: min(520px, calc(100vh - 96px)); border: 1px solid var(--c-ink); border-radius: var(--r-lg); background: var(--c-surface, #fff); box-shadow: none; overflow: hidden; }
-.cd-panel.is-open { display: flex; }
-.cd-head { display: flex; flex: none; align-items: center; gap: 4px; height: 40px; padding: 0 4px 0 14px; border-bottom: 1px solid var(--c-line); }
-.cd-title { flex: 1; font-size: 14px; }
-.cd-full { padding: 4px 8px; border-radius: var(--r); color: var(--c-text-2); font-size: var(--fs-xs); font-weight: 600; text-decoration: none; white-space: nowrap; }
-.cd-full:hover { background: var(--c-hover); color: var(--c-text); text-decoration: none; }
-.cd-x { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: var(--r); background: none; color: var(--c-text-2, #555); font: inherit; font-size: 22px; line-height: 1; text-decoration: none; cursor: pointer; }
-.cd-x:hover { background: var(--c-hover, #f4f4f2); color: var(--c-text); }
-.cd-frame { flex: 1; width: 100%; border: 0; }
-@media (max-width: 767px) { .cd-panel { display: none !important; } }
-@media print { .cd-panel { display: none !important; } }
-/* Chat page inside the dock: no top bar, fills the window */
-body.ch-embed .ch-shell { max-width: none; border: 0; }
 
 
 .shell-workspace-label { min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
@@ -1305,8 +1290,6 @@ a.scope-btn:hover { text-decoration: none; }
 .acct-pop .sb-badge { position: static; width: auto; height: 20px; min-width: 20px; padding: 0 6px; border-radius: var(--r-sm); color: inherit; }
 .acct-pop .sb-badge.is-hot { color: #fff; }
 
-/* A call and the corner chat side by side, not one over the other */
-@media (min-width: 768px) { body:has(.cd-panel.is-open) .call-dock, body:has(.cd-panel.is-open) .call-ring { right: calc(min(360px, 100vw - 32px) + 28px); } }
 /* On a phone the chat's message box is at the bottom: the call sits under the top bar there */
 @media (max-width: 900px) { body:has(.ch-shell) .call-dock { top: calc(var(--bar-h) + 8px); bottom: auto; } }
 /* "Announcements waiting": on a phone under the top bar, with room made for it, not over the bottom bars */

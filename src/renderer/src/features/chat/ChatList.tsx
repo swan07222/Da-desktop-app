@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useMounted } from '../../shared/lib/hooks';
 import { ApiError, getJson, post } from '../../shared/lib/api';
 import { t } from '../../shared/i18n/i18n';
 import { cx, Ic } from '../../shared/ui/bits';
@@ -31,11 +32,11 @@ export function systemLabel(kind: string) {
 }
 
 type Section = 'pinned' | 'groups' | 'team' | 'clients' | 'others' | 'direct';
-function sectionOf(c: Conv, me: string, pins: string[], d: Directory | null): Section {
-    if (pins.includes(c.id)) return 'pinned';
+function sectionOf(c: Conv, me: string, pins: Set<string>, d: Directory | null, byId: Map<string, PersonRow>): Section {
+    if (pins.has(c.id)) return 'pinned';
     if (c.type === 'group') return 'groups';
     if (!d) return 'direct';
-    const p = d.people.find((x) => x.id === peerOf(c, me));
+    const p = byId.get(peerOf(c, me));
     if (p && d.ownTeam && p.groups.some((g) => g.key === d.ownTeam)) return 'team';
     if (p && p.groups.some((g) => g.kind === 'client')) return 'clients';
     return 'others';
@@ -128,6 +129,7 @@ export function FoundRow({ r, q, onOpen, showTitle = true }: { r: Found; q: stri
 function Suggest({ people, onOpen }: { people: Directory | null; onOpen: (id: string) => void }) {
     const [busy, setBusy] = useState('');
     const [error, setError] = useState('');
+    const alive = useMounted();
     if (!people) return null;
     const has = (kind: (g: PersonRow['groups'][number]) => boolean) => people.people.filter((p) => p.groups.some(kind));
     const list = [...has((g) => g.key === people.ownTeam && Boolean(g.lead)), ...has((g) => g.kind === 'staff')]
@@ -142,9 +144,9 @@ function Suggest({ people, onOpen }: { people: Directory | null; onOpen: (id: st
             onOpen(d.id);
             void loadList().catch(() => {});
         } catch (err) {
-            setError(reason(err));
+            if (alive()) setError(reason(err));
         }
-        setBusy('');
+        if (alive()) setBusy('');
     }
     return (
         <div className="ch-suggest">
@@ -179,17 +181,23 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
     const q = filter.trim().toLowerCase();
     const label = t('chat.ChatList.searchChats');
 
-    const listed = convs.filter(isListed);
-    const shown = listed.filter((c) => !q || c.title.toLowerCase().includes(q));
-    const sections = new Map<Section, Conv[]>();
-    for (const c of shown) {
-        const s = sectionOf(c, me, pins, people);
-        if (!sections.has(s)) sections.set(s, []);
-        sections.get(s)!.push(c);
-    }
-    // pinned in the order they were pinned
-    sections.get('pinned')?.sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id));
-    const role = (c: Conv) => roleTag(people?.people.find((x) => x.id === peerOf(c, me)));
+    // the people by id, once per directory (not a search through everyone for every row on every key typed)
+    const byId = useMemo(() => new Map((people?.people || []).map((p) => [p.id, p])), [people]);
+    const listed = useMemo(() => convs.filter(isListed), [convs]);
+    const shown = useMemo(() => listed.filter((c) => !q || c.title.toLowerCase().includes(q)), [listed, q]);
+    const sections = useMemo(() => {
+        const pinSet = new Set(pins);
+        const out = new Map<Section, Conv[]>();
+        for (const c of shown) {
+            const s = sectionOf(c, me, pinSet, people, byId);
+            if (!out.has(s)) out.set(s, []);
+            out.get(s)!.push(c);
+        }
+        // pinned in the order they were pinned
+        out.get('pinned')?.sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id));
+        return out;
+    }, [shown, me, pins, people, byId]);
+    const role = (c: Conv) => roleTag(byId.get(peerOf(c, me)));
     const nothing = ready && !listed.length;
     return (
         <aside className="ch-side" aria-label={t('chat.ChatList.conversations')}>

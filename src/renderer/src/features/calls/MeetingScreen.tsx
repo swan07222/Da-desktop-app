@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { Avatar, cx, Ic } from '../../shared/ui/bits';
 import { confirm, Modal, toast } from '../../shared/ui/overlay';
-import { AddPeople, askAlerts, Captions, copyLink, errorKey, useElapsed } from './CallLayer';
+import { AddPeople, askAlerts, copyLink, Elapsed, errorKey, LiveCaptions } from './CallLayer';
 import { calls, unreadChat, useCalls, type CallPerson, type CallView, type ChatMessage, type Lang } from './callStore';
 import { clock } from './meetingNotes';
 
@@ -14,7 +14,6 @@ import { clock } from './meetingNotes';
 export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
     const active = useCalls((x) => x.active);
     const lang = useCalls((x) => x.lang);
-    const captions = useCalls((x) => x.captions);
     const [adding, setAdding] = useState(false);
     const [more, setMore] = useState(false);
     const [leaving, setLeaving] = useState(false);
@@ -37,7 +36,6 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
         store.setFull(call.id);
         return () => store.setFull('');
     }, [store, call.id]);
-    const elapsed = useElapsed(active?.joinedAt || Date.now());
     if (!active) return null;
     const room = call.room!;
     const hosts = new Set(room.hosts || [room.host]);
@@ -76,7 +74,7 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
                     <span className="call-live" aria-hidden="true" />
                     <div>
                         <h1>{room.title || t('calls.meet.untitled')}</h1>
-                        <small className="meet-muted">{room.code} · {active.connecting ? t('calls.connecting') : elapsed} · {t('calls.meet.liveNow', { n: call.people.filter((p) => p.state === 'joined').length })}</small>
+                        <small className="meet-muted">{room.code} · {active.connecting ? t('calls.connecting') : <Elapsed since={active.joinedAt} />} · {t('calls.meet.liveNow', { n: call.people.filter((p) => p.state === 'joined').length })}</small>
                     </div>
                 </div>
                 <div className="meet-row">
@@ -125,7 +123,7 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
                                 )}
                             </section>
                         )}
-                        {call.captions && <Captions captions={captions} people={call.people} lang={lang} live={Boolean(call.captionsLive)} className="is-large" />}
+                        {call.captions && <LiveCaptions people={call.people} lang={lang} live={Boolean(call.captionsLive)} className="is-large" />}
                         {chatOpen && <MeetingChat list={chat} me={me} onClose={() => setChatOpen(false)} />}
                     </aside>
                 )}

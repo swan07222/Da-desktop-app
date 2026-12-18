@@ -12,6 +12,7 @@ from pathlib import Path
 import bpy
 import bmesh
 from mathutils import Matrix, Vector
+import numpy as np
 
 MODEL = 'm3ds_model'                 # on a placed object: the model's id, for its name on the screen
 KINDS = ('.blend', '.obj', '.fbx', '.glb', '.gltf', '.stl')
@@ -93,7 +94,7 @@ def make(bundle, model_id, at=(0, 0, 0), turn=0):
     if mesh is None:
         return None
     _plain(mesh)
-    name = re.sub(r'[\\/:*?"<>|.]', '_', m['name'][0])[:40] or 'model'
+    name = _fit(re.sub(r'[\\/:*?"<>|.]', '_', m['name'][0]), NAME_BYTES) or 'model'
     k = 1
     while f'{name}_{k}' in bpy.data.objects:
         k += 1
@@ -233,14 +234,13 @@ def _one_mesh(scene, name, units=None):
     if not whole.faces:
         whole.free()
         raise Unusable('这个文件里没有模型。', 'There is no model in this file.')
-    lo = Vector([min(v.co[i] for v in whole.verts) for i in range(3)])
-    hi = Vector([max(v.co[i] for v in whole.verts) for i in range(3)])
-    tall = max(hi - lo)
-    scale = {'m': 1, 'cm': .01, 'mm': .001}.get(units, .01 if tall > 40 else 1)
-    bmesh.ops.transform(whole, matrix=Matrix.Scale(scale, 4) @ Matrix.Translation((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z)), verts=whole.verts)
     mesh = bpy.data.meshes.new(name)
     whole.to_mesh(mesh)
     whole.free()
+    lo, hi = _box(mesh)
+    tall = max(hi - lo)
+    scale = {'m': 1, 'cm': .01, 'mm': .001}.get(units, .01 if tall > 40 else 1)
+    mesh.transform(Matrix.Scale(scale, 4) @ Matrix.Translation((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z)))
     mesh.materials.clear()
     return mesh
 
@@ -257,7 +257,7 @@ def _clean(before, keep=None):
 
 
 def _free_key(folder, stem):
-    key = re.sub(r'[^\w\-]+', '_', stem, flags=re.UNICODE).strip('_')[:40] or 'model'
+    key = _fit(re.sub(r'[^\w\-]+', '_', stem, flags=re.UNICODE).strip('_'), NAME_BYTES) or 'model'
     known, k, out = _read(folder), 1, key
     while out in known or (folder / f'{out}.blend').exists():
         k += 1
@@ -265,9 +265,31 @@ def _free_key(folder, stem):
     return out
 
 
+# Blender keeps names of at most 63 bytes (a Chinese letter is 3): a name is cut to this many, which leaves room for '_12' or '.001'
+NAME_BYTES = 56
+
+
+def _fit(text, most):
+    """text cut to at most `most` bytes of UTF-8, never inside a letter"""
+    return text.encode('utf-8')[:most].decode('utf-8', 'ignore')
+
+
+def _points(mesh):
+    """(N, 3) points of a mesh in its own space"""
+    co = np.empty(len(mesh.vertices) * 3, np.float64)
+    mesh.vertices.foreach_get('co', co)
+    return co.reshape(-1, 3)
+
+
+def _box(mesh):
+    """(lowest corner, highest corner) of a mesh's points, None when it has none"""
+    co = _points(mesh)
+    return (Vector(co.min(axis=0)), Vector(co.max(axis=0))) if len(co) else None
+
+
 def _dims(mesh):
-    co = [v.co for v in mesh.vertices]
-    return [round(max(c[i] for c in co) - min(c[i] for c in co), 3) for i in range(3)] if co else [0, 0, 0]
+    box = _box(mesh)
+    return [round(box[1][i] - box[0][i], 3) for i in range(3)] if box else [0, 0, 0]
 
 
 # ---------- A small picture of a model ----------
@@ -286,8 +308,7 @@ def thumbnail(mesh, target, size=THUMB):
         shading.single_color = (.78, .8, .82)
         o = bpy.data.objects.new('m3ds thumb', mesh)
         scene.collection.objects.link(o)
-        co = [v.co for v in mesh.vertices]
-        lo, hi = Vector([min(c[i] for c in co) for i in range(3)]), Vector([max(c[i] for c in co) for i in range(3)])
+        lo, hi = _box(mesh)
         dims, middle = hi - lo, (lo + hi) / 2
         cam = bpy.data.objects.new('m3ds thumb cam', bpy.data.cameras.new('m3ds thumb cam'))
         cam.data.type = 'ORTHO'

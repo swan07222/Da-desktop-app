@@ -8,7 +8,7 @@ import { call } from '../shared/lib/bridge';
 import type { PageObject, Shared } from '../shared/lib/types';
 import { startDownload } from '../shared/lib/downloads';
 import { encode } from './net';
-import { getLang } from '../shared/i18n/i18n';
+import { getLang, t } from '../shared/i18n/i18n';
 import { w } from '../shared/i18n/words';
 
 type Listener = (page: PageObject, how: { scroll: boolean; at?: number }) => void;
@@ -53,8 +53,18 @@ export class VisitError extends Error {
 
 // ---------- which addresses are files, pages of the site, or the app's own pages
 const DESK = /^\/desk\/(studio|settings|team|review)$/;
+/** One id in an address (a conversation, a work group): the same rule as the main process's (src/main/shared/rules.js S) */
+const ID = '[A-Za-z0-9_.:-]{1,120}';
 /** The website's pages the app draws itself: chat, meetings, and a group's tasks (each tab of it) */
-const APP = /^\/(?:chat(?:\/c\/[A-Za-z0-9_.:-]{1,120})?|meet(?:\/[A-Za-z0-9_-]{1,80})?|[A-Za-z0-9_.:-]{1,120}\/work(?:\/(?:fix|review|approved))?)$/;
+const APP = new RegExp(`^/(?:chat(?:/c/${ID})?|meet(?:/[A-Za-z0-9_-]{1,80})?|${ID}/work(?:/(?:fix|review|approved))?)$`);
+const CHAT = new RegExp(`^/chat(?:/c/(${ID}))?/?$`);
+/** The chat page's conversation in an address: '' for the list, null when the address is not the chat page */
+export function chatIdOf(pathname: string): string | null {
+    const m = CHAT.exec(pathname);
+    return m ? m[1] || '' : null;
+}
+/** The chat page's address for a conversation (an id the app's addresses cannot hold: the list) */
+export const chatPath = (id: string) => (id && new RegExp(`^${ID}$`).test(id) ? `/chat/c/${id}` : '/chat');
 /** The site's file addresses (its own list, website core/router.ts FILE, and the ones its pages link as downloads) */
 const FILE = /\/(download|download-all|repair-download|package|result|comparison|delivery|sha256|export|thumb|source)(\/|$)|\/file\/[A-Za-z]+\/\d+$|^\/chat\/files\/|\/statements\/[^/]+\/download|\.(zip|rar|7z|blend|mp4|mov|json|csv|xlsx|xls|pdf|txt|py|jpg|jpeg|png|webp)$/i;
 /** Addresses that look like files but are pages (the list inside a submitted ZIP) or pictures shown in the page */
@@ -71,20 +81,42 @@ export const isAppPage = (pathname: string) => {
 };
 
 // ---------- the app's own pages (/desk/studio, /desk/settings, /desk/team): drawn here, nothing is asked of the site
-const DESK_PAGES = { studio: 'Ybtianke Studio', settings: 'Settings', team: 'Team now', review: 'Review' } as const;
+type DeskName = 'studio' | 'settings' | 'team' | 'review';
 /** The window title of an app page, in the language shown */
-const deskTitle = (name: keyof typeof DESK_PAGES) => ({ studio: w().studio, settings: w().settings, team: w().teamNow, review: w().reviewRail })[name] ?? DESK_PAGES[name];
+const deskTitle = (name: DeskName) => ({ studio: w().studio, settings: w().settings, team: w().teamNow, review: w().reviewRail })[name];
 let offlineShared: () => Shared = () => ({ lang: 'zh', path: '/desk/studio', testSite: false, me: null, nav: [], navGroup: '', navHit: false, chatUnread: 0 });
 /** The shared part of an app page when no site page was shown yet (signed out: no menu, no account) */
 export const setOfflineShared = (fn: () => Shared) => { offlineShared = fn; };
 export function deskPage(pathname: string): PageObject | null {
     const m = DESK.exec(clean(pathname));
     if (!m) return null;
-    const name = m[1] as keyof typeof DESK_PAGES;
+    const name = m[1] as DeskName;
     const base = current?.shared ?? offlineShared();
     // the site's menu stays, with nothing in it marked open
     const nav = base.nav.map((g) => ({ ...g, on: false, items: g.items.map((it) => ({ ...it, on: false })) }));
     return { page: `desk-${name}`, title: `${deskTitle(name)} · Ybtianke`, css: name === 'team' || name === 'review' ? ['account', 'org'] : ['account', 'auth'], bodyClass: 'ac-body dk-body', props: {}, shared: { ...base, lang: getLang(), path: pathname, nav, navHit: false }, url: pathname, v: current?.v ?? '' };
+}
+
+/** The error page drawn here when the site's answer had no page in it */
+function errorPage(status: number, at: string): PageObject {
+    const base = current?.shared ?? offlineShared();
+    return {
+        page: 'error', title: `${t('core.App.somethingWentWrongOnThis')} · Ybtianke`, css: ['account'], bodyClass: 'ac-body', url: at, v: current?.v ?? '',
+        props: { status, title: t('core.App.somethingWentWrongOnThis'), message: t('common.thatDidNotWorkPlease'), back: null, home: '/chat' },
+        shared: { ...base, lang: getLang(), path: at }
+    };
+}
+
+/**
+ * Whether a page is drawn inside the app's rail (features/shell/Shell): the work screens always, the app's own Studio and
+ * Settings (and a site page the app does not draw) whenever someone is signed in, not found and error pages for a member let in,
+ * and the password check never. The rail is drawn once above the page (PageHost), so moving between screens keeps it.
+ */
+export function wantsRail(page: string, me: { active?: boolean } | null | undefined, online: boolean): boolean {
+    if (page === 'confirm-password') return false;
+    if (page === '404' || page === 'error') return Boolean(me?.active);
+    if (['chat', 'meet', 'org-work', 'desk-team', 'desk-review', 'no-access'].includes(page)) return true;
+    return Boolean(me) || online;
 }
 
 /** A site address the app does not show: in the person's browser */
@@ -130,8 +162,9 @@ export async function visit(href: string, o: VisitOptions = {}): Promise<PageObj
             throw new VisitError(e?.message || String(e?.status ?? ''), e?.status ?? 0);
         }
         if (res.external !== undefined) { openOutside(res.external); return null; }
-        const next = res.page!;
         if (mine !== turn) return null;
+        // an answer with no page (and no address elsewhere): the error page, not nothing
+        const next = res.page ?? errorPage(res.status || 500, url.pathname + url.search);
         const to = new URL(res.redirected || method !== 'GET' ? res.url || url.pathname : url.href, location.href);
         if (!to.hash && url.hash) to.hash = url.hash;
         const here = Boolean(res.redirected) && to.pathname === location.pathname && to.search === location.search;

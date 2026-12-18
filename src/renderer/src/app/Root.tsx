@@ -5,9 +5,9 @@
 import { type ComponentType, useEffect, useRef, useState } from 'react';
 import { call, on, type Account, type AppInfo } from '../shared/lib/bridge';
 import { dropCss, Hosts, mirrorTransfers, prepare, SiteApp, swapCss } from './PageHost';
-import { SharedContext } from '../shared/lib/hooks';
+import { SharedContext, useMounted } from '../shared/lib/hooks';
 import { getLang } from '../shared/i18n/i18n';
-import { deskPage, go, isAppPage, onPage, setOfflineShared, startRouter, visit } from './router';
+import { chatPath, deskPage, go, isAppPage, onPage, setOfflineShared, startRouter, visit } from './router';
 import { useStore } from '../shared/lib/store';
 import type { PageObject, Shared } from '../shared/lib/types';
 import { toast } from '../shared/ui/overlay';
@@ -52,7 +52,11 @@ function OfflineApp() {
     const s = useStore(session);
     const asking = useStore(signInOpen);
     useStore(langTick);
-    const screen = s.kind === 'offline' ? s.screen : location.pathname === '/desk/settings' ? 'settings' : 'studio';
+    // waiting for approval: the screen picked here (signed out, the session holds it)
+    const [waitScreen, setWaitScreen] = useState<'studio' | 'settings'>(() => (location.pathname === '/desk/settings' ? 'settings' : 'studio'));
+    const screen = s.kind === 'offline' ? s.screen : waitScreen;
+    // signed in from Settings: still on Settings while waiting
+    useEffect(() => { if (s.kind === 'offline') setWaitScreen(s.screen === 'settings' ? 'settings' : 'studio'); }, [s]);
     useEffect(() => {
         document.body.className = 'ac-body dk-body';
         void swapCss(['account', 'auth']).then(() => dropCss(['account', 'auth']));
@@ -61,7 +65,7 @@ function OfflineApp() {
             const next = page.page === 'desk-settings' ? 'settings' : 'studio';
             const now = session.get();
             if (now.kind === 'offline') session.set({ kind: 'offline', screen: next });
-            else if (now.kind === 'waiting') session.set({ ...now });
+            else setWaitScreen(next);
         });
     }, []);
     return (
@@ -86,11 +90,12 @@ function Waiting({ account, unreachable }: { account: Account; unreachable: bool
     const kind: 'pending' | 'suspended' | 'rejected' | 'closed' = st === 'suspended' ? 'suspended' : st === 'rejected' ? 'rejected' : st === 'pending' || st === 'review' ? 'pending' : 'closed';
     // one look at a time: the 20 s timer skips while Retry's (or the last timer's) look is still running
     const running = useRef(false);
+    const alive = useMounted();
     const check = async () => {
         if (running.current) return;
         running.current = true;
         setBusy(true);
-        try { const a = await call<Account>('auth.me'); await enter(a); } catch { /* still waiting or still away */ } finally { running.current = false; setBusy(false); }
+        try { const a = await call<Account>('auth.me'); await enter(a); } catch { /* still waiting or still away */ } finally { running.current = false; if (alive()) setBusy(false); }
     };
     // the timer is set once; it calls the latest check through a ref
     const latest = useRef(check);
@@ -171,7 +176,7 @@ export function App() {
                 }
                 if (d.screen === 'studio') { if (online) void go('/desk/studio'); return; }
                 if (d.screen === 'settings') { if (online) void go('/desk/settings'); else session.set({ kind: 'offline', screen: 'settings' }); }
-                else if (online && d.screen === 'chats') void go(d.id ? `/chat/c/${encodeURIComponent(d.id)}` : '/chat');
+                else if (online && d.screen === 'chats') void go(chatPath(d.id || ''));
                 else if (online && d.screen === 'notices') void go('/chat/c/notices'); // the bell's notices, in Chat
             })
         ];

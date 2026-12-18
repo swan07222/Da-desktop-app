@@ -94,10 +94,23 @@ def plain(name):
     return re.sub(r'^(cc_base_|character\d*_|rig_|def_)', '', n)
 
 
+# short names that end many other words too (龙头 a tap, Hammerhead, CarBody): they count only after a separator, or as the whole name
+SHORT_ALIASES = ('头', 'Head', 'Body')
+SEPARATORS = ('_', ' ', '-', '.', ':', '|')
+
+
+def _ends_with(name, alias):
+    if not name.endswith(alias):
+        return False
+    return alias not in SHORT_ALIASES or len(name) == len(alias) or name[-len(alias) - 1] in SEPARATORS
+
+
 def part_of(name):
-    """The part a mesh name belongs to, or None"""
+    """The part a mesh name belongs to, or None. A copy made in Blender ('人物_A_头.001') belongs to the same part"""
+    import re
+    name = re.sub(r'\.\d{3,}$', '', name)
     for part, aliases in PART_ALIASES.items():
-        if any(name.endswith(a) for a in aliases):
+        if any(_ends_with(name, a) for a in aliases):
             return part
     return None
 

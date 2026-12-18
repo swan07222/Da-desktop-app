@@ -12,10 +12,17 @@ import bpy
 from mathutils import Quaternion, Vector
 
 from . import pose_tools as P, scene_tools
+from .geometry import inverse
 from .people import CHAINS, LIMBS, curves
 
-# metres. A stretch is put right when it gets further off than WORTH, from where it is further off than NEAR; frames the tasker chose, down to CLOSE
-CLOSE, NEAR, WORTH = .004, .02, .03
+# metres. A stretch is put right when it gets further off than WORTH, from where it is further off than OFF_FLOOR; frames the tasker chose,
+# down to CLOSE. (Not people_limits.NEAR, which is how close a rebuilt person must stay to the original)
+CLOSE, OFF_FLOOR, WORTH = .004, .02, .03
+CALM_STEP = .06         # metres a joint may always move in one frame: a jump is smoothed until no step is bigger than this ...
+CALM_TIMES = 2.5        # ... or than this many times the usual step around it
+FLOOR_REACH = 15        # metres: things further than this from where the person stands do not make the new floor wider
+FLOOR_SAME = .05        # metres: things that stand this close to the floor's height stand on the same floor
+FLOOR_CLOSE = .3        # metres: a surface this close under the feet is what the person stands on
 
 
 class Stuck(Exception):
@@ -31,7 +38,9 @@ class _State:
         self.action = ad.action if ad else None
         self.slot = ad.action_slot.identifier if self.action and ad.action_slot else None
         self.matrix = owner.matrix_basis.copy() if isinstance(owner, bpy.types.Object) else None
-        self.pose = {b.name: (b.location.copy(), b.rotation_quaternion.copy()) for b in owner.pose.bones} if getattr(owner, 'pose', None) else {}
+        # every way a bone can be turned is kept, with its scale: a rig may turn its bones by Euler angles
+        self.pose = {b.name: (b.location.copy(), b.rotation_mode, b.rotation_quaternion.copy(), b.rotation_euler.copy(), tuple(b.rotation_axis_angle),
+                              b.scale.copy()) for b in owner.pose.bones} if getattr(owner, 'pose', None) else {}
         self.lens = (owner.lens, owner.shift_x, owner.shift_y) if isinstance(owner, bpy.types.Camera) else None
 
     def put(self):
@@ -45,8 +54,10 @@ class _State:
             ad.action_slot = next((s for s in self.action.slots if s.identifier == self.slot), None) or self.action.slots[0]
         if self.matrix is not None:
             o.matrix_basis = self.matrix
-        for name, (loc, rot) in self.pose.items():
-            o.pose.bones[name].location, o.pose.bones[name].rotation_quaternion = loc, rot
+        for name, (loc, mode, quaternion, euler, axis_angle, scale) in self.pose.items():
+            b = o.pose.bones[name]
+            b.location, b.rotation_mode, b.rotation_quaternion, b.rotation_euler, b.scale = loc, mode, quaternion, euler, scale
+            b.rotation_axis_angle = axis_angle
         if self.lens:
             o.lens, o.shift_x, o.shift_y = self.lens
 
@@ -74,11 +85,10 @@ class Preview:
             self.other.append(s)
 
     def run(self):
-        """Generator: make the change"""
-        before = [_drawn(o) for o in self.owners]
+        """Generator: make the change. The curves as they were are read from the copies _hold keeps, and only where keys changed"""
         self.facts = yield from self.work(self)
-        for o, was in zip(self.owners, before):
-            _as_before(o, was, set(self.facts['frames']))
+        for o, held in zip(self.owners, self.other):
+            _as_before(o, _held_curves(held), set(self.facts['frames']))
         bpy.context.scene.frame_set(bpy.context.scene.frame_current)
         bpy.context.view_layer.update()
 
@@ -120,42 +130,84 @@ class Preview:
         bpy.context.scene.frame_set(bpy.context.scene.frame_current)
 
 
-def _drawn(owner):
-    """{path: {index: [value on every frame]}} of everything that moves the owner"""
-    scene, out = bpy.context.scene, {}
-    for c in curves(owner):
-        out.setdefault(c.data_path, {})[c.array_index] = [c.evaluate(f) for f in range(scene.frame_start, scene.frame_end + 1)]
-    return out
+def _held_curves(held):
+    """{(path, index): curve} of the copy of an action that a _State holds: the curves as they were before the fix"""
+    action = held.action
+    if action is None:
+        return {}
+    slot = next((x for x in action.slots if x.identifier == held.slot), None)
+    if slot is None:
+        return {}
+    return {(c.data_path, c.array_index): c for layer in action.layers for strip in layer.strips for bag in getattr(strip, 'channelbags', ())
+            if bag.slot_handle == slot.handle for c in bag.fcurves}
 
 
-def _as_before(owner, was, changed):
-    """Frames that a fix does not name must look as they did: where new keys bent a curve beyond them, draw that piece as it was"""
-    first = bpy.context.scene.frame_start
+def _key_rows(c):
+    return [(tuple(k.co), tuple(k.handle_left), tuple(k.handle_right), k.interpolation, k.easing, k.back, k.amplitude, k.period) for k in c.keyframe_points]
+
+
+def _changed_span(old, new, first, last):
+    """(first frame, last frame) where two curves can differ, None where they are the same. A piece of a curve between two keys
+    depends only on those two keys, so the span runs from the unchanged key before the first changed one to the one after the last"""
+    a, b = _key_rows(old), _key_rows(new)
+    if a == b and not len(old.modifiers) and not len(new.modifiers) and old.extrapolation == new.extrapolation:
+        return None
+    if len(old.modifiers) or len(new.modifiers) or old.extrapolation != new.extrapolation or 'LINEAR' in (old.extrapolation, new.extrapolation):
+        return first, last
+    gone, came = set(a) - set(b), set(b) - set(a)
+    moved = [row[0][0] for row in gone | came]
+    if not moved:
+        return None
+    kept = [row[0][0] for row in set(a) & set(b)]
+    lo = max((x for x in kept if x < min(moved)), default=None)
+    hi = min((x for x in kept if x > max(moved)), default=None)
+    return (first if lo is None else max(first, math.floor(lo))), (last if hi is None else min(last, math.ceil(hi)))
+
+
+def _as_before(owner, old, changed):
+    """Frames that a fix does not name must look as they did: where new keys bent a curve beyond them, draw that piece as it was.
+    old: {(path, index): the curve as it was}. Only frames where the keys of a curve changed are compared (_changed_span)"""
+    scene = bpy.context.scene
+    first, last = scene.frame_start, scene.frame_end
+    was = {}
+
+    def before(key, f):
+        if (key, f) not in was:
+            was[key, f] = old[key].evaluate(f)
+        return was[key, f]
     for _ in range(6):
-        now, bent = _drawn(owner), False
-        for c in curves(owner):
-            old = was.get(c.data_path, {}).get(c.array_index)
-            if old is None:
+        bent = False
+        mine = curves(owner)
+        by_key = {(c.data_path, c.array_index): c for c in mine}
+        for c in mine:
+            key = (c.data_path, c.array_index)
+            if key not in old:
                 continue
+            span = _changed_span(old[key], c, first, last)
+            if span is None:
+                continue
+            frames = range(span[0], span[1] + 1)
+            sign = {}
             if c.data_path.endswith('rotation_quaternion'):      # v and -v are the same turn
-                a, b = was[c.data_path], now[c.data_path]
-                old = [v if sum(a[i][n] * b[i][n] for i in a if i in b) >= 0 else -v for n, v in enumerate(old)]
-            points = {first + n: v for n, v in enumerate(old)}
-            wrong = {f for f, v in points.items() if f not in changed and abs(v - now[c.data_path][c.array_index][f - first]) > 2e-4}
+                parts = [n for (path, n) in old if path == c.data_path and (path, n) in by_key]
+                for f in frames:
+                    sign[f] = 1 if sum(before((c.data_path, n), f) * by_key[c.data_path, n].evaluate(f) for n in parts) >= 0 else -1
+            value = lambda f: before(key, f) * sign.get(f, 1)
+            wrong = {f for f in frames if f not in changed and abs(value(f) - c.evaluate(f)) > 2e-4}
             if not wrong:
                 continue
             bent = True
             keys = sorted(round(k.co.x) for k in c.keyframe_points)
             need = set()
-            for a, b in _runs(f for f in points if f not in changed):
+            for a, b in _runs(f for f in range(first, last + 1) if f not in changed):
                 if not any(a <= f <= b for f in wrong):
                     continue
                 inside = [f for f in wrong if a <= f <= b]
                 a = max([a] + [k for k in keys if k <= min(inside)])
                 b = min([b] + [k for k in keys if k >= max(inside)])
-                need |= _thin({f: points[f] for f in range(a, b + 1)}, 1e-4) if b > a else {a}
+                need |= _thin({f: value(f) for f in range(a, b + 1)}, 1e-4) if b > a else {a}
             for f in need:
-                c.keyframe_points.insert(f, points[f], options={'FAST'}).interpolation = 'LINEAR'
+                c.keyframe_points.insert(f, value(f), options={'FAST'}).interpolation = 'LINEAR'
             c.update()
         if not bent:
             return
@@ -200,7 +252,7 @@ def feet_on_floor(root, rig, first=None, last=None):
             scene.frame_set(f)
             off[f] = P.gap(scene, root, skip)
             yield f - around[0], len(around)
-        bad = {f for f, g in off.items() if a <= f <= b and g is not None and abs(g) > (CLOSE if first is not None else NEAR)}
+        bad = {f for f, g in off.items() if a <= f <= b and g is not None and abs(g) > (CLOSE if first is not None else OFF_FLOOR)}
         runs = [r for r in _runs(bad) if first is not None or max(abs(off[f]) for f in range(r[0], r[1] + 1)) > WORTH]
         if not runs:
             scene.frame_set(here)
@@ -222,50 +274,63 @@ def feet_on_floor(root, rig, first=None, last=None):
 
 
 def _raise(root, rig, change):
-    """Move the whole person up or down by change[frame] metres; frames not named stay as they are"""
+    """Move the whole person up or down by change[frame] metres; frames not named stay as they are. The frames just outside each
+    stretch are added to change (with 0)"""
     scene = bpy.context.scene
-    standard = P.is_standard(rig)
-    owner = rig if standard else root
-    channel = rig.pose.bones['master'] if standard else root
     for a, b in _runs(change):
         for f in (a - 1, b + 1):
             if scene.frame_start <= f <= scene.frame_end:
                 change.setdefault(f, 0.0)
+    move_person(root, rig, {f: Vector((0, 0, v)) for f, v in change.items()}, .002, any_location=True)
+
+
+def move_person(root, rig, change, off, any_location=False):
+    """Move the whole person by change[frame] (world vectors, metres); frames not named stay as they are. The master bone of a standard
+    rig carries the move, else the root object. Only as many keys are saved as draw the move no more than off (metres) away.
+    any_location: a location curve of any kind (also delta_location) counts as one the owner already has"""
+    scene = bpy.context.scene
+    standard = P.is_standard(rig)
+    owner = rig if standard else root
+    path = 'pose.bones["master"].location' if standard else 'location'
+    channel = rig.pose.bones['master'] if standard else root
+    for a, b in _runs(change):
+        for f in (a - 1, b + 1):
+            if scene.frame_start <= f <= scene.frame_end:
+                change.setdefault(f, Vector())
     was, want = {}, {}
     for f in sorted(change):
         scene.frame_set(f)
         # Frame changes do not reset unkeyed channels. Sample without ever
         # writing into the live pose until every target has been computed.
         was[f] = channel.location.copy()
-        delta = Vector((0, 0, change[f]))
+        delta = Vector(change[f])
         if standard:
-            basis = rig.matrix_world.to_3x3() @ channel.bone.matrix_local.to_3x3()
-            delta = basis.inverted() @ delta
+            delta = inverse(rig.matrix_world.to_3x3() @ channel.bone.matrix_local.to_3x3()) @ delta
         elif root.parent:
-            basis = root.parent.matrix_world @ root.matrix_parent_inverse
-            delta = basis.to_3x3().inverted() @ delta
+            delta = inverse((root.parent.matrix_world @ root.matrix_parent_inverse).to_3x3()) @ delta
         want[f] = was[f] + delta
-    first = not any(c.data_path.endswith('"master"].location' if standard else 'location') for c in curves(owner))
+    ending = '"master"].location' if standard else 'location'
+    first = not any((c.data_path.endswith(ending) if any_location else c.data_path == path) for c in curves(owner))
     need = set()
     for a, b in _runs(change):
         stretch = range(a, b + 1)
         if len(stretch) > 1:
             for i in range(3):
-                need |= _thin({f: want[f][i] for f in stretch}, .002)
+                need |= _thin({f: want[f][i] for f in stretch}, off)
         need |= {a, b}
     if first and scene.frame_start not in need:
         need.add(scene.frame_start)
         want.setdefault(scene.frame_start, was[min(was)])
-    _drop(owner, 'pose.bones["master"].location' if standard else 'location', sorted(change)[0], sorted(change)[-1], set(change) - need)
+    keys = sorted(change)
+    _drop(owner, path, keys[0], keys[-1], set(change) - need)
     for f in sorted(need):
         scene.frame_set(f)
+        channel.location = want[f]
         if standard:
-            rig.pose.bones['master'].location = want[f]
             rig.pose.bones['master'].keyframe_insert('location', frame=f, group='master')
         else:
-            root.location = want[f]
             root.keyframe_insert('location', frame=f)
-    _straight(owner, need, 'pose.bones["master"].location' if standard else 'location')
+    _straight(owner, need, path)
 
 
 def _drop(owner, path, a, b, frames):
@@ -333,7 +398,7 @@ def smooth(rig, frame, part=None):
         sizes = [preview.size] if preview.size else SIZES
         usual = _steps(scene, rig, inside(frame - 22), inside(frame + 22), part)
         far = [v for f, v in usual.items() if abs(f - frame) > 1]
-        calm = max(2.5 * median(far or [0]), .06)
+        calm = max(CALM_TIMES * median(far or [0]), CALM_STEP)
         for n in sizes:
             a, b = inside(frame - n), inside(frame + n)
             if b - a < 2:
@@ -531,21 +596,21 @@ def add_floor(root):
             low = P._low(P.body_meshes(root), depsgraph)
             if low is None:
                 raise Stuck('nothing_under')
-            under = P.surface(scene, depsgraph, low, skip, .3)
+            under = P.surface(scene, depsgraph, low, skip, FLOOR_CLOSE)
             spots.append(low)
-            if under is not None and abs(under - low.z) < .3:
+            if under is not None and abs(under - low.z) < FLOOR_CLOSE:
                 heights.append(under)
             yield f - frames[0], len(frames)
         scene.frame_set(here)
         z = median(heights) - .002 if heights else min(p.z for p in spots)
         xs, ys = [p.x for p in spots], [p.y for p in spots]
         for o in scene.objects:                          # things that stand at this height stand on the same floor
-            if o.type == 'MESH' and o.name not in skip and o.visible_get() and abs(scene_tools.bottom(o) - z) < .05:
+            if o.type == 'MESH' and o.name not in skip and o.visible_get() and abs(scene_tools.bottom(o) - z) < FLOOR_SAME:
                 lo, hi = scene_tools.box_of(o)
                 for x in (lo.x, hi.x):
                     for y in (lo.y, hi.y):
                         p = o.matrix_world @ Vector((x, y, lo.z))
-                        if math.dist(p.xy, spots[0].xy) < 15:
+                        if math.dist(p.xy, spots[0].xy) < FLOOR_REACH:
                             xs.append(p.x)
                             ys.append(p.y)
         size = (max(xs) - min(xs) + 3, max(ys) - min(ys) + 3, .1)

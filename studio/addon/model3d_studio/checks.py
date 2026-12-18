@@ -184,12 +184,12 @@ def _keep(job, temp, result, stamp):
                 shutil.copyfile(log, target)
         if not (job.work_dir / 'publishing.json').exists():
             write_json(keep / 'result.json', result)
-    with contextlib.suppress(OSError), jobs.STATE_LOCK:
+    with contextlib.suppress(OSError, Stop), jobs.STATE_LOCK:          # Stop: a damaged state.json is not written over
         state = {k: v for k, v in job.state.items() if k != 'running'}
         if result['outcome'] not in (CANCELLED, PASSED) and not (job.work_dir / 'publishing.json').exists():
             state['last'] = {'check': temp.name, 'outcome': result['outcome'], 'score': result['score'], 'stamp': stamp,
                              'zip': result.get('zip'), 'zip_sha256': result.get('zip_sha256'), 'zip_bytes': result.get('zip_bytes')}
-        write_json(job.state_file, state)
+        job.write_state(state)
 
 
 def history(job, limit=8):
@@ -228,7 +228,7 @@ def recover(bundle):
                 storage.recover_delivery(job, bundle.finished)
                 if interrupted:
                     with jobs.STATE_LOCK:
-                        write_json(file, {k: v for k, v in job.state.items() if k != 'running'})
+                        job.write_state({k: v for k, v in job.state.items() if k != 'running'})
                     cut.append(job.package)
                 storage.reconcile(bundle, job)
         except (Stop, OSError):

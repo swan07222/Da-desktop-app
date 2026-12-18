@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from test_fixes import BUNDLE, HERE, look
+from test_fixes import ADDON, BUNDLE, HERE, look
 
 # case -> (shot with the fault, the findings it must give, the findings that must be gone after)
 CASES = {'clip_person': ('clip', {'penetration'}, {'penetration', 'penetration_implausible'}),
@@ -20,7 +20,7 @@ MOVING = {'person_jump', 'teleport', 'limb_snap', 'limb_turn', 'scale_jump', 'jo
 
 def blender(*args):
     done = subprocess.run([BUNDLE.blender, '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '3', '--python-expr',
-                           f'import sys; sys.path.insert(0, {str(BUNDLE.app / "addon")!r})', '--python', HERE / 'contact_in_blender.py', '--', *args],
+                           f'import sys; sys.path.insert(0, {str(ADDON)!r})', '--python', HERE / 'contact_in_blender.py', '--', *args],
                           capture_output=True, timeout=600)
     said = (done.stdout + done.stderr).decode('utf-8', 'replace')
     assert done.returncode == 0, said[-3000:]
