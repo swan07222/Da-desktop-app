@@ -37,6 +37,23 @@ module.exports = (ctx) => {
             send('studio', { changed: true });
             return out;
         },
+        /**
+         * Remove a shot from the list: its folder in jobs/ (and its ZIP there, if any) goes to the Recycle Bin, so it can be
+         * restored; never while Studio is open. Its handed-in ZIP in finished/ stays.
+         */
+        'studio.remove': async (pkg) => {
+            need(NAME_RE.test(String(pkg || '')), 'bad shot');
+            if (studio.running()) throw said(409, 'studio-open', '请先关闭 Ybtianke Studio。', 'Close Ybtianke Studio first.');
+            const jobs = path.join(studioRoot, 'jobs');
+            const dir = path.join(jobs, String(pkg));
+            const st = await fs.promises.lstat(dir).catch(() => null);
+            need(st && st.isDirectory() && !st.isSymbolicLink(), 'no such shot');
+            await shell.trashItem(dir);
+            const zip = path.join(jobs, `${pkg}.zip`);
+            if (await fs.promises.stat(zip).then((s) => s.isFile(), () => false)) await shell.trashItem(zip).catch(() => {});
+            send('studio', { changed: true });
+            return { ok: true };
+        },
         'studio.selftest': () => studio.studioPy('selftest'),
         /** A signed Studio update (studio-update-x.y.z.zip from the coordinator): Studio checks its signature and installs it */
         'studio.update': async () => {

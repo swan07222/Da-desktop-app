@@ -1,5 +1,5 @@
 /**
- * Site text. Code holds only keys, the words live in ../locales/<lang>.json.
+ * Site text. Code holds only keys, the words live in ./locales/<lang>.json.
  *   t('page.dispatch.title')                    → "Projects"
  *   t('common.n_shots', { n: 3 })               → "{n, plural, one {# shot} other {# shots}}" → "3 shots"
  * Formats: {name}, {x, plural, one {..} other {..}} (# = the number), {x, select, a {..} other {..}}.
@@ -23,7 +23,7 @@ export function setLang(next: Lang) {
 type Tree = { [part: string]: string | Tree };
 const files = import.meta.glob<Tree>('./locales/*.json', { import: 'default' });
 /**
- * The words of one page (page.<name>.*) when only that page uses them: ../locales/page/<lang>/<name>.json, loaded with the page
+ * The words of one page (page.<name>.*) when only that page uses them: ./locales/page/<lang>/<name>.json, loaded with the page
  * instead of with every page. Sections that other files use as well stay in <lang>.json (i18n.test.ts checks which).
  */
 const pageFiles = import.meta.glob<Tree>('./locales/page/*/*.json', { import: 'default' });
@@ -39,7 +39,7 @@ function flatten(tree: Tree, prefix = '', out: Dict = {}): Dict {
 }
 
 const pagesIn: Partial<Record<Lang, Set<string>>> = {};
-const pageFile = (next: Lang, page: string) => `../locales/page/${next}/${page}.json`;
+const pageFile = (next: Lang, page: string) => `./locales/page/${next}/${page}.json`;
 
 /**
  * Fetch the words for one language (once); call before setLang. page: also that page's own words (the app passes the page it
@@ -48,11 +48,11 @@ const pageFile = (next: Lang, page: string) => `../locales/page/${next}/${page}.
 export async function loadLocale(next: Lang, page?: string) {
     const done = (pagesIn[next] ??= new Set());
     const names = (page === undefined
-        ? Object.keys(pageFiles).filter((f) => f.startsWith(`../locales/page/${next}/`)).map((f) => f.slice(f.lastIndexOf('/') + 1, -'.json'.length))
+        ? Object.keys(pageFiles).filter((f) => f.startsWith(`./locales/page/${next}/`)).map((f) => f.slice(f.lastIndexOf('/') + 1, -'.json'.length))
         : [page]).filter((p) => !done.has(p));
     // the page's words come at the same time as the rest, not after
     const [core, ...parts] = await Promise.all([
-        loaded[next] ? null : (files[`../locales/${next}.json`]?.() ?? Promise.resolve({})),
+        loaded[next] ? null : (files[`./locales/${next}.json`]?.() ?? Promise.resolve({})),
         ...names.map((p) => pageFiles[pageFile(next, p)]?.() ?? Promise.resolve(null))
     ]);
     const words = (loaded[next] ??= flatten(core || {}));

@@ -14,13 +14,15 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { app, nativeTheme, BrowserWindow, Tray, Menu, Notification, shell, ipcMain, nativeImage, dialog, protocol, safeStorage, session, desktopCapturer } = require('electron');
+const { app, nativeTheme, BrowserWindow, Tray, Notification, shell, ipcMain, nativeImage, dialog, protocol, safeStorage, session, desktopCapturer } = require('electron');
 const { createSettings, builtInSite, updateSite } = require('./app/settings');
 const { createLog } = require('./app/log');
 const { guarded, fromAppWindow } = require('./app/guard');
 const { isActive, pct } = require('./shared/shots');
 const { externalUrl } = require('./shared/rules');
 const { createUpdates } = require('./updates/updates');
+const { createTrayMenu } = require('./app/traymenu');
+const { keepStartMenuEntry } = require('./app/startmenu');
 const textsFor = require('./app/texts');
 const { createApi } = require('./net/api');
 const { createSessionStore } = require('./net/session-store');
@@ -65,6 +67,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
     let win = null;
     let tray = null;
+    let trayPopup = null; // the tray's menu window (made with the tray)
     let quitting = false;
     let told = false;
     let online = true;
@@ -186,7 +189,7 @@ if (!app.requestSingleInstanceLock()) {
     // ---------- What the handlers and the helper modules share ----------
     const ctx = {
         api, settings, studio, studioRoot, review, chatCache, teamNow, reporter, live,
-        lang, T, icon, notifyOn, send, show, activeAccount, accountChanged, signedOut, refreshTray, trayMenu,
+        lang, T, icon, notifyOn, send, show, activeAccount, accountChanged, signedOut, refreshTray,
         busyNow: () => busyNow(), // (a const further down)
         need, str, said, APP_DIR,
         // the files the person gave the app (dropped, pasted, picked in the window), and the calls the window may stop by id
@@ -220,7 +223,7 @@ if (!app.requestSingleInstanceLock()) {
         if (online === v) return;
         online = v;
         send('net', { online: v });
-        if (tray) tray.setContextMenu(trayMenu());
+        refreshTray();
         clearTimeout(netTimer);
         netTries = 0;
         if (!v) lookForSite();
@@ -381,19 +384,21 @@ if (!app.requestSingleInstanceLock()) {
         quitting = true;
         app.quit();
     }
-    function trayMenu() {
-        return Menu.buildFromTemplate([
+    /** The tray's right-click menu (src/main/app/traymenu.js: the app's own small window, words not pushed right by Windows) */
+    function trayItems() {
+        return [
             { label: T().open, click: show },
-            { label: statusLine(), click: show },
+            { label: statusLine(), click: show, muted: true },
             { type: 'separator' },
             ...(updates && updates.ready() ? [{ label: T().restartUpdate, click: () => { updates.install(); } }] : []),
             { label: T().checkUpdates, click: () => { show(); send('open', { screen: 'settings' }); updates && updates.check(true); } },
-            { label: T().startAtLogin, type: 'checkbox', checked: startAtLogin(), click: (item) => setStartAtLogin(item.checked) },
+            { label: T().startAtLogin, checked: startAtLogin(), click: () => setStartAtLogin(!startAtLogin()) },
             { type: 'separator' },
             { label: T().quit, click: quitApp }
-        ]);
+        ];
     }
-    function refreshTray() { if (tray) tray.setContextMenu(trayMenu()); }
+    // an open menu shows the new state (words, unread, update ready) when it changes
+    function refreshTray() { if (trayPopup) trayPopup.refresh(); }
 
     app.on('second-instance', show);
     app.on('before-quit', () => { quitting = true; if (updates) updates.quitting(); live.stop(); studio.stopWatching(); });
@@ -407,6 +412,10 @@ if (!app.requestSingleInstanceLock()) {
 
     app.whenReady().then(async () => {
         if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
+        // the Start menu says "Ybtianke" (src/main/app/startmenu.js), before any notification makes Electron add its own
+        if (process.platform === 'win32' && app.isPackaged) {
+            keepStartMenuEntry({ shell, appData: app.getPath('appData'), exe: process.execPath, id: APP_USER_MODEL_ID, log: (k, e) => log.write(k, e) });
+        }
         protocol.handle('app', ctx.serveUi);
         // The camera, the microphone and the screen for calls, to the app's own window (app://m3d) only, and no other
         // permission (notifications come from this process)
@@ -437,7 +446,7 @@ if (!app.requestSingleInstanceLock()) {
             release: (pressed) => api.get(`/api/v1/app/release?platform=windows&version=${encodeURIComponent(app.getVersion())}`, { anyway: Boolean(pressed) }),
             may: activeAccount,
             texts: T, icon,
-            onChange: (status) => { send('update', status); if (tray) tray.setContextMenu(trayMenu()); },
+            onChange: (status) => { send('update', status); refreshTray(); },
             // installed while hidden in the tray: the new version starts hidden too (the installer starts it without --hidden)
             beforeInstall: () => { quitting = true; settings.set('hiddenAfterUpdate', !win || win.isDestroyed() || !win.isVisible()); },
             busy: busyNow,
@@ -447,8 +456,9 @@ if (!app.requestSingleInstanceLock()) {
         });
         tray = new Tray(nativeImage.createFromPath(path.join(APP_DIR, 'build', 'tray.png')));
         tray.setToolTip('Ybtianke');
-        tray.setContextMenu(trayMenu());
         tray.on('click', show);
+        trayPopup = createTrayMenu({ items: trayItems });
+        tray.on('right-click', () => trayPopup.open());
         updates.start();
         setInterval(() => checkUnread(), UNREAD_MS);
     }).catch((err) => {

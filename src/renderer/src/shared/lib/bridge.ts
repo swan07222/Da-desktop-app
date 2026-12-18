@@ -11,7 +11,7 @@ export type Channel =
     | 'chat.list' | 'chat.messages' | 'chat.send' | 'chat.sendFile' | 'chat.sendData' | 'app.alert' | 'chat.read' | 'chat.translate' | 'chat.typing' | 'chat.download' | 'chat.image'
     | 'notices.list' | 'notices.read'
     | 'work.page' | 'work.claim' | 'work.download' | 'work.upload' | 'work.toStudio' | 'work.fromStudio'
-    | 'studio.state' | 'studio.list' | 'studio.add' | 'studio.open' | 'studio.drives' | 'studio.handIn' | 'studio.selftest' | 'studio.update'
+    | 'studio.state' | 'studio.list' | 'studio.add' | 'studio.open' | 'studio.drives' | 'studio.handIn' | 'studio.remove' | 'studio.selftest' | 'studio.update'
     | 'studio.goBack' | 'studio.guide' | 'studio.folder' | 'studio.now' | 'studio.review'
     | 'team.now'
     | 'briefs.list' | 'briefs.get' | 'briefs.feedback' | 'briefs.sample' | 'briefs.file'

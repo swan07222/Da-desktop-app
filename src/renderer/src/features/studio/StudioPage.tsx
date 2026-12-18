@@ -110,6 +110,13 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
         if (words.length) toast(words.join(' · '));
         void loadStudio();
     };
+    const remove = async (pkg: string) => {
+        if (!await confirm(t.removeShotAsk(pkg), { ok: t.removeShot, danger: true })) return;
+        const out = await run(() => call<{ ok: boolean }>('studio.remove', pkg), setBusy);
+        if (out?.ok) toast(t.removed(pkg));
+        void loadStudio();
+    };
+    const removeItem = (pkg: string) => ({ label: t.removeShot, icon: 'trash', disabled: busy, onClick: () => void remove(pkg) });
     const tool = async (channel: 'studio.selftest' | 'studio.update' | 'studio.goBack') => {
         const out = await run(() => call<{ ok: boolean; lines: string[]; cancelled?: boolean }>(channel), setBusy);
         if (out && !out.cancelled) setLines(out);
@@ -191,15 +198,18 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                                             {sendable(s) ? (
                                                 <>
                                                     <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setUsb(s.package)}><Ic name="download" />{t.copyUsb}</button>
-                                                    <Menu label="…" title={t.more} align="right" items={[{ label: t.openShot, icon: 'cube', disabled: idle, onClick: () => open(s.package) }]} />
+                                                    <Menu label="…" title={t.more} align="right" items={[{ label: t.openShot, icon: 'cube', disabled: idle, onClick: () => open(s.package) }, removeItem(s.package)]} />
                                                 </>
                                             ) : atProblem(s) ? (
                                                 <>
                                                     <button type="button" className="btn btn-primary" disabled={idle} onClick={() => open(s.package, true)}><Ic name="cube" />{t.openAtProblem}</button>
-                                                    <Menu label="…" title={t.more} align="right" items={[{ label: t.openShot, icon: 'cube', disabled: idle, onClick: () => open(s.package) }]} />
+                                                    <Menu label="…" title={t.more} align="right" items={[{ label: t.openShot, icon: 'cube', disabled: idle, onClick: () => open(s.package) }, removeItem(s.package)]} />
                                                 </>
                                             ) : (
-                                                <button type="button" className={cx('btn', s.status !== 'ready' && s.status !== 'broken' && 'btn-primary')} disabled={idle || s.status === 'broken'} onClick={() => open(s.package)}>{t.openShot}</button>
+                                                <>
+                                                    <button type="button" className={cx('btn', s.status !== 'ready' && s.status !== 'broken' && 'btn-primary')} disabled={idle || s.status === 'broken'} onClick={() => open(s.package)}>{t.openShot}</button>
+                                                    <Menu label="…" title={t.more} align="right" items={[removeItem(s.package)]} />
+                                                </>
                                             )}
                                         </div></td>
                                     </tr>
