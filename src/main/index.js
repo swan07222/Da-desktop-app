@@ -44,7 +44,7 @@ const HANDLERS = ['app', 'settings', 'auth', 'chat', 'work', 'studio', 'team', '
 const APP_DIR = path.join(__dirname, '..', '..');
 const UNREAD_MS = 60_000;
 // Windows groups taskbar buttons by this ID: the installer's shortcuts (package.json build.appId), the app and Studio share it
-const APP_USER_MODEL_ID = require('../../package.json').build.appId;
+const APP_USER_MODEL_ID = 'cn.model3d.desktop';   // package.json build.appId: electron-builder drops the build section from the installed package.json
 
 // The window's pages come from app://m3d/ (the built files in src/renderer/dist), never from the network
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: false, stream: true } }]);

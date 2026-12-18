@@ -74,6 +74,7 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
     let waitTimer = null;
     function install() {
         if (!downloaded) return false;
+        if (installing) return true;     // one installer per version: a second run in the middle of the first loses the app's Windows entry
         // never while Studio is open or a transfer runs: wait, then install (a required update) or keep it ready
         if (busy()) {
             set({ waiting: true });
@@ -84,8 +85,10 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         set({ waiting: false });
         beforeInstall();
         installing = true;
+        autoUpdater.autoInstallOnAppQuit = false;     // quitAndInstall starts the installer itself: quitting must not start another
         setImmediate(() => {
-            try { autoUpdater.quitAndInstall(false, true); } catch (err) { set({ state: 'error', error: short(err) }); installing = false; installFailed(); }
+            // silent (no installer pages), and the app starts again afterwards
+            try { autoUpdater.quitAndInstall(true, true); } catch (err) { set({ state: 'error', error: short(err) }); installing = false; installFailed(); }
         });
         return true;
     }
@@ -136,7 +139,7 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         ready: () => Boolean(downloaded),
         install,
         /** The app is quitting: a ready update installs now only when nothing is busy */
-        quitting() { autoUpdater.autoInstallOnAppQuit = !busy(); },
+        quitting() { autoUpdater.autoInstallOnAppQuit = !installing && !busy(); },
         /** Run the previous version's installer (the app quits for it): its version, or null when none is kept */
         goBack() {
             if (busy()) return { busy: true };
