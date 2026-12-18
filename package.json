@@ -1,7 +1,7 @@
 {
   "name": "model3d-desktop",
   "productName": "Model3D",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Model3D desktop app: its own window (React) that signs in and works through the website's API, with tray, notifications, unread count, resumable transfers and automatic updates",
   "main": "src/main/index.js",
   "private": true,

@@ -63,7 +63,7 @@ class Task:
         except (Stop, Cancelled) as stop:
             self.error = stop
         except Exception as exc:
-            self.error = Stop(*WRONG, f'{type(exc).__name__}: {exc}')
+            self.error = Stop(*WRONG, f'{type(exc).__name__}: {exc}{where(exc)}')
 
     def tell(self, stage, done=0, total=0):
         names = STAGES.get(self.kind, ())
@@ -180,7 +180,8 @@ def _tick_once():
     except (Stop, Cancelled, fixes.Stuck) as stop:
         error = stop
     except Exception as exc:
-        error = Stop(*WRONG, f'{type(exc).__name__}: {exc}')
+        traceback.print_exc()
+        error = Stop(*WRONG, f'{type(exc).__name__}: {exc}{where(exc)}')
     _task, model.now.progress = None, None
     if error:
         if task.generator is not None:
@@ -188,6 +189,12 @@ def _tick_once():
         task.fail(error)
     redraw()
     return .2
+
+
+def where(exc):
+    """' (people.py:559 difference)': the last place in Studio's own code an error passed, for the help file"""
+    mine = [f for f in traceback.extract_tb(exc.__traceback__) if os.path.dirname(os.path.abspath(f.filename)) == os.path.dirname(os.path.abspath(__file__))]
+    return f' ({os.path.basename(mine[-1].filename)}:{mine[-1].lineno} {mine[-1].name})' if mine else ''
 
 
 def _busy():
@@ -425,7 +432,7 @@ def hand_in(root, package=''):
         except Stop as exc:
             h['error'] = exc
         except Exception as exc:                        # noqa: BLE001 - shown, not lost in the thread
-            h['error'] = Stop(*WRONG, f'{type(exc).__name__}: {exc}')
+            h['error'] = Stop(*WRONG, f'{type(exc).__name__}: {exc}{where(exc)}')
     h['thread'] = threading.Thread(target=run, daemon=True)
     _handing = h
     h['thread'].start()

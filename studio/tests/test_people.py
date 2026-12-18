@@ -9,7 +9,8 @@ from model3d_studio.bundle import Bundle
 
 HERE = Path(__file__).resolve().parent
 BUNDLE = Bundle(HERE.parent / 'dist/Model3D-Offline-Studio')
-OLD = HERE.parents[1] / 'website/frontend/public/models/character-base.blend'
+OLD = next((p / 'website/frontend/public/models/character-base.blend' for p in HERE.parents[1:3] if (p / 'website/frontend/public/models/character-base.blend').is_file()),
+           HERE.parents[1] / 'website/frontend/public/models/character-base.blend')
 
 
 @unittest.skipUnless(OLD.is_file(), 'the old base model is not here')
@@ -45,6 +46,12 @@ class People(unittest.TestCase):
 
     def test_half_a_person_is_kept(self):
         self.assertEqual(sorted(m['kind'] for m in self.case['half']['made']), ['kept', 'rebuilt'])
+
+    def test_a_person_without_a_body_is_kept_not_lost(self):
+        c = self.case['bodiless']
+        self.assertEqual(sorted(m['kind'] for m in c['made']), ['kept', 'rebuilt'])
+        kept = next(m for m in c['made'] if m['kind'] == 'kept')
+        self.assertIn(kept['object'], c['there'])
 
     def test_standard_people_are_left_alone(self):
         self.assertEqual([(m['object'], m['kind']) for m in self.case['practice']['made']], [('人物_A', 'standard')])

@@ -284,8 +284,8 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-away-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--c-line); }
 .dk-away-list li { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--c-line); }
 .dk-away-list li .btn { margin-left: auto; }
-.dk-live { width: 8px; height: 8px; border-radius: 50%; background: var(--c-faint); flex: none; } /* online or not, in Team now */
-.dk-live.is-on { background: var(--c-online); }
+.dk-online-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-faint); flex: none; } /* online or not, in Team now */
+.dk-online-dot.is-on { background: var(--c-online); }
 .ch-attach-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; border: 1px solid var(--c-line); flex: none; }
 
 /* ---------- Settings: Advanced starts folded ---------- */
@@ -351,7 +351,10 @@ body.ch-body .dk-pane { scrollbar-gutter: auto; }
 /* ---------- shared pictures and shot cards ---------- */
 .dk-app .ch-bubble.is-photo { border: 1px solid var(--c-line); border-radius: 10px; box-shadow: none; }
 .dk-app .ch-photo, .dk-app .ch-photo img { border-radius: 8px; }
-.dk-app .ch-photo img { max-width: min(320px, 100%); max-height: 300px; background: var(--c-subtle); }
+/* no % here: while the bubble sizes itself to its content a % width is ignored and the picture's full natural width counts,
+   so the bubble grew to its own limit and left space beside the picture. vw keeps it inside a narrow window instead */
+.dk-app .ch-photo img { max-width: min(320px, 44vw); max-height: 300px; background: var(--c-subtle); }
+.dk-app .ch-photo { width: fit-content; }
 .dk-app .ch-photo:hover img { filter: brightness(.96); }
 .dk-app .ch-shot { min-width: 260px; max-width: 340px; padding: 8px; gap: 12px; border-radius: 10px; border-color: var(--c-line); transition: border-color .12s, background .12s; }
 .dk-app .ch-shot:hover { background: var(--c-subtle); }

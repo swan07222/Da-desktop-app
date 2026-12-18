@@ -38,11 +38,16 @@ function useMentions() {
 
 /** Meetings only when the site has a meeting server (meet.available, asked once per run) */
 let meetAsked: Promise<boolean> | null = null;
+// the last answer: every screen draws its own rail, which starts from it, so Meetings does not drop out of the rail (and the
+// buttons under it jump) for a moment on each click
+let meetKnown = false;
 function useMeetings() {
-    const [yes, setYes] = useState(false);
+    const [yes, setYes] = useState(meetKnown);
     useEffect(() => {
+        let gone = false;
         meetAsked ??= call<boolean>('meet.available').then(Boolean, () => { meetAsked = null; return false; });
-        void meetAsked.then(setYes);
+        void meetAsked.then((x) => { meetKnown = x; if (!gone) setYes(x); });
+        return () => { gone = true; };
     }, []);
     return yes;
 }

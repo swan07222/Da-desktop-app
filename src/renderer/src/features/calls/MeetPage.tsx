@@ -38,6 +38,13 @@ const when = (iso: string) => fmtTime(iso);
 /**
  * A room's state on its card: live now (people in it), or closed since its last meeting ended, or never held
  */
+/** Listed: a meeting going on with people in it (or my own, just started), or one not held yet. One that has ended and has
+ *  nobody in it is not shown */
+export function shown(r: Pick<Room, 'live' | 'history' | 'mine'>): boolean {
+    const s = roomState(r);
+    return s.kind === 'never' || (s.kind === 'live' && (s.people > 0 || r.mine));
+}
+
 export function roomState(r: Pick<Room, 'live' | 'history'>): { kind: 'live'; people: number } | { kind: 'closed'; endedAt: string } | { kind: 'never' } {
     if (r.live) return { kind: 'live', people: r.live.people };
     const last = r.history.find((h) => h.endedAt) || r.history[0];
@@ -71,7 +78,7 @@ function Rooms() {
     const [typed, setTyped] = useState('');
     // a list that could not be loaded is not "no meetings yet" (that invites making them twice)
     const [failed, setFailed] = useState(false);
-    const load = useCallback(() => getJson<{ rooms: Room[] }>('/meet/api/rooms').then((r) => { setRooms(r.rooms); setFailed(false); }, () => setFailed(true)), []);
+    const load = useCallback(() => getJson<{ rooms: Room[] }>('/meet/api/rooms').then((r) => { setRooms(r.rooms.filter(shown)); setFailed(false); }, () => setFailed(true)), []);
     useEffect(() => { void load(); }, [load]);
     useLive('call', () => { void load(); });
 

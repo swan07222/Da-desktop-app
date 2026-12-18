@@ -76,5 +76,13 @@ for name in ('物理_left_shin', '物理_right_shin'):
     bpy.data.objects.remove(bpy.data.objects[name])
 tell('half', made=prepare(scene))
 
+# a person whose body meshes are empty (help file 2026-12-18: "min() iterable argument is empty"): kept as it is, not rebuilt
+# into bones alone and not lost
+scene = open_file(old)
+for o in [o for o in scene.objects if o.name.startswith('物理_') and o.type == 'MESH']:
+    o.data = bpy.data.meshes.new(o.name + ' empty')
+made = prepare(scene)
+tell('bodiless', made=made, there=[o.name for o in scene.objects])
+
 scene = open_file(practice)
 tell('practice', made=prepare(scene))

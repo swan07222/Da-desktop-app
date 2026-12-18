@@ -554,7 +554,7 @@ def difference(measure, i, rig, meshes, depsgraph):
     pairs = [(at('pelvis', 'head'), measure.heads[i][TORSO]), (at('head', 'head'), measure.heads[i][HEAD]), (at('head', 'tail'), measure.tails[i][HEAD])]
     for part, bone in LIMBS.items():
         pairs += [(at(bone, 'head'), measure.heads[i][part]), (at(bone, 'tail'), measure.tails[i][part])]
-    if measure.low[i] is None:           # the original's lowest point could not be measured: only the joints are compared
+    if measure.low[i] is None or not meshes:     # no lowest point to compare (not measured, or no body): only the joints are compared
         return max((a - b).length for a, b in pairs), 0.0
     return max((a - b).length for a, b in pairs), abs(min(lowest(o, depsgraph) for o in meshes) - measure.low[i])
 
@@ -621,6 +621,18 @@ def prepare_people(doc, scene, only=None):
         for m in measures:
             m.take(frame, depsgraph)
         yield i, total
+    # a person whose body gives nothing to copy (its meshes hidden, empty or bound to nothing) would come back as bones alone, and the
+    # original is removed: such a person stays as it is
+    bodiless = {id(m) for m in measures if not any(pts for shapes in getattr(m, 'shapes', {}).values() for pts, *_ in shapes)}
+    if bodiless:
+        for m in measures:
+            if id(m) in bodiless:
+                answer.append({'object': keep_original(m.person, scene), 'kind': 'kept', 'from': m.person.name})
+        measures = [m for m in measures if id(m) not in bodiless]
+        todo = [m.person for m in measures]
+        if not todo:
+            scene.frame_set(frames[0])
+            return answer
     # a person kept by an earlier version already has its 人物_X name, which its description is linked to: the copy takes that name,
     # and the original steps aside until it is removed
     wanted = []

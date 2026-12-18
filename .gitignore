@@ -6,3 +6,4 @@ src/renderer/dist/
 
 # Studio (studio/): its own .gitignore keeps inputs, dist, spike-out and signing out
 .pytest_cache/
+build/builder-config.json
