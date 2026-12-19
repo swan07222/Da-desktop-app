@@ -11,7 +11,7 @@ export type Channel =
     | 'chat.list' | 'chat.messages' | 'chat.send' | 'chat.sendFile' | 'chat.sendData' | 'app.alert' | 'chat.read' | 'chat.translate' | 'chat.typing' | 'chat.download' | 'chat.image'
     | 'notices.list' | 'notices.read'
     | 'work.page' | 'work.claim' | 'work.download' | 'work.upload' | 'work.toStudio' | 'work.fromStudio'
-    | 'studio.state' | 'studio.list' | 'studio.add' | 'studio.open' | 'studio.drives' | 'studio.handIn' | 'studio.remove' | 'studio.selftest' | 'studio.update'
+    | 'studio.state' | 'studio.list' | 'studio.add' | 'studio.open' | 'studio.drives' | 'studio.handIn' | 'studio.remove' | 'studio.forceClose' | 'studio.selftest' | 'studio.update'
     | 'studio.goBack' | 'studio.guide' | 'studio.folder' | 'studio.now' | 'studio.review'
     | 'team.now'
     | 'briefs.list' | 'briefs.get' | 'briefs.feedback' | 'briefs.sample' | 'briefs.file'
@@ -102,7 +102,7 @@ export type Transfer = {
 export type SignInAnswer = { account?: Account; pendingToken?: string };
 export type CodeStep = { verifyToken: string; sentTo: string };
 
-// ---------- Model3D Studio (src/main/studio/studio.js) ----------
+// ---------- Ybtianke Studio (src/main/studio/studio.js) ----------
 
 export type Words = { zh: string; en: string };
 export type StudioShot = {
@@ -118,6 +118,8 @@ export type StudioShot = {
 export type StudioState = {
     root: string; installed: boolean; version: string; installing: boolean; bundled: boolean; bundledVersion: string; running: boolean;
     python: boolean; error?: Words | null;
+    /** What the open Studio says of itself (its heartbeat); null when closed or an older Studio */
+    live?: { busy: string | null; progress: number | null; error: Words | null; stale: boolean } | null;
 };
 export type StudioNow = {
     package: string | null; step: 'choose' | 'prepare' | 'work' | 'check'; checking: boolean;

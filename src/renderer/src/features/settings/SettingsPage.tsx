@@ -30,7 +30,7 @@ function updateText(u: UpdateStatus | null) {
     }
 }
 
-/** A newer Model3D Studio from the site (signed in): checked on asking, installed when Studio is closed */
+/** A newer Ybtianke Studio from the site (signed in): checked on asking, installed when Studio is closed */
 function StudioUpdate() {
     const t = w();
     const [s, setS] = useState<{ current: string; latest: { version: string; size: number } | null; available: boolean } | null>(null);

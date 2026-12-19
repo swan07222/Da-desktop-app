@@ -1,19 +1,19 @@
 'use strict';
 
 // Build the installer: node scripts/build.js [https://site.address] [--no-studio] [--studio <folder>]   (or MODEL3D_SITE_URL)
-// Model3D Studio (Blender, ffmpeg and the add-on) goes in as resources/studio/app, from the Studio build's app folder:
-// --studio <folder>, MODEL3D_STUDIO_APP, or studio/dist/Model3D-Offline-Studio/app. --no-studio leaves it out
+// Ybtianke Studio (Blender, ffmpeg and the add-on) goes in as resources/studio/app, from the Studio build's app folder:
+// --studio <folder>, MODEL3D_STUDIO_APP, or studio/dist/Ybtianke-Offline-Studio/app. --no-studio leaves it out
 // (a quick build: the app then says Studio is missing). Studio's own settings, older versions, half-done updates, Python caches
 // and any signing key are never shipped.
 // The address is written into build/site.json (not in git) so the app connects to that site at once; without one, an
 // existing build/site.json is kept, and with none the app asks for the address on first start. The window (React) is
-// bundled first (scripts/build-renderer.js). Output: dist/Model3D-Setup-<version>.exe, latest.yml, the .blockmap and
+// bundled first (scripts/build-renderer.js). Output: dist/Ybtianke-Setup-<version>.exe, latest.yml, the .blockmap and
 // dist/win-unpacked. Publish them on the site with:
-//   node backend/scripts/app-release.js windows Model3D-Setup-<version>.exe --version <version> --also latest.yml --also Model3D-Setup-<version>.exe.blockmap
+//   node backend/scripts/app-release.js windows Ybtianke-Setup-<version>.exe --version <version> --also latest.yml --also Ybtianke-Setup-<version>.exe.blockmap
 // Code signing: set CSC_LINK (the .pfx file, or its base64) and CSC_KEY_PASSWORD (or WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD)
 // before building, and the installer and the app are signed (electron-builder reads them); a signing that then fails stops
 // the build. Without them the build is unsigned (Windows SmartScreen then warns on first start). Neither the file nor the
-// password is ever printed. With a certificate, MODEL3D_PUBLISHER (its subject name, e.g. "Model3D Ltd") makes the updater
+// password is ever printed. With a certificate, MODEL3D_PUBLISHER (its subject name, e.g. "Ybtianke Ltd") makes the updater
 // accept only installers signed by that name (scripts/builder.js).
 // The installer is per user (no administrator rights): build/installer.nsh forces "only for me".
 const fs = require('fs');
@@ -47,15 +47,15 @@ console.log(built ? 'build: the site address is built in (build/site.json)' : 'b
 const STUDIO_FILTER = ['**/*', '!settings{,/**}', '!previous{,/**}', '!.update-*{,/**}', '!**/__pycache__{,/**}', '!**/*.pyc', '!**/*.secret', '!**/signing{,/**}'];
 
 function studioResources() {
-    if (noStudio) { console.log('build: --no-studio: Model3D Studio is left out'); return []; }
-    const dir = path.resolve(studioArg || process.env.MODEL3D_STUDIO_APP || path.join(root, 'studio', 'dist', 'Model3D-Offline-Studio', 'app'));
+    if (noStudio) { console.log('build: --no-studio: Ybtianke Studio is left out'); return []; }
+    const dir = path.resolve(studioArg || process.env.MODEL3D_STUDIO_APP || path.join(root, 'studio', 'dist', 'Ybtianke-Offline-Studio', 'app'));
     let version = '';
     try { version = JSON.parse(fs.readFileSync(path.join(dir, 'version.json'), 'utf8')).tool || ''; } catch (_) { version = ''; }
     if (!version || !fs.existsSync(path.join(dir, 'blender'))) {
         console.error(`build: no Studio build at ${dir} (build it with python studio/build.py, or pass --no-studio)`);
         process.exit(1);
     }
-    console.log(`build: Model3D Studio ${version} goes in as resources/studio/app`);
+    console.log(`build: Ybtianke Studio ${version} goes in as resources/studio/app`);
     return [{ from: dir, to: 'studio/app', filter: STUDIO_FILTER }];
 }
 

@@ -177,6 +177,53 @@ class TickErrors(Fresh):
         self.assertIn('10 times', out.getvalue())
 
 
+class Heartbeat(Fresh):
+    """tmp/studio-status.json from what Studio shows (status.py writes it): the timer, and its removal on closing"""
+
+    def test_the_timer_writes_what_is_shown_and_closing_takes_it_away(self):
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            bundle = SimpleNamespace(temp=Path(folder) / 'tmp', version={'tool': '0.8.2'})
+            job = SimpleNamespace(package='p1_t001-1')
+            model.now.step, model.now.progress = 4, {'kind': 'check', 'stage': 'pack', 'n': 2, 'of': 5, 'done': 0, 'total': 0}
+            model.now.trouble = {'text': ['没有保存成功。', 'The work could not be saved.'], 'details': ''}
+            with mock.patch.object(flow, 'bundle', bundle), mock.patch.object(flow, 'job', job):
+                self.assertEqual(flow._status_tick(), 3.0)
+                data = json.loads((bundle.temp / 'studio-status.json').read_text('utf-8'))
+                self.assertEqual({k: data[k] for k in ('pid', 'version', 'shot', 'step', 'busy', 'progress')},
+                                 {'pid': os.getpid(), 'version': '0.8.2', 'shot': 'p1_t001-1', 'step': 'check', 'busy': 'check', 'progress': 0.2})
+                self.assertEqual(data['error'], {'zh': '没有保存成功。', 'en': 'The work could not be saved.'})
+                model.now.practice = True                   # a practice shot is no shot
+                flow._status_tick()
+                self.assertIsNone(json.loads((bundle.temp / 'studio-status.json').read_text('utf-8'))['shot'])
+                with mock.patch.object(flow, 'job', None):
+                    flow.leave()
+                self.assertFalse((bundle.temp / 'studio-status.json').exists())
+
+    def test_the_timer_lives_on_whatever_happens(self):
+        with mock.patch.object(flow, 'bundle', None):           # nothing to write with
+            self.assertEqual(flow._status_tick(), 3.0)
+
+
+class Restart(Fresh):
+    """Help's restart starts the folder's Start ….bat again: Start Ybtianke.bat, or Start Model3D.bat in a folder from before the name"""
+
+    def restart(self, root):
+        from model3d_studio import bundle as where, flow_help
+        with mock.patch.object(flow, 'bundle', where.Bundle(root)), mock.patch.object(subprocess, 'Popen') as started:
+            flow_help.restart_now()
+        return [c.args[0] for c in started.call_args_list]
+
+    def test_the_new_name_first_then_the_old_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            self.assertEqual(self.restart(root), [], 'nothing to start: Studio only closes')
+            (root / 'Start Model3D.bat').write_text('old')
+            self.assertIn('Start Model3D.bat', self.restart(root)[0])
+            (root / 'Start Ybtianke.bat').write_text('new')
+            self.assertIn('Start Ybtianke.bat', self.restart(root)[0])
+
+
 class Shot(unittest.TestCase):
     """Review 94 and 18"""
 

@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The window asks: app.* (info, alerts, error reports, updates, the browser, the file manager, retry)

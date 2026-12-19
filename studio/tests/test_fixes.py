@@ -13,7 +13,7 @@ from model3d_studio.bundle import Bundle
 from model3d_studio.quick import quick_check
 
 HERE = Path(__file__).resolve().parent
-BUNDLE = Bundle(HERE.parent / 'dist/Model3D-Offline-Studio')
+BUNDLE = Bundle(HERE.parent / 'dist/Ybtianke-Offline-Studio')
 ADDON = Path(model3d_studio.__file__).resolve().parents[1]      # Blender runs the add-on these tests import: built, or the source (run.py --source)
 # fault -> the finding it must give
 WANT = {'floating': 'contact', 'sunk': 'contact', 'jump': 'person_jump', 'moved': 'person_jump', 'snap': 'limb_snap', 'slide': 'foot_slide', 'camera': 'camera_jump', 'zoom': 'camera_zoom_jump',

@@ -41,7 +41,7 @@ const blendIn = (folder) => {
 };
 
 /**
- * api: src/main/net/api.js; studio: src/main/studio/studio.js; root: Studio's folder (Documents\Model3D Studio); download: files.js
+ * api: src/main/net/api.js; studio: src/main/studio/studio.js; root: Studio's folder (Documents\Ybtianke Studio); download: files.js
  * download (tests pass a stub); lang(): 'zh' | 'en'; track(name, work, signal): runs work(signal, onProgress) → file as a
  * transfer the window shows (index.js; without one the download just runs)
  */

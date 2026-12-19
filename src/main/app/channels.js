@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The calls the window may make (src/preload.js keeps the same list: a sandboxed preload cannot load this file;
@@ -9,7 +10,7 @@ const CHANNELS = [
     'chat.list', 'chat.messages', 'chat.send', 'chat.sendFile', 'chat.read', 'chat.translate', 'chat.typing', 'chat.download', 'chat.image',
     'notices.list', 'notices.read',
     'work.page', 'work.claim', 'work.download', 'work.upload', 'work.toStudio', 'work.fromStudio',
-    'studio.state', 'studio.list', 'studio.add', 'studio.open', 'studio.drives', 'studio.handIn', 'studio.remove', 'studio.selftest', 'studio.update',
+    'studio.state', 'studio.list', 'studio.add', 'studio.open', 'studio.drives', 'studio.handIn', 'studio.remove', 'studio.forceClose', 'studio.selftest', 'studio.update',
     'studio.goBack', 'studio.guide', 'studio.folder', 'studio.now', 'studio.review', 'team.now',
     'briefs.list', 'briefs.get', 'briefs.feedback', 'briefs.sample', 'briefs.file',
     'transfer.list', 'transfer.cancel', 'transfer.clear', 'transfer.retry',

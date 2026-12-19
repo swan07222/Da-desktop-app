@@ -1,6 +1,7 @@
+// @ts-check
 'use strict';
 
-// The app's installers kept for going back a version (src/main/updates/updates.js): <userData>/installers/Model3D-Setup-x.y.z.exe, the
+// The app's installers kept for going back a version (src/main/updates/updates.js): <userData>/installers/Ybtianke-Setup-x.y.z.exe, the
 // KEEP newest. No Electron here, so it can be tested.
 
 const fs = require('fs');
@@ -8,7 +9,8 @@ const path = require('path');
 const { compareVersions } = require('../shared/rules');
 
 const KEEP = 2;
-const INSTALLER_RE = /^Model3D-Setup-(\d+\.\d+\.\d+)\.exe$/;
+// Ybtianke-Setup from 1.1.5; Model3D-Setup before (the app's name then)
+const INSTALLER_RE = /^(?:Ybtianke|Model3D)-Setup-(\d+\.\d+\.\d+)\.exe$/;
 
 /** The installers kept, newest first: [{ version, file }] */
 function keptInstallers(dir) {
@@ -21,7 +23,7 @@ function keptInstallers(dir) {
  * .part file first so a half copy is never taken for an installer. Never rejects */
 async function keepInstaller(dir, file, version) {
     if (!file || !/^\d+\.\d+\.\d+$/.test(String(version))) return false;
-    const to = path.join(dir, `Model3D-Setup-${version}.exe`);
+    const to = path.join(dir, `Ybtianke-Setup-${version}.exe`);
     try {
         await fs.promises.mkdir(dir, { recursive: true });
         await fs.promises.copyFile(file, `${to}.part`);

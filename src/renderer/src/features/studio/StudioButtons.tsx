@@ -1,4 +1,4 @@
-// Model3D Studio for one task, from any list (Tasks, Team now):
+// Ybtianke Studio for one task, from any list (Tasks, Team now):
 //   - NextStep: the tasker's own task, one main button that follows the work: Download to Studio → Fix (open in Studio) →
 //     Upload (the passed ZIP from Studio) → Waiting for review → Done. Returned shots start at Fix.
 //   - StudioButton "Fix" / "Review": the own task goes into Studio through work.toStudio (it opens Studio when done; a shot of

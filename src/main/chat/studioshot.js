@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // "Send Studio screenshot": which window is Studio's. By Blender's process id (its main window handle, asked of Windows),

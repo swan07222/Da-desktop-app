@@ -50,7 +50,14 @@
       "save": "保存",
       "escToCancel": "Enter 保存 · Esc 取消",
       "enterToSend": "Enter 发送 · Shift+Enter 换行",
-      "charsLeft": "还可输入 {n} 个字"
+      "charsLeft": "还可输入 {n} 个字",
+      "recordVoice": "录制语音消息",
+      "recording": "正在录音…",
+      "micDenied": "请允许使用麦克风以录制语音消息。",
+      "cancelReply": "取消回复",
+      "sendVoice": "发送语音消息",
+      "cancelVoice": "取消录音",
+      "voiceTooShort": "时间太短，请多录一会儿。"
     },
     "Messages": {
       "loadEarlierMessages": "加载更早的消息",
@@ -80,7 +87,20 @@
       "deleteForMe": "删除（仅自己）",
       "deleteForMeQ": "从你的聊天记录中删除这条消息？其他人仍然能看到。",
       "replyingTo": "回复 {name}",
-      "recallHint": "撤回会让所有人都看不到。发送后 10 分钟内可以修改或撤回。"
+      "recallHint": "撤回会让所有人都看不到。发送后 10 分钟内可以修改或撤回。",
+      "stopSending": "停止发送",
+      "forward": "转发",
+      "react": "表情回应",
+      "forwardedFrom": "转发自 {name}",
+      "voiceMessage": "语音消息",
+      "photo": "图片",
+      "forwardTo": "转发给",
+      "forwarded": "已转发",
+      "forwardPick": "最多选择 10 个会话",
+      "play": "播放",
+      "pause": "暂停",
+      "reactedBy": "{names} 回应了 {emoji}",
+      "noChats": "还没有其他会话"
     },
     "dialogs": {
       "addPeople": "添加成员",
@@ -116,7 +136,15 @@
       "leaveGroupQ": "退出“{title}”？之后将不再收到这个群的消息。",
       "removeMemberQ": "将 {name} 移出群聊？",
       "invitePeople": "邀请成员",
-      "invited": "已邀请"
+      "invited": "已邀请",
+      "groupPickHint": "至少选择两个人，然后给群起个名字。",
+      "groupPicked": "已选 {n} 人",
+      "members": "{n} 位成员",
+      "owner": "群主",
+      "removeFromGroup": "移出群聊",
+      "removeQ": "把 {name} 移出这个群？",
+      "renameGroup": "修改群名",
+      "add": "添加"
     },
     "parts": {
       "today": "今天",

@@ -1,12 +1,13 @@
+// @ts-check
 'use strict';
 
-// Model3D desktop app: its own window and screens (src/renderer, React), connected to the website through its API only.
+// Ybtianke desktop app: its own window and screens (src/renderer, React), connected to the website through its API only.
 // No web page of the site is shown and nothing runs a local server: this main process makes every network call
 // (src/main/net/api.js, live.js, files.js) and the window asks for what it needs through a small bridge (src/preload.js →
 // src/main/handlers/*.js, one file per area, registered below). What a browser tab cannot do is here too: the tray (closing
 // keeps it running, so messages still come), native notifications, the unread count on the taskbar, downloads and uploads
 // that resume, and updates from the site.
-// One app with Model3D Studio inside (MERGE.md): signed out it is the offline tasker (the Studio home, no network at all);
+// One app with Ybtianke Studio inside (MERGE.md): signed out it is the offline tasker (the Studio home, no network at all);
 // signed in it is also chat, calls and meetings, shots to and from Studio, and the live task situation (src/main/studio/nowshare.js).
 
 // This file: start-up, the shared things the handlers use (ctx), the IPC loop, the window, the tray.
@@ -27,6 +28,7 @@ const textsFor = require('./app/texts');
 const { createApi } = require('./net/api');
 const { createSessionStore } = require('./net/session-store');
 const { createLive } = require('./net/live');
+const { createPresence } = require('./app/presence');
 const { createGrants, createCalls } = require('./net/upload');
 const { download, Stopped } = require('./transfers/files');
 const { CHANNELS } = require('./app/channels');
@@ -45,6 +47,7 @@ const { startAtLogin, setStartAtLogin } = require('./app/login');
 const { pickShare } = require('./app/sharepick');
 const { appUserModelId } = require('./app/appid');
 const { keepNote } = require('./app/notes');
+const { moveOldData, studioFolder, oldExe } = require('./app/rename');
 
 // The window's calls, one file per area: each exports (ctx) => ({ 'channel.name': handler, … })
 const HANDLERS = ['app', 'settings', 'auth', 'chat', 'work', 'studio', 'team', 'briefs', 'site', 'transfer'].map((n) => require(`./handlers/${n}`));
@@ -61,6 +64,11 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 // development only: MODEL3D_USER_DATA is another data folder, so a test run works beside the installed app (its own sign-in,
 // settings and single-instance lock). The installed app ignores it
 if (!app.isPackaged && process.env.MODEL3D_USER_DATA) app.setPath('userData', path.resolve(process.env.MODEL3D_USER_DATA));
+
+// The app was Model3D up to 1.1.4 (src/main/app/rename.js): its data folder moves to the new name once, before anything reads
+// it (the single-instance lock is in it too); one that cannot move yet stays in use where it is
+const renamed = app.isPackaged ? moveOldData(app.getPath('appData'), app.getPath('userData')) : 'none';
+if (renamed === 'old') app.setPath('userData', path.join(app.getPath('appData'), 'Model3D'));
 
 if (!app.requestSingleInstanceLock()) {
     app.quit();
@@ -82,13 +90,14 @@ if (!app.requestSingleInstanceLock()) {
     const notifyOn = () => settings.get('notify', true) !== false;
     const send = (channel, data) => { if (win && !win.isDestroyed()) win.webContents.send('m3d:event', channel, data); };
 
-    // Model3D Studio: Documents\Model3D Studio (MODEL3D_DOCUMENTS stands in for Documents, for tests), set up from the copy
+    // Ybtianke Studio: Documents\Ybtianke Studio (MODEL3D_DOCUMENTS stands in for Documents, for tests), set up from the copy
     // the installer carries (resources/studio/app; a development run uses studio/dist, or MODEL3D_STUDIO_APP). The two
     // variables are for development only: the installed app ignores them (no one else can point it at other files)
     const dev = (name) => (!app.isPackaged ? process.env[name] || '' : '');
-    const studioRoot = path.join(dev('MODEL3D_DOCUMENTS') || app.getPath('documents'), 'Model3D Studio');
+    // (Documents\Model3D Studio up to 1.1.4: moved to the new name when nothing in it is open, src/main/app/rename.js)
+    const studioRoot = studioFolder(dev('MODEL3D_DOCUMENTS') || app.getPath('documents'), { move: app.isPackaged });
     const studioSource = dev('MODEL3D_STUDIO_APP')
-        || (app.isPackaged ? path.join(process.resourcesPath, 'studio', 'app') : path.join(APP_DIR, 'studio', 'dist', 'Model3D-Offline-Studio', 'app'));
+        || (app.isPackaged ? path.join(process.resourcesPath, 'studio', 'app') : path.join(APP_DIR, 'studio', 'dist', 'Ybtianke-Offline-Studio', 'app'));
     let studioError = null;
     // is a pid a running blender.exe? asked of tasklist in the background: the answer kept is used meanwhile, never waited for
     let blenderSeen = { pid: 0, is: false, at: 0 };
@@ -109,6 +118,7 @@ if (!app.requestSingleInstanceLock()) {
         source: fs.existsSync(path.join(studioSource, 'version.json')) ? studioSource : '',
         onChange: () => send('studio', { changed: true }),
         onExit: () => lookAtStudio(),
+        log: (text) => log.write('studio', text),
         // Studio's windows join the app's taskbar button (studio/addon/model3d_studio/taskbar.py)
         window: { id: APP_USER_MODEL_ID, exe: app.isPackaged ? process.execPath : '', name: 'Ybtianke' },
         keep: {
@@ -180,9 +190,11 @@ if (!app.requestSingleInstanceLock()) {
     process.on('unhandledRejection', crashed('unhandled-rejection'));
     const live = createLive({
         site: () => settings.site(), api,
-        onEvent: (event, data) => liveEvent(event, data),
+        onEvent: (event, data) => { if (event === 'open') presence.opened(); liveEvent(event, data); },
         onState: (up) => { send('live-state', up); if (up) setOnline(true); }
     });
+    // online for the others only while the window is in front (main/app/presence.js)
+    const presence = createPresence({ send: (type, data) => live.send(type, data) });
 
     const activeAccount = () => { const a = api.account(); return Boolean(a && a.status === 'active' && api.signedIn()); };
 
@@ -320,6 +332,7 @@ if (!app.requestSingleInstanceLock()) {
         win.on('move', rememberSoon);
         win.on('close', () => { clearTimeout(rememberTimer); try { remember(); } catch (_) { /* as above */ } });
         win.on('focus', () => { win.flashFrame(false); checkUnread(); live.poke(); });
+        presence.watch(win);
         // Closing hides it: messages keep coming. Quit from the tray
         win.on('close', (e) => {
             if (quitting) return;
@@ -375,6 +388,12 @@ if (!app.requestSingleInstanceLock()) {
         if (ctx.studioOpen()) parts.push(t.studioOpen);
         return parts.join(' · ');
     }
+    /** A random ID of this install (32 hex), made once; it says nothing about the person or the computer */
+    function installId() {
+        let id = settings.get('installId', '');
+        if (!/^[0-9a-f]{32}$/.test(id)) { id = require('crypto').randomBytes(16).toString('hex'); settings.set('installId', id); }
+        return id;
+    }
     function quitApp() {
         const moving = transferList.list().filter((i) => isActive(i.state)).length;
         if (moving) {
@@ -414,6 +433,13 @@ if (!app.requestSingleInstanceLock()) {
         if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
         // the Start menu says "Ybtianke" (src/main/app/startmenu.js), before any notification makes Electron add its own
         if (process.platform === 'win32' && app.isPackaged) {
+            // "Start with Windows" pointed at the old program file (Programs\Model3D\Model3D.exe): now at this one
+            if (renamed === 'moved') {
+                try {
+                    const old = oldExe(process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local'));
+                    if (app.getLoginItemSettings({ path: old, args: ['--hidden'] }).openAtLogin) setStartAtLogin(true);
+                } catch (err) { log.write('login', err); }
+            }
             keepStartMenuEntry({ shell, appData: app.getPath('appData'), exe: process.execPath, id: APP_USER_MODEL_ID, log: (k, e) => log.write(k, e) });
         }
         protocol.handle('app', ctx.serveUi);
@@ -431,7 +457,7 @@ if (!app.requestSingleInstanceLock()) {
         session.defaultSession.webRequest.onBeforeRequest((details, done) => done({ cancel: !ctx.mayLoad(details.url) }));
         createWindow();
         await store.ready().catch(() => null);
-        // Model3D Studio: the folders, and the app inside it from the installer when its version differs
+        // Ybtianke Studio: the folders, and the app inside it from the installer when its version differs
         studio.setup().then(() => { studioError = null; send('studio', { changed: true }); }, (err) => {
             studioError = { zh: err.zh || String(err.message || err), en: err.en || String(err.message || err) };
             send('studio', { changed: true });
@@ -443,7 +469,8 @@ if (!app.requestSingleInstanceLock()) {
             // the build's own site only (build/site.json), never an address set in the app; https in an installed app
             site: () => updateSite(builtInSite(APP_DIR), { packaged: app.isPackaged, fallback: settings.site() }),
             log: (e) => log.write('update', e),
-            release: (pressed) => api.get(`/api/v1/app/release?platform=windows&version=${encodeURIComponent(app.getVersion())}`, { anyway: Boolean(pressed) }),
+            // device: a random ID of this install (not of the person), so the site can offer a new version to some installs first
+            release: (pressed) => api.get(`/api/v1/app/release?platform=windows&version=${encodeURIComponent(app.getVersion())}&device=${installId()}`, { anyway: Boolean(pressed) }),
             may: activeAccount,
             texts: T, icon,
             onChange: (status) => { send('update', status); refreshTray(); },

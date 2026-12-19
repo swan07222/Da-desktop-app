@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Electron's safeStorage, the async way where it has one (Electron 45: encryptStringAsync / decryptStringAsync, which never

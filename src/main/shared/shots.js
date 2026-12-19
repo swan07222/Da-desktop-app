@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Names and small rules several parts of the main process share (studio, review, work, transfers), kept in one place

@@ -122,6 +122,11 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
         if (out && !out.cancelled) setLines(out);
         void loadStudio();
     };
+    const forceClose = async () => {
+        if (!(await confirm(t.forceCloseAsk, { ok: t.forceClose, danger: true }))) return;
+        await run(() => call('studio.forceClose'), setBusy);
+        void loadStudio();
+    };
     const ready = Boolean(state?.installed);
     const shots = list?.shots ?? [];
     const sendable = (s: StudioShot) => s.status === 'ready' && Boolean(s.zip) && !s.zip?.verifying && !s.handedIn;
@@ -157,6 +162,16 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                     {state.installing || (state.bundled && !state.error) ? t.installing : said(state.error) || t.missing}
                 </p>
             )}
+            {state?.running && state.live?.stale && (
+                <div className="dk-banner is-bad" role="alert">
+                    <span>{t.studioStale}</span>
+                    <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void forceClose()}>{t.forceClose}</button>
+                </div>
+            )}
+            {state?.running && !state.live?.stale && state.live?.busy && (
+                <p className="dk-banner" role="status">{t.studioBusy(state.live.busy, state.live.progress === null ? null : Math.round(state.live.progress * 100))}</p>
+            )}
+            {state?.running && state.live?.error && <p className="dk-banner is-bad" role="status">{said(state.live.error)}</p>}
             {error && <p className="dk-banner is-bad" role="alert">{error}</p>}
             {signedIn && <SharedLine now={now} />}
             <section className="ac-card">

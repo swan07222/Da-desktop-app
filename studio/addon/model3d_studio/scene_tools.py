@@ -370,6 +370,16 @@ def _camera_keys(camera, places, lenses):
                     k.interpolation = 'LINEAR'
 
 
+def clear_camera_keys(camera):
+    """Take the saved places, turns and focal lengths of the camera away (its other keys stay)"""
+    for o, paths in ((camera, ('location', 'rotation_euler', 'rotation_quaternion', 'rotation_axis_angle')), (camera.data, ('lens',))):
+        for c in curves(o):
+            if c.data_path in paths:
+                for k in reversed(list(c.keyframe_points)):
+                    c.keyframe_points.remove(k, fast=True)
+                c.update()
+
+
 def camera_frames(camera):
     return sorted({round(k.co.x) for o in (camera, camera.data) for c in curves(o) for k in c.keyframe_points})
 

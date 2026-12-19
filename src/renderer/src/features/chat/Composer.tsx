@@ -4,9 +4,10 @@ import { w } from '../../shared/i18n/words';
 import { cx, Ic, IconButton } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
 import {
-    attachShot, cancelEdit, chatState, previewStudioShot, sendBy, detachShot, type ShotPreview, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping, setDraft, SHOT_CODE, stageFile,
+    attachShot, cancelEdit, cancelReply, chatState, previewStudioShot, sendBy, detachShot, type ShotPreview, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping, setDraft, SHOT_CODE, stageFile,
     useChat, useDraft, wantShots
 } from './store';
+import { canRecord, recClock, ReplyIcon, replyLine, useRecorder } from './extras';
 
 const MAX = 4000;
 const WARN = 3600;
@@ -15,6 +16,13 @@ export function Composer({ id, title }: { id: string; title: string }) {
     const draft = useDraft(id);
     const opened = useChat((s) => s.opened);
     const editing = useChat((s) => (s.editing?.conv === id ? s.editing : null));
+    const replying = useChat((s) => s.replying[id]);
+    // a voice message: answers the message being replied to, if any
+    const rec = useRecorder((file, ms) => {
+        const reply = chatState().replying[id];
+        if (reply) cancelReply(id);
+        send(id, '', file, [], undefined, [], { voice: ms, reply });
+    }, (msg) => toast.error(msg));
     const replies = useChat((s) => s.replies);
     const codes = useChat((s) => s.codes[id]);
     const [chips, setChips] = useState(false); // the quick replies, behind their small button
@@ -98,7 +106,8 @@ export function Composer({ id, title }: { id: string; title: string }) {
         // the whole name only: "@Li" is not a mention of "Lin" (the name ends at a space, punctuation or the end)
         const named = (name: string) => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s,.!?;:，。！？；：、)）])`, 'u').test(value);
         const mentions = (members || []).filter((m) => m.name && named(m.name)).map((m) => m.id).slice(0, 20);
-        send(id, value, draft.file, draft.shots, undefined, mentions);
+        if (replying) cancelReply(id);
+        send(id, value, draft.file, draft.shots, undefined, mentions, { reply: replying });
     }
     function addReply(r: string) {
         const now = chatState().drafts[id]?.text || '';
@@ -108,6 +117,8 @@ export function Composer({ id, title }: { id: string; title: string }) {
     }
     const write = t('chat.Composer.writeAMessage');
     const left = MAX - draft.text.length;
+    // nothing typed or attached: the send button records a voice message instead
+    const voice = !editing && !draft.text.trim() && !draft.file && !draft.shots.length && canRecord();
     return (
         <div className={cx('ch-composer', editing && 'is-editing')}>
             {look && (
@@ -122,6 +133,13 @@ export function Composer({ id, title }: { id: string; title: string }) {
                         <button type="button" className="btn btn-quiet" onClick={() => setLook(null)}>{w().shotCancel}</button>
                     </div>
                 </Modal>
+            )}
+            {replying && !editing && (
+                <div className="ch-replying">
+                    <Ic name="reply" />
+                    <span><b>{t('chat.Messages.replyingTo', { name: replying.fromName || '' })}</b><small><ReplyIcon q={replying} />{replyLine(replying)}</small></span>
+                    <button type="button" className="ch-x" aria-label={t('chat.Composer.cancelReply')} title={t('chat.Composer.cancelReply')} onClick={() => { cancelReply(id); text.current?.focus(); }}><Ic name="x" /></button>
+                </div>
             )}
             {editing && (
                 <div className="ch-editing">
@@ -164,6 +182,15 @@ export function Composer({ id, title }: { id: string; title: string }) {
                     ))}
                 </ul>
             )}
+            {rec.on ? (
+                <div className="ch-compose ch-recording" role="group" aria-label={t('chat.Composer.recording')}>
+                    <button type="button" className="ch-attach" title={t('chat.Composer.cancelVoice')} aria-label={t('chat.Composer.cancelVoice')} onClick={rec.cancel}><Ic name="x" /></button>
+                    <span className="ch-rec-dot" aria-hidden="true" />
+                    <b className="ch-rec-time">{recClock(rec.ms)}</b>
+                    <span className="ch-rec-hint">{t('chat.Composer.recording')}</span>
+                    <button type="button" className="ch-send" onClick={rec.send}>{t('chat.Composer.send')}</button>
+                </div>
+            ) : (
             <form className="ch-compose" onSubmit={submit}>
                 {!editing && (
                     <button ref={attach} className="ch-attach" type="button" title={t('chat.Composer.attachAFileOrImage')} onClick={() => void sendBy(id, 'chat.sendFile')}>
@@ -194,6 +221,7 @@ export function Composer({ id, title }: { id: string; title: string }) {
                             if (e.key === 'Escape') { e.preventDefault(); setAt(null); return; }
                         }
                         if (e.key === 'Escape' && editing) { e.preventDefault(); cancelEdit(); return; }
+                        if (e.key === 'Escape' && replying) { e.preventDefault(); cancelReply(id); return; }
                         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); }
                     }}
                     onPaste={(e) => {
@@ -203,8 +231,11 @@ export function Composer({ id, title }: { id: string; title: string }) {
                         stageFile(id, f);
                         if (e.clipboardData.files.length > 1) toast(t('page.chat.oneFileAtATime', { name: f.name }));
                     }} />
-                <button className="ch-send" type="submit">{editing ? t('chat.Composer.save') : t('chat.Composer.send')}</button>
+                {voice ? (
+                    <button className="ch-send ch-mic" type="button" title={t('chat.Composer.recordVoice')} aria-label={t('chat.Composer.recordVoice')} onClick={rec.start}><Ic name="mic" /></button>
+                ) : <button className="ch-send" type="submit">{editing ? t('chat.Composer.save') : t('chat.Composer.send')}</button>}
             </form>
+            )}
             <div className="ch-hint" id="chatComposeHint">
                 <span className="ch-hint-keys">{editing ? t('chat.Composer.escToCancel') : t('chat.Composer.enterToSend')}</span>
                 {draft.text.length > WARN && <span className={cx('ch-count', left < 100 && 'is-low')}>{t('chat.Composer.charsLeft', { n: left })}</span>}

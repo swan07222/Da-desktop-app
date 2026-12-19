@@ -1,6 +1,7 @@
+// @ts-check
 'use strict';
 
-// Model3D Studio seen from the app: the live task situation (now.json, shared while signed in), Studio started or closed,
+// Ybtianke Studio seen from the app: the live task situation (now.json, shared while signed in), Studio started or closed,
 // and opening Studio on a shot (one Blender only; 'studio-opening' until its window is there)
 
 const fs = require('fs');

@@ -9,7 +9,7 @@ import subprocess
 import sys
 here = Path(__file__).resolve().parent
 studio = here.parent
-tool = studio / 'dist/Model3D-Offline-Studio'
+tool = studio / 'dist/Ybtianke-Offline-Studio'
 python = next(tool.glob('app/blender/*/python/bin/python.exe'), None)
 if not python:
     sys.exit('Build first: python build.py')

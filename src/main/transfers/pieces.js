@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Resumable uploads, as the website's own pages send them (frontend/app/src/core/upload.ts, sendPieces): a file goes up in

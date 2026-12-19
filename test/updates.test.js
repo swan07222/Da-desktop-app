@@ -18,18 +18,39 @@ Module._load = function (name, ...rest) { return name in fakes ? fakes[name] : l
 const { createUpdates } = require('../src/main/updates/updates');
 Module._load = load;
 
+const crypto = require('crypto');
+const fs = require('fs');
+const { releaseMessage } = require('../src/main/updates/signature');
+
 const tick = () => new Promise((r) => setImmediate(r));
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5)); };
+
+// a test key pair, and a downloaded "installer" with a release the site would answer, signed by it
+const pair = crypto.generateKeyPairSync('ed25519');
+const PUB = pair.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
+function signedRelease(version, { body = `installer ${version}`, sign = true } = {}) {
+    const file = path.join(os.tmpdir(), `m3d-test-Setup-${version}-${process.pid}.exe`);
+    fs.writeFileSync(file, body);
+    const latest = { version, file: `Model3D-Setup-${version}.exe`, sha256: crypto.createHash('sha256').update(`installer ${version}`).digest('hex') };
+    if (sign) latest.signature = crypto.sign(null, Buffer.from(releaseMessage({ platform: 'windows', ...latest })), pair.privateKey).toString('base64');
+    return { file, out: { update: 'offer', latest } };
+}
 
 test('a ready update waits while busy (a call), installs once free, and a failed install lets the app go on', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
     let busy = true;
     let failed = 0;
+    const r = signedRelease('1.0.1');
     const u = createUpdates({
-        site: () => 'https://platform.test', release: async () => ({}), texts: () => ({ updateReady: '', updateReadyBody: () => '' }), icon: () => null,
+        site: () => 'https://platform.test', release: async () => r.out, trusted: [PUB], texts: () => ({ updateReady: '', updateReadyBody: () => '' }), icon: () => null,
         onChange() {}, beforeInstall() {}, installFailed: () => { failed += 1; }, busy: () => busy, idle: () => true,
         installers: path.join(os.tmpdir(), 'm3d-test-installers')
     });
-    updater.emit('update-downloaded', { version: '1.0.1', downloadedFile: path.join(os.tmpdir(), 'none.exe') });
+    await u.check(true);
+    t.mock.timers.reset();
+    updater.emit('update-downloaded', { version: '1.0.1', downloadedFile: r.file });
+    await settle();
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
     assert.equal(u.ready(), true);
     assert.equal(u.install(), false, 'busy: not now');
     assert.equal(u.status().waiting, true);
@@ -54,11 +75,14 @@ test('going back runs the kept installer of the version before silently, the app
 test('one installer run per process: no second install, and none at quit, once quitAndInstall has started', async () => {
     updater.installs = 0;
     updater.args = [];
+    const r = signedRelease('1.0.2');
     const u = createUpdates({
-        site: () => 'https://platform.test', release: async () => ({}), texts: () => ({ updateReady: '', updateReadyBody: () => '' }), icon: () => null,
+        site: () => 'https://platform.test', release: async () => r.out, trusted: [PUB], texts: () => ({ updateReady: '', updateReadyBody: () => '' }), icon: () => null,
         onChange() {}, beforeInstall() {}, busy: () => false, idle: () => false, installers: path.join(os.tmpdir(), 'm3d-test-installers')
     });
-    updater.emit('update-downloaded', { version: '1.0.2', downloadedFile: path.join(os.tmpdir(), 'none.exe') });
+    await u.check(true);
+    updater.emit('update-downloaded', { version: '1.0.2', downloadedFile: r.file });
+    await settle();
     assert.equal(u.install(), true);
     assert.equal(updater.autoInstallOnAppQuit, false, 'the quit does not start a second installer');
     assert.equal(u.install(), true);
@@ -67,4 +91,42 @@ test('one installer run per process: no second install, and none at quit, once q
     await tick();
     assert.equal(updater.installs, 1);
     assert.deepEqual(updater.args, [[true, true]]);
+});
+
+test('an unsigned, wrongly signed or changed download is never installed, not even at quit', async () => {
+    const cases = [
+        ['unsigned', signedRelease('1.0.3', { sign: false })],
+        ['changed file', signedRelease('1.0.4', { body: 'something else' })],
+        ['other key', (() => { const r = signedRelease('1.0.5'); r.out.latest.signature = crypto.sign(null, Buffer.from('x'), crypto.generateKeyPairSync('ed25519').privateKey).toString('base64'); return r; })()]
+    ];
+    for (const [name, r] of cases) {
+        updater.installs = 0;
+        const states = [];
+        const u = createUpdates({
+            site: () => 'https://platform.test', release: async () => r.out, trusted: [PUB], texts: () => ({ updateUnsafe: 'unsafe' }), icon: () => null,
+            onChange: (st) => states.push(st.state), beforeInstall() {}, busy: () => false, idle: () => true, installers: path.join(os.tmpdir(), 'm3d-test-installers')
+        });
+        await u.check(true);
+        assert.equal(updater.autoInstallOnAppQuit, false, `${name}: nothing installs at quit before the check`);
+        updater.emit('update-downloaded', { version: r.out.latest.version, downloadedFile: r.file });
+        await settle();
+        assert.equal(u.ready(), false, name);
+        assert.equal(u.install(), false, name);
+        u.quitting();
+        assert.equal(updater.autoInstallOnAppQuit, false, name);
+        assert.equal(states.at(-1), 'error', name);
+        assert.equal(fs.existsSync(r.file), false, `${name}: the refused download is deleted`);
+        assert.equal(updater.installs, 0);
+    }
+});
+
+test('a version the site pulled may go back to the one before', async () => {
+    const r = signedRelease('1.0.6');
+    const u = createUpdates({
+        site: () => 'https://platform.test', release: async () => ({ ...r.out, downgrade: true }), trusted: [PUB], texts: () => ({}), icon: () => null,
+        onChange() {}, beforeInstall() {}, installers: path.join(os.tmpdir(), 'm3d-test-installers')
+    });
+    await u.check(true);
+    assert.equal(updater.allowDowngrade, true);
+    assert.equal(u.status().latest.downgrade, true);
 });

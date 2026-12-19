@@ -26,6 +26,8 @@ MIRROR = Matrix.Diagonal((-1, 1, 1))
 FLAT = .3               # a surface carries when the up part of its normal is more than this (about 73 degrees from level at most)
 SEAT = .25              # metres: hips this close above a surface sit on it
 DRAG_FAR = 15           # metres: the body is not dragged further than this from where it was in one move
+BENT = .04              # metres: an elbow or knee this far off the straight line or nearer counts as a straight limb
+FOLLOW = .05            # metres: an elbow or knee dragged further from where it can be with the hand or foot kept takes them along
 LANDS = .4              # metres: after a walk, a step this close to the surface under it is put on it
 
 
@@ -36,12 +38,44 @@ def is_standard(rig):
 # ---------- Values and keys ----------
 
 SHIFTED = ('head', 'upper_arm.L', 'upper_arm.R')    # a rebuilt person may move these on their parent too: a head about its middle, a shrug
+BENDS = tuple(LIMBS[lower] for _, lower, _ in CHAINS)  # the forearms and shins: their handle is the elbow or knee, where the two blocks of a limb meet
 
 
 def channels(rig):
     """What a pose of this person is made of. A head or a shoulder that also has a place of its own (older people) keeps it"""
     own = {c.data_path for c in curves(rig)}
     return CHANNELS + [(b, 'location') for b in SHIFTED if f'pose.bones["{b}"].location' in own]
+
+
+def _about(pivot, axis, angle):
+    """A turn by angle about the line through pivot along axis, as a matrix"""
+    return Matrix.Translation(pivot) @ Quaternion(axis, angle).to_matrix().to_4x4() @ Matrix.Translation(-pivot)
+
+
+def turn_person(rig, angle, first=None, ease=6):
+    """Turn the whole person about the upright line through their hips of now, by angle (radians, to the left seen from above). The whole
+    shot (first None), or from first on, coming smoothly over the ease frames before it. Only the body control (master) changes, so the
+    pose itself stays as it is, and nothing else in the room (the camera) is touched. Returns the frames that changed"""
+    scene = bpy.context.scene
+    up = (inverse(rig.matrix_world.to_3x3()) @ UP).normalized()
+    pivot = rig.pose.bones['pelvis'].head.copy()
+    rest = _rest(rig, 'master')
+    found, now = _curve(rig), values(rig)
+    frames = set(pose_frames(rig)) | {scene.frame_current}
+    if first is not None:
+        frames = {f for f in frames if f >= first - ease} | {first}
+        if first - ease - 1 >= scene.frame_start:
+            frames.add(first - ease - 1)                 # the frame before the turn begins keeps the place it has
+    table = {}
+    for f in sorted(frames):
+        w = 1.0 if first is None or f >= first else max(0.0, 1 - (first - f) / (ease + 1))
+        w = w * w * (3 - 2 * w)
+        loc, rot = _at(found, ('master', 'location'), f, now), _at(found, ('master', 'rotation_quaternion'), f, now)
+        m = _about(pivot, up, angle * w) @ rest @ Matrix.LocRotScale(loc, rot, None)
+        basis = rest.inverted() @ m
+        table[f] = {('master', 'location'): basis.translation, ('master', 'rotation_quaternion'): basis.to_quaternion()}
+    write(rig, table)
+    return sorted(table)
 
 
 def values(rig):
@@ -627,8 +661,13 @@ class Drag:
         self.before = values(rig)
         pb = rig.pose.bones[bone]
         self.start = {b: rig.pose.bones[b].matrix.copy() for b in BONES}
-        self.pivot = rig.matrix_world @ pb.head
-        self.point = self.pivot if bone in PLACED else rig.matrix_world @ ((pb.head + pb.tail) / 2)
+        hips = rig.pose.bones['pelvis'].head
+        # the chest leans (or turns) the whole upper body about the hips: the torso is one box, and turning only its top half tore it
+        self.turned = 'pelvis' if bone == 'chest' else bone
+        self.pivot = rig.matrix_world @ (hips if bone == 'chest' else pb.head)
+        self.point = self.pivot if bone in PLACED or bone in BENDS else rig.matrix_world @ ((pb.head + pb.tail) / 2)
+        if bone == 'master':                  # its handle is under the hips (the bone itself may lie anywhere on the floor)
+            self.point = rig.matrix_world @ Vector((hips.x, hips.y, pb.head.z))
         self.held = self._under(self.xy)
 
     def _under(self, xy):
@@ -650,10 +689,17 @@ class Drag:
         to_rig = rig.matrix_world.inverted()
         if self.mode == 'turn':
             angle = (xy.x - self.xy.x) * .012
-            if self.bone in ENDS:
+            if self.bone in ENDS or self.bone in BENDS:
                 return self._swivel(angle)
-            axis = Vector((0, 0, 1)) if self.bone in ('master', 'pelvis') else (self.start[self.bone].to_3x3().col[1]).normalized()
+            if self.bone == 'master':
+                # the whole person turns where they stand: about the upright line through the hips, not about the far end of the master bone
+                up = (to_rig.to_3x3() @ UP).normalized()
+                pb.matrix = _about(self.start['pelvis'].translation, up, angle) @ self.start['master']
+                return
+            axis = Vector((0, 0, 1)) if self.bone == 'pelvis' else (self.start[self.turned].to_3x3().col[1]).normalized()
             turn = Quaternion(axis, angle)
+        elif self.bone in BENDS:
+            return self._bend(to_rig @ (self.point + self._under(xy) - self.held))
         elif self.bone in PLACED:
             self.last = now = self._under(xy)
             by = now - self.held
@@ -670,15 +716,16 @@ class Drag:
             a, b = self.point - self.pivot, self._under(xy) - self.held + self.point - self.pivot
             turn = a.rotation_difference(b) if b.length > .02 else Quaternion()
             turn = (to_rig.to_quaternion() @ turn) @ to_rig.to_quaternion().inverted()
-        m = self.start[self.bone]
+        pb = rig.pose.bones[self.turned]
+        m = self.start[self.turned]
         loc = pb.location.copy()
         pb.matrix = Matrix.LocRotScale(m.translation, turn @ m.to_quaternion(), None)
-        if self.bone != 'pelvis':
+        if self.turned != 'pelvis':
             pb.location = loc
 
     def _swivel(self, angle):
         """Turn an elbow or a knee about the line from the shoulder or hip to the hand or foot"""
-        upper, lower, _ = next(c for c in CHAINS if c[2] == self.bone)
+        upper, lower, _ = next(c for c in CHAINS if self.bone in (c[2], LIMBS[c[1]]))
         u, l = LIMBS[upper], LIMBS[lower]
         a, tip = self.start[u].translation, self.start[l] @ Vector((0, self.rig.data.bones[l].length, 0))
         if (tip - a).length < 1e-4:
@@ -688,6 +735,33 @@ class Drag:
         body.m.update(self.start)
         for b in (u, l):
             body.set(b, turn @ (self.start[b] @ _rest(self.rig, b).inverted()).to_quaternion())
+
+    def _bend(self, want):
+        """The elbow or knee towards a point (in the rig's space); the shoulder or hip stays. With the hand or foot kept (a plain drag), the
+        limb turns about the line from the shoulder or hip to the hand or foot, as far as its two fixed lengths let the joint come
+        nearest the point. When that leaves the joint more than FOLLOW from the point (a straight limb, or a place the joint cannot reach
+        with the hand or foot where it is), and with Alt+drag (mode height), the upper block points at the point and the lower block and
+        the hand or foot come along; once so, it stays so for the rest of the drag, so the limb does not jump back and forth"""
+        upper, lower, ik = next(c for c in CHAINS if self.bone == LIMBS[c[1]])
+        u, l = LIMBS[upper], LIMBS[lower]
+        a, joint = self.start[u].translation, self.start[l].translation
+        tip = self.start[l] @ Vector((0, self.rig.data.bones[l].length, 0))
+        axis = (tip - a).normalized() if (tip - a).length > 1e-4 else Vector()
+        was = (joint - a) - axis * (joint - a).dot(axis)
+        if self.mode != 'height' and not getattr(self, 'free', False) and was.length > BENT:
+            now = (want - a) - axis * (want - a).dot(axis)
+            angle = math.atan2(was.cross(now).dot(axis), was.dot(now)) if now.length > 1e-4 else 0.0
+            if (a + Quaternion(axis, angle) @ (joint - a) - want).length <= FOLLOW:
+                return self._swivel(angle)
+        self.free = True
+        if (want - a).length < 1e-4 or (joint - a).length < 1e-4:
+            return
+        whole = _about(a, *((joint - a).rotation_difference(want - a).to_axis_angle()))
+        body = _Body(self.rig)
+        body.m.update(self.start)
+        for b in (u, l):
+            body.set(b, ((whole @ self.start[b]).to_quaternion() @ _rest(self.rig, b).to_quaternion().inverted()))
+        body.set(ik, None, whole @ self.start[ik].translation)
 
     def cancel(self):
         put(self.rig, self.before)

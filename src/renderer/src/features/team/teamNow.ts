@@ -1,4 +1,4 @@
-// Team now: what each tasker is doing in Model3D Studio right now, for their team leader and for admins (website
+// Team now: what each tasker is doing in Ybtianke Studio right now, for their team leader and for admins (website
 // modules/apps/now.js). The list comes from the main process (team.now: the site's GET /api/v1/app/now); each change after that comes live ('now'), one person at a time.
 import { call, on } from '../../shared/lib/bridge';
 import { createStore, useStore } from '../../shared/lib/store';

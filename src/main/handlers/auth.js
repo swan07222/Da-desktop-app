@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The window asks: auth.* (sign in, join, the account, sign out)

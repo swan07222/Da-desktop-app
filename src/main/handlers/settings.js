@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The window asks: the settings (app.set*: the site, language, notifications, start at login, this PC's name, error reports, the screen shown)
@@ -37,7 +38,7 @@ module.exports = (ctx) => {
         },
         /** Send error reports to the site (off by default) */
         'app.setReportErrors': (on) => { settings.set('reportErrors', on === true); return on === true; },
-        /** A new site address: kept when a Model3D site answers there */
+        /** A new site address: kept when a Ybtianke site answers there */
         'app.setSite': async (value) => {
             // an installed app takes https, or http only on this computer (settings.clean)
             const site = settings.clean ? settings.clean(value) : cleanSite(value);
@@ -47,7 +48,7 @@ module.exports = (ctx) => {
                 const r = await fetch(`${site}/api/v1/app/release?platform=windows`, { headers: api.clientHeaders(), signal: AbortSignal.timeout(10_000) });
                 ok = r.ok && (await r.json()).ok === true;
             } catch (_) { ok = false; }
-            if (!ok) throw new ApiError(0, 'not-model3d', 'not a Model3D site');
+            if (!ok) throw new ApiError(0, 'not-model3d', 'not a Ybtianke site');
             if (site !== settings.site()) {
                 ctx.transferList.cancelAll();
                 settings.set('pendingDownloads', {});

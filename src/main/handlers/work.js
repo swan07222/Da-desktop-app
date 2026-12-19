@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The window asks: work.* (the tasker's tasks: tabs, take/release, download, upload, into and out of Studio)

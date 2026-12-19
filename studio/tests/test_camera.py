@@ -39,6 +39,15 @@ class Camera(unittest.TestCase):
         for key, off in c['others'].items():
             self.assertLess(off, 1e-3, key)
 
+    def test_camera_back_to_the_shot_file(self):
+        # T006: the whole camera path was turned 8.8 degrees; it can go back to the shot file's camera, on one frame or on all
+        c = self.case['camera_back']
+        self.assertLess(c['here'], 1e-4)
+        self.assertGreater(c['other'], .1)                # 'this frame' leaves the other frames as they were
+        self.assertLess(c['every'], 1e-4)
+        self.assertEqual(c['told'], ['camera_back_frame', 'camera_back_done'])
+        self.assertEqual(c['left'], 1)                    # the camera read from the file is not left in the scene
+
 
 if __name__ == '__main__':
     unittest.main()

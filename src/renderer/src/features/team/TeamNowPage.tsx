@@ -1,4 +1,4 @@
-// Team now (/desk/team): for team leaders and admins, each tasker working in Model3D Studio right now: the shot, the step,
+// Team now (/desk/team): for team leaders and admins, each tasker working in Ybtianke Studio right now: the shot, the step,
 // whether a check runs, the last check's score and outcome, how long they have been idle (a duration, not a fault), and when
 // they last reported. Sorted by who needs a look first (a failed check, long idle, a check running). Live over the 'now'
 // event; without the live connection it is asked again every 30 s, and the time of the last update is shown. Each person:

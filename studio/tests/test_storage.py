@@ -106,7 +106,7 @@ class Storage(unittest.TestCase):
         run.assert_called_once_with(self.b, j, {}, leased=True, expected=j.stamp())
 
     def test_offline_review_sheet(self):
-        real = Bundle(Path(__file__).resolve().parents[1] / 'dist/Model3D-Offline-Studio')
+        real = Bundle(Path(__file__).resolve().parents[1] / 'dist/Ybtianke-Offline-Studio')
         self.b.blender = real.blender
         for path in (self.j.start, self.j.blend):
             shutil.copyfile(real.app / 'sample/start.blend', path)

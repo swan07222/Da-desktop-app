@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The app's own settings, in the user's app-data folder (settings.json): the site's address, start with Windows, the
@@ -34,7 +35,7 @@ const SAVE_WAITS = [1000, 5000, 30_000, 120_000];
  * A settings.json that is not a JSON object is kept aside as settings.json.bad and the app starts with none; a write that
  * fails never throws: the values stay in memory and the write is tried again later
  */
-function createSettings(dir, builtIn = {}, { packaged = false, onError = () => {} } = {}) {
+function createSettings(dir, builtIn = {}, { packaged = false, onError = (_err) => {} } = {}) {
     const file = path.join(dir, 'settings.json');
     const http = !packaged;
     let data = {};

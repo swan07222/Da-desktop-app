@@ -1,0 +1,206 @@
+// What a message can carry besides its words, drawn the same way on the website (areas/chat/extras.tsx) and in the phone
+// app (src/chatParts.tsx): the quote of what a reply answers, "Forwarded from", reaction chips, a voice message's player;
+// the voice recorder; and the dialog to forward a message.
+import { useEffect, useRef, useState } from 'react';
+import { t } from '../../shared/i18n/i18n';
+import { cx, Ic } from '../../shared/ui/bits';
+import { Dialog } from '../../shared/ui/overlay';
+import { Face } from './parts';
+import { forwardMsg, isListed, reactMsg, reason, REACTIONS, useChat, type Reaction, type Reply } from './store';
+
+/** What a quote says when the message quoted has no words: its file, a photo or a voice message */
+export const replyLine = (q: { text: string; file: string; voice?: boolean; image?: boolean }) =>
+    q.text || (q.voice ? t('chat.Messages.voiceMessage') : q.image ? t('chat.Messages.photo') : q.file || '');
+/** The icon before a quote with no words (the same as the phone app's) */
+export const ReplyIcon = ({ q }: { q: { text: string; file: string; voice?: boolean; image?: boolean } }) => {
+    const name = q.text ? '' : q.voice ? 'mic' : q.image ? 'image' : q.file ? 'clip' : '';
+    return name ? <Ic name={name} className="ch-line-ic" /> : null;
+};
+
+/** The message a reply answers, at the top of the bubble; a click shows it */
+export function ReplyQuote({ q, onClick }: { q: Reply; onClick?: () => void }) {
+    return (
+        <button type="button" className="ch-quote" onClick={onClick}>
+            <b>{q.fromName}</b>
+            <span><ReplyIcon q={q} />{replyLine(q)}</span>
+        </button>
+    );
+}
+
+export const Forwarded = ({ name }: { name: string }) => <span className="ch-fwd"><Ic name="forward" className="ch-line-ic" />{t('chat.Messages.forwardedFrom', { name })}</span>;
+
+/** Reaction chips under a bubble: a click adds or takes back one's own; the title says who */
+export function Reactions({ conv, seq, list }: { conv: string; seq: number; list: Reaction[] }) {
+    if (!list.length) return null;
+    return (
+        <div className="ch-reacts">
+            {list.map((x) => (
+                <button key={x.emoji} type="button" className={cx('ch-react', x.mine && 'is-mine')} aria-pressed={x.mine}
+                    title={t('chat.Messages.reactedBy', { names: (x.names || []).join(', '), emoji: x.emoji })} onClick={() => void reactMsg(conv, seq, x.emoji)}>
+                    {x.emoji}{x.count > 1 && <small>{x.count}</small>}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+/** The reactions offered in a message's menu */
+export function ReactRow({ conv, seq, mine, done }: { conv: string; seq: number; mine: string[]; done: () => void }) {
+    return (
+        <div className="ch-react-row" role="group" aria-label={t('chat.Messages.react')}>
+            {REACTIONS.map((e) => (
+                <button key={e} type="button" className={cx(mine.includes(e) && 'is-mine')} aria-label={e} onClick={() => { done(); void reactMsg(conv, seq, e); }}>{e}</button>
+            ))}
+        </div>
+    );
+}
+
+const clockOf = (sec: number) => { const s = Math.max(0, Math.round(sec)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+/**
+ * A voice message: play / pause, how far, how long. The window's own address app://m3d/chat/files/… is answered by the
+ * main process from the site, signed in (main/app/protocol.js), so the player loads it like any file of the window's.
+ */
+export function VoiceNote({ href, ms }: { href: string; ms: number }) {
+    const audio = useRef<HTMLAudioElement | null>(null);
+    const [playing, setPlaying] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const [at, setAt] = useState(0);
+    const [length, setLength] = useState(ms / 1000);
+    useEffect(() => () => { audio.current?.pause(); }, []);
+    function toggle() {
+        if (audio.current && playing) { audio.current.pause(); return; }
+        if (!audio.current) {
+            const a = new Audio(href);
+            a.ontimeupdate = () => setAt(a.currentTime);
+            a.onloadedmetadata = () => { if (Number.isFinite(a.duration)) setLength(a.duration); };
+            a.onplay = () => { setPlaying(true); setFailed(false); };
+            a.onpause = () => setPlaying(false);
+            a.onended = () => { setPlaying(false); setAt(0); };
+            a.onerror = () => { setPlaying(false); setFailed(true); audio.current = null; };
+            audio.current = a;
+        }
+        void audio.current.play().catch(() => {});
+    }
+    const pct = length ? Math.min(100, (at / length) * 100) : 0;
+    return (
+        <span className={cx('ch-voice', failed && 'is-failed')}>
+            <button type="button" className="ch-voice-play" aria-label={playing ? t('chat.Messages.pause') : t('chat.Messages.play')} onClick={toggle}>
+                <Ic name={playing ? 'pause' : 'play'} />
+            </button>
+            <span className="ch-voice-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+            <small>{clockOf(playing || at ? at : length)}</small>
+        </span>
+    );
+}
+
+/** A recording type Chromium makes and the server takes */
+function recordType() {
+    if (typeof MediaRecorder === 'undefined') return null;
+    for (const [mime, ext] of [['audio/webm;codecs=opus', 'webm'], ['audio/webm', 'webm'], ['audio/ogg;codecs=opus', 'ogg'], ['audio/mp4', 'm4a']] as const) {
+        if (MediaRecorder.isTypeSupported(mime)) return { mime, ext };
+    }
+    return null;
+}
+export const canRecord = () => Boolean(recordType() && navigator.mediaDevices?.getUserMedia);
+const MAX_VOICE_MS = 5 * 60000;
+
+/** Records a voice message from the microphone; send() hands over the file and its length (ms) */
+export function useRecorder(onDone: (file: File, ms: number) => void, onError: (text: string) => void) {
+    const [on, setOn] = useState(false);
+    const [ms, setMs] = useState(0);
+    const rec = useRef<{ r: MediaRecorder; stream: MediaStream; started: number; keep: boolean; timer: ReturnType<typeof setInterval> } | null>(null);
+    const done = useRef(onDone);
+    done.current = onDone;
+    // leaving the chat drops a recording that was not sent
+    useEffect(() => () => {
+        const cur = rec.current;
+        if (cur && cur.r.state !== 'inactive') cur.r.stop();
+    }, []);
+    async function start() {
+        const type = recordType();
+        if (!type || rec.current) return;
+        let stream: MediaStream;
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { onError(t('chat.Composer.micDenied')); return; }
+        const r = new MediaRecorder(stream, { mimeType: type.mime });
+        const parts: Blob[] = [];
+        r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+        r.onstop = () => {
+            const cur = rec.current;
+            rec.current = null;
+            for (const x of stream.getTracks()) x.stop();
+            if (!cur) return;
+            clearInterval(cur.timer);
+            setOn(false);
+            const length = Math.min(Date.now() - cur.started, MAX_VOICE_MS);
+            if (!cur.keep) return;
+            if (length < 800) { onError(t('chat.Composer.voiceTooShort')); return; }
+            const blob = new Blob(parts, { type: type.mime.split(';')[0] });
+            done.current(new File([blob], `voice-${Date.now()}.${type.ext}`, { type: blob.type }), length);
+        };
+        const started = Date.now();
+        const timer = setInterval(() => {
+            const n = Date.now() - started;
+            setMs(n);
+            if (n >= MAX_VOICE_MS) stop(true);
+        }, 200);
+        rec.current = { r, stream, started, keep: false, timer };
+        setMs(0);
+        setOn(true);
+        r.start();
+    }
+    function stop(keep: boolean) {
+        const cur = rec.current;
+        if (!cur) return;
+        cur.keep = keep;
+        if (cur.r.state !== 'inactive') cur.r.stop();
+    }
+    return { on, ms, start: () => void start(), send: () => stop(true), cancel: () => stop(false) };
+}
+export const recClock = (ms: number) => clockOf(ms / 1000);
+
+const Notice = ({ text }: { text: string }) => (text ? <p className="ch-notice" role="alert">{text}</p> : null);
+
+/** Forward a message: up to 10 of one's chats (not project channels, not this one) */
+export function ForwardDialog({ conv, seq, onClose }: { conv: string; seq: number; onClose: () => void }) {
+    const convs = useChat((s) => s.convs).filter((c) => isListed(c) && c.id !== conv);
+    const [picked, setPicked] = useState<string[]>([]);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [q, setQ] = useState('');
+    const tick = (id: string) => setPicked((x) => (x.includes(id) ? x.filter((y) => y !== id) : x.length >= 10 ? x : [...x, id]));
+    const shown = convs.filter((c) => !q || c.title.toLowerCase().includes(q.trim().toLowerCase()));
+    async function go(e: React.FormEvent) {
+        e.preventDefault();
+        if (!picked.length || busy) return;
+        setBusy(true);
+        setError('');
+        try { await forwardMsg(conv, seq, picked); onClose(); } catch (err) { setError(reason(err)); setBusy(false); }
+    }
+    return (
+        <Dialog className="ch-dlg" labelledBy="chatFwdTitle" onClose={onClose}>
+            <form className="ch-dlg-box" onSubmit={go}>
+                <header><b id="chatFwdTitle">{t('chat.Messages.forwardTo')}</b></header>
+                <p className="ch-clear-hint">{t('chat.Messages.forwardPick')}</p>
+                <input className="ch-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('chat.Messages.forwardTo')} placeholder={t('chat.Messages.forwardTo')} />
+                <Notice text={error} />
+                <ul className="ch-people ch-pick">
+                    {!shown.length && <li className="ch-people-none">{t('chat.Messages.noChats')}</li>}
+                    {shown.map((c) => (
+                        <li key={c.id}>
+                            <label className="ch-person ch-pick-row">
+                                <input type="checkbox" checked={picked.includes(c.id)} onChange={() => tick(c.id)} />
+                                <Face id={c.id} initials={c.initials} photo={c.photo} />
+                                <span className="ch-person-text"><b>{c.title}</b></span>
+                            </label>
+                        </li>
+                    ))}
+                </ul>
+                <footer className="ch-pick-foot">
+                    <button className="btn" type="button" onClick={onClose}>{t('common.cancel')}</button>
+                    <button className="btn btn-primary" type="submit" disabled={!picked.length || busy}>{t('chat.Messages.forward')}{picked.length ? ` (${picked.length})` : ''}</button>
+                </footer>
+            </form>
+        </Dialog>
+    );
+}

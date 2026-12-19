@@ -29,7 +29,7 @@ TEXTS = {
     'lines_3': ('3. 圆点：放到原片里这个人的脚底和头顶。', "3. Dots: put them on this person's feet and top of the head in the video."),
     'lines_use': ('按这些线放相机', 'Place the camera'), 'lines_again': ('重新放线', 'Start again'), 'line_deep': ('伸向远处', 'away'), 'line_side': ('左右方向', 'across'), 'dot_feet': ('脚底', 'Feet'), 'dot_head': ('头顶', 'Head'),
     'span_whole': ('整个镜头', 'Whole shot'), 'span_here': ('只改这一帧', 'This frame only'), 'move_about': ('在数字上左右拖动，或点一下再输入。', 'Drag a number left or right, or click it and type.'),
-    'cam_turn': ('左右转', 'Turn'), 'cam_tilt': ('上下看', 'Look up/down'), 'cam_lean': ('歪斜', 'Lean'), 'cam_side': ('左右移', 'Left/right'), 'cam_forward': ('前后移', 'Forward/back'), 'cam_height': ('高度', 'Height'), 'cam_zoom': ('焦距', 'Zoom (mm)'),
+    'cam_turn': ('相机左右转', 'Camera turn'), 'cam_tilt': ('上下看', 'Look up/down'), 'cam_lean': ('歪斜', 'Lean'), 'cam_side': ('左右移', 'Left/right'), 'cam_forward': ('前后移', 'Forward/back'), 'cam_height': ('高度', 'Height'), 'cam_zoom': ('焦距', 'Zoom (mm)'),
     'cameras': ('选择相机', 'Choose camera'), 'cameras_about': ('选一个相机，或在现在看的位置添加一个。', 'Choose a camera, or add one where you are looking from.'), 'add_camera': ('在这里添加相机', 'Add a camera here'),
     # answers
     'locked': ('这个部分是锁定的，没有改动。', 'This part is locked. Nothing was changed.'), 'cannot_pose': ('这个人物保留了原来的样子，不能用圆圈改姿势。', 'This person was kept as they were, so the circles cannot pose them.'),
@@ -249,4 +249,16 @@ TEXTS = {
     # notes on the picture
     'check_seconds': ('检查用时：导出 {a} 秒 / 几何 {b} 秒', 'Check time: export {a} s / shapes {b} s'),
     'bm_note': ('画面备注', 'Note'), 'bm_flag': ('标记不符', 'Flag mismatch'), 'bm_intent': ('有意动作', 'On purpose'),
+    # turning a person; the camera as it came
+    'person_left': ('人物向左转 15°', 'Turn person left 15°'), 'person_right': ('人物向右转 15°', 'Turn person right 15°'),
+    'turn_about': ('转动整个人物（绕胯部竖直转），只改人物，不改相机。也可以按住 Ctrl 拖动脚下的大圆圈。', 'Turns the whole person where they stand (about the hips). Only the person changes, never the camera. You can also hold Ctrl and drag the big circle under the person.'),
+    'person_turned': ('人物已转动。按 Ctrl+Z 可以撤销。', 'The person turned. Ctrl+Z undoes it.'),
+    'cannot_turn': ('这个人物不能在这里转动。', 'This person cannot be turned here.'),
+    'tip_turn_person': ('把整个人物转 15°，只改人物。Ctrl+Z 可以撤销。', 'Turns the whole person by 15°; only the person changes. Ctrl+Z undoes it.'),
+    'camera_back_about': ('相机和原来的不一样？可以换回镜头文件里原来的相机。', 'Camera no longer matches the shot file? Put the original camera back.'),
+    'camera_back_here': ('这一帧换回原来的相机', 'Original camera on this frame'), 'camera_back_all': ('所有帧换回原来的相机', 'Original camera on all frames'),
+    'camera_back_done': ('所有帧的相机已换回原来的。按 Ctrl+Z 可以撤销。', 'The original camera is back on every frame. Ctrl+Z undoes it.'),
+    'camera_back_frame': ('第 {n} 帧的相机已换回原来的。按 Ctrl+Z 可以撤销。', 'The original camera is back on frame {n}. Ctrl+Z undoes it.'),
+    'camera_no_original': ('找不到镜头文件里原来的相机。', 'The original camera of the shot file was not found.'),
+    'tip_camera_back': ('用镜头文件里原来的相机位置、方向和焦距。Ctrl+Z 可以撤销。', 'Uses the place, direction and focal length of the camera in the shot file. Ctrl+Z undoes it.'),
 }

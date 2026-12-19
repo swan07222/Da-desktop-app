@@ -1,4 +1,4 @@
-# Model3D Offline Studio
+# Ybtianke Offline Studio
 
 A portable Windows tool for offline taskers: a Blender add-on in a bundled Blender 5.3 that turns a starter .blend into a checked
 ZIP, using the client's packer and checker unchanged. The spec is [docs/spec/build-prompt.md](docs/spec/build-prompt.md).
@@ -9,7 +9,7 @@ ZIP, using the client's packer and checker unchanged. The spec is [docs/spec/bui
 
 - Inputs and their hashes are in `pins.json`; a wrong hash stops the build. Nothing is downloaded.
 - `shared/packcheck.py` is the pack-and-check module (first written for the website's packing kit).
-- `--zip` writes `dist/Model3D-Offline-Studio-<version>.zip` (about 490 MB), the folder taskers get.
+- `--zip` writes `dist/Ybtianke-Offline-Studio-<version>.zip` (about 490 MB), the folder taskers get.
 - `--update` writes `dist/studio-update-<version>.zip` (a few MB): the add-on, skills, guide and other small parts, never Blender
   or FFmpeg. It is signed with `private/studio-signing/update-key.secret` (outside this repository).
 
@@ -66,7 +66,7 @@ closed to clear the history. No telemetry is sent.
 `library/` (59 grey models on five shelves: furniture, home, outdoor, vehicles and building parts, with a picture and the size
 in metres of each) is made by
 
-    dist/Model3D-Offline-Studio/app/blender/blender.exe -b --factory-startup --python library-src/make_library.py
+    dist/Ybtianke-Offline-Studio/app/blender/blender.exe -b --factory-startup --python library-src/make_library.py
 
 Every model is built there from simple solids, so nothing of anyone else is redistributed, and each must be a closed mesh (the
 script stops otherwise): the client's checker only sees clipping inside closed pieces. In Fix → Room → Ready-made models a

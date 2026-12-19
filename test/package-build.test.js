@@ -63,3 +63,12 @@ test('build config: the fuses are set; signing settings only with a certificate;
     assert.match(run.args[0], /electron-builder[\\/]cli\.js$/);
     assert.ok(require('fs').existsSync(path.join(__dirname, '..', 'node_modules', 'electron-builder', 'cli.js')));
 });
+
+test('the source package.json is the full one: scripts, dev tools and the build config (not the packaged app\'s stripped copy)', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    for (const s of ['test', 'start', 'dist', 'typecheck']) assert.ok(pkg.scripts && pkg.scripts[s], `scripts.${s}`);
+    assert.ok(pkg.devDependencies && pkg.devDependencies.electron && pkg.devDependencies['electron-builder'], 'devDependencies');
+    assert.equal(pkg.build && pkg.build.appId, 'cn.model3d.desktop');
+    assert.equal(pkg.build.nsis && pkg.build.nsis.shortcutName, 'Ybtianke');
+    assert.deepEqual(pkg.build.electronLanguages, ['zh-CN', 'en-US'], 'only the languages the window has');
+});

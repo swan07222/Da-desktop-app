@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The window asks: studio.* (Ybtianke Studio on this PC: shots, open, USB hand-in, updates, review copies, linking to tasks)
@@ -54,6 +55,8 @@ module.exports = (ctx) => {
             send('studio', { changed: true });
             return { ok: true };
         },
+        /** Studio stopped responding (its heartbeat went quiet): Blender ended at once, after the person said so in the window */
+        'studio.forceClose': () => ({ ok: studio.forceClose() }),
         'studio.selftest': () => studio.studioPy('selftest'),
         /** A signed Studio update (studio-update-x.y.z.zip from the coordinator): Studio checks its signature and installs it */
         'studio.update': async () => {

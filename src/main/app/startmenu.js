@@ -1,8 +1,9 @@
+// @ts-check
 'use strict';
 
 // The Start menu entry. Windows shows notifications only for an app with a Start menu shortcut carrying its ID; when there is
-// none, Electron makes one itself, named after the program file ("Model3D", with no proper icon). So the installed app keeps
-// its own: Programs\Ybtianke.lnk with its ID (the installer's name), and drops a "Model3D.lnk" that points at this program.
+// none, Electron makes one itself, with no proper icon. So the installed app keeps its own: Programs\Ybtianke.lnk with its ID
+// (the installer's name), and drops a "Model3D.lnk" (the app's name up to 1.1.4) that points at this program or at the old one.
 // Installed app on Windows only; a development run (electron.exe) is left alone.
 
 const fs = require('fs');
@@ -32,7 +33,7 @@ function keepStartMenuEntry({ shell, appData, exe, id, log }) {
             if (!fs.existsSync(old)) continue;
             let target = '';
             try { target = shell.readShortcutLink(old).target; } catch (_) { continue; }
-            if (same(target, exe)) fs.rmSync(old, { force: true });
+            if (same(target, exe) || /[\\/]Model3D\.exe$/i.test(target || '')) fs.rmSync(old, { force: true });
         }
         return true;
     } catch (err) {

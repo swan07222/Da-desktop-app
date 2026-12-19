@@ -17,7 +17,7 @@ import tempfile
 
 here = Path(__file__).resolve().parent
 studio = here.parent
-build = studio / 'dist/Model3D-Offline-Studio'
+build = studio / 'dist/Ybtianke-Offline-Studio'
 
 
 def use_source(app):

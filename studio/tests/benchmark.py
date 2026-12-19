@@ -10,7 +10,7 @@ import tempfile
 from types import SimpleNamespace
 
 root = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(root / 'dist/Model3D-Offline-Studio/app/addon'))
+sys.path.insert(0, str(root / 'dist/Ybtianke-Offline-Studio/app/addon'))
 from model3d_studio import quick
 from model3d_studio.bundle import Bundle
 
@@ -28,7 +28,7 @@ def main():
     parser.add_argument('files', nargs='*', type=Path)
     parser.add_argument('--range', nargs=2, type=int, default=[29, 42])
     args = parser.parse_args()
-    b = Bundle(root / 'dist/Model3D-Offline-Studio')
+    b = Bundle(root / 'dist/Ybtianke-Offline-Studio')
     if Path(sys.executable).resolve() != b.python:
         raise SystemExit(subprocess.call([b.python, '-s', '-B', __file__, *sys.argv[1:]]))
     with tempfile.TemporaryDirectory() as directory:

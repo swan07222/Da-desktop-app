@@ -560,6 +560,10 @@ def page_place(layout, context, m, wm):
     g = grid(layout)
     for way, icon in (('left', 'TRIA_LEFT'), ('right', 'TRIA_RIGHT'), ('near', 'TRIA_DOWN'), ('far', 'TRIA_UP')):
         act(g, 'nudge_' + way, 'nudge_person', way, icon=icon)
+    paragraph(layout, context, t('turn_about'))
+    g = grid(layout)
+    for way, icon in (('left', 'LOOP_BACK'), ('right', 'LOOP_FORWARDS')):
+        act(g, 'person_' + way, 'turn_person', way, icon=icon)
     layout.separator()
     paragraph(layout, context, t('place_drag'))
     g = grid(layout)
@@ -586,6 +590,7 @@ def page_lines(layout, context, m, wm):
     _span(layout, context, wm)
     desk.op(layout,'match','preview_match',main=True)
     act(layout, 'lines_again', 'start_lines')
+    _camera_back(layout, context)
 
 
 def page_move_camera(layout, context, m, wm):
@@ -595,6 +600,16 @@ def page_move_camera(layout, context, m, wm):
     col.scale_y = BIG
     for key in CAMERA:
         col.prop(wm, 'm3ds_cam_' + key, text=t('cam_' + key), translate=False)
+    _camera_back(layout, context)
+
+
+def _camera_back(layout, context):
+    """The camera of the shot file, on this frame or on all of them"""
+    layout.separator()
+    paragraph(layout, context, t('camera_back_about'))
+    g = grid(layout)
+    act(g, 'camera_back_here', 'camera_back', 'here', icon='LOOP_BACK')
+    act(g, 'camera_back_all', 'camera_back', 'all', icon='FILE_REFRESH')
 
 
 def page_cameras(layout, context, m, wm):

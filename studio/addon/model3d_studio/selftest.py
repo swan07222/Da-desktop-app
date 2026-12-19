@@ -63,7 +63,7 @@ def files(bundle, _, full=False):
 
 def path(bundle, _):
     if len(str(bundle.root)) > LONGEST_ROOT:
-        return '工具文件夹的路径太长。', 'The path of the tool folder is too long.', ('请把它移到较短的位置，例如 D:\\Model3D。', 'Move it somewhere shorter, for example D:\\Model3D.'), str(len(str(bundle.root)))
+        return '工具文件夹的路径太长。', 'The path of the tool folder is too long.', ('请把它移到较短的位置，例如 D:\\Ybtianke。', 'Move it somewhere shorter, for example D:\\Ybtianke.'), str(len(str(bundle.root)))
     return None
 
 

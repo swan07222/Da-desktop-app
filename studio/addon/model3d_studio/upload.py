@@ -1,5 +1,5 @@
 """Finished ZIPs the tasker still has to hand in. Taskers have no internet and no network: a passed ZIP is copied onto a
-USB stick, into its Model3D-hand-in folder, for the team leader to upload. The copy is read back and compared with the
+USB stick, into its Ybtianke-hand-in folder, for the team leader to upload. The copy is read back and compared with the
 ZIP's hash before it counts; then the shot is marked as handed in. The tool makes no network connection.
 A ZIP made again after being marked (another size or time) counts as not handed in."""
 
@@ -18,7 +18,8 @@ import threading
 from . import jobs
 from .packcheck import Stop
 
-HAND_IN = 'Model3D-hand-in'          # the folder on the USB stick; the team leader uploads what is in it
+HAND_IN = 'Ybtianke-hand-in'         # the folder on the USB stick; the team leader uploads what is in it
+OLD_HAND_IN = 'Model3D-hand-in'      # its name before Ybtianke: a stick may still have it; a ZIP in it counts, new copies go to HAND_IN
 LIST = 'hand-in.csv'                  # one line per ZIP copied there, so the leader can see what came and that it is whole
 
 
@@ -281,7 +282,7 @@ def _copy(path, target, want, tell=lambda n: None):
 
 
 def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext(), tell=lambda done, total: None):
-    """Copy the passed ZIPs of these shots into root/Model3D-hand-in and mark them as handed in (hold(job): the shot's
+    """Copy the passed ZIPs of these shots into root/Ybtianke-hand-in and mark them as handed in (hold(job): the shot's
     write lock while it is marked). Returns [(package, 'copied' | 'already')]. Raises Stop when the stick is missing, full
     or fails. Touches no Blender data, so it can run in a thread; tell(done, total): bytes copied so far, of all"""
     root = Path(root)
@@ -310,7 +311,7 @@ def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext(), tell=
         for job, path in items:
             want = job.state['last']['zip_sha256']
             target = folder / path.name
-            if target.is_file() and target.stat().st_size == path.stat().st_size and read_back(target) == want:
+            if any(_whole(there / path.name, path, want) for there in (folder, root / OLD_HAND_IN)):
                 done.append((job.package, 'already'))
                 went(path.stat().st_size)
                 checked = False                    # the ZIP in finished itself was not read now
@@ -324,6 +325,11 @@ def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext(), tell=
         return done
     except OSError as exc:
         raise _fail(exc) from exc
+
+
+def _whole(target, path, want):
+    """This ZIP is already at target, the same size and hash"""
+    return target.is_file() and target.stat().st_size == path.stat().st_size and read_back(target) == want
 
 
 def _listed(folder, job, path, want, tool):

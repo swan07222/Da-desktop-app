@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Small file helpers Studio's parts share (studio.js, shots.js, install.js): JSON as Python writes it, whole writes that

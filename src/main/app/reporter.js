@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Error reports to the site, only when the person turned them on in Settings (off by default) and only while signed in:

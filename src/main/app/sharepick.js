@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Sharing the screen in a call: the person picks which screen or window (Electron has no picker of its own). A list in a

@@ -25,6 +25,8 @@ def handle_name(key):
         'pelvis': ('胯', 'Hips'),
         'head': ('头', 'Head'),
         'chest': ('胸', 'Chest'),
+        'forearm': ('肘', 'elbow'),
+        'shin': ('膝', 'knee'),
     }
     part, _, side = key.partition('.')
     return (pick(('左', 'Left ')) if side == 'L' else pick(('右', 'Right ')) if side else '') + pick(names.get(part, (key, key)))

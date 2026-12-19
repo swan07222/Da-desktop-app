@@ -9,7 +9,7 @@ import model3d_studio
 from model3d_studio.bundle import Bundle
 
 HERE = Path(__file__).resolve().parent
-BUNDLE = Bundle(HERE.parent / 'dist/Model3D-Offline-Studio')
+BUNDLE = Bundle(HERE.parent / 'dist/Ybtianke-Offline-Studio')
 ADDON = Path(model3d_studio.__file__).resolve().parents[1]      # Blender runs the add-on these tests import: built, or the source (run.py --source)
 OLD = next((p / 'website/frontend/public/models/character-base.blend' for p in HERE.parents[1:3] if (p / 'website/frontend/public/models/character-base.blend').is_file()),
            HERE.parents[1] / 'website/frontend/public/models/character-base.blend')

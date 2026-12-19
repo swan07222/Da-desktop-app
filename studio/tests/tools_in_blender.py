@@ -219,7 +219,7 @@ def posing(wm, s, m):
     s.frame_set(20)
     expect('one Ctrl+Z takes it back', keys() == n and steady(before), keys(), n)
     expect('video back after undo', any(i.name.startswith(flow.VIDEO) for i in bpy.data.images))
-    for bone, how in (('chest', 'move'), ('head', 'move'), ('pelvis', 'move'), ('master', 'move'), ('foot_ik.L', 'height'), ('pelvis', 'turn'), ('hand_ik.L', 'turn')):
+    for bone, how in (('chest', 'move'), ('head', 'move'), ('pelvis', 'move'), ('master', 'move'), ('foot_ik.L', 'height'), ('pelvis', 'turn'), ('hand_ik.L', 'turn'), ('forearm.L', 'move'), ('shin.R', 'move'), ('master', 'turn')):
         wm.m3ds_how = how
         s.frame_set(20)
         yield .25
@@ -573,13 +573,14 @@ def earlier(wm, s, m):
     flow.save()
     versions.keep(flow.job, always=True)
     n = len(versions.all_of(flow.job))
+    kept = versions.all_of(flow.job)[0].name                     # the button names the version by its file
     yield 1.2
     press('ready_pose', 'lie')
     flow.save()
     press('page', 'earlier')
     yield .3
     picture_of('10-earlier')
-    press('go_back', 0)
+    press('go_back', kept)
     yield .8
     bpy.context.scene.frame_set(20)
     expect('back to the earlier version', steady(before), n, len(versions.all_of(flow.job)), said())
@@ -590,7 +591,7 @@ def earlier(wm, s, m):
 def fixing(wm, s, m):
     # back to the shot as it came, so that the fix is all that changes
     version = versions.all_of(flow.job)[-1]
-    press('go_back', versions.all_of(flow.job).index(version))
+    press('go_back', version.name)
     yield .8
     press('quick_check')
     at = time.monotonic()

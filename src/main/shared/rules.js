@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Small rules kept apart from Electron so they can be tested (test/rules.test.js).
@@ -63,7 +64,7 @@ const SITE = {
     ],
     /** JSON calls, by method */
     GET: [
-        re('/chat/api/(?:conversations|people|quick-replies|unread|search|shots)'), re(`/chat/api/c/${S}/messages(?:/${N})?`),
+        re('/chat/api/(?:conversations|people|quick-replies|unread|search|shots|reactions)'), re(`/chat/api/c/${S}/messages(?:/${N})?`),
         re('/notices/api(?:/pending)?'), re(`/${S}/work/live\\.json`), re(`/${S}/work/tasks/${S}/(?:row|can-download\\.json|qc)`),
         // calls and meetings, and the e-mail about unread messages
         re('/chat/api/calls'), re(`/chat/api/calls/${S}/chat`), re('/meet/api/rooms'), re(`/meet/api/r/${S}`),
@@ -74,10 +75,14 @@ const SITE = {
         re('/api/v1/app/features'), re('/api/v1/app/scores'), re('/api/v1/app/day')
     ],
     POST: [
-        re(`/chat/api/c/${S}/(?:read|hide|typing|messages)`), re(`/chat/api/c/${S}/messages/${N}/(?:edit|recall|translate)`),
-        re('/chat/api/(?:direct|ask-about-shot)'), re('/notices/api/read'), re(`/notices/${S}/(?:seen|ack\\.json)`),
+        re(`/chat/api/c/${S}/(?:read|hide|typing|messages)`), re(`/chat/api/c/${S}/messages/${N}/(?:edit|recall|translate|react|forward)`),
+        re('/chat/api/(?:direct|ask-about-shot|groups)'), re('/notices/api/read'), re(`/notices/${S}/(?:seen|ack\\.json)`),
         re(`/${S}/work/tasks/${S}/source/start`),
+        // the client's white-model QC on my uploaded package (GET reads the result, POST starts it)
+        re(`/${S}/work/tasks/${S}/qc`),
         re(`/chat/api/c/${S}/call`),
+        // group chats: invite, take someone out (the owner), leave, rename
+        re(`/chat/api/c/${S}/(?:members|leave|rename)`), re(`/chat/api/c/${S}/members/${S}/remove`),
         re(`/chat/api/calls/${S}/(?:join|leave|decline|chat|invite|lang|captions|admit|remove|mute|lock|end)`),
         re(`/meet/api/r/${S}/(?:join|cancel)`), re('/meet/api/rooms'), re(`/meet/api/rooms/${S}/(?:edit|delete)`),
         // opt-in error reports (the main process sends them; scrubbed)

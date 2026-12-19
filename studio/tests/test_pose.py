@@ -46,6 +46,37 @@ class Pose(unittest.TestCase):
         for d in range(3, 11):
             self.assertLess(moved[d], 1e-6)                           # the new shot from +3 on stays as it was
 
+    # T006 (Studio 0.8.3): the handles of a rebuilt person
+    def test_the_body_turns_in_place(self):
+        c = self.case['body_turn']
+        self.assertLess(c['hips'], 1e-3)                  # it turned about the far rig origin before: the hips went 0.9 m away
+        self.assertAlmostEqual(abs(c['turned']), 30, delta=1)
+
+    def test_the_turn_buttons_turn_the_person_not_the_camera(self):
+        c = self.case['turn_button']
+        self.assertLess(c['hips'], 1e-3)
+        self.assertAlmostEqual(c['turned'], 15, delta=1)
+        self.assertLess(c['camera'], 1e-6)
+
+    def test_a_chest_drag_keeps_the_torso_whole(self):
+        c = self.case['chest']
+        self.assertTrue(c['has_torso'])
+        self.assertLess(c['torn'], 1e-3)                  # the box's edges were up to 28% longer or shorter before
+        self.assertGreater(c['head'], .05)                # and the upper body did lean
+
+    def test_elbows_and_knees_have_handles(self):
+        for bone in ('forearm.L', 'forearm.R', 'shin.L', 'shin.R'):
+            with self.subTest(bone):
+                c = self.case['bend_' + bone]
+                self.assertLess(c['small']['top'], 1e-4)      # the shoulder or hip stays
+                self.assertLess(c['far']['top'], 1e-4)
+                self.assertLess(c['along']['top'], 1e-4)
+                self.assertLess(c['small']['end'], 1e-3)      # a small drag keeps the hand or foot
+                self.assertGreater(c['far']['joint'], .05)    # a long one moves the joint, the hand or foot comes along if it must
+                self.assertGreater(c['along']['end'], .01)    # Alt: the hand or foot comes along
+                self.assertGreater(c['saved'], .05)           # saved on the frame, kept after going to another
+                self.assertTrue(c['pose'])
+
 
 if __name__ == '__main__':
     unittest.main()

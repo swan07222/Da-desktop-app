@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Start with Windows. The app starts hidden in the tray then (--hidden). Windows tells login items apart by their arguments,

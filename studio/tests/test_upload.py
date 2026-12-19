@@ -89,6 +89,24 @@ class Upload(unittest.TestCase):
         self.assertEqual(upload.to_usb(self.bundle, [self.job], stick), [(self.job.package, 'already')])
         self.assertEqual(len((stick / upload.HAND_IN / upload.LIST).read_text('utf-8-sig').splitlines()), 2)
 
+    def test_a_stick_with_the_old_hand_in_folder(self):
+        """Model3D-hand-in, from before the Ybtianke name: a whole ZIP in it counts as handed in; new copies go to Ybtianke-hand-in"""
+        z = self.passed(b'the passed zip' * 100)
+        stick = self.stick()
+        old = stick / upload.OLD_HAND_IN
+        old.mkdir()
+        (old / z.name).write_bytes(z.read_bytes())
+        self.assertEqual(upload.to_usb(self.bundle, [self.job], stick), [(self.job.package, 'already')])
+        self.assertTrue(upload.uploaded(self.bundle, self.job))
+        self.assertFalse((stick / upload.HAND_IN / z.name).exists(), 'not copied twice')
+        # a different ZIP in the old folder does not count: the new one is copied into the new folder and listed there
+        time.sleep(.05)
+        z = self.passed(b'made again')
+        self.assertEqual(upload.to_usb(self.bundle, [self.job], stick), [(self.job.package, 'copied')])
+        self.assertEqual((stick / upload.HAND_IN / z.name).read_bytes(), b'made again')
+        self.assertTrue((stick / upload.HAND_IN / upload.LIST).is_file())
+        self.assertEqual(upload.HAND_IN, 'Ybtianke-hand-in')
+
     def test_a_newer_zip_replaces_the_one_on_the_stick(self):
         self.passed(b'first')
         stick = self.stick()

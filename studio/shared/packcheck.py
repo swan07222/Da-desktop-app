@@ -1,6 +1,6 @@
 """Pack a shot, name its characters and check it with the client's own scripts. 打包、写明角色、自检。
 
-One copy of this logic, used by the command line (make_package.py) and by Model3D Offline Studio, whose build copies this file.
+One copy of this logic, used by the command line (make_package.py) and by Ybtianke Offline Studio, whose build copies this file.
 It holds no rule of the checker: it starts the two skills as they are, in processes of their own, and reads what they answer.
 Standard library only.
 """

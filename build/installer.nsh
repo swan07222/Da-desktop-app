@@ -1,4 +1,4 @@
-﻿; Model3D installer: always for the current Windows user only (no administrator rights, no "for all users" page).
+﻿; Ybtianke installer: always for the current Windows user only (no administrator rights, no "for all users" page).
 ; electron-builder reads this through package.json build.nsis.include.
 !macro customInstallMode
   StrCpy $isForceCurrentInstall "1"
@@ -11,10 +11,20 @@
   ${if} ${isUpdated}
     SetSilent silent
   ${endIf}
+  ; up to 1.1.4 the app was "Model3D" (Programs\Model3D\Model3D.exe): the new version goes into Programs\Ybtianke. The old
+  ; uninstaller, found through its own Windows entry, removes the old folder; a folder the person chose themselves is kept
+  ${if} $INSTDIR == "$LOCALAPPDATA\Programs\Model3D"
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Ybtianke"
+  ${endIf}
 !macroend
 
 ; The app was called "Model3D" before it took the site's name (Ybtianke): the old shortcuts go, the new ones are made by the installer.
+; An update keeps the shortcuts there are: they are pointed at this program file (up to 1.1.4 it was Programs\Model3D\Model3D.exe).
 !macro customInstall
+  !insertmacro ybRelink "$DESKTOP\Ybtianke.lnk"
+  !insertmacro ybRelink "$SMPROGRAMS\Ybtianke.lnk"
+  !insertmacro ybRelink "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Ybtianke.lnk"
+  !insertmacro ybRelink "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Model3D.lnk"
   Delete "$DESKTOP\Model3D.lnk"
   Delete "$SMPROGRAMS\Model3D.lnk"
   ; the shortcuts of the name before Ybtianke (延边天科)
@@ -22,8 +32,16 @@
   Delete "$SMPROGRAMS\延边天科.lnk"
 !macroend
 
-; The installer shows the site's name, not the program file's name (productName stays "Model3D" so the
-; settings and install folders do not move). The page pictures are build/installer*.bmp (scripts/installer-art.py).
+; A shortcut that is there now points at this program, with the app's taskbar ID
+!macro ybRelink LINK
+  ${if} ${FileExists} "${LINK}"
+    CreateShortCut "${LINK}" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+    ClearErrors
+    WinShell::SetLnkAUMI "${LINK}" "${APP_ID}"
+  ${endIf}
+!macroend
+
+; The installer's title is the site's name, Ybtianke (the program file's name too since 1.1.5). The page pictures are build/installer*.bmp (scripts/installer-art.py).
 !macro customHeader
   !pragma warning push
   !pragma warning disable 6029 ; "Name specified multiple times": electron-builder set it from productName first
@@ -46,7 +64,20 @@
 ; (a macro: LogicLib and the installer's own defines are only there once the pages are made)
 !macro ybExistingPage
 Var ybDir
+Var ybExe
+Var ybUninst
 Var ybReinstall
+
+Function ybFindExe
+  StrCpy $ybExe ""
+  ${if} ${FileExists} "$ybDir\${APP_EXECUTABLE_FILENAME}"
+    StrCpy $ybExe "${APP_EXECUTABLE_FILENAME}"
+    StrCpy $ybUninst "${UNINSTALL_FILENAME}"
+  ${elseIf} ${FileExists} "$ybDir\Model3D.exe"
+    StrCpy $ybExe "Model3D.exe"
+    StrCpy $ybUninst "Uninstall Model3D.exe"
+  ${endIf}
+FunctionEnd
 Var ybUninstall
 
 Function ybExistingShow
@@ -54,12 +85,19 @@ Function ybExistingShow
   ${orIf} ${Silent}
     Abort
   ${endIf}
+  ; the installed program file and its uninstaller: Ybtianke.exe, or Model3D.exe (the name up to 1.1.4)
   ReadRegStr $ybDir HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
-  ${ifNot} ${FileExists} "$ybDir\${APP_EXECUTABLE_FILENAME}"
-    ; the Windows entry can be gone while the files are still there: look in the usual folder too
+  Call ybFindExe
+  ${if} $ybExe == ""
+    ; the Windows entry can be gone while the files are still there: look in the usual folders too
     StrCpy $ybDir "$LOCALAPPDATA\Programs\${APP_FILENAME}"
+    Call ybFindExe
   ${endIf}
-  ${ifNot} ${FileExists} "$ybDir\${APP_EXECUTABLE_FILENAME}"
+  ${if} $ybExe == ""
+    StrCpy $ybDir "$LOCALAPPDATA\Programs\Model3D"
+    Call ybFindExe
+  ${endIf}
+  ${if} $ybExe == ""
     Abort
   ${endIf}
 
@@ -101,16 +139,16 @@ Function ybExistingLeave
   ${endIf}
   MessageBox MB_YESNO|MB_ICONQUESTION "$1" IDYES +2
   Abort
-  ${if} ${FileExists} "$ybDir\${UNINSTALL_FILENAME}"
+  ${if} ${FileExists} "$ybDir\$ybUninst"
     ; the uninstaller runs from a copy, as during an update, so that the folder can go with it; it closes the app if it is open
     HideWindow
-    CopyFiles /SILENT "$ybDir\${UNINSTALL_FILENAME}" "$PLUGINSDIR\old-uninstaller.exe"
+    CopyFiles /SILENT "$ybDir\$ybUninst" "$PLUGINSDIR\old-uninstaller.exe"
     ExecWait '"$PLUGINSDIR\old-uninstaller.exe" /S /currentuser _?=$ybDir' $0
-    Delete "$ybDir\${UNINSTALL_FILENAME}"
+    Delete "$ybDir\$ybUninst"
     RMDir "$ybDir"
   ${endIf}
   ; the shortcuts too: an uninstaller that lost its Windows entry leaves them
-  ${ifNot} ${FileExists} "$ybDir\${APP_EXECUTABLE_FILENAME}"
+  ${ifNot} ${FileExists} "$ybDir\$ybExe"
     Delete "$DESKTOP\Ybtianke.lnk"
     Delete "$SMPROGRAMS\Ybtianke.lnk"
     ${if} $LANGUAGE == 2052

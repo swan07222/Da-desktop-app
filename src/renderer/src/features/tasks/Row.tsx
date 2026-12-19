@@ -475,7 +475,7 @@ function Actions({ p, base, hand, qc }: { p: RowProps; base: string; hand: HandU
                             </>
                         )}
                         {qc && <QcButton q={qc} off={gone} />}
-                        {(own || free) && <a href={KIT_URL} download="model3d-packing-kit.zip" role="menuitem"><Ic name="download" />{words.packingKit}</a>}
+                        {(own || free) && <a href={KIT_URL} download="ybtianke-packing-kit.zip" role="menuitem"><Ic name="download" />{words.packingKit}</a>}
                         {canRelease && (
                             // releasing my rejected shot charges this round's review fees (claim.js): say how much first
                             <Form action={claim} className="wk-claim wk-release" keep after={toTop} confirm={r.state === 'todo' ? releaseText(r) : releaseFixText(r)}>

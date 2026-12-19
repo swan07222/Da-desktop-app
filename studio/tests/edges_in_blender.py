@@ -1,7 +1,9 @@
 """Run inside Blender by test_fixes_edges.py, test_camera.py and test_pose.py: -- PRACTICE GROUP
 GROUP fixes: every fix over the whole shot, at its very ends, and on shots of three and two frames.
 GROUP camera: a parented camera taken off its parent with the playhead outside the shot; match on a known camera; the camera numbers.
-GROUP pose: the ready poses, a mirrored pose, how far a saved change reaches and where a cut stops it.
+GROUP pose: the ready poses, a mirrored pose, how far a saved change reaches and where a cut stops it; the body, chest, elbow and knee
+handles and the Turn buttons (T006, 0.8.3).
+GROUP camera also: the camera of the shot file put back on one frame and on all frames.
 Prints one CASE line of JSON per case"""
 import json
 import math
@@ -201,6 +203,40 @@ def camera_group():
         round_trip[key] = abs(after[key] - value)
         others[key] = max(abs(after[k] - before[k]) for k in after if k != key and not (key == 'turn' and k in ('side', 'forward')))
     tell('numbers', round_trip=round_trip, others=others)
+    camera_back()
+
+
+def camera_back():
+    """The camera of the shot file again: on one frame, then on all (T006: the whole camera path was turned 8.8 degrees)"""
+    from pathlib import Path
+    from types import SimpleNamespace
+    from model3d_studio import work as W
+    bpy.ops.wm.open_mainfile(filepath=practice, use_scripts=False)
+    s = scene()
+    c = s.camera
+    first = {}
+    for f in range(s.frame_start, s.frame_end + 1):
+        s.frame_set(f)
+        first[f] = c.matrix_world.copy()
+    import shutil
+    import tempfile
+    shot = Path(tempfile.mkdtemp()) / 'shot.blend'           # the shot file as it came: a copy, as Blender reads no camera from the open file
+    shutil.copy(practice, shot)
+    W.flow.job = SimpleNamespace(work_dir=shot.parent / 'no-such-work', start=shot)
+    W._camera = None                                         # no hand change waiting from the cases before
+    told = []
+    W.tell, W.step = (lambda key, **v: told.append(key)), (lambda name: None)
+    middle = (s.frame_start + s.frame_end) // 2
+    turned = Matrix.Translation((.3, -.2, .1)) @ Matrix.Rotation(math.radians(8.8), 4, 'Z')
+    S._camera_keys(c, {f: turned @ m for f, m in first.items()}, {})
+    s.frame_set(middle)
+    W.camera_back('here')
+    away = lambda f: (s.frame_set(f), (c.matrix_world.translation - first[f].translation).length)[1]
+    here, other = away(middle), away(s.frame_start)
+    s.frame_set(middle)
+    W.camera_back('all')
+    every = max(away(f) for f in first)
+    tell('camera_back', here=here, other=other, every=every, told=told, left=len([o for o in bpy.data.objects if o.type == 'CAMERA']))
 
 
 def pose_group():
@@ -250,4 +286,79 @@ def pose_group():
         tell(case, moved={str(k): v for k, v in sorted(moved.items())})
 
 
-{'fixes': fixes_group, 'camera': camera_group, 'pose': pose_group}[group]()
+class Held(P.Drag):
+    """A handle dragged without a window: the mouse is a point in the room, x across and y up in millimetres from where it was pressed"""
+
+    def _under(self, xy):
+        return self.point + Vector((xy[0] / 1000, 0, xy[1] / 1000))
+
+
+def world(rig, bone, end='head'):
+    bpy.context.view_layer.update()
+    return rig.matrix_world @ getattr(rig.pose.bones[bone], end)
+
+
+def facing(rig):
+    bpy.context.view_layer.update()
+    d = rig.matrix_world.to_3x3() @ rig.pose.bones['pelvis'].matrix.to_3x3() @ Vector((0, 0, -1))
+    return math.degrees(math.atan2(d.y, d.x))
+
+
+def edge_lengths(o):
+    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    m = e.to_mesh()
+    out = np.array([(m.vertices[a].co - m.vertices[b].co).length for a, b in (x.vertices for x in m.edges)])
+    e.to_mesh_clear()
+    return out
+
+
+def handles_group():
+    """T006: the body turned about the far end of its bone, the chest tore the torso box, elbows and knees had no handle"""
+    root, rig = load()
+    scene().frame_set(30)
+    hips, face, camera = world(rig, 'pelvis').copy(), facing(rig), scene().camera.matrix_world.copy() if scene().camera else None
+    d = Held(rig, 'master', 'turn', None, None, (0, 0))
+    d.move((math.radians(30) / .012, 0))
+    tell('body_turn', hips=(world(rig, 'pelvis') - hips).length, turned=facing(rig) - face)
+    d.cancel()
+    P.turn_person(rig, math.radians(15))
+    scene().frame_set(31)
+    scene().frame_set(30)
+    tell('turn_button', hips=(world(rig, 'pelvis') - hips).length, turned=facing(rig) - face,
+         camera=(scene().camera.matrix_world.translation - camera.translation).length if camera else 0.0)
+    root, rig = load()
+    scene().frame_set(30)
+    torso = next((o for o in P.body_meshes(root) if o.name.endswith('躯干')), None)
+    rest = edge_lengths(torso) if torso else None
+    head = world(rig, 'head').copy()
+    d = Held(rig, 'chest', 'move', None, None, (0, 0))
+    d.move((0, 0))
+    d.move((200, 0))
+    torn = float(np.max(np.abs(edge_lengths(torso) - rest) / np.maximum(rest, 1e-6))) if torso else 0.0
+    tell('chest', torn=torn, head=(world(rig, 'head') - head).length, has_torso=torso is not None)
+    d.cancel()
+    for bone in P.BENDS:
+        root, rig = load()
+        scene().frame_set(30)
+        upper = next(P.LIMBS[u] for u, lower, _ in P.CHAINS if P.LIMBS[lower] == bone)
+        end, joint, top = world(rig, bone, 'tail').copy(), world(rig, bone).copy(), world(rig, upper).copy()
+        out = {}
+        for case, how, by in (('small', 'move', (15, 0)), ('far', 'move', (200, 0)), ('along', 'height', (120, 0))):
+            d = Held(rig, bone, how, None, None, (0, 0))
+            d.move(by)
+            out[case] = dict(joint=(world(rig, bone) - joint).length, end=(world(rig, bone, 'tail') - end).length, top=(world(rig, upper) - top).length)
+            if case == 'far':
+                before = d.before
+                P.commit(rig, 30, before)
+                scene().frame_set(31)
+                scene().frame_set(30)
+                out['saved'] = (world(rig, bone) - joint).length
+                out['pose'] = 30 in P.pose_frames(rig)
+            d.cancel()
+            if case == 'far':                           # saved: start again from the file
+                root, rig = load()
+                scene().frame_set(30)
+        tell('bend_' + bone, **out)
+
+
+{'fixes': fixes_group, 'camera': camera_group, 'pose': lambda: (pose_group(), handles_group())}[group]()

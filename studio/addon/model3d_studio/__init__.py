@@ -1,4 +1,4 @@
-"""Model3D Offline Studio. Outside Blender (studio.py, the tests) only the modules that do not need it are used."""
+"""Ybtianke Offline Studio. Outside Blender (studio.py, the tests) only the modules that do not need it are used."""
 import os
 
 

@@ -12,9 +12,10 @@ import { systemLabel } from './ChatList';
 import { clock, dayKey, dayLabel, Face } from './parts';
 import { ShotCard, ShotChip } from './Shots';
 import {
-    cancelEdit, discardPending, editPending, loadOlder, loadReplies, recallMsg, retry, setDraft, SHOT_CODE, startEdit, draftText, useChat, wantShots,
+    cancelPending, discardPending, editPending, loadOlder, loadReplies, recallMsg, retry, setDraft, SHOT_CODE, startEdit, startReply, useChat, wantShots,
     type Msg, type Pending, type Shot
 } from './store';
+import { ForwardDialog, Forwarded, ReactRow, Reactions, ReplyQuote, VoiceNote } from './extras';
 
 const NONE: Msg[] = [];
 const NO_CODES: Record<string, Shot | null> = {};
@@ -34,11 +35,11 @@ const saveHidden = (me: string, conv: string, seqs: number[]) => {
     try { localStorage.setItem(hiddenKey(me, conv), JSON.stringify(seqs.slice(-2000))); localStorage.removeItem(`m3d.hidden.${conv}`); } catch { /* not kept */ }
 };
 
-// ---- a reply is a first line "「Name: the words replied to」" in the message: the site needs no change, and the bubble draws it as a quote
+// ---- replies sent by older versions of this app: a first line "「Name: the words replied to」", still drawn as a quote (a
+// reply now is the site's own: msg.reply, the same on the website and in the phone app)
 const QUOTE = /^「([^\n]{1,240})」\n/;
 const quoteOf = (text: string) => { const m = QUOTE.exec(text); return m ? { quote: m[1], body: text.slice(m[0].length) } : { quote: '', body: text };
 };
-const excerpt = (m: Msg) => (m.text ? quoteOf(m.text).body : m.file ? m.file.name : '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
 /** Addresses in a message become links (only http and https); known shot codes become chips. */
 function Rich({ text, codes }: { text: string; codes: Record<string, Shot | null> }) {
@@ -73,10 +74,10 @@ type Item = { key: string; from: string; at: Date; msg?: Msg; sending?: Pending 
 type BubbleProps = {
     conv: string; item: Item; mine: boolean; read: boolean; codes: Record<string, Shot | null>; shots: Record<string, Shot | null>;
     canChange: boolean; menu: boolean; hit: boolean; onMenu: (seq: number) => void; onImage: () => void; onPhoto: (src: string, name: string) => void;
-    onReply: (m: Msg) => void; onHide: (seq: number) => void;
+    onHide: (seq: number) => void; onJump: (seq: number) => void; onForward: (seq: number) => void;
 };
 
-const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canChange, menu, hit, onMenu, onImage, onPhoto, onReply, onHide }: BubbleProps) {
+const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canChange, menu, hit, onMenu, onImage, onPhoto, onHide, onJump, onForward }: BubbleProps) {
     const { msg, sending } = item;
     const { quote, body } = quoteOf(msg ? msg.text : sending!.text);
     const text = msg ? msg.text : sending!.text;
@@ -89,7 +90,8 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
     const actions = useRef<HTMLDivElement>(null);
     useMenuKeys(menu, () => onMenu(0), actions);
     const expired = Boolean(file && (file.expired || msg?.fileExpired));
-    const photo = Boolean(file?.image && !expired && !text && !cards.length);
+    const photo = Boolean(file?.image && !expired && !text && !cards.length && !msg?.reply && !msg?.forwarded);
+    const voice = Boolean(msg?.voice && file && !expired && !file.image);
     const longPress = msg ? {
         onTouchStart: () => { press.current = setTimeout(() => onMenu(msg!.seq), 500); },
         onTouchEnd: () => clearTimeout(press.current),
@@ -111,7 +113,10 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
         <div className={cx('ch-row', mine && 'is-mine', hit && 'is-hit', menu && 'has-menu')} data-seq={msg?.seq} {...longPress}
             onContextMenu={msg ? (e) => { e.preventDefault(); onMenu(msg.seq); } : undefined}>
             <div className={cx('ch-bubble', photo && 'is-photo')} title={clock(item.at)}>
-                {sending?.file && <span className="ch-file is-up"><span className="ch-file-ext">{extOf(sending.file.name) || <Ic name="clip" />}</span><span className="ch-file-name"><b>{sending.file.name}</b><small>{sending.progress ? `${sending.progress}%` : t('chat.Messages.sending')}</small></span></span>}
+                {msg?.forwarded && <Forwarded name={msg.forwarded.fromName || ''} />}
+                {(msg?.reply || sending?.reply) && <ReplyQuote q={(msg?.reply || sending?.reply)!} onClick={msg?.reply ? () => onJump(msg.reply!.seq) : undefined} />}
+                {sending?.voice ? <span className="ch-file is-up"><span className="ch-file-ext"><Ic name="mic" /></span><span className="ch-file-name"><b>{t('chat.Messages.voiceMessage')}</b><small>{t('chat.Messages.sending')}</small></span></span> : sending?.file && <span className="ch-file is-up"><span className="ch-file-ext">{extOf(sending.file.name) || <Ic name="clip" />}</span><span className="ch-file-name"><b>{sending.file.name}</b><small>{sending.progress ? `${sending.progress}%` : t('chat.Messages.sending')}</small></span>{!sending.failed && <button type="button" className="ch-file-stop" title={t('chat.Messages.stopSending')} aria-label={t('chat.Messages.stopSending')} onClick={() => cancelPending(sending)}><Ic name="x" /></button>}</span>}
+                {voice && msg?.voice && <VoiceNote href={href} ms={msg.voice.ms} />}
                 {file && expired && (
                     <span className="ch-file is-gone"><span className="ch-file-ext"><Ic name="clock" /></span><span className="ch-file-name"><b>{file.name}</b><small>{t('chat.Messages.fileExpired')}</small></span></span>
                 )}
@@ -120,7 +125,7 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
                         <img src={href} alt={file.name} loading="lazy" onLoad={onImage} />
                     </a>
                 )}
-                {file && !expired && !file.image && (
+                {file && !expired && !file.image && !voice && (
                     <a className="ch-file" href={`${href}?download=1`} data-native download={file.name} title={t('chat.Messages.download')}>
                         <span className="ch-file-ext">{extOf(file.name) || <Ic name="clip" />}</span>
                         <span className="ch-file-name"><b>{file.name}</b><small>{fmtBytes(file.size)}</small></span>
@@ -141,6 +146,7 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
                     </span>
                 )}
                 {sending?.failed && <Unsent p={sending} />}
+                {msg?.reactions && msg.reactions.length > 0 && <Reactions conv={conv} seq={msg.seq} list={msg.reactions} />}
             </div>
             {msg && (
                 <div className="ch-actions" ref={actions}>
@@ -153,11 +159,13 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
                             const top = el.closest('.ch-msgs')?.getBoundingClientRect().top ?? 0;
                             if (el.getBoundingClientRect().top < top + 4) { el.style.top = 'calc(100% + 2px)'; el.style.bottom = 'auto'; }
                         }}>
-                            <button type="button" role="menuitem" onClick={() => { onMenu(0); onReply(msg); }}><Ic name="reply" />{t('chat.Messages.reply')}</button>
+                            <ReactRow conv={conv} seq={msg.seq} mine={(msg.reactions || []).filter((x) => x.mine).map((x) => x.emoji)} done={() => onMenu(0)} />
+                            <button type="button" role="menuitem" onClick={() => { onMenu(0); startReply(conv, msg); }}><Ic name="reply" />{t('chat.Messages.reply')}</button>
                             {msg.text && <button type="button" role="menuitem" onClick={() => {
                                 onMenu(0);
                                 void navigator.clipboard.writeText(quoteOf(msg.text).body).then(() => toast(t('chat.Messages.copied')), () => toast.error(t('common.thatDidNotWorkPlease')));
                             }}><Ic name="copy" />{t('chat.Messages.copy')}</button>}
+                            {!expired && <button type="button" role="menuitem" onClick={() => { onMenu(0); onForward(msg.seq); }}><Ic name="forward" />{t('chat.Messages.forward')}</button>}
                             {canChange && msg.text && !file && <button type="button" role="menuitem" onClick={() => { onMenu(0); startEdit(conv, msg); }}><Ic name="pencil" />{t('chat.Messages.edit')}</button>}
                             {canChange && <button type="button" role="menuitem" className="is-danger" title={t('chat.Messages.recallHint')} onClick={() => {
                                 onMenu(0);
@@ -232,14 +240,15 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     const where = useRef({ me, id });
     where.current = { me, id };
     const onHide = useRef((seq: number) => setHidden((h) => { const next = [...h, seq]; saveHidden(where.current.me, where.current.id, next); return next; })).current;
-    const onReply = useRef((m: Msg) => {
-        // the words replied to go on top of what is being typed (never into a message being edited), and the box takes the focus
-        const { me, id } = where.current;
-        cancelEdit();
-        const draft = draftText(id);
-        const name = m.from === me ? '' : `${m.fromName || ''}: `;
-        setDraft(id, { text: `「${name}${excerpt(m)}」\n${quoteOf(draft).body}` });
-        setTimeout(() => window.dispatchEvent(new Event('m3d:compose')));
+    const [forward, setForward] = useState(0);
+    const onForward = useRef((seq: number) => setForward(seq)).current;
+    // a reply's quote: the message it answers, shown in the middle and marked for a moment (when it is loaded)
+    const onJump = useRef((seq: number) => {
+        const el = box.current?.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
+        if (!el) return;
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        setHit(seq);
+        setTimeout(() => setHit((h) => (h === seq ? 0 : h)), 2400);
     }).current;
 
     // one Item per message (and per message being sent), kept while the message object is the same: the bubbles (memo) see the
@@ -348,12 +357,13 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                                     read={Boolean(m) && mine && peerRead >= m!.seq}
                                     canChange={Boolean(m && mine && m.changeUntil && Date.parse(m.changeUntil) > now && !m.recalled)}
                                     menu={Boolean(m) && menu === m!.seq} hit={Boolean(m) && hit === m!.seq}
-                                    onMenu={setMenu} onImage={onImage} onPhoto={onPhoto} onReply={onReply} onHide={onHide} />
+                                    onMenu={setMenu} onImage={onImage} onPhoto={onPhoto} onHide={onHide} onJump={onJump} onForward={onForward} />
                             </>
                         )}
                     </Fragment>
                 );
             })}
+            {forward > 0 && <ForwardDialog conv={id} seq={forward} onClose={() => setForward(0)} />}
             {photo && (
                 <Dialog className="ch-lightbox" label={photo.name} onClose={() => setPhoto(null)}>
                     <header><b>{photo.name}</b><a className="ch-x" href={`${photo.src}?download=1`} data-native download={photo.name} title={t('chat.Messages.download')} aria-label={t('chat.Messages.download')}><Ic name="download" /></a><IconButton className="ch-x" label={t('common.close')} onClick={() => setPhoto(null)} /></header>

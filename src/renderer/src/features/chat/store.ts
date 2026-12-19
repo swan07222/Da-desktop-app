@@ -9,7 +9,7 @@ import { createStore, useStore } from '../../shared/lib/store';
 
 /** Chat state for the whole tab: messages being sent and drafts survive moving to another page. */
 export type Member = { id: string; name: string; photo: string; online?: boolean; lastSeen?: string | null };
-export type Last = { seq: number; from: string; fromName?: string; at: string; text: string; file: string; recalled?: boolean; system?: string };
+export type Last = { seq: number; from: string; fromName?: string; at: string; text: string; file: string; voice?: boolean; recalled?: boolean; system?: string };
 export type Conv = {
     id: string; type: string; title: string; initials: string; photo: string; members: Member[];
     seq: number; last: Last | null;
@@ -17,12 +17,17 @@ export type Conv = {
     online?: boolean; lastSeen?: string | null; projectId?: string; projectUrl?: string; owner?: string;
 };
 type SystemInfo = { kind: 'delivery' | 'approved' | 'changes' | string; by?: string; note?: string; shot?: string; auto?: boolean; url: string };
-type MsgFile = { name: string; size: number; image: boolean; expired?: boolean };
+type MsgFile = { name: string; size: number; image: boolean; audio?: boolean; expired?: boolean };
+/** The message a reply answers, as the site shows it on the reply */
+export type Reply = { seq: number; from: string; fromName?: string; text: string; file: string; voice?: boolean; image?: boolean };
+/** One emoji on a message: how many, whether I am one of them, and who (first few names) */
+export type Reaction = { emoji: string; count: number; mine: boolean; names?: string[] };
 export type Msg = {
     seq: number; id?: string; from: string; fromName?: string; fromPhoto?: string; at: string; text: string; file: MsgFile | null;
     fileExpired?: boolean; editedAt?: string; shots?: string[]; recalled?: boolean; recalledAt?: string | null;
     original?: { text: string; file: { name: string; size: number } | null; shots: string[] };
     system?: SystemInfo; changeUntil?: string;
+    reply?: Reply | null; forwarded?: { from: string; fromName?: string } | null; reactions?: Reaction[]; voice?: { ms: number } | null;
     /** the cid it was sent with (only if the site sends it back): matches it to the message shown while sending */
     clientId?: string;
 };
@@ -31,7 +36,7 @@ export const isListed = (c: { type: string }) => c.type !== 'project';
 /** A shot as the reader may see it (GET /chat/api/shots) */
 export type Shot = { id: string; projectId: string; projectTitle: string; code: string; status: string; label: string; thumbnail: string | null; url: string };
 /** cid: made here once per message, sent again on a retry so the server keeps one copy */
-export type Pending = { after?: number; key: number; conv: string; at: string; text: string; file: File | null; shots: Shot[]; progress: number; failed: boolean; cid: string; mentions?: string[] };
+export type Pending = { after?: number; key: number; conv: string; at: string; text: string; file: File | null; shots: Shot[]; progress: number; failed: boolean; cid: string; mentions?: string[]; reply?: Reply | null; voice?: number };
 export type Draft = { text: string; file: File | null; shots: Shot[] };
 /** The message being edited in the box; saved: what the box held before */
 type Editing = { conv: string; seq: number; saved: string };
@@ -60,11 +65,13 @@ type State = {
     codes: Record<string, Record<string, Shot | null>>;
     replies: string[] | null;
     pins: string[];
+    /** the message being answered, per conversation */
+    replying: Record<string, Reply>;
 };
 
 const empty = (): State => ({
     convs: [], ready: false, current: '', msgs: {}, more: {}, pending: [], mentions: {}, drafts: {}, notice: '', toEnd: 0, opened: 0,
-    editing: null, focus: null, shots: {}, codes: {}, replies: null, pins: []
+    editing: null, focus: null, shots: {}, codes: {}, replies: null, pins: [], replying: {}
 });
 const store = createStore(empty());
 let me = '';
@@ -324,7 +331,39 @@ function replaceMsg(id: string, msg: Msg) {
     if (list) set({ msgs: { ...state().msgs, [id]: list.map((m) => (m.seq === msg.seq ? msg : m)) } });
 }
 
+/** The words a reply shows of a message */
+export const quoteOf = (m: Msg): Reply => ({
+    seq: m.seq, from: m.from, fromName: m.fromName, text: (m.text || '').slice(0, 200), file: m.file?.name || '', voice: Boolean(m.voice), image: Boolean(m.file?.image)
+});
+export function startReply(id: string, m: Msg) {
+    cancelEdit();
+    set({ replying: { ...state().replying, [id]: quoteOf(m) } });
+    setTimeout(() => window.dispatchEvent(new Event('m3d:compose')));
+}
+export function cancelReply(id: string) {
+    if (!state().replying[id]) return;
+    const next = { ...state().replying };
+    delete next[id];
+    set({ replying: next });
+}
+export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '👌', '🎉'];
+/** The same emoji again takes mine off */
+export async function reactMsg(id: string, seq: number, emoji: string) {
+    try {
+        const d = await post<{ message: Msg }>(path`/chat/api/c/${id}/messages/${seq}/react`, JSON.stringify({ emoji }), { headers: { 'content-type': 'application/json' } });
+        if (d?.message) replaceMsg(id, d.message);
+    } catch (err) {
+        set({ notice: reason(err) });
+    }
+}
+/** To up to 10 conversations; throws the site's words */
+export async function forwardMsg(id: string, seq: number, to: string[]) {
+    await post(path`/chat/api/c/${id}/messages/${seq}/forward`, JSON.stringify({ to }), { headers: { 'content-type': 'application/json' } });
+    void loadList().catch(() => {});
+}
+
 export function startEdit(id: string, m: Msg) {
+    cancelReply(id);
     const was = state().editing;
     const saved = was?.conv === id ? was.saved : (state().drafts[id]?.text || '');
     set({ editing: { conv: id, seq: m.seq, saved } });
@@ -434,8 +473,21 @@ export function loadReplies(force = false) {
 let keys = 0;
 const patch = (key: number, change: Partial<Pending>) => set({ pending: state().pending.map((p) => (p.key === key ? { ...p, ...change } : p)) });
 // trying again: the "not sent" banner goes (it comes back if this try fails too)
-export const retry = (p: Pending) => { set({ pending: state().pending.filter((x) => x.key !== p.key), notice: '' }); send(p.conv, p.text, p.file, p.shots, p.cid, p.mentions); };
+export const retry = (p: Pending) => { set({ pending: state().pending.filter((x) => x.key !== p.key), notice: '' }); send(p.conv, p.text, p.file, p.shots, p.cid, p.mentions, { reply: p.reply, voice: p.voice }); };
 /** A message that did not go is dropped */
+/** Files whose sending the person stopped (by cid): the stop's own failure is not a "not sent" */
+const stopped = new Set<string>();
+/**
+ * Stop a file while it uploads: the main process aborts it (site.cancel), the message goes, and its words go back into the box.
+ * A file the site had already taken in full still arrives (it then shows as sent).
+ */
+export function cancelPending(p: Pending) {
+    stopped.add(p.cid);
+    void call('site.cancel', p.cid).catch(() => {});
+    set({ pending: state().pending.filter((x) => x.key !== p.key) });
+    if (p.text && !state().drafts[p.conv]?.text) setDraft(p.conv, { text: p.text, shots: p.shots });
+}
+
 export function discardPending(p: Pending) {
     const pending = state().pending.filter((x) => x.key !== p.key);
     set({ pending, ...(pending.some((x) => x.conv === p.conv && x.failed) ? {} : { notice: '' }) });
@@ -446,6 +498,7 @@ export function editPending(p: Pending) {
     const draft = state().drafts[p.conv] || NO_DRAFT;
     const shots = [...p.shots, ...draft.shots.filter((s) => !p.shots.some((x) => x.id === s.id))].slice(0, MAX_SHOTS);
     setDraft(p.conv, { text: [p.text, draft.text].filter(Boolean).join('\n'), file: p.file || draft.file, shots });
+    if (p.reply) set({ replying: { ...state().replying, [p.conv]: p.reply } });
     discardPending(p);
 }
 
@@ -457,14 +510,17 @@ function newCid() {
 
 /** The "connection lost" notice as last shown (a language switch since would not change what is on screen) */
 let lostNotice = '';
-export function send(id: string, text: string, file: File | null, shots: Shot[] = [], cid = newCid(), mentions: string[] = []) {
+/** extra: the message answered (reply), a voice message's length in ms (voice, with file the recording) */
+export function send(id: string, text: string, file: File | null, shots: Shot[] = [], cid = newCid(), mentions: string[] = [], extra: { reply?: Reply | null; voice?: number } = {}) {
+    const reply = extra.reply || null;
+    const voice = extra.voice && file ? extra.voice : 0;
     const key = (keys += 1);
     const v = version(id);
     const shotIds = shots.map((s) => s.id);
     // the newest message loaded when it was sent (none loaded yet: unknown, so no older message is taken for this one)
     const loaded = state().msgs[id];
     const after = loaded ? loaded.reduce((n, m) => Math.max(n, m.seq), 0) : undefined;
-    set({ pending: [...state().pending, { after, key, conv: id, at: new Date().toISOString(), text, file, shots, progress: 0, failed: false, cid, mentions }], toEnd: state().toEnd + 1 });
+    set({ pending: [...state().pending, { after, key, conv: id, at: new Date().toISOString(), text, file, shots, progress: 0, failed: false, cid, mentions, reply, ...(voice ? { voice } : {}) }], toEnd: state().toEnd + 1 });
     const sent = (msg: Msg) => {
         const list = state().msgs[id] || [];
         // one got through: the connection is back (the very words shown then, in whatever language they were shown)
@@ -488,6 +544,7 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
     // is chat.sendFile
     type Out = { status?: number; message?: Msg; error?: string; code?: string; zh?: string; en?: string; hint?: { zh?: string; en?: string } };
     const done = (status: number, d: Out | null) => {
+        if (stopped.delete(cid) && !((status === 201 || status === 200) && d?.message)) return;
         if (v !== version(id)) { void poll(); return; }
         if ((status === 201 || status === 200) && d?.message) { sent(d.message); return; }
         if (status === 401) {
@@ -505,6 +562,25 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
         if (x.code === 'unknown-channel') { if (id === state().current) set({ notice: w().fileNeedsUpdate }); patch(key, { failed: true }); return; }
         done(typeof x.status === 'number' ? x.status : 0, x);
     };
+    // a reply or a voice message: through the site's own form (the window's fetch reaches the site by the main process)
+    if (reply || voice) {
+        if (file) {
+            const form = new FormData();
+            form.append('cid', cid);
+            if (text.trim()) form.append('text', text);
+            if (reply) form.append('replyTo', String(reply.seq));
+            if (voice) form.append('voice', String(Math.round(voice)));
+            for (const s of shotIds) form.append('shots', s);
+            for (const m of mentions) form.append('mentions', m);
+            form.append('file', file, file.name || 'file');
+            void post<Out>(path`/chat/api/c/${id}/messages`, form).then((d) => done(201, d), thrown);
+            return;
+        }
+        void call<{ status: number; data: Out | null }>('site.call', 'POST', path`/chat/api/c/${id}/messages`, {
+            json: { text, cid, ...(reply ? { replyTo: reply.seq } : {}), ...(shotIds.length ? { shots: shotIds } : {}), ...(mentions.length ? { mentions } : {}) }
+        }).then((r) => done(r.status, r.data), thrown);
+        return;
+    }
     if (file) {
         const meta = { name: file.name || 'image.png', type: file.type || 'application/octet-stream', text, shots: shotIds, mentions };
         const at = pathOf(file);

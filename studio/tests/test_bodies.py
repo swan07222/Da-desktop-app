@@ -6,7 +6,7 @@ import unittest
 from model3d_studio import bodies
 
 HERE = Path(__file__).resolve().parent
-VENDOR = HERE.parent / 'dist/Model3D-Offline-Studio/app/skills/white-model-script-qc/scripts/vendor'
+VENDOR = HERE.parent / 'dist/Ybtianke-Offline-Studio/app/skills/white-model-script-qc/scripts/vendor'
 
 
 @unittest.skipUnless(VENDOR.is_dir(), 'the checker is not in the built folder')

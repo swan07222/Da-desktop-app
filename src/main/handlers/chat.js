@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The window asks: chat.*, notices.* and meet.available
@@ -87,7 +88,7 @@ module.exports = (ctx) => {
             return pins();
         },
         /**
-         * "Send Studio screenshot": a picture of Blender's window (Model3D Studio), sent as an image into the conversation.
+         * "Send Studio screenshot": a picture of Blender's window (Ybtianke Studio), sent as an image into the conversation.
          * 404 'no-studio-window' when Blender's window is not there (or minimised). o.preview: only taken and shown first →
          * { token, preview (a smaller data: picture), name, size }; o.token: send the one shown (410 'shot-gone' when it is
          * too old). No o: taken and sent at once

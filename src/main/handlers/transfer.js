@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The window asks: transfer.* (the downloads and uploads list)

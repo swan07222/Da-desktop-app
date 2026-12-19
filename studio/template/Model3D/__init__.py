@@ -1,4 +1,4 @@
-"""Blender's application template for Model3D Offline Studio: it only starts the add-on that lies beside it in app/addon."""
+"""Blender's application template for Ybtianke Offline Studio (template ID Model3D, which the desktop app starts): it only starts the add-on that lies beside it in app/addon."""
 from pathlib import Path
 import sys
 

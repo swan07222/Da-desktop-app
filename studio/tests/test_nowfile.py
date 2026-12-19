@@ -1,4 +1,4 @@
-"""now.json for the Model3D app: only the agreed keys, written whole, on a change and as a heartbeat while there is input"""
+"""now.json for the Ybtianke app: only the agreed keys, written whole, on a change and as a heartbeat while there is input"""
 import json
 import os
 from pathlib import Path

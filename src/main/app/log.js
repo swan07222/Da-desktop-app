@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The main process's own log, logs/main.log in the app's data (the last 1 MB, the one before as main.log.old): errors nothing

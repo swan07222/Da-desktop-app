@@ -1,10 +1,10 @@
-"""Model3D Offline Studio without its panels: test the folder, list the jobs, check one.
+"""Ybtianke Offline Studio without its panels: test the folder, list the jobs, check one.
 
     studio.bat                      start-up test, the jobs, then asks which to check
     studio.bat selftest | list | check PACKAGE [--who "character=person in the video"]...
     studio.bat help-file [PACKAGE] [--video] [--blend]    a help file for the coordinator, in the help folder
     studio.bat update | go-back                           install the studio-update ZIP in the folder, or return to the version before
-    studio.bat hand-in [E:]                                copy the passed ZIPs not handed in yet onto a USB stick (Model3D-hand-in)
+    studio.bat hand-in [E:]                                copy the passed ZIPs not handed in yet onto a USB stick (Ybtianke-hand-in)
 """
 import argparse
 from pathlib import Path
@@ -154,7 +154,11 @@ def main():
     if ns.command == 'hand-in':
         return hand_in(bundle, found, ns.package)
     if ns.command == 'run-queue':
-        return 0 if coordinator.drain(bundle, found, check) else 1
+        try:
+            return 0 if coordinator.drain(bundle, found, check) else 1
+        except Stop as stop:          # the queue runs in another window: said, and ended as any other stop
+            print(f'  {stop}')
+            return 1
     if ns.command == 'list' or not found:
         return 0
     if ns.command is None:

@@ -5,6 +5,9 @@ import json
 import os
 from pathlib import Path
 
+# what a tasker double-clicks; a folder from before the Ybtianke name (updates change only app/) still has the old one
+STARTERS = ('Start Ybtianke.bat', 'Start Model3D.bat')
+
 
 class Bundle:
     def __init__(self, root):
@@ -19,6 +22,11 @@ class Bundle:
         self.finished = self.root / 'finished'
         self.temp = self.root / 'tmp'
         self.version_file = self.app / 'version.json'
+
+    @property
+    def starter(self):
+        """The Start ….bat this folder has (the new name first), or None"""
+        return next((self.root / name for name in STARTERS if (self.root / name).is_file()), None)
 
     @property
     def version(self):

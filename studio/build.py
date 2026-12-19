@@ -2,7 +2,7 @@
 
 pins.json says where the inputs are and what they must hash to; a wrong hash stops the build. Nothing is downloaded.
     --pin   write the hashes of the inputs now on this PC into pins.json (after choosing another version on purpose)
-    --zip   also write dist/Model3D-Offline-Studio-<version>.zip
+    --zip   also write dist/Ybtianke-Offline-Studio-<version>.zip
     --update  also write dist/studio-update-<version>.zip: the add-on, skills and guide, signed with private/studio-signing/update-key.secret
               (a key that stays on this PC and never goes into the tool; the tool knows only its public half, in update.py). Refused when
               studio/ has changes not committed to git (git status --porcelain), so a signed update is always a known commit
@@ -32,9 +32,29 @@ PINS = HERE / 'pins.json'
 _spec = importlib.util.spec_from_file_location('m3d_build_fsutil', HERE / 'addon/model3d_studio/fsutil.py')
 fsutil = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fsutil)
-OUT = HERE / 'dist' / 'Model3D-Offline-Studio'
+OUT = HERE / 'dist' / 'Ybtianke-Offline-Studio'
 SKILLS = ('white-model-reference-pack', 'white-model-script-qc')
 SKIP = re.compile(r'(^|/)__pycache__(/|$)|\.(pdb|lib)$')   # caches, and what only developers of Blender need
+# Parts of Blender Studio never uses, left out of app/blender (pins.json still hashes the whole input). Each with its reason; paths are
+# relative to the Blender folder. About 195 MB less to copy to every PC.
+LEAVE_OUT = re.compile('|'.join((
+    # Cycles' GPU kernels for NVIDIA (CUDA, OptiX) and AMD (HIP). Studio renders with Eevee and Workbench (selftest.py, models.py, the
+    # checker's masks); a starter scene set to Cycles is rendered by `blender -b --factory-startup` (the packer), which never turns a GPU
+    # on, so Cycles renders it on the CPU as before. Cycles itself stays. (Not cycles_kernel_oneapi_aot.dll, Intel's: blender.exe
+    # links it, and does not start without it)
+    r'^\d+\.\d+/scripts/addons_core/cycles/lib/',
+    # Open Image Denoise on GPUs (only Cycles' denoiser uses it, and only with a GPU turned on); its CPU device stays
+    r'^blender\.shared/OpenImageDenoise_device_(cuda|hip|sycl)\.dll$',
+    # Blender's own words in other languages: Studio sets its interface to Simplified Chinese or English only (ui_ops.use_language;
+    # English needs no file). The list of languages and zh_HANS stay
+    r'^\d+\.\d+/datafiles/locale/(?!languages$|zh_HANS/)',
+    # Python's installers and build tools: Studio installs and compiles nothing (no network, no compiler on a tasker's PC); numpy,
+    # zstandard and the rest of what the checker imports stay, and setuptools too (distutils-precedence.pth imports it at start)
+    r'^\d+\.\d+/python/lib/ensurepip/',
+    r'^\d+\.\d+/python/lib/site-packages/(pip|Cython|pyximport|mesonbuild|mesonpy)/',
+    r'^\d+\.\d+/python/lib/site-packages/(pip-[^/]+\.dist-info|Cython-[^/]+\.egg-info|meson-[^/]+\.dist-info|meson_python-[^/]+\.dist-info)/',
+    r'^\d+\.\d+/python/lib/site-packages/cython\.py$',
+)))
 # hashed at every start; of Blender's other files only the size is looked at, or starting from a USB stick would take minutes
 KEY = re.compile(r'^(?!blender/)|^blender/(blender\.exe|python313\.dll|\d+\.\d+/python/bin/[^/]+|license/[^/]+)$')
 
@@ -42,8 +62,8 @@ READ_ME = """Ybtianke Studio  {tool}
 
 1. 把镜头文件夹或批量 ZIP 放进 jobs 文件夹。
    Put shot folders or batch ZIPs into the jobs folder.
-2. 双击 Start Model3D.bat。第一次会先检查工具，然后可以做五分钟练习。
-   Double-click Start Model3D.bat. The first time it tests the tool, then offers a five-minute practice.
+2. 双击 Start Ybtianke.bat。第一次会先检查工具，然后可以做五分钟练习。
+   Double-click Start Ybtianke.bat. The first time it tests the tool, then offers a five-minute practice.
 3. 按顺序做：选择、识别、修改、完成。工作会自动保存。
    Follow Choose, Identify, Fix, Finish. Your work saves automatically.
 4. 通过的 ZIP 在 finished 文件夹。只上传那里的 ZIP。
@@ -57,11 +77,13 @@ Update: put studio-update-x.y.z.zip into this folder and install it under Help.
 studio.bat 只做检查，不打开界面。
 studio.bat only tests and checks, without the window.
 
-请把工具放在短路径，例如 D:\\Model3D，并至少留 5 GB 空间。不需要联网，也不需要管理员权限。
-Keep the tool in a short path such as D:\\Model3D with 5 GB free. No internet and no admin rights are needed.
+请把工具放在短路径，例如 D:\\Ybtianke，并至少留 5 GB 空间。不需要联网，也不需要管理员权限。
+Keep the tool in a short path such as D:\\Ybtianke with 5 GB free. No internet and no admin rights are needed.
 """
 
-SOURCES = """This folder redistributes free software under the GNU GPL. The programs are unchanged; debug files only developers need (.pdb, .lib) are left out.
+SOURCES = """This folder redistributes free software under the GNU GPL. The programs are unchanged; debug files only developers need (.pdb, .lib) are left out,
+and so are parts of Blender this tool never uses: the GPU render kernels, the interface in languages other than Chinese and English, and
+Python's installers and build tools (pip, ensurepip, Cython, Meson).
 
 Blender {blender}   licence: app/blender/license, app/blender/copyright.txt   source: https://download.blender.org/source/
 FFmpeg {ffmpeg} ({ffmpeg_build})   licence: app/ffmpeg/LICENSE   build notes: app/ffmpeg/README.txt
@@ -190,12 +212,15 @@ def need(label, have, want):
     print(f'  ok {label}')
 
 
-def copy_tree(source, target):
-    """Make target hold exactly source's files (fast when little changed)"""
-    want = tree(source)
+def copy_tree(source, target, leave_out=None):
+    """Make target hold exactly source's files (fast when little changed); leave_out: a pattern of paths not to copy"""
+    want = {rel: p for rel, p in tree(source).items() if not (leave_out and leave_out.search(rel))}
     for rel, p in tree(target).items() if target.exists() else ():
         if rel not in want:
             p.unlink()
+    for folder in sorted((d for d in target.rglob('*') if d.is_dir()), key=lambda d: len(d.parts), reverse=True) if target.exists() else ():
+        if not any(folder.iterdir()):
+            folder.rmdir()                     # emptied by a file left out now
     for rel, p in want.items():
         out = target / rel
         if out.is_file() and out.stat().st_size == p.stat().st_size and sha256(out) == sha256(p):
@@ -256,7 +281,7 @@ def main():
         subprocess.run([blender / 'blender.exe', '-b', '--factory-startup', '--disable-autoexec', '--offline-mode',
                         '--python-exit-code', '2', '--python', HERE / 'library-src/validate.py'], check=True)
     app = OUT / 'app'
-    copy_tree(blender, app / 'blender')
+    copy_tree(blender, app / 'blender', LEAVE_OUT)
     (app / 'ffmpeg').mkdir(exist_ok=True)
     with zipfile.ZipFile(ffzip) as archive:
         for name in ('bin/ffmpeg.exe', 'bin/ffprobe.exe', 'LICENSE', 'README.txt'):
@@ -282,7 +307,7 @@ def main():
     (OUT / 'READ-ME-FIRST.txt').write_text(READ_ME.format(**values), 'utf-8-sig', newline='\r\n')
     (app / 'SOURCES.txt').write_text(SOURCES.format(**values), 'utf-8', newline='\r\n')
     (OUT / 'studio.bat').write_text(BAT, 'ascii', newline='\r\n')
-    (OUT / 'Start Model3D.bat').write_text(START, 'ascii', newline='\r\n')
+    (OUT / 'Start Ybtianke.bat').write_text(START, 'ascii', newline='\r\n')
     for d in ('jobs', 'finished'):
         (OUT / d).mkdir(exist_ok=True)
     held = {rel: p for rel, p in tree(app).items() if rel != 'version.json' and not rel.startswith(('settings/', 'previous/', '.update-'))}
@@ -295,11 +320,11 @@ def main():
     fsutil.atomic_write(app / 'version.json', json.dumps(version, ensure_ascii=False, indent=1))
     print(f"Built {OUT} ({sum(p.stat().st_size for p in held.values()) / 1e9:.2f} GB, {len(held)} files)")
     if ns.zip:
-        file = OUT.parent / f'Model3D-Offline-Studio-{tool}.zip'
+        file = OUT.parent / f'Ybtianke-Offline-Studio-{tool}.zip'
         part = fsutil.part_name(file)
         try:
             with zipfile.ZipFile(part, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as z:
-                for rel in ('READ-ME-FIRST.txt', 'studio.bat', 'Start Model3D.bat'):
+                for rel in ('READ-ME-FIRST.txt', 'studio.bat', 'Start Ybtianke.bat'):
                     add(z, f'{OUT.name}/{rel}', OUT / rel, when=when)
                 for rel, p in sorted([*held.items(), ('version.json', app / 'version.json')]):
                     add(z, f'{OUT.name}/app/{rel}', p, when=when)

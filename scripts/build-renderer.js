@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Bundles the window into src/renderer/dist: esbuild makes app.js of src/renderer/src (an ES module) and splits what is

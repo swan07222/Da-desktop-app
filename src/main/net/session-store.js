@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The sign-in kept between starts: the refresh token (and who signed in, for opening without network), encrypted with

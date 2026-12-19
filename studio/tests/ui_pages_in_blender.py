@@ -1,7 +1,7 @@
 """Every page of the side strip drawn without a window, with models that are empty, half filled or broken (review 230, 18).
 A page that raises would leave the strip blank for the tasker. Run in Blender, from studio/:
 
-    dist/Model3D-Offline-Studio/app/blender/5.3/blender.exe --background --factory-startup --python tests/ui_pages_in_blender.py
+    dist/Ybtianke-Offline-Studio/app/blender/5.3/blender.exe --background --factory-startup --python tests/ui_pages_in_blender.py
 
 It draws into a stand-in layout, so nothing is shown and nothing is saved. Exit code 1 when a page failed."""
 from pathlib import Path

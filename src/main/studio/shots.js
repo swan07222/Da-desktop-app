@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // One shot, the way Studio reads it (addon/model3d_studio/jobs.py Job.status, upload.py finished_zip / uploaded), from the same

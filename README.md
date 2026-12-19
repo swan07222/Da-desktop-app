@@ -1,6 +1,6 @@
-# Model3D desktop app
+# Ybtianke desktop app
 
-The Model3D platform as its own Windows app. It does **not** open the website's pages: it has its own window (React) and
+The Ybtianke platform as its own Windows app. It does **not** open the website's pages: it has its own window (React) and
 works by calling the website's API, the same way the phone app does. Nothing runs locally as a server.
 
 What it does:
@@ -75,11 +75,11 @@ node scripts/build.js https://<site address>
 
 The address goes into `build/site.json` (not in git; never commit it). Without an address the existing `build/site.json`
 is kept; with none at all the app asks on first start. The build bundles the window, then writes
-`dist/Model3D-Setup-<version>.exe`, `latest.yml`, the `.blockmap` and `dist/win-unpacked/`. Copy the three files to the
+`dist/Ybtianke-Setup-<version>.exe`, `latest.yml`, the `.blockmap` and `dist/win-unpacked/`. Copy the three files to the
 server and publish them there (the site's `backend/scripts/app-release.js`):
 
 ```
-node backend/scripts/app-release.js windows Model3D-Setup-1.0.0.exe --version 1.0.0 --zh "..." --en "..." --also latest.yml --also Model3D-Setup-1.0.0.exe.blockmap
+node backend/scripts/app-release.js windows Ybtianke-Setup-1.0.0.exe --version 1.0.0 --zh "..." --en "..." --also latest.yml --also Ybtianke-Setup-1.0.0.exe.blockmap
 ```
 
 Installed apps find it within 4 hours (or at once: Me → Check for updates). Raise `version` in package.json for every

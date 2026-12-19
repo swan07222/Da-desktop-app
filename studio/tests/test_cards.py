@@ -6,7 +6,7 @@ import unittest
 from model3d_studio import cards
 
 HERE = Path(__file__).resolve().parent
-QC = HERE.parent / 'dist/Model3D-Offline-Studio/app/skills/white-model-script-qc/scripts'
+QC = HERE.parent / 'dist/Ybtianke-Offline-Studio/app/skills/white-model-script-qc/scripts'
 RAW = json.loads((HERE / 'sample/practice.qc.json').read_text('utf-8'))
 
 

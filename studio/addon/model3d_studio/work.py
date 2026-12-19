@@ -32,6 +32,8 @@ def opened():
     global _camera, _camera_at
     _camera, _camera_at = None, 0.0
     _bright_lines(False)
+    with contextlib.suppress(AttributeError, TypeError):
+        bpy.context.window_manager.m3ds_span = 'here'      # a camera change is on this frame only until the tasker chooses the whole shot
 
 
 def step(name):
@@ -479,6 +481,78 @@ def camera_rest(force=False):
         step('Move camera')
 
 
+def original_camera(frames):
+    """{frame: (world matrix, focal length)} of the camera in the shot as it came (before-preparation.blend, else the starter file), and
+    its lens settings; None when there is none. Read beside the scene: the copy is taken away again"""
+    c, j = bpy.context.scene.camera, flow.job
+    if c is None or j is None:
+        return None
+    source = j.work_dir / 'before-preparation.blend'
+    source = source if source.is_file() else j.start
+    if not source or not source.is_file():
+        return None
+    had = {k: set(getattr(bpy.data, k)) for k in ('objects', 'cameras', 'actions')}
+    with bpy.data.libraries.load(str(source), link=False) as (there, here):
+        name = c.name if c.name in there.objects else 'shot_camera' if 'shot_camera' in there.objects else None
+        here.objects = [name] if name else []
+    o = here.objects[0] if name and here.objects else None
+    scene, was = bpy.context.scene, bpy.context.scene.frame_current
+    out = None
+    try:
+        if o is not None and o.type == 'CAMERA':
+            chain = [o]
+            while chain[-1].parent is not None:
+                chain.append(chain[-1].parent)
+            linked = [x for x in chain if x.name not in scene.collection.objects]
+            for x in linked:
+                scene.collection.objects.link(x)
+            out = {}
+            for f in frames:
+                scene.frame_set(f)
+                out[f] = (o.matrix_world.copy(), o.data.lens)
+            d = o.data
+            out['lens'] = dict(type=d.type, sensor_fit=d.sensor_fit, sensor_width=d.sensor_width, sensor_height=d.sensor_height, shift_x=d.shift_x, shift_y=d.shift_y)
+    finally:
+        # everything the load brought is taken away again, so the work file does not grow
+        for kind in ('objects', 'cameras', 'actions'):
+            for x in [x for x in getattr(bpy.data, kind) if x not in had[kind]]:
+                with contextlib.suppress(ReferenceError, RuntimeError):
+                    getattr(bpy.data, kind).remove(x)
+        scene.frame_set(was)
+    return out
+
+
+def camera_back(which):
+    """The camera as it was in the shot that came: on this frame ('here') or on every frame ('all'). One step for Ctrl+Z"""
+    c, scene = bpy.context.scene.camera, bpy.context.scene
+    if c is None:
+        return tell('no_camera_yet')
+    here = frame()
+    frames = [here] if which == 'here' else list(range(scene.frame_start, scene.frame_end + 1))
+    found = original_camera(frames)
+    if not found:
+        return tell('camera_no_original')
+    lens = found.pop('lens')
+    free_camera()
+    camera_rest(True)
+    if which == 'all':
+        for k, v in lens.items():
+            setattr(c.data, k, v)
+        S.clear_camera_keys(c)
+    places = {f: m for f, (m, _) in found.items()}
+    lenses = {f: v for f, (_, v) in found.items()}
+    still = len({(tuple(round(x, 6) for x in m.translation), tuple(round(x, 6) for x in m.to_quaternion())) for m in places.values()}) == 1
+    if which == 'all' and still or which == 'here' and not S.is_moving(c):
+        c.matrix_world = places[here]
+    else:
+        S._camera_keys(c, places, lenses if people.curves(c.data) or len(set(lenses.values())) > 1 else {})
+    if not people.curves(c.data):
+        c.data.lens = lenses[here]
+    scene.frame_set(here)
+    step('Camera back')
+    tell('camera_back_done' if which == 'all' else 'camera_back_frame', n=here)
+
+
 def free_camera():
     c = bpy.context.scene.camera
     if c and (c.parent or c.constraints):
@@ -862,6 +936,24 @@ def place_at(kind, p):
 
 
 NUDGE = .1     # metres a press of an arrow moves the person
+TURN = 15      # degrees a press of Turn left or Turn right turns the person
+
+
+def turn_person(way):
+    """left, right: the whole person turns where they stand, about the upright line through the hips (one step for Ctrl+Z). The whole
+    shot or from this frame on, as for the arrows; only the person changes, never the camera"""
+    root, rig = who()
+    if root is None or m_busy():
+        return
+    if not P.is_standard(rig):
+        return tell('cannot_turn')
+    start = None if bpy.context.window_manager.m3ds_place == 'whole' else frame()
+    if guard.conflict(bpy.context.scene.frame_start if start is None else start, bpy.context.scene.frame_end, cross=False):
+        return tell('protected_motion')
+    P.turn_person(rig, math.radians(TURN if way == 'left' else -TURN), start)
+    bpy.context.view_layer.update()
+    step('Turn person')
+    tell('person_turned')
 
 
 def nudge_person(way):
@@ -959,7 +1051,7 @@ def full_result():
 
 def look_frames():
     """Every distinct key pose and both boundaries, including adjacent keys."""
-    from .picture import rig_of
+    from .people import rig_of
     s = bpy.context.scene
     found = {s.frame_start, s.frame_end}
     for p in model.now.people:

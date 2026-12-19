@@ -50,6 +50,7 @@
 
     /* Status: approved = ink, warning = ochre, problem = signal red */
     --c-ok: #0a0a0a;
+    --c-online: #16a34a; /* the green "online" dot: the one colour outside the greys */
     --c-ok-soft: #ececea;
     --c-ok-line: #b9b9b5;
     --c-warn: #95560a;
@@ -1389,6 +1390,7 @@ html[data-theme="dark"] {
     --c-red: #ff6b73;
     --c-navy: #ececea;
     --c-ok: #ececea;
+    --c-online: #22c55e;
     --c-ok-soft: #2a2b2e;
     --c-ok-line: #4a4b4f;
     --c-warn: #f0b45c;

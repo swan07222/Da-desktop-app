@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The window asks: briefs.* (the client's briefs, for team leads)

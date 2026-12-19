@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // A local copy of the chats, so the Messages screen opens at once and still shows the last messages when the site cannot be

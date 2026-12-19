@@ -1,7 +1,7 @@
 'use strict';
 
 // Ybtianke Studio inside the app (MERGE.md): the Blender add-on where shots are fixed and checked, carried by the installer in
-// resources/studio/app and set up in Documents\Model3D Studio (jobs, finished, tmp, help, models, app). The app and Studio talk
+// resources/studio/app and set up in Documents\Ybtianke Studio (jobs, finished, tmp, help, models, app). The app and Studio talk
 // through files only: the shots in jobs/ (and jobs/<package>/work/site.json for shots from the website), app/settings/open.json
 // (the app asks Studio to open a shot), app/settings/now.json (what the tasker is doing, written by Studio), the job state files
 // and the finished ZIPs. No server, no port.
@@ -16,8 +16,11 @@ const path = require('path');
 const { spawn: nodeSpawn, execFile } = require('child_process');
 const { parseJson, readJson, safeParse, same, writeJsonAtomic, isLink, isDir, isFile, fileStamp, sha256File } = require('./files');
 const { readJob, MARK_REQUEST } = require('./shots');
-const { install, installPlan, installed } = require('./install');
+const { install, installPlan, installed, relink } = require('./install');
 const { NAME_RE } = require('../shared/shots');
+
+/** Studio's heartbeat older than this: Blender is not responding (it writes every ~3 s, a long render step can pause it) */
+const LIVE_STALE_MS = 45_000;
 
 /** A read-only review copy (src/main/studio/review.js): jobs/.incoming/review-<12 hex>/<shot>, which Studio lists apart and opens read-only */
 const REVIEW_RE = /^review-[0-9a-f]{12}\/[a-z0-9]+(?:_[a-z0-9]+)*-\d+$/;
@@ -66,14 +69,15 @@ function cleanNow(v) {
 const listKey = (n) => (n ? [n.package, n.checking, n.active, n.check && [n.check.outcome, n.check.score, n.check.at]] : null);
 
 /**
- * root: Documents\Model3D Studio; source: the Studio app folder the installer carries (resources/studio/app), '' when this
+ * root: Documents\Ybtianke Studio; source: the Studio app folder the installer carries (resources/studio/app), '' when this
  * build has none; spawn / run: child processes (tests pass stubs); onChange(kind): the shots or now.json changed
  */
-function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {}, window = {} }) {
+function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {}, window = {}, log = () => {} }) {
     const app = path.join(root, 'app');
     const settings = path.join(app, 'settings');
     let child = null;
     let installing = null;
+    let relinked = false;
     let lastNow; // undefined: the first look always tells
     let watchers = [];
     let poll = null;
@@ -120,8 +124,38 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         return {
             root, installed, version: v.tool, installing: Boolean(installing), bundled: Boolean(bundled),
             bundledVersion: bundled ? String((safeParse(bundled) || {}).tool || '') : '',
-            running: running(), python: Boolean(python())
+            running: running(), python: Boolean(python()), live: live()
         };
+    }
+
+    /**
+     * What the open Studio says of itself (tmp/studio-status.json, written every few seconds while Blender runs: studio.py
+     * heartbeat): a long task and how far it is, and stale: true when it stopped writing (Blender not responding). null when
+     * Studio is closed or is a version that does not write it.
+     */
+    function live() {
+        const p = pid();
+        if (!p) return null;
+        const s = readJson(path.join(root, 'tmp', 'studio-status.json'), null);
+        if (!s || typeof s !== 'object' || Number(s.pid) !== p) return null;
+        const at = Date.parse(String(s.at || ''));
+        const words = (w) => (w && typeof w === 'object' ? { zh: String(w.zh || '').slice(0, 300), en: String(w.en || '').slice(0, 300) } : null);
+        return {
+            busy: s.busy ? String(s.busy).slice(0, 80) : null,
+            progress: typeof s.progress === 'number' && s.progress >= 0 && s.progress <= 1 ? s.progress : null,
+            error: words(s.error),
+            stale: Number.isFinite(at) && Date.now() - at > LIVE_STALE_MS
+        };
+    }
+
+    /** Close a Studio that stopped responding (Blender ended at once: what was not saved is lost). → true when it was open */
+    function forceClose() {
+        const p = pid();
+        if (!p) return false;
+        try { process.kill(p); } catch (_) { return false; }
+        if (keep.set) keep.set('studioPid', 0);
+        onChange('state');
+        return true;
     }
 
     // ---------- Setting up the folder ----------
@@ -143,7 +177,14 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         const { have, big } = installed(app);
         let plan = installPlan(have, wants, big);
         if (!plan && !isFile(blender())) plan = { parts: false, blender: true, ffmpeg: false };
-        if (!plan) return Promise.resolve({ changed: false });
+        if (!plan) {
+            // an older set-up's full copy of Blender and FFmpeg: linked to the installer's, once, while Studio is closed
+            if (!running() && !relinked) {
+                relinked = true;
+                relink(source, app).then((r) => { if (r.linked) log(`studio: ${r.linked} files of Blender and FFmpeg now stored once (${Math.round(r.bytes / 1048576)} MB)`); }).catch(() => {});
+            }
+            return Promise.resolve({ changed: false });
+        }
         if (running()) return Promise.reject(new StudioError('studio-open', '请先关闭 Ybtianke Studio，再重新打开本应用以完成更新。', 'Close Ybtianke Studio, then open the app again to finish its update.'));
         // Studio's own swap (update._replace) with the installer's add-on, which knows the parts it brings
         const swap = (staging) => helperWith('swap', [staging], { addon: path.join(source, 'addon') });
@@ -496,7 +537,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
     const shotOf = (pkg, shots) => (pkg ? (shots || list().shots).find((s) => s.package === pkg) || null : null);
     return {
         root, app, settings, state, setup, list, listFresh, listVerified, unpack, unpackNow, exclusive, add, siteOf, setSite, open, running, pid, readNow, watch, stopWatching,
-        helper, studioPy, applyMarks,
+        helper, studioPy, applyMarks, forceClose,
         /** The shot's passed ZIP in finished/ ('' when none, or while it is still being read: pass shots from listVerified()) */
         finishedZip(pkg, shots) {
             const shot = shotOf(pkg, shots);

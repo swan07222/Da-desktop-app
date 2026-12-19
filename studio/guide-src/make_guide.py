@@ -15,10 +15,10 @@ OUT = HERE.parent / 'guide'
 # (picture: ('screens' or 'tools', name with {L} for the language), zh, en); a None picture is text only
 SECTIONS = [
     ('开始之前', 'Before you start', [
-        (None, '把整个工具文件夹放在短路径，例如 D:\\Model3D，至少留 5 GB 空间。不需要联网，也不需要管理员权限。',
-         'Keep the whole tool folder in a short path such as D:\\Model3D, with 5 GB free. No internet and no admin rights are needed.'),
-        (None, '把分发人员给你的镜头文件夹或批量 ZIP 放进 jobs 文件夹，然后双击 Start Model3D.bat。',
-         'Put the shot folders or batch ZIPs from your coordinator into the jobs folder, then double-click Start Model3D.bat.'),
+        (None, '把整个工具文件夹放在短路径，例如 D:\\Ybtianke，至少留 5 GB 空间。不需要联网，也不需要管理员权限。',
+         'Keep the whole tool folder in a short path such as D:\\Ybtianke, with 5 GB free. No internet and no admin rights are needed.'),
+        (None, '把分发人员给你的镜头文件夹或批量 ZIP 放进 jobs 文件夹，然后双击 Start Ybtianke.bat。',
+         'Put the shot folders or batch ZIPs from your coordinator into the jobs folder, then double-click Start Ybtianke.bat.'),
         (None, '每次打开时工具会先检查自己（第一次大约 20 秒）。如果有问题，它会说该怎么做。',
          'Each time it starts, the tool tests itself (about 20 seconds the first time). If something is wrong, it says what to do.'),
     ]),
@@ -88,8 +88,8 @@ SECTIONS = [
          '“Compare with video” lays the work over the video, beside it, or as lines. The tool cannot check that people line up with the video; a high score does not prove a match, so look yourself.'),
         (('ux', '1-to-hand-in'), '通过后 ZIP 会放在 finished 文件夹，“1 选择”里的“要交出”会列出它。插上 U 盘，点“复制到 U 盘”。工具不会联网：组长会把 U 盘里的文件上传到网站。',
          'A passed ZIP goes into the finished folder and is listed under “To hand in” on 1 Choose. Plug in a USB stick and press “Copy to USB”. The tool never goes online: your team leader uploads what is on the stick.'),
-        (('ux', '1-handed-in'), '工具把 ZIP 复制到 U 盘的 Model3D-hand-in 文件夹，再读一遍核对文件完整，然后标记为“已交出”。先在 Windows 里“安全弹出”U 盘再拔出，然后交给组长。U 盘满了、写保护或被拔出时，工具会告诉你，镜头不会被标记。',
-         'Studio copies the ZIP into the Model3D-hand-in folder on the stick, reads it back to check it is whole, then marks the shot Handed in. Use “Safely remove” in Windows before pulling the stick out, then give it to your team leader. If the stick is full, write-protected or pulled out, Studio says so and the shot is not marked.'),
+        (('ux', '1-handed-in'), '工具把 ZIP 复制到 U 盘的 Ybtianke-hand-in 文件夹，再读一遍核对文件完整，然后标记为“已交出”。先在 Windows 里“安全弹出”U 盘再拔出，然后交给组长。U 盘满了、写保护或被拔出时，工具会告诉你，镜头不会被标记。',
+         'Studio copies the ZIP into the Ybtianke-hand-in folder on the stick, reads it back to check it is whole, then marks the shot Handed in. Use “Safely remove” in Windows before pulling the stick out, then give it to your team leader. If the stick is full, write-protected or pulled out, Studio says so and the shot is not marked.'),
     ]),
     ('帮助', 'Help', [
         (('screens', '{L}-6-help'), '在“帮助”里可以调整文字大小、重新练习或生成求助文件。文件含设置、镜头信息、人物名称、备注、检查结果和日志。原片与工程可另行勾选。请在发送前检查内容。操作计时默认关闭，只在本机记录。',
@@ -167,7 +167,7 @@ def main():
                 else:
                     body.append(f'<p>{text}</p>')
         (OUT / f'guide-{lang}.html').write_text(PAGE.format(
-            lang=lang, title=words(('Model3D 离线工具 使用指南', 'Model3D Offline Studio guide'), lang), version=words(('工具版本 ', 'Tool version '), lang) + version,
+            lang=lang, title=words(('Ybtianke Studio 使用指南', 'Ybtianke Studio guide'), lang), version=words(('工具版本 ', 'Tool version '), lang) + version,
             others=' '.join(f'<a class="other" href="guide-{c}.html">{n}</a>' for c, n in names.items() if c != lang), nav=''.join(nav), body='\n'.join(body)), 'utf-8')
     size = sum(p.stat().st_size for p in OUT.rglob('*') if p.is_file())
     print(f'Wrote {OUT} ({size / 1e6:.1f} MB)')

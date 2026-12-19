@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Small helpers the main process's handlers share (no Electron here): checking what the window sent, the words of an

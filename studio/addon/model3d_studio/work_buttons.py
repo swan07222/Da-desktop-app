@@ -20,7 +20,7 @@ PLAIN = ('save_pose', 'copy_pose', 'paste_pose', 'mirror_pose', 'feet_here', 'fe
          'compare_next', 'compare_back', 'compare_fix', 'clip_measure', 'clip_thing', 'thing_down')
 WITH = {'page': str, 'pin': str, 'ready_pose': str, 'use_camera': str, 'fix': str, 'looking': str, 'shift': int, 'turn_thing': float, 'go_back': str}
 WITH['preview_frame'] = str
-WITH.update(clip_person=str, nudge_person=str, goto=int)
+WITH.update(clip_person=str, nudge_person=str, goto=int, turn_person=str, camera_back=str)
 MODEL_GROUPS = ('furniture', 'home', 'outdoor', 'vehicles', 'building', 'own')
 DECIDING = ('preview_swap', 'preview_keep', 'preview_drop', 'preview_wider', 'preview_frame')
 
@@ -59,7 +59,7 @@ class M3DS_OT_work(Quiet, bpy.types.Operator):
         m = model.now
         if not (self.what in WITH or self.what in PLAIN) or m.peek or m.inspecting:      # only the names of these lists are work's buttons
             return {'CANCELLED'}
-        if context.window_manager.studio_lock and self.what in ('use_camera','save_camera','add_camera','use_lines'):
+        if context.window_manager.studio_lock and self.what in ('use_camera','save_camera','add_camera','use_lines','camera_back'):
             work.tell('camera_locked')
             return {'CANCELLED'}
         if m.progress is not None or m.preview and self.what not in DECIDING:

@@ -50,7 +50,14 @@
       "save": "Save",
       "escToCancel": "Enter to save · Esc to cancel",
       "enterToSend": "Enter to send · Shift+Enter for a new line",
-      "charsLeft": "{n, plural, one {# character left} other {# characters left}}"
+      "charsLeft": "{n, plural, one {# character left} other {# characters left}}",
+      "recordVoice": "Record a voice message",
+      "recording": "Recording…",
+      "micDenied": "Allow the microphone to record voice messages.",
+      "cancelReply": "Cancel reply",
+      "sendVoice": "Send voice message",
+      "cancelVoice": "Cancel recording",
+      "voiceTooShort": "Too short: hold on a bit longer."
     },
     "Messages": {
       "loadEarlierMessages": "Load earlier messages",
@@ -80,7 +87,20 @@
       "deleteForMe": "Delete for me",
       "deleteForMeQ": "Remove this message from your view? Other people still see it.",
       "replyingTo": "Replying to {name}",
-      "recallHint": "Recall removes it for everyone. You can edit or recall for 10 minutes after sending."
+      "recallHint": "Recall removes it for everyone. You can edit or recall for 10 minutes after sending.",
+      "stopSending": "Stop sending",
+      "forward": "Forward",
+      "react": "React",
+      "forwardedFrom": "Forwarded from {name}",
+      "voiceMessage": "Voice message",
+      "photo": "Photo",
+      "forwardTo": "Forward to",
+      "forwarded": "Forwarded",
+      "forwardPick": "Pick up to 10 chats",
+      "play": "Play",
+      "pause": "Pause",
+      "reactedBy": "{names} reacted with {emoji}",
+      "noChats": "No other chats yet"
     },
     "dialogs": {
       "addPeople": "Add people",
@@ -116,7 +136,15 @@
       "leaveGroupQ": "Leave “{title}”? You will no longer get its messages.",
       "removeMemberQ": "Remove {name} from the group?",
       "invitePeople": "Invite people",
-      "invited": "Invitation sent"
+      "invited": "Invitation sent",
+      "groupPickHint": "Pick at least two people, then name the group.",
+      "groupPicked": "{n} picked",
+      "members": "{n} members",
+      "owner": "Owner",
+      "removeFromGroup": "Remove from group",
+      "removeQ": "Remove {name} from this group?",
+      "renameGroup": "Rename group",
+      "add": "Add"
     },
     "parts": {
       "today": "Today",

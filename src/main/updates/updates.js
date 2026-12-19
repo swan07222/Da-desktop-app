@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Updates from the site, not a store: electron-updater reads /app/download/windows/latest.yml (published with the installer
@@ -7,8 +8,11 @@
 // Checked at start and every 4 hours while signed in, and from Settings ("Check for updates"); the window shows where it stands
 // (status()). Signed out the app is an offline tasker and makes no request: then only when the person presses the button.
 // The feed address follows the site address in the settings.
-// Never while Model3D Studio (Blender) is open or a download or upload runs (busy()): a ready update waits, a required one
+// Never while Ybtianke Studio (Blender) is open or a download or upload runs (busy()): a ready update waits, a required one
 // is installed as soon as nothing is busy, and quitting while busy does not install it.
+// Signed: a download is installed only when its sha256 matches the site's release and that release carries a good signature
+// from the build PC (./signature.js); until then nothing installs, not even on quit. A version the site has pulled
+// (downgrade: true) is replaced by the one before it.
 // Going back: every installer downloaded is kept in <userData>/installers (the two newest); "Go back to the previous version"
 // (goBack) runs the newest one older than this version. The very first version installed has no installer kept: going back
 // from it means installing the older version from the site's download page by hand.
@@ -20,6 +24,7 @@ const { autoUpdater } = require('electron-updater');
 const { compareVersions } = require('../shared/rules');
 const { keepInstaller, previousInstaller } = require('./installers');
 const { keepNote } = require('../app/notes');
+const { checkDownload } = require('./signature');
 
 const EVERY_MS = 4 * 3600e3;
 const BUSY_WAIT_MS = 30_000;
@@ -29,7 +34,7 @@ const GO_BACK_ARGS = ['/S', '--force-run'];
  * site(): the site's address; release(): GET /api/v1/app/release for this version (through the app's API client);
  * texts(), icon(); onChange(status): tell the window and the tray; beforeInstall(): the app is about to quit for it
  */
-function createUpdates({ site, release, texts, icon, onChange, beforeInstall, installFailed = () => {}, may = () => true, busy = () => false, idle = () => false, log = () => {}, installers = path.join(app.getPath('userData'), 'installers') }) {
+function createUpdates({ site, release, texts, icon, onChange, beforeInstall, installFailed = () => {}, may = () => true, busy = () => false, idle = () => false, log = (_err) => {}, installers = path.join(app.getPath('userData'), 'installers'), trusted = undefined }) {
     let status = { state: 'idle', version: app.getVersion(), latest: null, required: false, percent: 0, error: '', checkedAt: 0 };
     let downloaded = '';
     // the window gets the first line; the whole error goes to the app's log (scrubbed there: src/main/app/log.js)
@@ -39,7 +44,10 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         onChange(status);
     };
     autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
+    // on only once a download passed the signature check (verified below)
+    autoUpdater.autoInstallOnAppQuit = false;
+    // the site's release for the version being downloaded: { version, file, sha256, signature }
+    let offered = null;
     autoUpdater.allowDowngrade = false;
     autoUpdater.logger = null;
 
@@ -53,10 +61,18 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
     autoUpdater.on('error', (err) => {
         set({ state: 'error', error: short(err) });
         // quitAndInstall did not happen: the app goes on as before (closing the window hides it again)
-        if (installing) { installing = false; started = false; autoUpdater.autoInstallOnAppQuit = !busy(); installFailed(); }
+        if (installing) { installing = false; started = false; autoUpdater.autoInstallOnAppQuit = Boolean(downloaded) && !busy(); installFailed(); }
     });
-    autoUpdater.on('update-downloaded', (info) => {
+    autoUpdater.on('update-downloaded', async (info) => {
+        const ok = await checkDownload(offered, { file: info.downloadedFile, version: info.version, keys: trusted });
+        if (!ok.ok) {
+            log(new Error(`update ${info.version} refused: ${ok.why}`));
+            set({ state: 'error', error: texts().updateUnsafe || 'The update failed its safety check and was not installed.' });
+            require('fs').promises.rm(info.downloadedFile, { force: true }).catch(() => {});
+            return;
+        }
         downloaded = info.version;
+        autoUpdater.autoInstallOnAppQuit = !busy();
         keepInstaller(installers, info.downloadedFile, info.version).catch(() => {});
         set({ state: 'ready', percent: 100, latest: { ...(status.latest || {}), version: info.version } });
         if (status.required) {
@@ -97,7 +113,7 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         setImmediate(() => {
             // silent (no installer pages: a closed or cancelled installer left the old version, and the update came again),
             // and the app started again after it, hidden if it was (hiddenAfterUpdate)
-            try { autoUpdater.quitAndInstall(true, true); } catch (err) { set({ state: 'error', error: short(err) }); installing = false; started = false; autoUpdater.autoInstallOnAppQuit = !busy(); installFailed(); }
+            try { autoUpdater.quitAndInstall(true, true); } catch (err) { set({ state: 'error', error: short(err) }); installing = false; started = false; autoUpdater.autoInstallOnAppQuit = Boolean(downloaded) && !busy(); installFailed(); }
         });
         return true;
     }
@@ -110,8 +126,12 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         try {
             // what the site says: the newest version and whether this one must update (its minVersion)
             const out = await release(pressed);
+            offered = out && out.latest ? { platform: 'windows', version: String(out.latest.version || ''), file: String(out.latest.file || ''), sha256: String(out.latest.sha256 || ''), signature: out.latest.signature } : null;
+            // a version the site pulled: the one before it is offered, older than this
+            autoUpdater.allowDowngrade = Boolean(out && out.downgrade);
             const latest = out && out.latest ? { version: String(out.latest.version || ''), notes: out.latest.notes || null, size: Number(out.latest.size) || 0 } : null;
             const required = Boolean(out && out.update === 'required' && latest && compareVersions(latest.version, app.getVersion()) > 0);
+            if (latest && out.downgrade) latest.downgrade = true;
             set({ latest, required });
             if (required && downloaded) { install(); return status; }
             if (!app.isPackaged) {
@@ -148,7 +168,7 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         ready: () => Boolean(downloaded),
         install,
         /** The app is quitting: a ready update installs now only when nothing is busy */
-        quitting() { autoUpdater.autoInstallOnAppQuit = !started && !busy(); },
+        quitting() { autoUpdater.autoInstallOnAppQuit = Boolean(downloaded) && !started && !busy(); },
         /** Run the previous version's installer (the app quits for it): its version, or null when none is kept */
         goBack() {
             if (busy()) return { busy: true };

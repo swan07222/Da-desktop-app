@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Desktop notifications kept until they are closed or clicked: a Notification nobody holds on to is collected by the garbage

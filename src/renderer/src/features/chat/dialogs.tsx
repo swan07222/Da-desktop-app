@@ -5,7 +5,7 @@ import { confirm, Dialog } from '../../shared/ui/overlay';
 import { useMounted } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { Ic, IconButton } from '../../shared/ui/bits';
-import { Face } from './parts';
+import { Face, presence } from './parts';
 import { hideConv, loadFailed, loadList, reason, type Conv } from './store';
 
 export type PersonRow = {
@@ -45,7 +45,15 @@ export function usePeopleList() {
 /** Everyone this person may message (for the list's sections and role tags); null until loaded or when it failed */
 export const usePeople = () => usePeopleList().people;
 /** The first role of a person, short, for the tag next to the name */
-export const roleTag = (p: PersonRow | undefined) => (p ? p.roles.split(/, |、/)[0] || '' : '');
+export const roleTag = (p: PersonRow | undefined) => (p ? roleText(p.roles).split(/, |、/)[0] || '' : '');
+/** The site's roles; "Tasker · online/offline" (how the tasker works) is only "Tasker" here, so it is not read as being online */
+export const roleText = (roles: string) => roles.replace(/Tasker · (?:online|offline)/g, 'Tasker').replace(/作业员（(?:在线|离线工具|离线)）/g, '作业员');
+/** The line under a person's name: online now (green) or last seen, then their role and team */
+function PersonLine({ p, lead }: { p: PersonRow; lead?: boolean }) {
+    const seen = presence(p.online, p.lastSeen);
+    const rest = [lead ? t('chat.dialogs.teamLeader') : '', roleText(p.roles), p.group].filter(Boolean).join(' · ');
+    return <small>{seen && <span className={p.online ? 'ch-online' : undefined}>{seen}</span>}{seen && rest ? ' · ' : ''}{rest}</small>;
+}
 
 const Notice = ({ text }: { text: string }) => (text ? <p className="ch-notice" role="alert">{text}</p> : null);
 function Head({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
@@ -131,8 +139,8 @@ export function PeopleDialog({ admin, onClose, onPick, onGroup }: { admin: boole
                                     {on && g.people.map(({ p, lead }) => (
                                         <li key={p.id}>
                                             <button type="button" className="ch-person" disabled={busy === p.id} onClick={() => void choose(p.id)}>
-                                                <Face id={p.id} initials={p.initials} photo={p.photo} />
-                                                <span className="ch-person-text"><b>{p.name}</b><small>{[lead ? t('chat.dialogs.teamLeader') : '', p.roles, p.group].filter(Boolean).join(' · ')}</small></span>
+                                                <Face id={p.id} initials={p.initials} photo={p.photo} online={Boolean(p.online)} />
+                                                <span className="ch-person-text"><b>{p.name}</b><PersonLine p={p} lead={lead} /></span>
                                             </button>
                                         </li>
                                     ))}
@@ -235,8 +243,8 @@ export function GroupDialog({ convId, have = [], onClose, onDone }: { convId?: s
                         <li key={p.id}>
                             <label className="ch-person ch-pick-row">
                                 <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} />
-                                <Face id={p.id} initials={p.initials} photo={p.photo} />
-                                <span className="ch-person-text"><b>{p.name}</b><small>{[p.roles, p.group].filter(Boolean).join(' · ')}</small></span>
+                                <Face id={p.id} initials={p.initials} photo={p.photo} online={Boolean(p.online)} />
+                                <span className="ch-person-text"><b>{p.name}</b><PersonLine p={p} /></span>
                             </label>
                         </li>
                     ))}

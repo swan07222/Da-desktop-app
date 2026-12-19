@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The tray's right-click menu as a small window of the app's own, not Windows' menu: Windows keeps an empty column on the

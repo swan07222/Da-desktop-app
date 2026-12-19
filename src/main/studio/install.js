@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Setting up Studio's app folder from the installer's copy (resources/studio/app): what to install (installPlan), Blender and
@@ -92,13 +93,80 @@ function swapParts(app, staging, names = UPDATE_NAMES, rename = renameRetry) {
     fs.rmSync(journal, { force: true });
 }
 
-/** A folder or file of the installer copied beside the old one, then swapped in (the old one back when that fails) */
-async function copyBeside(from, to, filter) {
+/**
+ * Blender and FFmpeg (about 1 GB) stored once: each file a hard link to the installer's copy (resources/studio/app), so the
+ * disk holds them once. A hard link is a second name of the same data, not a pointer: deleting either name (an app update
+ * removing the old resources, Studio's previous/ cleanup) leaves the other whole, and nothing here deletes through it. Neither
+ * Blender nor FFmpeg writes its own files. Where links cannot be made (Documents on another drive or a network folder, a file
+ * system without them) the folder is copied as before. → 'linked' or 'copied'
+ */
+async function linkOrCopy(from, to, filter, link = fsp.link) {
+    try {
+        await linkTree(from, to, filter, link);
+        return 'linked';
+    } catch (e) {
+        if (!['EXDEV', 'EPERM', 'ENOTSUP', 'ENOSYS', 'EACCES', 'EINVAL', 'EMLINK'].includes(e.code)) throw e;
+        await fsp.rm(to, { recursive: true, force: true });
+        await fsp.cp(from, to, { recursive: true, filter, errorOnExist: false, force: true, preserveTimestamps: true });
+        return 'copied';
+    }
+}
+
+/** from's folders made again under to, and each file in them linked (links and anything not a plain file or folder are skipped) */
+async function linkTree(from, to, filter, link) {
+    const st = await fsp.lstat(from);
+    if (!filter(from)) return;
+    if (st.isFile()) { await link(from, to); return; }
+    if (!st.isDirectory()) return;
+    await fsp.mkdir(to, { recursive: true });
+    for (const name of await fsp.readdir(from)) await linkTree(path.join(from, name), path.join(to, name), filter, link);
+}
+
+/**
+ * Blender and FFmpeg set up before they were linked (a full second copy): each file that is still the installer's (same size
+ * and time: the copy kept the times) is replaced by a link to it, so the copy's space comes back. Only while Studio is closed;
+ * a file in use or not the same is left as it is. → { linked, bytes }
+ */
+async function relink(source, app, link = fsp.link) {
+    let linked = 0;
+    let bytes = 0;
+    async function walk(from, to) {
+        let st, there;
+        try { st = await fsp.lstat(from); there = await fsp.lstat(to); } catch (_) { return; }
+        if (st.isDirectory() && there.isDirectory()) {
+            for (const name of await fsp.readdir(from)) await walk(path.join(from, name), path.join(to, name));
+            return;
+        }
+        if (!st.isFile() || !there.isFile() || there.nlink > 1 || st.ino === there.ino) return;
+        if (st.size !== there.size || Math.abs(st.mtimeMs - there.mtimeMs) > 2) return;
+        const tmp = `${to}.relink`;
+        try {
+            await fsp.rm(tmp, { force: true });
+            await link(from, tmp);
+            await fsp.rename(tmp, to);
+            linked += 1;
+            bytes += st.size;
+        } catch (e) {
+            await fsp.rm(tmp, { force: true }).catch(() => {});
+            if (e.code === 'EXDEV' || e.code === 'ENOTSUP' || e.code === 'ENOSYS') throw Object.assign(new Error('no links here'), { code: 'no-links' });
+        }
+    }
+    try {
+        for (const name of BIG) await walk(path.join(source, name), path.join(app, name));
+    } catch (e) {
+        if (e.code !== 'no-links') throw e;
+    }
+    return { linked, bytes };
+}
+
+/** A folder or file of the installer copied (Blender and FFmpeg: linked) beside the old one, then swapped in (the old one back when that fails) */
+async function copyBeside(from, to, filter, { link = undefined } = {}) {
     const fresh = path.join(path.dirname(to), `.update-big-${path.basename(to)}`);
     const old = path.join(path.dirname(to), `.update-big-old-${path.basename(to)}`);
     await fsp.rm(fresh, { recursive: true, force: true });
     await fsp.rm(old, { recursive: true, force: true });
-    await fsp.cp(from, fresh, { recursive: true, filter, errorOnExist: false, force: true, preserveTimestamps: true });
+    if (BIG.includes(path.basename(to))) await linkOrCopy(from, fresh, filter, link);
+    else await fsp.cp(from, fresh, { recursive: true, filter, errorOnExist: false, force: true, preserveTimestamps: true });
     const had = fs.existsSync(to);
     if (had) renameRetry(to, old);
     try {
@@ -114,7 +182,7 @@ async function copyBeside(from, to, filter) {
  * Install from source into app by plan. swap(staging): Studio's own swap (studio-helper.py swap) → { ok, code, zh, en } or a
  * rejection when the helper could not run. → { changed, from, to }
  */
-async function install({ source, app, had, wants, plan, progress = () => {}, swap = null }) {
+async function install({ source, app, had, wants, plan, progress = (_files) => {}, swap = null }) {
     const names = updateNames(source);
     const entries = fs.readdirSync(source).filter((n) => !NOT_SHIPPED.test(n));
     let files = 0;
@@ -187,4 +255,4 @@ function installed(app) {
     return { have: have && typeof have === 'object' ? have : null, big: readJson(path.join(app, BIG_FILE)) };
 }
 
-module.exports = { UPDATE_NAMES, NOT_SHIPPED, updateNames, installPlan, swapParts, recordJournal, install, installed };
+module.exports = { linkOrCopy, copyBeside, relink, UPDATE_NAMES, NOT_SHIPPED, updateNames, installPlan, swapParts, recordJournal, install, installed };

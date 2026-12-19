@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Live hints from the site → the window, the unread count (taskbar, tray) and desktop notifications; the chat list and

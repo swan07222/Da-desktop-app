@@ -17,6 +17,7 @@ function previewOf(last: Last | null, me: string): ReactNode {
     if (last.recalled) body = <i>{t('chat.ChatList.recalled')}</i>;
     else if (last.system) body = systemLabel(last.system);
     else if (last.text) body = last.text.split('\n')[0];
+    else if (last.voice) body = <><Ic name="mic" className="ch-line-ic" />{t('chat.Messages.voiceMessage')}</>;
     else if (last.file) body = <><Ic name="clip" className="ch-preview-ic" />{last.file}</>;
     else body = t('chat.ChatList.shot');
     return <span className="ch-preview">{who}{body}</span>;

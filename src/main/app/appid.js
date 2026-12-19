@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Windows groups taskbar buttons, and the Start menu's app list merges shortcuts, by the AppUserModelID. The installed app

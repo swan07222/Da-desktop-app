@@ -1,13 +1,105 @@
 {
   "name": "model3d-desktop",
-  "productName": "Model3D",
-  "version": "1.1.4",
-  "description": "Model3D desktop app: its own window (React) that signs in and works through the website's API, with tray, notifications, unread count, resumable transfers and automatic updates",
+  "productName": "Ybtianke",
+  "version": "1.1.6",
+  "description": "Ybtianke desktop app: its own window (React) that signs in and works through the website's API, with tray, notifications, unread count, resumable transfers and automatic updates",
   "main": "src/main/index.js",
   "private": true,
-  "author": "Model3D",
+  "author": "Ybtianke",
+  "scripts": {
+    "build:renderer": "node scripts/build-renderer.js",
+    "typecheck": "tsc -p src/renderer --noEmit && tsc -p tsconfig.main.json",
+    "start": "node scripts/build-renderer.js --dev && electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "node scripts/build.js",
+    "studio:build": "python studio/build.py",
+    "studio:test": "python studio/tests/run.py",
+    "dist:full": "python studio/build.py && node scripts/build.js",
+    "smoke": "node scripts/smoke.js",
+    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1"
+  },
   "dependencies": {
     "electron-updater": "^6.8.11",
     "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.25.12",
+    "livekit-client": "^2.26.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3"
+  },
+  "build": {
+    "appId": "cn.model3d.desktop",
+    "productName": "Ybtianke",
+    "copyright": "Ybtianke",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/main/**/*",
+      "src/*.js",
+      "src/renderer/dist/**/*",
+      "build/tray.png",
+      "build/icon.png",
+      "build/site.json",
+      "package.json",
+      "!src/renderer/src/**"
+    ],
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Ybtianke-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "include": "build/installer.nsh",
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Ybtianke",
+      "language": "2052",
+      "multiLanguageInstaller": true,
+      "uninstallDisplayName": "Ybtianke"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png"
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://updates.invalid/app/download/windows/"
+      }
+    ]
   }
 }

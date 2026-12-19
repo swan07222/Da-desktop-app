@@ -1,6 +1,7 @@
+// @ts-check
 'use strict';
 
-// The window's own address app://m3d/ (its built files, the site's pictures and videos fetched signed in) with the strict
+// The window's own address app://m3d/ (its built files, the site's pictures, videos and voice messages fetched signed in) with the strict
 // content policy, and calls: the media server the site named, and the camera, microphone and screen for this window only
 
 const fs = require('fs');
@@ -14,7 +15,8 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 const CALL_JOIN = /^\/(chat\/api\/c\/[^/]+\/call|chat\/api\/calls\/[^/]+\/join|meet\/api\/r\/[^/]+\/join)$/;
 const MEDIA_ASKS = ['media', 'display-capture', 'speaker-selection'];
 const HEADERS = { 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' };
-const MEDIA_TYPE = /^(image\/(png|jpeg|gif|webp|avif|bmp)|video\/(mp4|webm|quicktime))(;|$)/i;
+// audio: voice messages in chat
+const MEDIA_TYPE = /^(image\/(png|jpeg|gif|webp|avif|bmp)|video\/(mp4|webm|quicktime)|audio\/(mp4|webm|ogg|wav|mpeg))(;|$)/i;
 const UI_FILE = /^\/(index\.html|app\.js|styles\.css|window\.css|icon\.png|c\/|fonts\/|img\/|static\/(img|fonts|css)\/|desk\/)/;
 
 function createProtocol(ctx) {
@@ -82,7 +84,7 @@ function createProtocol(ctx) {
         if (!api.account() && !api.accessToken()) return new Response('', { status: 404 });
         const range = request.headers.get('range');
         try {
-            const r = await api.authed(p, { headers: { Accept: 'image/*,video/*', ...(range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : {}) } });
+            const r = await api.authed(p, { headers: { Accept: 'image/*,video/*,audio/*', ...(range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : {}) } });
             const type = r.headers.get('content-type') || '';
             if ((r.status !== 200 && r.status !== 206) || !MEDIA_TYPE.test(type)) {
                 try { await r.arrayBuffer(); } catch (_) { /* gone */ }

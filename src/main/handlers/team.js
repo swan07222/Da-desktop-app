@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The window asks: team.*, me.scores and review.list (team leaders, reviewers, the tasker's own scores)

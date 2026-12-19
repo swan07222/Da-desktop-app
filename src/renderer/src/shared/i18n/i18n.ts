@@ -61,6 +61,13 @@ export async function loadLocale(next: Lang, page?: string) {
     if (next === lang) dict = words;
 }
 
+/**
+ * For scripts/smoke.js (read through DevTools): how many words of the language shown are loaded, and one of them. Only counts:
+ * nothing here changes the window, and it holds no personal data.
+ */
+(globalThis as { __ybtiankeWords?: () => { lang: Lang; count: number; probe: string } }).__ybtiankeWords = () =>
+    ({ lang, count: Object.keys(dict).length, probe: t('chat.ChatList.searchChats') });
+
 /** In development a key the locale files lack is said once in the console (review item 141). */
 const warned = new Set<string>();
 function warnMissing(key: string) {

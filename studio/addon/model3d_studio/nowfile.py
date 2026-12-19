@@ -1,4 +1,4 @@
-"""What the tasker is doing now, for the Model3D desktop app: app/settings/now.json.
+"""What the tasker is doing now, for the Ybtianke desktop app: app/settings/now.json.
 
 The app reads it and, only while the tasker is signed in to the website, tells the team leader which shot is open, the step,
 whether a check runs and the last check's score. Nothing else is written: no pictures, no file contents, no keystrokes, no

@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // The parts of scripts/build.js that decide something, kept apart so tests can check them without building.
