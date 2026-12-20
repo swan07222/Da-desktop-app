@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { getJson, post } from '../../shared/lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { post } from '../../shared/lib/api';
 import { t } from '../../shared/i18n/i18n';
 import { confirm, Dialog } from '../../shared/ui/overlay';
 import { useMounted } from '../../shared/lib/hooks';
@@ -8,47 +8,11 @@ import { Ic, IconButton } from '../../shared/ui/bits';
 import { Face, presence } from './parts';
 import { hideConv, loadFailed, loadList, reason, type Conv } from './store';
 
-export type PersonRow = {
-    id: string; name: string; initials: string; photo: string; roles: string; group: string; online?: boolean; lastSeen?: string | null;
-    groups: { key: string; kind: 'team' | 'org' | 'staff' | 'client'; name: string; lead?: boolean }[];
-};
-export type Directory = { people: PersonRow[]; ownTeam: string };
+import { roleText, usePeopleList, type PersonRow, type Directory } from './people';
+export { roleTag, roleText, usePeopleList, usePeople, forgetPeople, type PersonRow, type Directory } from './people';
+
 type Group = { key: string; name: string; rank: number; people: { p: PersonRow; lead: boolean }[] };
 
-let directory: Directory | null = null;
-let asking: Promise<Directory> | null = null;
-const told = new Set<(d: Directory) => void>();
-async function loadPeople() {
-    if (directory) return directory;
-    asking ??= getJson<Directory>('/chat/api/people').finally(() => { asking = null; });
-    directory = await asking;
-    told.forEach((f) => f(directory!));
-    return directory;
-}
-/** The names are in the language of the page: asked for again after a change. */
-export const forgetPeople = () => { directory = null; };
-/** The same with how loading went, for lists that must say so (and offer to try again) rather than stay blank or "Loading" */
-export function usePeopleList() {
-    const [d, setD] = useState<Directory | null>(directory);
-    const [failed, setFailed] = useState(false);
-    const retry = useCallback(() => {
-        setFailed(false);
-        loadPeople().then(setD, () => setFailed(true));
-    }, []);
-    useEffect(() => {
-        told.add(setD);
-        retry();
-        return () => { told.delete(setD); };
-    }, [retry]);
-    return { people: d, failed: failed && !d, retry };
-}
-/** Everyone this person may message (for the list's sections and role tags); null until loaded or when it failed */
-export const usePeople = () => usePeopleList().people;
-/** The first role of a person, short, for the tag next to the name */
-export const roleTag = (p: PersonRow | undefined) => (p ? roleText(p.roles).split(/, |、/)[0] || '' : '');
-/** The site's roles; "Tasker · online/offline" (how the tasker works) is only "Tasker" here, so it is not read as being online */
-export const roleText = (roles: string) => roles.replace(/Tasker · (?:online|offline)/g, 'Tasker').replace(/作业员（(?:在线|离线工具|离线)）/g, '作业员');
-/** The line under a person's name: online now (green) or last seen, then their role and team */
 function PersonLine({ p, lead }: { p: PersonRow; lead?: boolean }) {
     const seen = presence(p.online, p.lastSeen);
     const rest = [lead ? t('chat.dialogs.teamLeader') : '', roleText(p.roles), p.group].filter(Boolean).join(' · ');
@@ -78,21 +42,14 @@ function groupsOf(d: Directory, q: string) {
 }
 
 export function PeopleDialog({ admin, onClose, onPick, onGroup }: { admin: boolean; onClose: () => void; onPick: (id: string) => void; onGroup?: () => void }) {
-    const [data, setData] = useState<Directory | null>(null);
+    const { people: data, failed, retry } = usePeopleList();
     const [error, setError] = useState('');
-    const [failed, setFailed] = useState(false);
     const [filter, setFilter] = useState('');
     const [open, setOpen] = useState<Record<string, boolean>>({});
     const [busy, setBusy] = useState('');
     const input = useRef<HTMLInputElement>(null);
 
-    function load() {
-        setFailed(false);
-        setError('');
-        loadPeople().then(setData, () => { setError(loadFailed()); setFailed(true); });
-    }
-    // biome-ignore lint/correctness/useExhaustiveDependencies: focuses and loads once when the dialog opens
-    useEffect(() => { input.current?.focus(); load(); }, []);
+    useEffect(() => { input.current?.focus(); }, []);
 
     async function choose(id: string) {
         if (busy) return;
@@ -116,8 +73,8 @@ export function PeopleDialog({ admin, onClose, onPick, onGroup }: { admin: boole
         <Dialog className="ch-dlg" labelledBy="chatPeopleTitle" onClose={onClose}>
             <div className="ch-dlg-box">
                 <Head id="chatPeopleTitle" title={t('chat.dialogs.newMessage')} onClose={onClose} />
-                <Notice text={error} />
-                {failed && <button className="btn" type="button" onClick={load}>{t('chat.dialogs.retryLoadingContacts')}</button>}
+                <Notice text={failed ? loadFailed() : error} />
+                {failed && <button className="btn" type="button" onClick={retry}>{t('chat.dialogs.retryLoadingContacts')}</button>}
                 {onGroup && <button type="button" className="btn ch-newgroup" onClick={onGroup}><Ic name="plus" />{t('chat.dialogs.newGroup')}</button>}
                 <input ref={input} className="ch-search" type="search" placeholder={label} aria-label={label} value={filter} onChange={(e) => setFilter(e.target.value)} />
                 <ul className="ch-people">

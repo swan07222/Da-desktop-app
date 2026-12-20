@@ -1,6 +1,7 @@
 """Run inside Blender by test_people_more.py. People made here from scratch, the way other tools leave them: a skinned body on a Mixamo rig
 with Subdivision, a person of loose parts with a mirrored arm, a person copied in Blender (.001), a body folded to one point, a shot of
 two frames, and a preparation stopped half-way. Prints one CASE line of JSON per case"""
+
 import json
 
 import bmesh
@@ -36,11 +37,18 @@ def box(name, size, at, parent=None):
 
 
 # where the parts of a person 1.7 m tall are: (size, middle)
-SHAPE = {'躯干': ((.34, .2, .6), (0, 0, 1.2)), '头': ((.2, .22, .24), (0, 0, 1.64)),
-         '左大臂': ((.08, .08, .3), (.24, 0, 1.33)), '左小臂': ((.07, .07, .28), (.24, 0, 1.04)),
-         '右大臂': ((.08, .08, .3), (-.24, 0, 1.33)), '右小臂': ((.07, .07, .28), (-.24, 0, 1.04)),
-         '左大腿': ((.12, .12, .42), (.1, 0, .69)), '左小腿': ((.1, .1, .44), (.1, 0, .24)),
-         '右大腿': ((.12, .12, .42), (-.1, 0, .69)), '右小腿': ((.1, .1, .44), (-.1, 0, .24))}
+SHAPE = {
+    '躯干': ((0.34, 0.2, 0.6), (0, 0, 1.2)),
+    '头': ((0.2, 0.22, 0.24), (0, 0, 1.64)),
+    '左大臂': ((0.08, 0.08, 0.3), (0.24, 0, 1.33)),
+    '左小臂': ((0.07, 0.07, 0.28), (0.24, 0, 1.04)),
+    '右大臂': ((0.08, 0.08, 0.3), (-0.24, 0, 1.33)),
+    '右小臂': ((0.07, 0.07, 0.28), (-0.24, 0, 1.04)),
+    '左大腿': ((0.12, 0.12, 0.42), (0.1, 0, 0.69)),
+    '左小腿': ((0.1, 0.1, 0.44), (0.1, 0, 0.24)),
+    '右大腿': ((0.12, 0.12, 0.42), (-0.1, 0, 0.69)),
+    '右小腿': ((0.1, 0.1, 0.44), (-0.1, 0, 0.24)),
+}
 
 
 def loose_person(prefix, root=None, mirrored=False):
@@ -49,10 +57,10 @@ def loose_person(prefix, root=None, mirrored=False):
         o = box(f'{prefix}_{part}', size, (0, 0, 0), root)
         o.location = at
         if mirrored and part == '左大臂':
-            o.scale = (-1, 1, 1)            # a mirrored copy of the other arm: its faces turn inside out in the world
+            o.scale = (-1, 1, 1)  # a mirrored copy of the other arm: its faces turn inside out in the world
         made[part] = o
-    marker = box(f'{prefix}_躯干_朝向', (.05, .05, .05), (0, -.15, 0), made['躯干'])        # the front
-    for f, turn in ((1, 0), (10, .6), (20, 0)):
+    box(f'{prefix}_躯干_朝向', (0.05, 0.05, 0.05), (0, -0.15, 0), made['躯干'])  # the front
+    for f, turn in ((1, 0), (10, 0.6), (20, 0)):
         made['左大臂'].rotation_euler = (turn, 0, 0)
         made['左大臂'].keyframe_insert('rotation_euler', frame=f)
     return made
@@ -90,20 +98,38 @@ rig = bpy.data.objects.new('Armature', arm)
 s.collection.objects.link(rig)
 bpy.context.view_layer.objects.active = rig
 bpy.ops.object.mode_set(mode='EDIT')
-BONES = {'Hips': ((0, 0, .9), (0, 0, 1.1), None), 'Spine': ((0, 0, 1.1), (0, 0, 1.3), 'Hips'), 'Spine2': ((0, 0, 1.3), (0, 0, 1.5), 'Spine'),
-         'Head': ((0, 0, 1.52), (0, 0, 1.76), 'Spine2'),
-         'LeftArm': ((.24, 0, 1.48), (.24, 0, 1.19), 'Spine2'), 'LeftForeArm': ((.24, 0, 1.19), (.24, 0, .9), 'LeftArm'),
-         'RightArm': ((-.24, 0, 1.48), (-.24, 0, 1.19), 'Spine2'), 'RightForeArm': ((-.24, 0, 1.19), (-.24, 0, .9), 'RightArm'),
-         'LeftUpLeg': ((.1, 0, .9), (.1, 0, .47), 'Hips'), 'LeftLeg': ((.1, 0, .47), (.1, 0, .03), 'LeftUpLeg'),
-         'RightUpLeg': ((-.1, 0, .9), (-.1, 0, .47), 'Hips'), 'RightLeg': ((-.1, 0, .47), (-.1, 0, .03), 'RightUpLeg')}
+BONES = {
+    'Hips': ((0, 0, 0.9), (0, 0, 1.1), None),
+    'Spine': ((0, 0, 1.1), (0, 0, 1.3), 'Hips'),
+    'Spine2': ((0, 0, 1.3), (0, 0, 1.5), 'Spine'),
+    'Head': ((0, 0, 1.52), (0, 0, 1.76), 'Spine2'),
+    'LeftArm': ((0.24, 0, 1.48), (0.24, 0, 1.19), 'Spine2'),
+    'LeftForeArm': ((0.24, 0, 1.19), (0.24, 0, 0.9), 'LeftArm'),
+    'RightArm': ((-0.24, 0, 1.48), (-0.24, 0, 1.19), 'Spine2'),
+    'RightForeArm': ((-0.24, 0, 1.19), (-0.24, 0, 0.9), 'RightArm'),
+    'LeftUpLeg': ((0.1, 0, 0.9), (0.1, 0, 0.47), 'Hips'),
+    'LeftLeg': ((0.1, 0, 0.47), (0.1, 0, 0.03), 'LeftUpLeg'),
+    'RightUpLeg': ((-0.1, 0, 0.9), (-0.1, 0, 0.47), 'Hips'),
+    'RightLeg': ((-0.1, 0, 0.47), (-0.1, 0, 0.03), 'RightUpLeg'),
+}
 for name, (a, b, parent) in BONES.items():
     e = arm.edit_bones.new('mixamorig:' + name)
     e.head, e.tail = a, b
     if parent:
         e.parent = arm.edit_bones['mixamorig:' + parent]
 bpy.ops.object.mode_set(mode='OBJECT')
-BONE_OF = {'躯干': 'Spine', '头': 'Head', '左大臂': 'LeftArm', '左小臂': 'LeftForeArm', '右大臂': 'RightArm', '右小臂': 'RightForeArm',
-           '左大腿': 'LeftUpLeg', '左小腿': 'LeftLeg', '右大腿': 'RightUpLeg', '右小腿': 'RightLeg'}
+BONE_OF = {
+    '躯干': 'Spine',
+    '头': 'Head',
+    '左大臂': 'LeftArm',
+    '左小臂': 'LeftForeArm',
+    '右大臂': 'RightArm',
+    '右小臂': 'RightForeArm',
+    '左大腿': 'LeftUpLeg',
+    '左小腿': 'LeftLeg',
+    '右大腿': 'RightUpLeg',
+    '右小腿': 'RightLeg',
+}
 bm = bmesh.new()
 groups = []
 for part, (size, at) in SHAPE.items():
@@ -120,14 +146,18 @@ for bone, verts in groups:
     body.vertex_groups.new(name='mixamorig:' + bone).add(list(verts), 1, 'REPLACE')
 body.modifiers.new('rig', 'ARMATURE').object = rig
 body.modifiers.new('smooth', 'SUBSURF').levels = 1
-for f, turn in ((1, 0), (10, .8), (20, 0)):
+for f, turn in ((1, 0), (10, 0.8), (20, 0)):
     rig.pose.bones['mixamorig:LeftArm'].rotation_mode = 'XYZ'
     rig.pose.bones['mixamorig:LeftArm'].rotation_euler = (turn, 0, 0)
     rig.pose.bones['mixamorig:LeftArm'].keyframe_insert('rotation_euler', frame=f)
 found = people.find(doc, s)
 made = prepare(s)
 copy = bpy.data.objects.get(made[0]['object']) if made else None
-parts = {o.name.rsplit('_', 1)[-1]: len(o.data.vertices) for o in (copy.children_recursive if copy else []) if o.type == 'MESH'}
+parts = {
+    o.name.rsplit('_', 1)[-1]: len(o.data.vertices)
+    for o in (copy.children_recursive if copy else [])
+    if o.type == 'MESH'
+}
 tell('skinned', kinds=[p.kind for p in found], made=made, parts=parts)
 
 # a person of loose parts, one arm a mirrored copy: the rebuilt arm must face out, as the others do
@@ -135,7 +165,11 @@ s = fresh()
 loose_person('Bob', mirrored=True)
 made = prepare(s)
 copy = bpy.data.objects[made[0]['object']]
-tell('mirrored', made=made, volumes={o.name.rsplit('_', 1)[-1]: volume(o) for o in copy.children_recursive if o.type == 'MESH'})
+tell(
+    'mirrored',
+    made=made,
+    volumes={o.name.rsplit('_', 1)[-1]: volume(o) for o in copy.children_recursive if o.type == 'MESH'},
+)
 
 # a person copied in Blender: the copy's parts end in .001, and it is a person of its own
 s = fresh()
@@ -145,8 +179,13 @@ for o in list(original.values()):
     c.data = o.data.copy()
     s.collection.objects.link(c)
     c.location.x += 1.5
-tell('copied', people=sorted((p.name, p.kind, len(p.parts)) for p in people.find(doc, s)),
-     names={n: bodies.part_of(n) for n in ('Ann_头.001', '水龙头', 'Hammerhead', 'CarBody', 'Car_Body', '人物_A_头', 'Head')})
+tell(
+    'copied',
+    people=sorted((p.name, p.kind, len(p.parts)) for p in people.find(doc, s)),
+    names={
+        n: bodies.part_of(n) for n in ('Ann_头.001', '水龙头', 'Hammerhead', 'CarBody', 'Car_Body', '人物_A_头', 'Head')
+    },
+)
 
 # a body folded to one point on the first frame: nothing to measure it by, so it stays as it is, and nothing breaks
 s = fresh()
@@ -176,6 +215,13 @@ s.collection.objects.link(root)
 loose_person('人物_B', root)
 before = sorted(o.name for o in bpy.data.objects)
 meshes = len(bpy.data.meshes)
-result = prepare(s, stop_after=s.frame_end - s.frame_start + 3)          # past measuring, while the copy is checked
-tell('stopped', result=result, same=sorted(o.name for o in bpy.data.objects) == before, objects=sorted(o.name for o in bpy.data.objects),
-     meshes=len(bpy.data.meshes) - meshes, armatures=len(bpy.data.armatures), mode=bpy.context.object.mode if bpy.context.object else None)
+result = prepare(s, stop_after=s.frame_end - s.frame_start + 3)  # past measuring, while the copy is checked
+tell(
+    'stopped',
+    result=result,
+    same=sorted(o.name for o in bpy.data.objects) == before,
+    objects=sorted(o.name for o in bpy.data.objects),
+    meshes=len(bpy.data.meshes) - meshes,
+    armatures=len(bpy.data.armatures),
+    mode=bpy.context.object.mode if bpy.context.object else None,
+)

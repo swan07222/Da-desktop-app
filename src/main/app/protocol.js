@@ -4,6 +4,7 @@
 // The window's own address app://m3d/ (its built files, the site's pictures, videos and voice messages fetched signed in) with the strict
 // content policy, and calls: the media server the site named, and the camera, microphone and screen for this window only
 
+const { discard } = require('../net/response');
 const fs = require('fs');
 const path = require('path');
 const { sitePath } = require('../shared/rules');
@@ -84,10 +85,10 @@ function createProtocol(ctx) {
         if (!api.account() && !api.accessToken()) return new Response('', { status: 404 });
         const range = request.headers.get('range');
         try {
-            const r = await api.authed(p, { headers: { Accept: 'image/*,video/*,audio/*', ...(range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : {}) } });
+            const r = await api.authed(p, { signal: request.signal, headers: { Accept: 'image/*,video/*,audio/*', ...(range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : {}) } });
             const type = r.headers.get('content-type') || '';
             if ((r.status !== 200 && r.status !== 206) || !MEDIA_TYPE.test(type)) {
-                try { await r.arrayBuffer(); } catch (_) { /* gone */ }
+                await discard(r);
                 return new Response('', { status: 404 });
             }
             const headers = { 'Content-Type': type, ...HEADERS };

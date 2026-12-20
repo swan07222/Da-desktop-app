@@ -7,18 +7,15 @@ const fs = require('fs');
 const path = require('path');
 const { desktopCapturer } = require('electron');
 const { validId } = require('../shared/rules');
-const { ApiError } = require('../net/api');
+const { ApiError, discard, limitedBytes } = require('../net/response');
 const { safeName } = require('../transfers/files');
 const { sortConversations } = require('../chat/chatcache');
-const crypto = require('crypto');
 const { chatDataForm, partsOf, CHAT_FILE_MAX } = require('../chat/chatform');
 const { fileForm } = require('../shared/helpers');
-const { studioWindow, windowOf } = require('../chat/studioshot');
+const { studioWindow, windowOf, createPreviews } = require('../chat/studioshot');
 const { checkUploadPath, multipart, streamed } = require('../net/upload');
 
 const IMAGE_MAX = 8 * 1024 * 1024;
-/** How long a Studio screenshot shown for a look stays ready to send */
-const SHOT_KEEP_MS = 10 * 60e3;
 const TYPE_RE = /^[a-z0-9][\w.+-]{0,60}\/[\w.+-]{1,100}$/i;
 
 module.exports = (ctx) => {
@@ -35,8 +32,7 @@ module.exports = (ctx) => {
             return await api.call('POST', `/chat/api/c/${encodeURIComponent(id)}/messages`, out.body, { headers: out.headers, timeoutMs: 15 * 60e3, signal: run.signal });
         } finally { run.end(); }
     }
-    // the last Studio screenshot shown for a look, per conversation: { token, png, name, at }
-    const shots = new Map();
+    const previews = createPreviews();
     async function captureStudio() {
         // Studio's own window: by Blender's process id, else its exact title (src/main/chat/studioshot.js)
         const hwnd = ctx.studio && ctx.studio.pid ? await windowOf(ctx.studio.pid()) : '';
@@ -99,25 +95,25 @@ module.exports = (ctx) => {
          */
         'chat.studioShot': async (id, cid, o) => {
             need(validId(id) && validId(cid || 'x'));
+            const session = api.sessionSignal();
             if (o && o.preview) {
                 const shot = await captureStudio();
-                const token = crypto.randomBytes(12).toString('hex');
-                shots.set(id, { token, png: shot.png, name: shot.name, at: Date.now() });
+                session.throwIfAborted();
+                const token = previews.keep(session, id, shot);
                 const small = shot.image.getSize().width > 960 ? shot.image.resize({ width: 960 }) : shot.image;
                 return { token, preview: `data:image/jpeg;base64,${small.toJPEG(80).toString('base64')}`, name: shot.name, size: shot.png.length };
             }
             let png;
             let name;
             if (o && o.token !== undefined) {
-                const kept = shots.get(id);
-                if (!kept || kept.token !== o.token || Date.now() - kept.at > SHOT_KEEP_MS) {
-                    shots.delete(id);
+                const kept = previews.take(session, id, o.token);
+                if (!kept) {
                     throw said(410, 'shot-gone', '这张截图已过期，请重新截图。', 'This screenshot is too old; take it again.');
                 }
-                shots.delete(id);
                 ({ png, name } = kept);
             } else {
                 ({ png, name } = await captureStudio());
+                session.throwIfAborted();
             }
             send('chat-file', { id, cid, name, size: png.length });
             const form = new FormData();
@@ -150,12 +146,15 @@ module.exports = (ctx) => {
         /** Pick a file and send it ({ cancelled } when none was picked) */
         'chat.sendFile': async (id, cid) => {
             need(validId(id) && validId(cid || 'x'));
+            const session = api.sessionSignal();
             const file = await pickFile();
-            if (!file) return { cancelled: true };
+            if (!file || session.aborted) return { cancelled: true };
             const stat = fs.statSync(file);
             if (stat.size > CHAT_FILE_MAX) throw said(413, 'file-too-large', '文件超过 50 MB，不能发送。', 'The file is larger than 50 MB, so it cannot be sent.');
+            const form = await fileForm({ cid }, 'file', file);
+            if (session.aborted) return { cancelled: true };
             send('chat-file', { id, cid, name: path.basename(file), size: stat.size });
-            return postForm(id, cid, await fileForm({ cid }, 'file', file));
+            return postForm(id, cid, form);
         },
         /**
          * A pasted or dropped image or file, sent as chat.sendFile sends a picked one, with the message's text, shots and
@@ -165,12 +164,14 @@ module.exports = (ctx) => {
          */
         'chat.sendData': async (id, cid, o) => {
             need(validId(id));
+            const session = api.sessionSignal();
             let file = null;
             if (o && typeof o === 'object' && o.path !== undefined) {
                 const f = checkUploadPath(o.path, grants, CHAT_FILE_MAX);
                 const type = typeof o.type === 'string' && TYPE_RE.test(o.type) ? o.type : '';
                 file = { blob: await fs.openAsBlob(f.path, type ? { type } : {}), size: f.size, name: f.name };
             }
+            if (session.aborted) return { cancelled: true };
             const { form, name, size } = chatDataForm(cid, o, file);
             send('chat-file', { id, cid, name, size });
             return postForm(id, cid, form);
@@ -195,12 +196,12 @@ module.exports = (ctx) => {
             need(validId(id) && Number.isSafeInteger(seq) && seq > 0);
             const r = await api.authed(`/chat/files/${encodeURIComponent(id)}/${seq}`, { headers: { Accept: 'image/*' } });
             const type = (r.headers.get('content-type') || '').split(';')[0].trim();
-            if (!r.ok || !/^image\/(png|jpeg|gif|webp|bmp)$/.test(type) || Number(r.headers.get('content-length') || 0) > IMAGE_MAX) {
-                try { await r.body?.cancel(); } catch (_) { /* gone */ }
+            if (!r.ok || !/^image\/(png|jpeg|gif|webp|bmp)$/.test(type)) {
+                await discard(r);
                 return '';
             }
-            const buf = Buffer.from(await r.arrayBuffer());
-            if (buf.length > IMAGE_MAX) return '';
+            const buf = await limitedBytes(r, IMAGE_MAX);
+            if (!buf) return '';
             return `data:${type};base64,${buf.toString('base64')}`;
         },
         'notices.list': (before) => api.get(`/notices/api?limit=50${/^\d{1,20}$/.test(String(before || '')) ? `&before=${before}` : ''}`),

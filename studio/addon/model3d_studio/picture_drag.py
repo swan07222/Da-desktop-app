@@ -1,4 +1,5 @@
 """picture.py's handles: the round and square handle, and what a drag on it moves (a person, a thing, an axis, a line)."""
+
 from __future__ import annotations
 
 import math
@@ -17,6 +18,7 @@ from . import picture
 
 class M3DS_GT_handle(bpy.types.Gizmo):
     """A handle that grows under the mouse: round ones move a person or thing, square ones pull a face or the end of a line"""
+
     bl_idname = 'M3DS_GT_handle'
     __slots__ = ('bone', 'radius', 'problem', 'square', 'held', 'origin')
 
@@ -38,36 +40,65 @@ class M3DS_GT_handle(bpy.types.Gizmo):
             back = tip - way * look.px(16 if hot else 14)
             picture._line([start, back], (*colour, 1), look.px(4 if hot else 3))
             picture._fill([tip, back + side, back - side], (*colour, 1))
-            picture._text(tip.x + way.x * look.px(8) - look.px(4), tip.y + way.y * look.px(8) - look.px(6), self.bone[-1].upper(), 13, (1, 1, 1, 1), (*[c * .5 for c in colour], .9))
+            picture._text(
+                tip.x + way.x * look.px(8) - look.px(4),
+                tip.y + way.y * look.px(8) - look.px(6),
+                self.bone[-1].upper(),
+                13,
+                (1, 1, 1, 1),
+                (*[c * 0.5 for c in colour], 0.9),
+            )
             gpu.state.blend_set('NONE')
             return
         (x, y), r = self._place()
         gpu.state.blend_set('ALPHA')
         wm = context.window_manager
         if self.bone in picture.HANDLES:
-            if getattr(self,'origin',None) is not None:
-                picture._line([self.origin, (x,y)], (.9,.95,1,.85), look.px(2))
+            if getattr(self, 'origin', None) is not None:
+                picture._line([self.origin, (x, y)], (0.9, 0.95, 1, 0.85), look.px(2))
             if self.is_highlight or self.held:
                 from .editing import handle_name
+
                 label = handle_name(self.bone) + ' · ' + t('reach_' + wm.m3ds_reach)
-                picture._text(max(4,min(context.region.width-look.px(205), x+look.px(20))), y+look.px(14),label,14,(1,1,1,1),(.03,.08,.16,.9))
-        points = [(x - r, y - r), (x + r, y - r), (x + r, y + r), (x - r, y + r)] if self.square else picture._circle(x, y, r)
-        picture._fill(points, (.02, .025, .03, .55))
+                picture._text(
+                    max(4, min(context.region.width - look.px(205), x + look.px(20))),
+                    y + look.px(14),
+                    label,
+                    14,
+                    (1, 1, 1, 1),
+                    (0.03, 0.08, 0.16, 0.9),
+                )
+        points = (
+            [(x - r, y - r), (x + r, y - r), (x + r, y + r), (x - r, y + r)]
+            if self.square
+            else picture._circle(x, y, r)
+        )
+        picture._fill(points, (0.02, 0.025, 0.03, 0.55))
         active = self.bone == wm.studio_handle
-        picture._line(points, (*(look.BAD if self.problem else look.ACCENT if active else look.RING), 1 if active or self.is_highlight else .76), look.px(4 if self.is_highlight else 3), closed=True)
-        if self.problem:                              # a cross in a red circle and a dot in a yellow one: the ring colour is never the only sign
-            k = r * .45
-            picture._segments([(x - k, y - k), (x + k, y + k), (x - k, y + k), (x + k, y - k)], (*look.BAD, 1), look.px(3))
+        picture._line(
+            points,
+            (
+                *(look.BAD if self.problem else look.ACCENT if active else look.RING),
+                1 if active or self.is_highlight else 0.76,
+            ),
+            look.px(4 if self.is_highlight else 3),
+            closed=True,
+        )
+        if self.problem:  # a cross in a red circle and a dot in a yellow one: the ring colour is never the only sign
+            k = r * 0.45
+            picture._segments(
+                [(x - k, y - k), (x + k, y + k), (x - k, y + k), (x + k, y - k)], (*look.BAD, 1), look.px(3)
+            )
         elif active:
-            picture._fill(picture._circle(x, y, r * .3, 16), (*look.ACCENT, 1))
+            picture._fill(picture._circle(x, y, r * 0.3, 16), (*look.ACCENT, 1))
         gpu.state.blend_set('NONE')
 
     def test_select(self, context, location):
-        if self.bone.startswith('arrow:'):          # the whole arrow, as in Blender
+        if self.bone.startswith('arrow:'):  # the whole arrow, as in Blender
             start, tip, _ = self._arrow()
             p, d = Vector(location), tip - start
             k = max(0, min(1, (p - start).dot(d) / max(d.length_squared, 1e-6)))
-            return 0 if (start + d * k - p).length <= look.px(8) and k > .15 else -1
+            return 0 if (start + d * k - p).length <= look.px(8) and k > 0.15 else -1
         (x, y), r = self._place()
         return 0 if math.hypot(location[0] - x, location[1] - y) <= r + look.px(4) else -1
 
@@ -75,6 +106,7 @@ class M3DS_GT_handle(bpy.types.Gizmo):
         region, view = context.region, context.region_data
         if self.bone.startswith('arrow:'):
             from . import work
+
             o = work.picked()
             return AxisDrag(o, self.bone[-1], region, view, xy) if o else None
         if self.bone.startswith('line'):
@@ -117,11 +149,19 @@ class M3DS_GT_handle(bpy.types.Gizmo):
 class PoseDrag(pose_tools.Drag):
     def done(self):
         from . import work
-        if max((abs(x - y) for k, v in pose_tools.values(self.rig).items() for x, y in zip(v, self.before.get(k, v))), default=0) < 1e-6:
-            return                       # not moved (or nothing to compare): no step for Ctrl+Z
+
+        if (
+            max(
+                (abs(x - y) for k, v in pose_tools.values(self.rig).items() for x, y in zip(v, self.before.get(k, v))),
+                default=0,
+            )
+            < 1e-6
+        ):
+            return  # not moved (or nothing to compare): no step for Ctrl+Z
         frame = bpy.context.scene.frame_current
         from . import editing, guard
-        if guard.conflict(frame,frame) or not editing.keep_pins(self.rig,self.before):
+
+        if guard.conflict(frame, frame) or not editing.keep_pins(self.rig, self.before):
             self.cancel()
             return work.tell('protected_motion')
         pose_tools.commit(self.rig, frame, self.before, bpy.context.window_manager.m3ds_reach)
@@ -134,6 +174,7 @@ class ThingDrag:
 
     def __init__(self, what, region, view, xy):
         from . import work
+
         self.what, self.region, self.view, self.xy = what, region, view, Vector(xy)
         self.o = work.chosen()
         self.before, self.turn, self.scale = self.o.matrix_world.copy(), self.o.rotation_euler.z, self.o.scale.copy()
@@ -169,13 +210,13 @@ class ThingDrag:
         o = self.o
         self.moved = True
         if self.what == 'turn':
-            deg = math.degrees((xy[0] - self.xy.x) * .01)
+            deg = math.degrees((xy[0] - self.xy.x) * 0.01)
             deg = deg if fine else round(deg / 5) * 5
             o.rotation_euler.z = self.turn + math.radians(deg)
         elif self.what == 'scale':
             # bigger to the right, smaller to the left; it keeps standing where it stood
-            f = 2 ** ((xy[0] - self.xy.x) * .005)
-            f = f if fine else max(.05, round(f * 20) / 20)
+            f = 2 ** ((xy[0] - self.xy.x) * 0.005)
+            f = f if fine else max(0.05, round(f * 20) / 20)
             o.scale = self.scale * f
             bpy.context.view_layer.update()
             o.location += self.centre - self._centre()
@@ -183,13 +224,23 @@ class ThingDrag:
             # it stands on the level surface under the mouse, so that nothing hangs in the air
             eye, way = self._ray(xy)
             lies = o.get(scene_tools.KIND) in scene_tools.FLAT
-            now = None if lies else scene_tools.under_ray(bpy.context.scene, bpy.context.evaluated_depsgraph_get(), eye, way, {o.name} | scene_tools.people_names())[0]
+            now = (
+                None
+                if lies
+                else scene_tools.under_ray(
+                    bpy.context.scene,
+                    bpy.context.evaluated_depsgraph_get(),
+                    eye,
+                    way,
+                    {o.name} | scene_tools.people_names(),
+                )[0]
+            )
             now = now or self._floor(xy, self.foot)
             if now is None or self.start is None:
                 return
             by = now - self.start
             if not fine:
-                by = Vector((round(by.x / .05) * .05, round(by.y / .05) * .05, by.z))
+                by = Vector((round(by.x / 0.05) * 0.05, round(by.y / 0.05) * 0.05, by.z))
             o.matrix_world = Matrix.Translation(by) @ self.before
         else:
             size = self.size[self.axis] + self._along(xy) - self.grip
@@ -204,11 +255,16 @@ class ThingDrag:
 
     def done(self):
         from . import work
+
         if self.moved:
             work.step('Change thing')
 
 
-AXIS_COLOURS = {'x': (.93, .25, .32), 'y': (.48, .8, .16), 'z': (.2, .52, .96)}     # Blender's own colours for X, Y and Z
+AXIS_COLOURS = {
+    'x': (0.93, 0.25, 0.32),
+    'y': (0.48, 0.8, 0.16),
+    'z': (0.2, 0.52, 0.96),
+}  # Blender's own colours for X, Y and Z
 
 
 def middle_of(o):
@@ -234,18 +290,27 @@ class AxisDrag:
         self.whole = bpy.context.window_manager.m3ds_span == 'whole'
         self.keyed = [c for c in scene_tools.curves(o) if c.data_path == 'location' and c.array_index == self.index]
         # how the keys were: every move is worked out from them again, so that cancelling (and dragging back) is exact
-        self.snap = [[(k.co.x, k.co.y, k.handle_left.x, k.handle_left.y, k.handle_right.x, k.handle_right.y) for k in c.keyframe_points] for c in self.keyed]
+        self.snap = [
+            [
+                (k.co.x, k.co.y, k.handle_left.x, k.handle_left.y, k.handle_right.x, k.handle_right.y)
+                for k in c.keyframe_points
+            ]
+            for c in self.keyed
+        ]
         self.base = o.location[self.index]
         self.added = []
-        self.shown_at = 0.0             # when the frame was last worked out again (at most 30 times a second while dragging)
+        self.shown_at = 0.0  # when the frame was last worked out again (at most 30 times a second while dragging)
 
     def _along(self, xy):
-        eye, way = region_2d_to_origin_3d(self.region, self.view, xy), region_2d_to_vector_3d(self.region, self.view, xy)
+        eye, way = (
+            region_2d_to_origin_3d(self.region, self.view, xy),
+            region_2d_to_vector_3d(self.region, self.view, xy),
+        )
         n = way.cross(self.way).cross(way)
         return (eye - self.centre).dot(n) / self.way.dot(n) if abs(self.way.dot(n)) > 1e-4 else 0.0
 
     def _restore(self):
-        for c in self.added:                              # the key put in at this frame
+        for c in self.added:  # the key put in at this frame
             for k in list(c.keyframe_points):
                 if abs(k.co.x - self.frame) < 1e-6:
                     c.keyframe_points.remove(k)
@@ -253,7 +318,14 @@ class AxisDrag:
         self.added = []
         for c, keys in zip(self.keyed, self.snap):
             for k, (x, y, lx, ly, rx, ry) in zip(c.keyframe_points, keys):
-                k.co.x, k.co.y, k.handle_left.x, k.handle_left.y, k.handle_right.x, k.handle_right.y = x, y, lx, ly, rx, ry
+                k.co.x, k.co.y, k.handle_left.x, k.handle_left.y, k.handle_right.x, k.handle_right.y = (
+                    x,
+                    y,
+                    lx,
+                    ly,
+                    rx,
+                    ry,
+                )
 
     def _shift(self, metres):
         """The thing is `metres` from where it was: its whole path moved, or (Near frames) only this frame, the keys within 12 frames of it by less and less"""
@@ -265,7 +337,9 @@ class AxisDrag:
                 here = c.evaluate(self.frame)
                 has = False
                 for k in c.keyframe_points:
-                    w = 1.0 if self.whole or abs(k.co.x - self.frame) < 1e-6 else 0.0      # this frame only, unless Whole shot
+                    w = (
+                        1.0 if self.whole or abs(k.co.x - self.frame) < 1e-6 else 0.0
+                    )  # this frame only, unless Whole shot
                     has = has or abs(k.co.x - self.frame) < 1e-6
                     k.co.y += metres * w
                     k.handle_left.y += metres * w
@@ -301,7 +375,8 @@ class AxisDrag:
 
     def done(self):
         from . import guard, work
-        self._show(force=True)                        # the last move may not be shown yet
+
+        self._show(force=True)  # the last move may not be shown yet
         if not (self.moved and self.by):
             return
         # keys that moved: never on a protected pose, and (Near frames) never across a cut
@@ -327,7 +402,7 @@ class LineDrag:
         frame = picture.camera_frame(self.region, self.view)
         if frame:
             (x0, y0), (x1, y1) = frame
-            by = (Vector(xy) - self.xy) * (.2 if fine else 1)
+            by = (Vector(xy) - self.xy) * (0.2 if fine else 1)
             p = self.was + Vector((by.x / (x1 - x0), by.y / (y1 - y0)))
             self.list[self.i] = Vector((min(1, max(0, p.x)), min(1, max(0, p.y))))
 

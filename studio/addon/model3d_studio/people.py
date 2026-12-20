@@ -3,6 +3,7 @@
 A rebuild keeps the body's own shapes and colours. The movement is copied at as few poses as describe it, then compared with the original on
 every frame; when the difference is too large the original stays. People are recognised by Studio's own names (bodies.py); the checker
 is not asked."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -17,25 +18,41 @@ from . import geometry
 from .people_limits import KEEP, NEAR
 
 TORSO, HEAD = '躯干', '头'
-SIDES = (('左', 'L', 'left'), ('右', 'R', 'right'))                   # a side: its word in part names, its letter in bone names, in English
-SEGMENTS = (('大臂', 'upper_arm'), ('小臂', 'forearm'), ('大腿', 'thigh'), ('小腿', 'shin'))      # a limb's pieces: part name, bone name
-REACHES = (('大臂', '小臂', 'hand_ik'), ('大腿', '小腿', 'foot_ik'))       # upper piece, lower piece, the handle at its end
+SIDES = (
+    ('左', 'L', 'left'),
+    ('右', 'R', 'right'),
+)  # a side: its word in part names, its letter in bone names, in English
+SEGMENTS = (
+    ('大臂', 'upper_arm'),
+    ('小臂', 'forearm'),
+    ('大腿', 'thigh'),
+    ('小腿', 'shin'),
+)  # a limb's pieces: part name, bone name
+REACHES = (('大臂', '小臂', 'hand_ik'), ('大腿', '小腿', 'foot_ik'))  # upper piece, lower piece, the handle at its end
 LIMBS = {f'{zh}{part}': f'{bone}.{s}' for zh, s, _ in SIDES for part, bone in SEGMENTS}
 PARTS = (TORSO, HEAD, *LIMBS)
 CHAINS = [(f'{zh}{a}', f'{zh}{b}', f'{ik}.{s}') for zh, s, _ in SIDES for a, b, ik in REACHES]
 # the part each part hangs on: the head and the upper pieces on the torso, the lower pieces on their upper one
 PARENT = {HEAD: TORSO, **{upper: TORSO for upper, _, _ in CHAINS}, **{lower: upper for upper, lower, _ in CHAINS}}
-LOWER_OF = {upper: lower for upper, lower, _ in CHAINS}             # the part that hangs on an upper piece of a limb
-BONE_OF = {TORSO: 'pelvis', HEAD: 'head', **LIMBS}                   # the bone of the standard rig that carries a part
+LOWER_OF = {upper: lower for upper, lower, _ in CHAINS}  # the part that hangs on an upper piece of a limb
+BONE_OF = {TORSO: 'pelvis', HEAD: 'head', **LIMBS}  # the bone of the standard rig that carries a part
 # the bone each bone of the standard rig hangs on ('master' for those not named)
-BONE_PARENT = {'chest': 'pelvis', 'head': 'chest', **{LIMBS[upper]: 'chest' if upper.endswith('臂') else 'pelvis' for upper, _, _ in CHAINS},
-               **{LIMBS[lower]: LIMBS[upper] for upper, lower, _ in CHAINS}}
+BONE_PARENT = {
+    'chest': 'pelvis',
+    'head': 'chest',
+    **{LIMBS[upper]: 'chest' if upper.endswith('臂') else 'pelvis' for upper, _, _ in CHAINS},
+    **{LIMBS[lower]: LIMBS[upper] for upper, lower, _ in CHAINS},
+}
 BONES = ('pelvis', 'chest', 'head', *LIMBS.values(), 'master', 'hand_ik.L', 'hand_ik.R', 'foot_ik.L', 'foot_ik.R')
 KEYED = ('pelvis', 'head', *LIMBS.values())
-ENGLISH = {'torso': TORSO, 'head': HEAD, **{f'{en}_{bone}': f'{zh}{part}' for zh, _, en in SIDES for part, bone in SEGMENTS}}
+ENGLISH = {
+    'torso': TORSO,
+    'head': HEAD,
+    **{f'{en}_{bone}': f'{zh}{part}' for zh, _, en in SIDES for part, bone in SEGMENTS},
+}
 NAME = re.compile(r'^人物_[A-Z]+$')
-COPY = re.compile(r'\.\d{3,}$')       # what Blender adds to the name of a copy: '.001'
-REFINE = 3          # how many times poses are added where the copy is still off; the limit KEEP does not change
+COPY = re.compile(r'\.\d{3,}$')  # what Blender adds to the name of a copy: '.001'
+REFINE = 3  # how many times poses are added where the copy is still off; the limit KEEP does not change
 
 
 def is_leg(part):
@@ -57,6 +74,7 @@ def root_of(o, names=None):
     """The person (root object) an object belongs to, or None. names: the people's root names; model.now's when not given"""
     if names is None:
         from . import model
+
         names = {p.object for p in model.now.people}
     while o is not None:
         if o.name in names:
@@ -67,12 +85,12 @@ def root_of(o, names=None):
 
 @dataclass
 class Found:
-    kind: str                                    # standard, skinned, parts, unknown
-    name: str                                    # the object that stands for the person, or the common beginning of the parts' names
+    kind: str  # standard, skinned, parts, unknown
+    name: str  # the object that stands for the person, or the common beginning of the parts' names
     root: object = None
     rig: object = None
-    bones: dict = field(default_factory=dict)    # part -> (first bone, last bone)
-    parts: dict = field(default_factory=dict)    # part -> object, for loose parts
+    bones: dict = field(default_factory=dict)  # part -> (first bone, last bone)
+    parts: dict = field(default_factory=dict)  # part -> object, for loose parts
     meshes: list = field(default_factory=list)
     objects: list = field(default_factory=list)  # everything that belongs to the person
 
@@ -80,10 +98,12 @@ class Found:
 def scenedoc(bundle=None):
     """Studio's own list of names (bodies.py). `bundle` is only kept so that the callers stay as they were"""
     from . import bodies
+
     return bodies
 
 
 # ---------- Find ----------
+
 
 def _top(o):
     while o.parent:
@@ -92,7 +112,9 @@ def _top(o):
 
 
 def _bound(rig, meshes):
-    return [m for m in meshes if any(x.type == 'ARMATURE' and x.object == rig for x in m.modifiers)] + [m for m in meshes if m.parent == rig and m.parent_type == 'BONE']
+    return [m for m in meshes if any(x.type == 'ARMATURE' and x.object == rig for x in m.modifiers)] + [
+        m for m in meshes if m.parent == rig and m.parent_type == 'BONE'
+    ]
 
 
 def _bones(doc, rig):
@@ -103,7 +125,7 @@ def _bones(doc, rig):
     except (KeyError, TypeError, AttributeError):
         got = {}
     if TORSO not in got and 'DEF-spine' in names:
-        got[TORSO] = ('DEF-spine', 'DEF-spine')      # the rigid copy in generated files has one bone for the whole torso
+        got[TORSO] = ('DEF-spine', 'DEF-spine')  # the rigid copy in generated files has one bone for the whole torso
     return got
 
 
@@ -112,18 +134,18 @@ def _part(doc, name):
     goes on its beginning ('..._.001'), so that a copied person is a person of its own"""
     copy = COPY.search(name)
     if copy:
-        found = _part(doc, name[:copy.start()])
+        found = _part(doc, name[: copy.start()])
         return (found[0] + copy.group(), found[1]) if found else None
     for english, part in ENGLISH.items():
         if name.endswith(('_' + english, '__' + english)):
-            head = name[:-len(english)]
+            head = name[: -len(english)]
             if english in ('upper_arm', 'forearm') or not head.endswith(('left_', 'right_')):
                 return head, part
     part = doc.part_of(name)
     if not part:
         return None
     alias = next(a for a in doc.PART_ALIASES[part] if doc._ends_with(name, a))
-    return name[:-len(alias)], part
+    return name[: -len(alias)], part
 
 
 def find(doc, scene):
@@ -137,7 +159,7 @@ def find(doc, scene):
         best = max(rigs, key=lambda r: (bool(_bound(r, meshes)), len(_bones(doc, r)), -len(r.pose.bones)))
         bones = _bones(doc, best)
         if len(bones) < 6:
-            continue            # a door or a prop, not a person
+            continue  # a door or a prop, not a person
         family = [top, *top.children_recursive]
         if all(b in best.pose.bones for b in BONES) and NAME.match(top.name):
             kind = 'standard'
@@ -156,16 +178,31 @@ def find(doc, scene):
         if TORSO not in parts or len(parts) < 6:
             continue
         # a part's own marks are named after it; anything else that hangs on it is held, not body (see holds)
-        family = list(dict.fromkeys(x for o in parts.values() for x in (o, *(c for c in o.children_recursive if c.name.startswith(o.name)))))
+        family = list(
+            dict.fromkeys(
+                x for o in parts.values() for x in (o, *(c for c in o.children_recursive if c.name.startswith(o.name)))
+            )
+        )
         root = top if top is not None and NAME.match(top.name) else None
         copy = COPY.search(prefix)
-        base, copy = (prefix[:copy.start()], copy.group()) if copy else (prefix, '')
-        found.append(Found('parts' if set(parts) == set(PARTS) else 'unknown', (base.strip('_') or 'person') + copy, root, None, {}, parts,
-                           [o for o in family if o.type == 'MESH'], ([root] if root else []) + family))
+        base, copy = (prefix[: copy.start()], copy.group()) if copy else (prefix, '')
+        found.append(
+            Found(
+                'parts' if set(parts) == set(PARTS) else 'unknown',
+                (base.strip('_') or 'person') + copy,
+                root,
+                None,
+                {},
+                parts,
+                [o for o in family if o.type == 'MESH'],
+                ([root] if root else []) + family,
+            )
+        )
     return sorted(found, key=lambda f: f.name)
 
 
 # ---------- Measure ----------
+
 
 def _frame(along, forward):
     """Rotation whose y runs along a body part and whose z points to the person's front (never NaN: geometry.frame)"""
@@ -184,7 +221,9 @@ class Measure:
         self.person = person
         self.frames, self.heads, self.tails, self.turns, self.low = [], [], [], [], []
         self.ends = None
-        self.broken = False         # the body has no shape to copy on some frame (folded flat, parts on one point): it stays as it is
+        self.broken = (
+            False  # the body has no shape to copy on some frame (folded flat, parts on one point): it stays as it is
+        )
 
     def _matrices(self, depsgraph):
         p = self.person
@@ -210,38 +249,46 @@ class Measure:
             for part, (a, b) in far.items():
                 if part == TORSO:
                     first = (a - middle[HEAD]).length > (b - middle[HEAD]).length
-                elif part in LOWER_OF:                  # the end away from the next part
+                elif part in LOWER_OF:  # the end away from the next part
                     first = (a - middle[LOWER_OF[part]]).length > (b - middle[LOWER_OF[part]]).length
                 else:
                     first = (a - middle[PARENT[part]]).length < (b - middle[PARENT[part]]).length
                 world[part] = (a, b) if first else (b, a)
-            for upper, lower, _ in CHAINS:              # two parts meet in the middle of their overlap
+            for upper, lower, _ in CHAINS:  # two parts meet in the middle of their overlap
                 joint = (world[upper][1] + world[lower][0]) / 2
                 world[upper], world[lower] = (world[upper][0], joint), (joint, world[lower][1])
         else:
             rig = p.rig.evaluated_get(depsgraph)
             for part, (a, b) in p.bones.items():
                 world[part] = (rig.matrix_world @ rig.pose.bones[a].head, rig.matrix_world @ rig.pose.bones[b].tail)
-            for upper, lower, _ in CHAINS:              # a limb bone may end short of the next one
+            for upper, lower, _ in CHAINS:  # a limb bone may end short of the next one
                 world[upper] = (world[upper][0], world[lower][0])
         world[TORSO] = (world[TORSO][0], world[HEAD][0])
         up = world[TORSO][1] - world[TORSO][0]
         side = (world['左大腿'][0] - world['右大腿'][0]) + (world['左大臂'][0] - world['右大臂'][0])
         front = side.cross(up.normalized()) if up.length > 1e-6 else Vector()
-        if up.length <= 1e-6 or front.length <= 1e-6 or not all(math.isfinite(x) for a, b in world.values() for x in (*a, *b)):
-            self._broken()          # no up or no front to measure the body by: nothing would be right
+        if (
+            up.length <= 1e-6
+            or front.length <= 1e-6
+            or not all(math.isfinite(x) for a, b in world.values() for x in (*a, *b))
+        ):
+            self._broken()  # no up or no front to measure the body by: nothing would be right
             return
         up, front = up.normalized(), front.normalized()
         marker = next((o for o in p.meshes if '朝向' in o.name and o.parent == p.parts.get(TORSO)), None)
         self.swap = False
         if marker:
-            to = sum((marker.evaluated_get(depsgraph).matrix_world @ v.co for v in marker.data.vertices), Vector()) / max(1, len(marker.data.vertices)) - (world[TORSO][0] + world[TORSO][1]) / 2
-            if to.dot(front) < 0:                       # the sides are named as the viewer sees them
+            to = (
+                sum((marker.evaluated_get(depsgraph).matrix_world @ v.co for v in marker.data.vertices), Vector())
+                / max(1, len(marker.data.vertices))
+                - (world[TORSO][0] + world[TORSO][1]) / 2
+            )
+            if to.dot(front) < 0:  # the sides are named as the viewer sees them
                 self.swap, front = True, -front
         self.ends = {}
         for part, (a, b) in world.items():
             along = (b - a).normalized()
-            ahead = front if abs(along.dot(front)) < .85 else (up if along.dot(front) > 0 else -up)
+            ahead = front if abs(along.dot(front)) < 0.85 else (up if along.dot(front) > 0 else -up)
             inverse = geometry.inverse(_unscaled(m[part]))
             self.ends[part] = (inverse @ a, inverse @ b, inverse.to_3x3() @ _frame(along, ahead))
         self._shapes(depsgraph, m)
@@ -273,14 +320,23 @@ class Measure:
             faces = {}
             for f in mesh.polygons:
                 votes = [of[i] for i in f.vertices]
-                faces.setdefault(max(set(votes), key=votes.count), []).append((turn(list(f.vertices)), f.material_index, f.use_smooth))
+                faces.setdefault(max(set(votes), key=votes.count), []).append(
+                    (turn(list(f.vertices)), f.material_index, f.use_smooth)
+                )
             for part, mine in faces.items():
                 used = sorted({i for f, *_ in mine for i in f})
                 new = {i: k for k, i in enumerate(used)}
                 a, _, turned = self.ends[part]
                 to = geometry.inverse(_unscaled(m[part]) @ Matrix.LocRotScale(a, turned.to_quaternion(), None))
-                self.shapes[part].append(([to @ points[i] for i in used], [[new[i] for i in f] for f, *_ in mine], [s.material for s in o.material_slots],
-                                          [k for _, k, _ in mine], [x for *_, x in mine]))
+                self.shapes[part].append(
+                    (
+                        [to @ points[i] for i in used],
+                        [[new[i] for i in f] for f, *_ in mine],
+                        [s.material for s in o.material_slots],
+                        [k for _, k, _ in mine],
+                        [x for *_, x in mine],
+                    )
+                )
             e.to_mesh_clear()
 
     def _weights(self, o, mesh, m):
@@ -291,7 +347,7 @@ class Measure:
         bone_part = {}
         for part, (a, b) in p.bones.items():
             bone_part[a] = bone_part[b] = part
-        for bone in rig.data.bones:                     # fingers and toes go with the limb they hang on
+        for bone in rig.data.bones:  # fingers and toes go with the limb they hang on
             at = bone
             while at and at.name not in bone_part:
                 at = at.parent
@@ -327,10 +383,12 @@ class Measure:
             if not all(math.isfinite(x) for x in (*heads[part], *tails[part], *turns[part])):
                 self._broken()
         low = geometry.lowest_of([o for o in self.person.meshes if not o.hide_render], depsgraph)
-        if math.isinf(low):         # none of the bound meshes can be measured (hidden in the render, or not bound): use any mesh of the person
+        if math.isinf(
+            low
+        ):  # none of the bound meshes can be measured (hidden in the render, or not bound): use any mesh of the person
             low = geometry.lowest_of([o for o in self.person.objects if o.type == 'MESH'], depsgraph)
         if math.isinf(low):
-            low = None              # still nothing: the lowest point is not compared, the joints still are
+            low = None  # still nothing: the lowest point is not compared, the joints still are
         self.frames.append(frame)
         self.heads.append(heads)
         self.tails.append(tails)
@@ -341,7 +399,10 @@ class Measure:
         """Put left and right the right way round, when the file names them as the viewer sees them"""
         if not self.swap:
             return
-        other = lambda part: {'左': '右', '右': '左'}.get(part[0], part[0]) + part[1:]
+
+        def other(part):
+            return {'左': '右', '右': '左'}.get(part[0], part[0]) + part[1:]
+
         for rows in (self.heads, self.tails, self.turns):
             rows[:] = [{other(k): v for k, v in row.items()} for row in rows]
         self.shapes = {other(k): v for k, v in self.shapes.items()}
@@ -353,6 +414,7 @@ def lowest(o, depsgraph):
 
 
 # ---------- Rebuild ----------
+
 
 def free_name(scene, avoid=()):
     """人物_A, 人物_B, ... whichever is not taken (nor kept for another person)"""
@@ -376,12 +438,18 @@ def _middle(vectors):
 def build(measure, scene, name):
     """The standard rig with this person's measures, shapes and movement. Returns (root, rig, [meshes], poses)"""
     f, n = measure, len(measure.frames)
-    length = {part: float(np.median([(f.tails[i][part] - f.heads[i][part]).length for i in range(n)])) for part in PARTS}
+    length = {
+        part: float(np.median([(f.tails[i][part] - f.heads[i][part]).length for i in range(n)])) for part in PARTS
+    }
     # where the limbs and the head begin, seen from the hips: x to the person's left is the side the rig calls L
-    offset = {part: _middle([f.turns[i][TORSO].inverted() @ (f.heads[i][part] - f.heads[i][TORSO]) for i in range(n)]) for part in PARTS if not part.endswith(('小臂', '小腿'))}
+    offset = {
+        part: _middle([f.turns[i][TORSO].inverted() @ (f.heads[i][part] - f.heads[i][TORSO]) for i in range(n)])
+        for part in PARTS
+        if not part.endswith(('小臂', '小腿'))
+    }
     up, front, down = Vector((0, 0, 1)), Vector((0, -1, 0)), Vector((0, 0, -1))
     torso = _frame(up, front)
-    bend = .035                         # elbows and knees a little bent, so that they know which way to fold
+    bend = 0.035  # elbows and knees a little bent, so that they know which way to fold
     leg = max(length[s + '大腿'] + length[s + '小腿'] for s in '左右')
     sole = max([0, *(p.y - length[s + '小腿'] for s in '左右' for points, *_ in f.shapes[s + '小腿'] for p in points)])
     hips = Vector((0, 0, leg + sole - min(offset['左大腿'].y, offset['右大腿'].y)))
@@ -394,7 +462,7 @@ def build(measure, scene, name):
     ends = {part: (a, a + d * length[part]) for part, (a, d, _) in rest.items()}
 
     root = bpy.data.objects.new(name, None)
-    root.empty_display_size = .2
+    root.empty_display_size = 0.2
     arm = bpy.data.armatures.new(name + '_骨架')
     rig = bpy.data.objects.new(name + '_骨架', arm)
     rig.parent = root
@@ -405,11 +473,19 @@ def build(measure, scene, name):
     for o in layer.objects:
         o.select_set(False)
     layer.objects.active = rig
-    with bpy.context.temp_override(active_object=rig, object=rig, selected_objects=[rig], selected_editable_objects=[rig]):
+    with bpy.context.temp_override(
+        active_object=rig, object=rig, selected_objects=[rig], selected_editable_objects=[rig]
+    ):
         bpy.ops.object.mode_set(mode='EDIT')
-        waist = ends[TORSO][0].lerp(ends[TORSO][1], .3)
-        spans = {'pelvis': (ends[TORSO][0], waist), 'chest': (waist, ends[TORSO][1]), 'head': ends[HEAD], **{bone: ends[part] for part, bone in LIMBS.items()},
-                 'master': (Vector(), front * .3), **{ik: (ends[lower][1], ends[lower][1] + front * .1) for _, lower, ik in CHAINS}}
+        waist = ends[TORSO][0].lerp(ends[TORSO][1], 0.3)
+        spans = {
+            'pelvis': (ends[TORSO][0], waist),
+            'chest': (waist, ends[TORSO][1]),
+            'head': ends[HEAD],
+            **{bone: ends[part] for part, bone in LIMBS.items()},
+            'master': (Vector(), front * 0.3),
+            **{ik: (ends[lower][1], ends[lower][1] + front * 0.1) for _, lower, ik in CHAINS},
+        }
         for bone, (a, b) in spans.items():
             e = arm.edit_bones.new(bone)
             e.head, e.tail, e.use_deform = a, b, bone in KEYED or bone == 'chest'
@@ -458,7 +534,7 @@ def _body(f, scene, name, rig, root, rest, ends, length):
             # the waist bends softly: hips below, chest above
             low, high = o.vertex_groups.new(name='pelvis'), o.vertex_groups.new(name='chest')
             for i, p in enumerate(points):
-                w = min(1, max(0, (p.y / length[TORSO] - .2) / .2))
+                w = min(1, max(0, (p.y / length[TORSO] - 0.2) / 0.2))
                 if w < 1:
                     low.add([i], 1 - w, 'REPLACE')
                 if w > 0:
@@ -494,7 +570,10 @@ def _move(f, rig, root, rest, offset):
             rows.append(tuple(q))
             last = q
         values[bone, 'rotation_quaternion'] = np.array(rows)
-    to_local = lambda bone, points: np.array([tuple(local[bone].inverted() @ (inverse @ p)) for p in points])
+
+    def to_local(bone, points):
+        return np.array([tuple(local[bone].inverted() @ (inverse @ p)) for p in points])
+
     values['pelvis', 'location'] = to_local('pelvis', [f.heads[i][TORSO] for i in range(n)])
     # a head that turns about its middle, not about the neck, also needs its place
     shift = [f.turns[i][TORSO].inverted() @ (f.heads[i][HEAD] - f.heads[i][TORSO]) - neck for i in range(n)]
@@ -560,8 +639,10 @@ def _choose(values):
     """The fewest poses with straight movement between them that stay near the original"""
     keys = sorted({0, len(values['pelvis', 'location']) - 1})
     # How far a change moves the body. The turns of arms and legs only tell elbows and knees which way to fold: the hands and feet lead
-    place = {'pelvis': 1, 'foot_ik.L': 1, 'foot_ik.R': 1, 'head': .6}
-    reach = {(b, p): place.get(b, .5) if p == 'location' else {'pelvis': .5, 'head': .25}.get(b, .12) for b, p in values}
+    place = {'pelvis': 1, 'foot_ik.L': 1, 'foot_ik.R': 1, 'head': 0.6}
+    reach = {
+        (b, p): place.get(b, 0.5) if p == 'location' else {'pelvis': 0.5, 'head': 0.25}.get(b, 0.12) for b, p in values
+    }
     while True:
         worst = []
         for a, b in zip(keys, keys[1:]):
@@ -574,9 +655,9 @@ def _choose(values):
                 if key[1] == 'rotation_quaternion':
                     # halfway between a turn and its opposite the straight line passes through nothing: that gap counts as the largest
                     between /= np.maximum(np.linalg.norm(between, axis=1, keepdims=True), 1e-12)
-                    gap = 2 * np.arccos(np.clip(np.abs(np.sum(between * rows[a + 1:b], axis=1)), 0, 1)) * reach[key]
+                    gap = 2 * np.arccos(np.clip(np.abs(np.sum(between * rows[a + 1 : b], axis=1)), 0, 1)) * reach[key]
                 else:
-                    gap = np.linalg.norm(between - rows[a + 1:b], axis=1)
+                    gap = np.linalg.norm(between - rows[a + 1 : b], axis=1)
                 off = np.maximum(off, gap)
             if off.max() > NEAR:
                 worst.append(a + 1 + int(off.argmax()))
@@ -589,18 +670,37 @@ def curves(o):
     """The curves that move o; others in a shared action are not its own"""
     ad = o.animation_data
     action = ad.action if ad else None
-    return [c for layer in action.layers for strip in layer.strips for bag in getattr(strip, 'channelbags', ()) if bag.slot_handle == ad.action_slot_handle
-            for c in bag.fcurves] if action else []
+    return (
+        [
+            c
+            for layer in action.layers
+            for strip in layer.strips
+            for bag in getattr(strip, 'channelbags', ())
+            if bag.slot_handle == ad.action_slot_handle
+            for c in bag.fcurves
+        ]
+        if action
+        else []
+    )
 
 
 def difference(measure, i, rig, meshes, depsgraph):
     """(furthest joint, difference of the lowest point) in metres between the copy and the original on a frame"""
     r = rig.evaluated_get(depsgraph)
-    at = lambda bone, end: r.matrix_world @ getattr(r.pose.bones[bone], end)
-    pairs = [(at('pelvis', 'head'), measure.heads[i][TORSO]), (at('head', 'head'), measure.heads[i][HEAD]), (at('head', 'tail'), measure.tails[i][HEAD])]
+
+    def at(bone, end):
+        return r.matrix_world @ getattr(r.pose.bones[bone], end)
+
+    pairs = [
+        (at('pelvis', 'head'), measure.heads[i][TORSO]),
+        (at('head', 'head'), measure.heads[i][HEAD]),
+        (at('head', 'tail'), measure.tails[i][HEAD]),
+    ]
     for part, bone in LIMBS.items():
         pairs += [(at(bone, 'head'), measure.heads[i][part]), (at(bone, 'tail'), measure.tails[i][part])]
-    if measure.low[i] is None or not meshes:     # no lowest point to compare (not measured, or no body): only the joints are compared
+    if (
+        measure.low[i] is None or not meshes
+    ):  # no lowest point to compare (not measured, or no body): only the joints are compared
         return max((a - b).length for a, b in pairs), 0.0
     return max((a - b).length for a, b in pairs), abs(geometry.lowest_of(meshes, depsgraph) - measure.low[i])
 
@@ -610,7 +710,10 @@ def holds(person, scene):
     mine = set(person.objects)
     if person.kind == 'skinned' and any(o.type not in ('EMPTY', 'ARMATURE') and o not in person.meshes for o in mine):
         return True
-    return any(o not in mine and (o.parent in mine or any(getattr(c, 'target', None) in mine for c in o.constraints)) for o in scene.objects)
+    return any(
+        o not in mine and (o.parent in mine or any(getattr(c, 'target', None) in mine for c in o.constraints))
+        for o in scene.objects
+    )
 
 
 def remove(objects):
@@ -630,7 +733,7 @@ def _drop_unused(blocks):
         try:
             if block.users:
                 continue
-        except ReferenceError:              # already gone
+        except ReferenceError:  # already gone
             continue
         if isinstance(block, bpy.types.Mesh):
             bpy.data.meshes.remove(block)
@@ -646,13 +749,17 @@ def keep_original(person, scene):
         return person.name
     tops = list(dict.fromkeys(_top(o) for o in person.objects))
     mine = {*person.objects, *tops}
-    if any(o not in mine and o.parent in tops and o.parent not in person.objects for top in tops for o in top.children_recursive):
-        return person.name                       # it hangs under something that also holds other things
+    if any(
+        o not in mine and o.parent in tops and o.parent not in person.objects
+        for top in tops
+        for o in top.children_recursive
+    ):
+        return person.name  # it hangs under something that also holds other things
     name = free_name(scene)
     if len(tops) == 1 and tops[0].type == 'EMPTY':
         tops[0].name = name
     else:
-        root = bpy.data.objects.new(name, None)      # it stands at zero, so no part moves
+        root = bpy.data.objects.new(name, None)  # it stands at zero, so no part moves
         scene.collection.objects.link(root)
         for o in tops:
             o.parent = root
@@ -690,7 +797,13 @@ def prepare_people(doc, scene, only=None):
             todo.append(p)
         else:
             standard = p.kind == 'standard'
-            answer.append({'object': p.name if standard else keep_original(p, scene), 'kind': 'standard' if standard else 'kept', 'from': p.name})
+            answer.append(
+                {
+                    'object': p.name if standard else keep_original(p, scene),
+                    'kind': 'standard' if standard else 'kept',
+                    'from': p.name,
+                }
+            )
     if not todo:
         return answer
     total = len(frames) * 2
@@ -703,7 +816,9 @@ def prepare_people(doc, scene, only=None):
         yield i, total
     # a person whose body gives nothing to copy (its meshes hidden, empty or bound to nothing) would come back as bones alone, and the
     # original is removed: such a person stays as it is
-    bodiless = {id(m) for m in measures if not any(pts for shapes in getattr(m, 'shapes', {}).values() for pts, *_ in shapes)}
+    bodiless = {
+        id(m) for m in measures if not any(pts for shapes in getattr(m, 'shapes', {}).values() for pts, *_ in shapes)
+    }
     if bodiless:
         for m in measures:
             if id(m) in bodiless:
@@ -772,8 +887,16 @@ def prepare_people(doc, scene, only=None):
     for p, (root, rig, meshes, poses), (far, low), (_, peak) in zip(todo, copies, off, worst):
         # always the copy, so that every person can be posed; one that strays more than KEEP from the original says so
         # ('far' in the state): the original stays in before-preparation.blend
-        entry = {'from': p.name, 'peak': peak, 'off': round(far, 4), 'low': round(low, 4), 'poses': len(poses.saved),
-                 'object': root.name, 'kind': 'rebuilt', 'far': max(far, low) > KEEP}
+        entry = {
+            'from': p.name,
+            'peak': peak,
+            'off': round(far, 4),
+            'low': round(low, 4),
+            'poses': len(poses.saved),
+            'object': root.name,
+            'kind': 'rebuilt',
+            'far': max(far, low) > KEEP,
+        }
         remove(p.objects)
         answer.append(entry)
     scene.frame_set(frames[0])

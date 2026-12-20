@@ -6,9 +6,9 @@ import bpy
 import numpy as np
 from . import model
 from .fixes import Stuck
-from .frames import bounds, conflict, cuts      # noqa: F401  (kept here for the callers that ask guard)
+from .frames import bounds, conflict, cuts  # noqa: F401  (kept here for the callers that ask guard)
 
-MOVED = .001            # a coordinate that changes more than this (metres, or a matrix entry) has moved
+MOVED = 0.001  # a coordinate that changes more than this (metres, or a matrix entry) has moved
 
 
 def watched(p):
@@ -74,10 +74,16 @@ def run(p):
         for n, total in p.run():
             yield len(frames) + int(len(frames) * n / max(total, 1)), len(frames) * 3
         changed = set(p.facts.get('frames', []))
-        if p.key in ('pin_foot', 'smooth', 'smooth_camera', 'timing', 'contact') and changed and conflict(min(changed), max(changed)):
+        if (
+            p.key in ('pin_foot', 'smooth', 'smooth_camera', 'timing', 'contact')
+            and changed
+            and conflict(min(changed), max(changed))
+        ):
             raise Stuck('protected_motion')
         per_actor = p.facts.get('per_actor', {})
-        allowed = {obj: per_actor[o.name] for o in p.owners if o.name in per_actor for obj in (o, *o.children_recursive)}
+        allowed = {
+            obj: per_actor[o.name] for o in p.owners if o.name in per_actor for obj in (o, *o.children_recursive)
+        }
         maximum = 0
         for i, f in enumerate(frames):
             s.frame_set(f)

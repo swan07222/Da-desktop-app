@@ -10,7 +10,6 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BUILT_TOOL / 'app/addon'))
 from model3d_studio import quick
 from model3d_studio.bundle import Bundle
@@ -20,7 +19,9 @@ def measure(bundle, path, span):
     job = SimpleNamespace(package='ptest0001_t001-1', blend=path)
     result = quick.quick_check(bundle, job, None, None, experimental_range=span)
     return dict(
-        mode='partial' if 'partial' in result else 'whole', **result['timings'], findings=sorted(x['id'] for x in result['findings'])
+        mode='partial' if 'partial' in result else 'whole',
+        **result['timings'],
+        findings=sorted(x['id'] for x in result['findings']),
     )
 
 

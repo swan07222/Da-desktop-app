@@ -2,6 +2,7 @@
 
 Every tool that asks "how low is this", "what box does it fill" or "where are its points" asks here, so that they all give the same answer.
 Points come from Blender's evaluated meshes (modifiers, pose and shape keys applied), read in one go with foreach_get."""
+
 from __future__ import annotations
 
 import math
@@ -89,7 +90,7 @@ def lowest_point(meshes, depsgraph):
     for o in meshes:
         e = o.evaluated_get(depsgraph)
         if best is not None and _box_floor(e) >= best.z:
-            continue                                        # its box lies above the best so far: no point of it can be lower
+            continue  # its box lies above the best so far: no point of it can be lower
         e_mesh = e.to_mesh()
         try:
             co = np.empty(len(e_mesh.vertices) * 3, np.float32)
@@ -110,6 +111,7 @@ def bottom(o, depsgraph=None):
     not on the corner of its box; anything else on its box"""
     if o.type == 'MESH':
         import bpy
+
         z = lowest_z(o, depsgraph or bpy.context.evaluated_depsgraph_get())
         if not math.isinf(z):
             return z
@@ -120,7 +122,7 @@ def bottom(o, depsgraph=None):
 def two_bone(a, b, reach):
     """A limb of two bones a and b long that reaches reach: (how far it really reaches, how far along that line the middle joint is,
     how far the middle joint is off that line). The reach is kept between folded and straight"""
-    d = min(max(reach, abs(a - b) + .001), (a + b) * .999)
+    d = min(max(reach, abs(a - b) + 0.001), (a + b) * 0.999)
     x = (a * a - b * b + d * d) / (2 * d)
     return d, x, math.sqrt(max(0, a * a - x * x))
 

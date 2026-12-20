@@ -1,4 +1,5 @@
 """Archived ZIPs are pruned to the one the last check made and the newest few"""
+
 import os
 import tempfile
 import unittest
@@ -27,7 +28,9 @@ class Archive(unittest.TestCase):
             (archive / 'waiting.zip').write_bytes(b'not yet named')
             j.save_state(last={'zip_sha256': names[0]})
             storage.prune_archive(j, kept=2)
-            self.assertEqual(sorted(p.stem for p in archive.iterdir()), sorted([names[0], names[4], names[5], 'waiting']))
+            self.assertEqual(
+                sorted(p.stem for p in archive.iterdir()), sorted([names[0], names[4], names[5], 'waiting'])
+            )
 
 
 if __name__ == '__main__':

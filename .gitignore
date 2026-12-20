@@ -8,3 +8,9 @@ src/renderer/dist/
 .pytest_cache/
 build/builder-config.json
 /app/settings/installation
+
+# Local environment and formatter caches
+.env
+.env.*
+!.env.example
+.ruff_cache/

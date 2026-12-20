@@ -3,6 +3,7 @@
 This is Studio's own list. It does not import or read the checker: the checker judges the finished package, Studio finds the people
 in the file it is working on. The lists are kept equal to the ones the checker reads on purpose (a person Studio finds should be
 a person the checker finds), but changing one does not change the other. The functions keep the shape people.py already used."""
+
 TORSO, HEAD = '躯干', '头'
 PARTS = (TORSO, HEAD, '左大臂', '左小臂', '右大臂', '右小臂', '左大腿', '左小腿', '右大腿', '右小腿')
 
@@ -22,7 +23,13 @@ PART_ALIASES = {
 
 # bone names: (first bone, last bone) of a part; a Rigify limb is two deform bones, a simple rig has one
 BONES = {
-    TORSO: (('DEF-spine', 'DEF-spine.003'), ('pelvis', 'chest'), ('pelvis', 'torso'), ('torso', 'torso'), ('spine', 'chest')),
+    TORSO: (
+        ('DEF-spine', 'DEF-spine.003'),
+        ('pelvis', 'chest'),
+        ('pelvis', 'torso'),
+        ('torso', 'torso'),
+        ('spine', 'chest'),
+    ),
     HEAD: (('DEF-spine.006', 'DEF-spine.006'), ('head', 'head')),
     '左大臂': (('DEF-upper_arm.L', 'DEF-upper_arm.L.001'), ('upper_arm.L', 'upper_arm.L')),
     '左小臂': (('DEF-forearm.L', 'DEF-forearm.L.001'), ('forearm.L', 'forearm.L')),
@@ -36,16 +43,38 @@ BONES = {
 
 # tried after BONES: one bone per segment (Rigify ORG chains, rigid copies, other common names)
 FALLBACKS = {
-    TORSO: (('ORG-spine', 'ORG-spine.003'), ('DEF-torso', 'DEF-torso'), ('body', 'body'), ('Torso', 'Torso'), ('骨干', '骨干'),
-            ('上半身_整体转动', '上半身_整体转动')),
-    HEAD: (('ORG-spine.006', 'ORG-spine.006'), ('DEF-head', 'DEF-head'), ('Head', 'Head'), ('头', '头'), ('头部', '头部')),
+    TORSO: (
+        ('ORG-spine', 'ORG-spine.003'),
+        ('DEF-torso', 'DEF-torso'),
+        ('body', 'body'),
+        ('Torso', 'Torso'),
+        ('骨干', '骨干'),
+        ('上半身_整体转动', '上半身_整体转动'),
+    ),
+    HEAD: (
+        ('ORG-spine.006', 'ORG-spine.006'),
+        ('DEF-head', 'DEF-head'),
+        ('Head', 'Head'),
+        ('头', '头'),
+        ('头部', '头部'),
+    ),
 }
 for _side, _suffix in (('左', 'L'), ('右', 'R')):
     for _part, _base, _short, _english, _chinese, _fk in (
-            ('大臂', 'upper_arm', 'upper', 'Upper arm', '大臂', '上臂'), ('小臂', 'forearm', 'fore', 'Forearm', '小臂', '前臂'),
-            ('大腿', 'thigh', 'thigh', 'Thigh', '大腿骨', '大腿'), ('小腿', 'shin', 'shin', 'Shin', '小腿骨', '小腿')):
-        _names = (f'ORG-{_base}.{_suffix}', f'DEF-{_base}.{_suffix}', f'{_short}.{_suffix}', f'{_suffix} {_english}', f'{_part}_{_suffix}',
-                  f'{_chinese}.{_suffix}', f'{_fk}_正向_{_side}')
+        ('大臂', 'upper_arm', 'upper', 'Upper arm', '大臂', '上臂'),
+        ('小臂', 'forearm', 'fore', 'Forearm', '小臂', '前臂'),
+        ('大腿', 'thigh', 'thigh', 'Thigh', '大腿骨', '大腿'),
+        ('小腿', 'shin', 'shin', 'Shin', '小腿骨', '小腿'),
+    ):
+        _names = (
+            f'ORG-{_base}.{_suffix}',
+            f'DEF-{_base}.{_suffix}',
+            f'{_short}.{_suffix}',
+            f'{_suffix} {_english}',
+            f'{_part}_{_suffix}',
+            f'{_chinese}.{_suffix}',
+            f'{_fk}_正向_{_side}',
+        )
         FALLBACKS[_side + _part] = tuple((n, n) for n in _names)
 
 
@@ -69,14 +98,89 @@ def _sides(*names):
     return out
 
 
-_UPPER_ARM = _sides('leftarm', 'leftupperarm', 'upperarm_l', 'upper_arm_l', 'bip l upperarm', 'j_bip_l_upperarm', 'lshldrbend', 'lshldr', 'l_upperarm', 'arm_l', 'left_arm', 'upperarm.l')
-_FOREARM = _sides('leftforearm', 'leftlowerarm', 'lowerarm_l', 'forearm_l', 'bip l forearm', 'j_bip_l_lowerarm', 'lforearmbend', 'lforearm', 'l_forearm', 'elbow_l', 'left_forearm', 'lowerarm.l')
-_THIGH = _sides('leftupleg', 'leftupperleg', 'thigh_l', 'upperleg_l', 'bip l thigh', 'j_bip_l_upperleg', 'lthighbend', 'lthigh', 'l_thigh', 'left_thigh', 'upperleg.l')
-_SHIN = _sides('leftleg', 'leftlowerleg', 'calf_l', 'lowerleg_l', 'shin_l', 'bip l calf', 'j_bip_l_lowerleg', 'lshin', 'l_calf', 'knee_l', 'left_shin', 'lowerleg.l')
+_UPPER_ARM = _sides(
+    'leftarm',
+    'leftupperarm',
+    'upperarm_l',
+    'upper_arm_l',
+    'bip l upperarm',
+    'j_bip_l_upperarm',
+    'lshldrbend',
+    'lshldr',
+    'l_upperarm',
+    'arm_l',
+    'left_arm',
+    'upperarm.l',
+)
+_FOREARM = _sides(
+    'leftforearm',
+    'leftlowerarm',
+    'lowerarm_l',
+    'forearm_l',
+    'bip l forearm',
+    'j_bip_l_lowerarm',
+    'lforearmbend',
+    'lforearm',
+    'l_forearm',
+    'elbow_l',
+    'left_forearm',
+    'lowerarm.l',
+)
+_THIGH = _sides(
+    'leftupleg',
+    'leftupperleg',
+    'thigh_l',
+    'upperleg_l',
+    'bip l thigh',
+    'j_bip_l_upperleg',
+    'lthighbend',
+    'lthigh',
+    'l_thigh',
+    'left_thigh',
+    'upperleg.l',
+)
+_SHIN = _sides(
+    'leftleg',
+    'leftlowerleg',
+    'calf_l',
+    'lowerleg_l',
+    'shin_l',
+    'bip l calf',
+    'j_bip_l_lowerleg',
+    'lshin',
+    'l_calf',
+    'knee_l',
+    'left_shin',
+    'lowerleg.l',
+)
 OTHER_RIGS = {
-    TORSO: tuple((first, last) for first in ('hips', 'pelvis', 'hip', 'bip pelvis', 'j_bip_c_hips', 'root_hips')
-                 for last in ('spine2', 'spine_03', 'spine3', 'chest', 'upperchest', 'chestupper', 'bip spine2', 'j_bip_c_upperchest', 'j_bip_c_chest',
-                              'spine1', 'spine_02', 'spine02', 'spine01', 'chestlower', 'bip spine1', 'spine', 'spine_01', 'abdomenupper', 'abdomenlower', 'bip spine', 'j_bip_c_spine')),
+    TORSO: tuple(
+        (first, last)
+        for first in ('hips', 'pelvis', 'hip', 'bip pelvis', 'j_bip_c_hips', 'root_hips')
+        for last in (
+            'spine2',
+            'spine_03',
+            'spine3',
+            'chest',
+            'upperchest',
+            'chestupper',
+            'bip spine2',
+            'j_bip_c_upperchest',
+            'j_bip_c_chest',
+            'spine1',
+            'spine_02',
+            'spine02',
+            'spine01',
+            'chestlower',
+            'bip spine1',
+            'spine',
+            'spine_01',
+            'abdomenupper',
+            'abdomenlower',
+            'bip spine',
+            'j_bip_c_spine',
+        )
+    ),
     HEAD: tuple((n, n) for n in ('head', 'bip head', 'j_bip_c_head', 'head_jnt')),
     **{side + '大臂': tuple((n, n) for n in _UPPER_ARM[s]) for side, s in (('左', 'L'), ('右', 'R'))},
     **{side + '小臂': tuple((n, n) for n in _FOREARM[s]) for side, s in (('左', 'L'), ('右', 'R'))},
@@ -88,9 +192,10 @@ OTHER_RIGS = {
 def plain(name):
     """A bone name without its rig's prefix and case: 'mixamorig:LeftArm' -> 'leftarm', 'Bip001 L UpperArm' -> 'bip l upperarm'"""
     import re
+
     n = name.rsplit(':', 1)[-1].rsplit('|', 1)[-1].strip().lower()
-    if re.match(r'^bip0*1[ _]', n):           # 3ds Max Biped: 'Bip001 L UpperArm' or 'Bip001_L_UpperArm'
-        n = 'bip ' + n[n.index('1') + 2:].replace('_', ' ')
+    if re.match(r'^bip0*1[ _]', n):  # 3ds Max Biped: 'Bip001 L UpperArm' or 'Bip001_L_UpperArm'
+        n = 'bip ' + n[n.index('1') + 2 :].replace('_', ' ')
     return re.sub(r'^(cc_base_|character\d*_|rig_|def_)', '', n)
 
 
@@ -108,6 +213,7 @@ def _ends_with(name, alias):
 def part_of(name):
     """The part a mesh name belongs to, or None. A copy made in Blender ('人物_A_头.001') belongs to the same part"""
     import re
+
     name = re.sub(r'\.\d{3,}$', '', name)
     for part, aliases in PART_ALIASES.items():
         if any(_ends_with(name, a) for a in aliases):
@@ -117,14 +223,18 @@ def part_of(name):
 
 def resolve_bones(doc, rig):
     """{part: (first bone, last bone)} for the bones a rig really has. `doc` is {'objects': {rig: {'pose': {'bones': [{'name': ...}]}}}}"""
-    names = {b.get('name') for b in ((doc['objects'].get(rig) or {}).get('pose') or {}).get('bones') or [] if isinstance(b, dict)}
+    names = {
+        b.get('name')
+        for b in ((doc['objects'].get(rig) or {}).get('pose') or {}).get('bones') or []
+        if isinstance(b, dict)
+    }
     out = {}
     for part, options in BONES.items():
         for first, last in (*options, *FALLBACKS.get(part, ())):
             if first in names and last in names:
                 out[part] = (first, last)
                 break
-    if len(out) < len(PARTS):                   # a rig of another tool: its own names, without prefix and case
+    if len(out) < len(PARTS):  # a rig of another tool: its own names, without prefix and case
         found = {}
         for n in sorted(x for x in names if x):
             found.setdefault(plain(n), n)

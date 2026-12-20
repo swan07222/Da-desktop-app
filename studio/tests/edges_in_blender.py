@@ -5,6 +5,7 @@ GROUP pose: the ready poses, a mirrored pose, how far a saved change reaches and
 handles and the Turn buttons (T006, 0.8.3).
 GROUP camera also: the camera of the shot file put back on one frame and on all frames.
 Prints one CASE line of JSON per case"""
+
 import json
 import math
 import sys
@@ -16,8 +17,11 @@ import numpy as np
 
 from model3d_studio import fixes, guard, model, pose_tools as P, scene_tools as S
 
-practice, group = sys.argv[sys.argv.index('--') + 1:]
-scene = lambda: bpy.context.scene
+practice, group = sys.argv[sys.argv.index('--') + 1 :]
+
+
+def scene():
+    return bpy.context.scene
 
 
 def tell(case, **values):
@@ -69,8 +73,14 @@ def run(case, root, rig, key, make, size=0):
         playhead = s.frame_current
         after = places(rig)
         frames = set(p.facts.get('frames', []))
-        out.update(result='ok', frames=sorted(frames), changed=off(before, after), outside=off(before, after, set(before) - frames),
-                   finite=finite(rig), playhead=playhead)
+        out.update(
+            result='ok',
+            frames=sorted(frames),
+            changed=off(before, after),
+            outside=off(before, after, set(before) - frames),
+            finite=finite(rig),
+            playhead=playhead,
+        )
     except fixes.Stuck as exc:
         out.update(result='stuck', why=str(exc))
     except Exception as exc:
@@ -85,6 +95,7 @@ def batch_group():
     root, rig = short(1, 8)
     import tempfile
     import shutil
+
     with tempfile.TemporaryDirectory() as tmp:
         duplicate = shutil.copyfile(practice, tmp + '/second.blend')
         with bpy.data.libraries.load(duplicate, link=False) as (source, dest):
@@ -95,9 +106,9 @@ def batch_group():
     other = next(o for o in dest.objects if o.parent is None)
     second = next(o for o in dest.objects if o.type == 'ARMATURE')
     model.now.people.append(model.Person(other.name))
-    root.location.z += .2
-    other.location.x += .5
-    other.location.z += .15
+    root.location.z += 0.2
+    other.location.x += 0.5
+    other.location.z += 0.15
     actors = [(root, rig), (other, second)]
     before = [places(r) for _, r in actors]
     p = fixes.Preview('batch_feet', [rig, second], fixes.floor_batch(actors))
@@ -107,14 +118,21 @@ def batch_group():
     swapped = [places(r) for _, r in actors]
     p.swap()
     p.finish(False)
-    tell('batch', moved=[off(b, a) for b, a in zip(before, after)],
-         swapped=[off(b, a) for b, a in zip(before, swapped)],
-         dropped=[off(b, places(r)) for b, (_, r) in zip(before, actors)])
+    tell(
+        'batch',
+        moved=[off(b, a) for b, a in zip(before, after)],
+        swapped=[off(b, a) for b, a in zip(before, swapped)],
+        dropped=[off(b, places(r)) for b, (_, r) in zip(before, actors)],
+    )
 
 
 def fixes_group():
-    skip = lambda: S.people_names()
-    far_away = lambda rig: rig.matrix_world @ Vector((1.5, 0, 0))
+    def skip():
+        return S.people_names()
+
+    def far_away(rig):
+        return rig.matrix_world @ Vector((1.5, 0, 0))
+
     every = {
         'hold': ('hold', lambda a, b: lambda root, rig: fixes.hold(rig, (a + b) // 2, a, b)),
         'pin': ('pin_foot', lambda a, b: lambda root, rig: fixes.keep_still(rig, 'foot_ik.L', a, b)),
@@ -159,7 +177,7 @@ def camera_group():
     s.collection.objects.link(holder)
     holder.location = (0, 0, 0)
     holder.keyframe_insert('location', frame=s.frame_start)
-    holder.location = (2, 1, .3)
+    holder.location = (2, 1, 0.3)
     holder.keyframe_insert('location', frame=s.frame_end)
     was_world = camera.matrix_world.copy()
     camera.parent = holder
@@ -177,8 +195,14 @@ def camera_group():
     for f in seen:
         s.frame_set(f)
         worst = max(worst, max(abs(x - y) for p, q in zip(camera.matrix_world, seen[f]) for x, y in zip(p, q)))
-    tell('free_parented', parent=camera.parent.name if camera.parent else None, moved=worst, playhead=playhead, want=s.frame_end + 25,
-         moving=S.is_moving(camera))
+    tell(
+        'free_parented',
+        parent=camera.parent.name if camera.parent else None,
+        moved=worst,
+        playhead=playhead,
+        want=s.frame_end + 25,
+        moving=S.is_moving(camera),
+    )
 
     # the same with a still parent and the playhead before the shot: no keys are needed, the camera stays put
     root, rig = load()
@@ -194,8 +218,14 @@ def camera_group():
     want = s.frame_current
     S.free_camera(camera)
     bpy.context.view_layer.update()
-    tell('free_still', parent=camera.parent.name if camera.parent else None, playhead=s.frame_current, want=want,
-         moved=max(abs(x - y) for p, q in zip(camera.matrix_world, was_world) for x, y in zip(p, q)), moving=S.is_moving(camera))
+    tell(
+        'free_still',
+        parent=camera.parent.name if camera.parent else None,
+        playhead=s.frame_current,
+        want=want,
+        moved=max(abs(x - y) for p, q in zip(camera.matrix_world, was_world) for x, y in zip(p, q)),
+        moving=S.is_moving(camera),
+    )
 
     # match: a known camera sees floor lines along y and along x, and a person 1.7 m tall at the middle; the camera is pushed off and found again
     root, rig = load()
@@ -205,38 +235,73 @@ def camera_group():
     camera.data.animation_data_clear()
     camera.parent = None
     camera.constraints.clear()
-    camera.matrix_world = Matrix.Translation((1.2, -6, 1.7)) @ Matrix.Rotation(math.radians(-12), 4, 'Z') @ Matrix.Rotation(math.radians(80), 4, 'X')
+    camera.matrix_world = (
+        Matrix.Translation((1.2, -6, 1.7))
+        @ Matrix.Rotation(math.radians(-12), 4, 'Z')
+        @ Matrix.Rotation(math.radians(80), 4, 'X')
+    )
     camera.data.lens = 35
     bpy.context.view_layer.update()
     known, lens = camera.matrix_world.copy(), camera.data.lens
     from bpy_extras.object_utils import world_to_camera_view
-    camera.data.shift_x, camera.data.shift_y = .08, -.05
-    pic = lambda p: tuple(S.to_picture(s, camera, Vector(p)))
+
+    camera.data.shift_x, camera.data.shift_y = 0.08, -0.05
+
+    def pic(p):
+        return tuple(S.to_picture(s, camera, Vector(p)))
+
     ref = Vector((0, 0, 1.7))
     tell('shifted', error=(S.to_picture(s, camera, ref) - world_to_camera_view(s, camera, ref).xy).length)
-    lines = [(pic((-1, -1, 0)), pic((-1, 2, 0))), (pic((1, -1, 0)), pic((1, 2, 0))), (pic((-1, 0, 0)), pic((1, 0, 0))), (pic((-1, 1.5, 0)), pic((1, 1.5, 0)))]
+    lines = [
+        (pic((-1, -1, 0)), pic((-1, 2, 0))),
+        (pic((1, -1, 0)), pic((1, 2, 0))),
+        (pic((-1, 0, 0)), pic((1, 0, 0))),
+        (pic((-1, 1.5, 0)), pic((1, 1.5, 0))),
+    ]
     feet, head = pic((0, 0, 0)), pic((0, 0, 1.7))
-    camera.matrix_world = Matrix.Translation((.4, -5, 2.2)) @ Matrix.Rotation(math.radians(3), 4, 'Z') @ Matrix.Rotation(math.radians(70), 4, 'X')
+    camera.matrix_world = (
+        Matrix.Translation((0.4, -5, 2.2))
+        @ Matrix.Rotation(math.radians(3), 4, 'Z')
+        @ Matrix.Rotation(math.radians(70), 4, 'X')
+    )
     camera.data.lens = 50
     bpy.context.view_layer.update()
     said = S.match(s, camera, lines, feet, head, (0, 0, 0), (0, 0, 1.7))
-    tell('match', said=said, place=(camera.matrix_world.translation - known.translation).length,
-         turn=math.degrees(camera.matrix_world.to_quaternion().rotation_difference(known.to_quaternion()).angle), lens=abs(camera.data.lens - lens))
-    tell('match_short', said=S.match(s, camera, [(lines[0][0], lines[0][0]), *lines[1:]], feet, head, (0, 0, 0), (0, 0, 1.7)))
+    tell(
+        'match',
+        said=said,
+        place=(camera.matrix_world.translation - known.translation).length,
+        turn=math.degrees(camera.matrix_world.to_quaternion().rotation_difference(known.to_quaternion()).angle),
+        lens=abs(camera.data.lens - lens),
+    )
+    tell(
+        'match_short',
+        said=S.match(s, camera, [(lines[0][0], lines[0][0]), *lines[1:]], feet, head, (0, 0, 0), (0, 0, 1.7)),
+    )
 
     # the camera numbers: each one set is read back as set, and the others stay
     from model3d_studio import camera_numbers as N
+
     bpy.types.WindowManager.studio_lock = bpy.props.BoolProperty()
     model.now = model.Model()
     start = N.numbers()
     round_trip, others = {}, {}
-    for key, value in (('turn', start['turn'] + 20), ('tilt', 5.0), ('lean', 3.0), ('side', start['side'] + .5), ('forward', start['forward'] - .4),
-                       ('height', 1.2), ('zoom', 28.0)):
+    for key, value in (
+        ('turn', start['turn'] + 20),
+        ('tilt', 5.0),
+        ('lean', 3.0),
+        ('side', start['side'] + 0.5),
+        ('forward', start['forward'] - 0.4),
+        ('height', 1.2),
+        ('zoom', 28.0),
+    ):
         before = N.numbers()
         N.change(key, value)
         after = N.numbers()
         round_trip[key] = abs(after[key] - value)
-        others[key] = max(abs(after[k] - before[k]) for k in after if k != key and not (key == 'turn' and k in ('side', 'forward')))
+        others[key] = max(
+            abs(after[k] - before[k]) for k in after if k != key and not (key == 'turn' and k in ('side', 'forward'))
+        )
     tell('numbers', round_trip=round_trip, others=others)
     camera_back()
 
@@ -246,6 +311,7 @@ def camera_back():
     from pathlib import Path
     from types import SimpleNamespace
     from model3d_studio import work as W
+
     bpy.ops.wm.open_mainfile(filepath=practice, use_scripts=False)
     s = scene()
     c = s.camera
@@ -255,23 +321,36 @@ def camera_back():
         first[f] = c.matrix_world.copy()
     import shutil
     import tempfile
-    shot = Path(tempfile.mkdtemp()) / 'shot.blend'           # the shot file as it came: a copy, as Blender reads no camera from the open file
+
+    shot = (
+        Path(tempfile.mkdtemp()) / 'shot.blend'
+    )  # the shot file as it came: a copy, as Blender reads no camera from the open file
     shutil.copy(practice, shot)
     W.flow.job = SimpleNamespace(work_dir=shot.parent / 'no-such-work', start=shot)
-    W._camera = None                                         # no hand change waiting from the cases before
+    W._camera = None  # no hand change waiting from the cases before
     told = []
     W.tell, W.step = (lambda key, **v: told.append(key)), (lambda name: None)
     middle = (s.frame_start + s.frame_end) // 2
-    turned = Matrix.Translation((.3, -.2, .1)) @ Matrix.Rotation(math.radians(8.8), 4, 'Z')
+    turned = Matrix.Translation((0.3, -0.2, 0.1)) @ Matrix.Rotation(math.radians(8.8), 4, 'Z')
     S._camera_keys(c, {f: turned @ m for f, m in first.items()}, {})
     s.frame_set(middle)
     W.camera_back('here')
-    away = lambda f: (s.frame_set(f), (c.matrix_world.translation - first[f].translation).length)[1]
+
+    def away(f):
+        return (s.frame_set(f), (c.matrix_world.translation - first[f].translation).length)[1]
+
     here, other = away(middle), away(s.frame_start)
     s.frame_set(middle)
     W.camera_back('all')
     every = max(away(f) for f in first)
-    tell('camera_back', here=here, other=other, every=every, told=told, left=len([o for o in bpy.data.objects if o.type == 'CAMERA']))
+    tell(
+        'camera_back',
+        here=here,
+        other=other,
+        every=every,
+        told=told,
+        left=len([o for o in bpy.data.objects if o.type == 'CAMERA']),
+    )
 
 
 def pose_group():
@@ -294,7 +373,10 @@ def pose_group():
     turn = max(math.degrees(pose['turn'][b].rotation_difference(twice['turn'][b]).angle) for b in pose['turn'])
     place = max((pose['place'][b] - twice['place'][b]).length for b in pose['place'])
     once = P.mirrored(pose)
-    swapped = (once['place']['foot_ik.L'] - Vector((-pose['place']['foot_ik.R'].x, pose['place']['foot_ik.R'].y, pose['place']['foot_ik.R'].z))).length
+    swapped = (
+        once['place']['foot_ik.L']
+        - Vector((-pose['place']['foot_ik.R'].x, pose['place']['foot_ik.R'].y, pose['place']['foot_ik.R'].z))
+    ).length
     # a mirrored pose put on and read back is the mirrored pose
     P.apply(rig, once)
     bpy.context.view_layer.update()
@@ -315,7 +397,7 @@ def pose_group():
         s.frame_set(frame)
         before = P.values(rig)
         was = {f: P._all_at(rig, f)['pelvis', 'location'].copy() for f in range(frame - 10, frame + 11)}
-        rig.pose.bones['pelvis'].location += Vector((0, .1, 0))
+        rig.pose.bones['pelvis'].location += Vector((0, 0.1, 0))
         P.commit(rig, frame, before, 'near')
         moved = {f - frame: (P._all_at(rig, f)['pelvis', 'location'] - was[f]).length for f in was}
         tell(case, moved={str(k): v for k, v in sorted(moved.items())})
@@ -351,16 +433,24 @@ def handles_group():
     """T006: the body turned about the far end of its bone, the chest tore the torso box, elbows and knees had no handle"""
     root, rig = load()
     scene().frame_set(30)
-    hips, face, camera = world(rig, 'pelvis').copy(), facing(rig), scene().camera.matrix_world.copy() if scene().camera else None
+    hips, face, camera = (
+        world(rig, 'pelvis').copy(),
+        facing(rig),
+        scene().camera.matrix_world.copy() if scene().camera else None,
+    )
     d = Held(rig, 'master', 'turn', None, None, (0, 0))
-    d.move((math.radians(30) / .012, 0))
+    d.move((math.radians(30) / 0.012, 0))
     tell('body_turn', hips=(world(rig, 'pelvis') - hips).length, turned=facing(rig) - face)
     d.cancel()
     P.turn_person(rig, math.radians(15))
     scene().frame_set(31)
     scene().frame_set(30)
-    tell('turn_button', hips=(world(rig, 'pelvis') - hips).length, turned=facing(rig) - face,
-         camera=(scene().camera.matrix_world.translation - camera.translation).length if camera else 0.0)
+    tell(
+        'turn_button',
+        hips=(world(rig, 'pelvis') - hips).length,
+        turned=facing(rig) - face,
+        camera=(scene().camera.matrix_world.translation - camera.translation).length if camera else 0.0,
+    )
     root, rig = load()
     scene().frame_set(30)
     torso = next((o for o in P.body_meshes(root) if o.name.endswith('躯干')), None)
@@ -381,7 +471,11 @@ def handles_group():
         for case, how, by in (('small', 'move', (15, 0)), ('far', 'move', (200, 0)), ('along', 'height', (120, 0))):
             d = Held(rig, bone, how, None, None, (0, 0))
             d.move(by)
-            out[case] = dict(joint=(world(rig, bone) - joint).length, end=(world(rig, bone, 'tail') - end).length, top=(world(rig, upper) - top).length)
+            out[case] = dict(
+                joint=(world(rig, bone) - joint).length,
+                end=(world(rig, bone, 'tail') - end).length,
+                top=(world(rig, upper) - top).length,
+            )
             if case == 'far':
                 before = d.before
                 P.commit(rig, 30, before)
@@ -390,10 +484,12 @@ def handles_group():
                 out['saved'] = (world(rig, bone) - joint).length
                 out['pose'] = 30 in P.pose_frames(rig)
             d.cancel()
-            if case == 'far':                           # saved: start again from the file
+            if case == 'far':  # saved: start again from the file
                 root, rig = load()
                 scene().frame_set(30)
         tell('bend_' + bone, **out)
 
 
-{'batch': batch_group, 'fixes': fixes_group, 'camera': camera_group, 'pose': lambda: (pose_group(), handles_group())}[group]()
+{'batch': batch_group, 'fixes': fixes_group, 'camera': camera_group, 'pose': lambda: (pose_group(), handles_group())}[
+    group
+]()

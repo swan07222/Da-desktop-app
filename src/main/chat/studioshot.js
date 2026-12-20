@@ -32,4 +32,43 @@ function windowOf(pid) {
     });
 }
 
-module.exports = { studioWindow, windowOf, BLENDER_TITLE };
+const SHOT_KEEP_MS = 10 * 60_000;
+
+/** A preview is single-use and belongs to both a conversation and a sign-in. */
+function createPreviews() {
+    const shots = new Map();
+    let owner;
+    function drop(id) {
+        clearTimeout(shots.get(id)?.timer);
+        shots.delete(id);
+    }
+    function clear() {
+        for (const id of shots.keys()) drop(id);
+        owner = undefined;
+    }
+    return {
+        keep(session, id, { png, name }) {
+            session.throwIfAborted();
+            if (session !== owner) {
+                owner?.removeEventListener('abort', clear);
+                clear();
+                owner = session;
+                session.addEventListener('abort', clear, { once: true });
+            }
+            drop(id);
+            const token = require('node:crypto').randomBytes(12).toString('hex');
+            const timer = setTimeout(() => drop(id), SHOT_KEEP_MS);
+            timer.unref();
+            shots.set(id, { token, png, name, timer, expires: Date.now() + SHOT_KEEP_MS });
+            return token;
+        },
+        take(session, id, token) {
+            const shot = shots.get(id);
+            if (!shot || owner !== session || shot.token !== token) return null;
+            drop(id);
+            return Date.now() > shot.expires ? null : { png: shot.png, name: shot.name };
+        }
+    };
+}
+
+module.exports = { studioWindow, windowOf, BLENDER_TITLE, createPreviews };

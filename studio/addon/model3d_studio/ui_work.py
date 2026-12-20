@@ -1,4 +1,5 @@
 """The Work step: its three tabs, a page for every tool, the preview of a change and the look at every pose. Draws model.now; work.py does."""
+
 from __future__ import annotations
 
 import time
@@ -10,7 +11,15 @@ from .ui import BIG, _cached, button, do, folded, heading, paragraph, people_row
 from .work_buttons import ready_icon
 
 # a button that opens a page -> the page
-PAGE_OF = {'feet_on_floor': 'feet', 'pin_foot': 'pin', 'ready_poses': 'ready', 'copy_pose': 'copy', 'match_lines': 'lines', 'clip_fix': 'clip', 'move_on_floor': 'place'}
+PAGE_OF = {
+    'feet_on_floor': 'feet',
+    'pin_foot': 'pin',
+    'ready_poses': 'ready',
+    'copy_pose': 'copy',
+    'match_lines': 'lines',
+    'clip_fix': 'clip',
+    'move_on_floor': 'place',
+}
 
 
 def act(layout, key, what, arg='', **options):
@@ -78,6 +87,7 @@ def tell_or(layout, context, key):
 
 # ---------- Instead of the step ----------
 
+
 def deciding(layout, context, m):
     """A change is shown: keep it or not"""
     p = m.preview
@@ -89,8 +99,18 @@ def deciding(layout, context, m):
             paragraph(box, context, f'{rig} · {cards.frames_text(sorted(frames))}', inset=20)
     elif p.card and p.card.who:
         box.label(text=m.names().get(p.card.who, p.card.who), icon='USER', translate=False)
-    paragraph(box, context, t('did_' + p.key, frames=cards.frames_text(facts.get('shown') or facts.get('frames') or []), cm=f"{facts.get('cm', 0):.1f}", wide=f"{facts.get('wide', 0):.1f}",
-                              deep=f"{facts.get('deep', 0):.1f}"), inset=20)
+    paragraph(
+        box,
+        context,
+        t(
+            'did_' + p.key,
+            frames=cards.frames_text(facts.get('shown') or facts.get('frames') or []),
+            cm=f"{facts.get('cm', 0):.1f}",
+            wide=f"{facts.get('wide', 0):.1f}",
+            deep=f"{facts.get('deep', 0):.1f}",
+        ),
+        inset=20,
+    )
     if facts.get('label'):
         paragraph(box, context, facts['label'], inset=20)
     if facts.get('limb'):
@@ -101,7 +121,13 @@ def deciding(layout, context, m):
         row = layout.row(align=True)
         for key, frame in targets.items():
             act(row, '', 'preview_frame', key, text=f"{t('preview_' + key)} {frame}")
-    radio(layout, [(t('shown_before'), p.shown == 'before', 'preview_swap', ''), (t('shown_after'), p.shown == 'after', 'preview_swap', '')])
+    radio(
+        layout,
+        [
+            (t('shown_before'), p.shown == 'before', 'preview_swap', ''),
+            (t('shown_after'), p.shown == 'after', 'preview_swap', ''),
+        ],
+    )
     if p.size:
         act(layout, 'wider', 'preview_wider')
     if p.shown == 'after':
@@ -129,14 +155,15 @@ def comparing(layout, context, m):
     act(layout, 'matches', 'compare_next', main=True)
     act(layout, 'matches_not', 'compare_fix')
     desk.prop(layout, 'note', *desk.pair('note'))
-    desk.op(layout,'unclear','cannot_tell')
-    if len(c['frames'])>10:
+    desk.op(layout, 'unclear', 'cannot_tell')
+    if len(c['frames']) > 10:
         layout.label(text=t('compare_set', n=c['i'] // 10 + 1, of=(len(c['frames']) + 9) // 10), translate=False)
     if c['i']:
         act(layout, 'one_back', 'compare_back')
 
 
 # ---------- The step ----------
+
 
 def step(layout, context, m):
     wm = context.window_manager
@@ -169,10 +196,12 @@ def step(layout, context, m):
 
 # ---------- One check button ----------
 
+
 def quick_first(m):
     """Find problems comes first while the work changed since it was last checked; else the final check. The practice guide's
     button always wins"""
     from .ui import coach_target
+
     return coach_target() != 'check_work' and flow.changed()
 
 
@@ -211,6 +240,7 @@ def advanced(layout, context, m, wm):
     editing.advanced(box, context, m)
     if wm.m3ds_tab == 'people':
         from . import review_tools
+
         review_tools.draw_motion(box, context, m)
         tick(box, wm, 'm3ds_ghosts', 'ghosts')
         pages(box, ('add_remove',))
@@ -227,18 +257,18 @@ def tab_people(layout, context, m, wm):
     rig = work.who()[1] if m.people else None
     if m.people:
         tell_or(layout, context, 'drag')
-        if rig is None:                      # the tools stay on screen, switched off, and the reason is there before anything is pressed
+        if rig is None:  # the tools stay on screen, switched off, and the reason is there before anything is pressed
             paragraph(layout.box(), context, t('cannot_pose'), inset=20)
-        else:                                # what a tool can change: only this person
+        else:  # what a tool can change: only this person
             row = layout.row()
             row.label(text='', icon='LOCKED')
             paragraph(row, context, t('only_one', who=m.people[min(m.asked, len(m.people) - 1)].name), inset=30)
     body = layout.column()
     body.enabled = rig is not None
-    paragraph(body, context, t('drag_keys'))      # in place of the Move / Up-down / Depth / Turn buttons
+    paragraph(body, context, t('drag_keys'))  # in place of the Move / Up-down / Depth / Turn buttons
     act(body, 'save_pose', 'save_pose', icon='KEYFRAME_HLT')
     g = grid(body)
-    for key in shown_tools(m):               # the tools for the problems left; with none left, the four most used. The menu has all
+    for key in shown_tools(m):  # the tools for the problems left; with none left, the four most used. The menu has all
         act(g, key, 'mirror_pose') if key == 'mirror_pose' else pages(g, (key,))
     more = body.row()
     more.scale_y = BIG
@@ -246,8 +276,13 @@ def tab_people(layout, context, m, wm):
 
 
 # the menu of all tools of a person: by the problem they solve
-TOOL_GROUPS = (('grp_floor', ('feet_on_floor',)), ('grp_slide', ('pin_foot', 'smooth', 'walk')), ('grp_clip', ('clip_fix',)), ('grp_place', ('move_on_floor',)),
-               ('grp_poses', ('copy_pose', 'mirror_pose', 'ready_poses', 'more_poses')))
+TOOL_GROUPS = (
+    ('grp_floor', ('feet_on_floor',)),
+    ('grp_slide', ('pin_foot', 'smooth', 'walk')),
+    ('grp_clip', ('clip_fix',)),
+    ('grp_place', ('move_on_floor',)),
+    ('grp_poses', ('copy_pose', 'mirror_pose', 'ready_poses', 'more_poses')),
+)
 
 
 def more_tools(layout, context):
@@ -269,10 +304,28 @@ def more_tools(layout, context):
 
 
 # what each problem is fixed with, by hand
-TOOL_FOR = {'feet_on_floor': 'feet_on_floor', 'add_floor': 'feet_on_floor', 'pin_foot': 'pin_foot', 'smooth': 'smooth', 'clip': 'clip_fix', 'place': 'move_on_floor'}
-TOOL_FOR_ID = {'foot_slide': 'pin_foot', 'contact': 'feet_on_floor', 'floating': 'feet_on_floor', 'floating_severe': 'feet_on_floor', 'no_ground': 'feet_on_floor',
-               'limb_snap': 'smooth', 'limb_turn': 'smooth', 'person_jump': 'smooth', 'teleport': 'smooth', 'alignment_iou': 'move_on_floor', 'penetration': 'clip_fix',
-               'penetration_implausible': 'clip_fix'}
+TOOL_FOR = {
+    'feet_on_floor': 'feet_on_floor',
+    'add_floor': 'feet_on_floor',
+    'pin_foot': 'pin_foot',
+    'smooth': 'smooth',
+    'clip': 'clip_fix',
+    'place': 'move_on_floor',
+}
+TOOL_FOR_ID = {
+    'foot_slide': 'pin_foot',
+    'contact': 'feet_on_floor',
+    'floating': 'feet_on_floor',
+    'floating_severe': 'feet_on_floor',
+    'no_ground': 'feet_on_floor',
+    'limb_snap': 'smooth',
+    'limb_turn': 'smooth',
+    'person_jump': 'smooth',
+    'teleport': 'smooth',
+    'alignment_iou': 'move_on_floor',
+    'penetration': 'clip_fix',
+    'penetration_implausible': 'clip_fix',
+}
 
 
 def shown_tools(m):
@@ -297,7 +350,7 @@ def fitting_tools(m):
 def tab_room(layout, context, m, wm):
     o = work.chosen()
     gone = work.removable() if not o else None
-    if gone:                                 # a thing that is not moved by these tools (a model of parts, one that moves): it can still go
+    if gone:  # a thing that is not moved by these tools (a model of parts, one that moves): it can still go
         box = layout.box()
         heading(box, gone.name)
         act(box, 'drop_thing', 'drop_thing', icon='TRASH')
@@ -309,7 +362,7 @@ def tab_room(layout, context, m, wm):
         heading(box, pick(named) if named else t(kind) if kind else o.name)
         size = scene_tools.size_of(o)
         paragraph(box, context, t('thing_size', w=f'{size[0]:.2f}', d=f'{size[1]:.2f}', h=f'{size[2]:.2f}'), inset=20)
-        g = grid(box)                        # the everyday four; copy, place at the video and clip fix are in More
+        g = grid(box)  # the everyday four; copy, place at the video and clip fix are in More
         act(g, 'turn_left', 'turn_thing', 15)
         act(g, 'turn_right', 'turn_thing', -15)
         act(g, 'thing_down', 'thing_down', icon='TRIA_DOWN_BAR')
@@ -321,7 +374,14 @@ def tab_room(layout, context, m, wm):
         act(layout, 'next_thing', 'next_thing')
         return
     tell_or(layout, context, 'room_about')
-    act(layout, 'ready_models', 'page', 'models', icon='ASSET_MANAGER', main=not any(o.get(models.MODEL) for o in context.scene.objects))
+    act(
+        layout,
+        'ready_models',
+        'page',
+        'models',
+        icon='ASSET_MANAGER',
+        main=not any(o.get(models.MODEL) for o in context.scene.objects),
+    )
     act(layout, 'make_room', 'page', 'make_room', icon='HOME')
     row = layout.row()
     row.scale_y = BIG
@@ -355,7 +415,7 @@ def tab_camera(layout, context, m, wm):
     locked = not none and bool(wm.studio_lock)
     if none:
         act(layout, 'cameras', 'page', 'cameras', main=True)
-    if none or locked:                       # the tools stay on screen, switched off, with the reason
+    if none or locked:  # the tools stay on screen, switched off, with the reason
         paragraph(layout.box(), context, t('why_camera_none' if none else 'why_camera_locked'), inset=20)
     tools = layout.column()
     tools.enabled = not (none or locked)
@@ -365,6 +425,7 @@ def tab_camera(layout, context, m, wm):
 
 
 # ---------- The pages ----------
+
 
 def page_copy(layout, context, m, wm):
     act(layout, 'copy_now', 'copy_pose', main=not m.copied)
@@ -386,13 +447,20 @@ def page_pin(layout, context, m, wm):
     paragraph(layout, context, t('pin_about'))
     between(layout, wm)
     g = grid(layout)
-    for key, bone in (('foot_left', 'foot_ik.L'), ('foot_right', 'foot_ik.R'), ('hand_left', 'hand_ik.L'), ('hand_right', 'hand_ik.R')):
+    for key, bone in (
+        ('foot_left', 'foot_ik.L'),
+        ('foot_right', 'foot_ik.R'),
+        ('hand_left', 'hand_ik.L'),
+        ('hand_right', 'hand_ik.R'),
+    ):
         act(g, key, 'pin', bone)
 
 
 def page_ready(layout, context, m, wm):
     paragraph(layout, context, t('ready_about'))
-    g = layout.grid_flow(row_major=True, columns=3, even_columns=True, even_rows=True, align=False)          # a picture over each name
+    g = layout.grid_flow(
+        row_major=True, columns=3, even_columns=True, even_rows=True, align=False
+    )  # a picture over each name
     for name in pose_tools.READY:
         cell = g.column(align=True)
         if icon := ready_icon(name):
@@ -419,8 +487,8 @@ def page_more_poses(layout, context, m, wm):
     pages(layout, ('hold',))
     paragraph(layout, context, t('shift_about'))
     g = grid(layout)
-    desk.op(g,'single','frame_earlier', arg=-1)
-    desk.op(g,'single','frame_later', arg=1)
+    desk.op(g, 'single', 'frame_earlier', arg=-1)
+    desk.op(g, 'single', 'frame_later', arg=1)
     act(layout, 'drop_pose', 'drop_pose')
     layout.separator()
     paragraph(layout, context, t('reach_about'))
@@ -458,11 +526,14 @@ def page_make_room(layout, context, m, wm):
 def page_models(layout, context, m, wm):
     """Ready-made models with their pictures: a press, then a click on the floor puts one there"""
     paragraph(layout, context, t('models_about'))
-    shelves = layout.grid_flow(row_major=True, columns=3, even_columns=True, align=True)     # six shelves: two rows of three
+    shelves = layout.grid_flow(
+        row_major=True, columns=3, even_columns=True, align=True
+    )  # six shelves: two rows of three
     shelves.scale_y = BIG
     shelves.prop(wm, 'm3ds_models', expand=True, translate=False)
     group = wm.m3ds_models
     from .desk import op, pair, prop, words
+
     prop(layout, 'model_search', *pair('model_search'))
     row = layout.row(align=True)
     for key in ('all', 'favorites', 'recent'):
@@ -471,10 +542,17 @@ def page_models(layout, context, m, wm):
     query = wm.studio_model_search.strip().casefold()
     every = models.found(flow.bundle)
     # filtered once per change of the choices, not on every redraw
-    found = _cached('models', (id(every), len(every), group, wm.studio_sort, ids, query), lambda: _models(every, group, wm.studio_sort, ids, query)) or []
+    found = (
+        _cached(
+            'models',
+            (id(every), len(every), group, wm.studio_sort, ids, query),
+            lambda: _models(every, group, wm.studio_sort, ids, query),
+        )
+        or []
+    )
     if group == 'own':
         row = layout.row(align=True)
-        for unit in ('m','cm','mm'):
+        for unit in ('m', 'cm', 'mm'):
             op(row, 'unit', unit, unit, unit, main=wm.studio_unit == unit)
     if m.staged:
         dims = ' × '.join(f'{n:.3g}' for n in m.staged[1]['size']) + ' m'
@@ -492,7 +570,7 @@ def page_models(layout, context, m, wm):
         row = cell.row(align=True)
         row.operator('m3ds.place', text=pick(x['name']), translate=False).kind = 'model:' + x['id']
         if x.get('size'):
-            cell.label(text='×'.join(f'{v:.1f}' for v in x['size']) + ' m', translate=False)      # width × depth × height
+            cell.label(text='×'.join(f'{v:.1f}' for v in x['size']) + ' m', translate=False)  # width × depth × height
         sub = cell.row(align=True)
         op(sub, 'favorite', '', '', x['id'], 'SOLO_ON' if x['id'] in m.favorites else 'SOLO_OFF')
         if work.chosen():
@@ -511,13 +589,16 @@ def _models(every, group, sort, ids, query):
     if sort != 'all':
         found = sorted((x for x in every if x['id'] in ids), key=lambda x: ids.index(x['id']))
     else:
-        found = [x for x in every if (x['where'] == 'own') == (group == 'own') and (group == 'own' or x['group'] == group)]
+        found = [
+            x for x in every if (x['where'] == 'own') == (group == 'own') and (group == 'own' or x['group'] == group)
+        ]
     return [x for x in found if query in ' '.join([x['id'], *x['name']]).casefold()]
 
 
 def page_clip(layout, context, m, wm):
     """A body inside a thing (or inside another person): how deep, on which frames, and the ways out"""
     from .editing import handle_name
+
     info = m.clip
     if not info:
         paragraph(layout, context, t('clip_none'))
@@ -530,8 +611,19 @@ def page_clip(layout, context, m, wm):
     if not info['frames']:
         paragraph(box, context, t('clip_clear', who=who, thing=other or info['thing']), inset=20)
     else:
-        paragraph(box, context, t('clip_found', who=who, thing=other or info['thing'], frames=cards.frames_text(info['frames']),
-                                  worst=info['worst'], cm=f"{info['cm']:.1f}"), inset=20)
+        paragraph(
+            box,
+            context,
+            t(
+                'clip_found',
+                who=who,
+                thing=other or info['thing'],
+                frames=cards.frames_text(info['frames']),
+                worst=info['worst'],
+                cm=f"{info['cm']:.1f}",
+            ),
+            inset=20,
+        )
         act(box, '', 'goto', info['worst'], text=t('clip_worst', n=info['worst']), icon='VIEWZOOM')
     if info['frames']:
         if info['other']:
@@ -554,7 +646,11 @@ def page_place(layout, context, m, wm):
         act(layout, 'view_over', 'looking', 'over', icon='IMAGE_BACKGROUND')
     card = m.open_card if m.open_card and m.open_card.id in ('alignment_iou', 'alignment_unverified') else None
     # the key poses are looked for in every person's keys: once a second at most, not on every redraw
-    frames = (card.frames if card and card.frames else _cached('look_frames', (str(flow.job and flow.job.folder), int(time.monotonic())), work.look_frames) or [])[:12]
+    frames = (
+        card.frames
+        if card and card.frames
+        else _cached('look_frames', (str(flow.job and flow.job.folder), int(time.monotonic())), work.look_frames) or []
+    )[:12]
     if frames:
         paragraph(layout, context, t('place_frames'))
         g = layout.grid_flow(row_major=True, columns=6, even_columns=True, align=True)
@@ -593,7 +689,7 @@ def page_lines(layout, context, m, wm):
     for key in ('lines_1', 'lines_2', 'lines_3'):
         paragraph(layout, context, t(key))
     _span(layout, context, wm)
-    desk.op(layout,'match','preview_match',main=True)
+    desk.op(layout, 'match', 'preview_match', main=True)
     act(layout, 'lines_again', 'start_lines')
     _camera_back(layout, context)
 
@@ -621,7 +717,14 @@ def page_cameras(layout, context, m, wm):
     paragraph(layout, context, t('cameras_about'))
     for o in context.scene.objects:
         if o.type == 'CAMERA':
-            act(layout, 'cameras', 'use_camera', o.name, text=o.name, icon='RADIOBUT_ON' if o == context.scene.camera else 'RADIOBUT_OFF')
+            act(
+                layout,
+                'cameras',
+                'use_camera',
+                o.name,
+                text=o.name,
+                icon='RADIOBUT_ON' if o == context.scene.camera else 'RADIOBUT_OFF',
+            )
     act(layout, 'add_camera', 'add_camera')
 
 
@@ -629,20 +732,44 @@ def page_earlier(layout, context, m, wm):
     paragraph(layout, context, t('earlier_about'))
     desk.op(layout, 'snapshot', *desk.pair('backup_now'))
     # the folder of versions is listed every two seconds at most (a version is made beside the window after a save)
-    found = _cached('earlier', (str(flow.job and flow.job.folder), m.saved, int(time.monotonic() / 2)),
-                    lambda: [(p.name, versions.title(flow.job, p)) for p in versions.all_of(flow.job)] if flow.job else []) or []
+    found = (
+        _cached(
+            'earlier',
+            (str(flow.job and flow.job.folder), m.saved, int(time.monotonic() / 2)),
+            lambda: [(p.name, versions.title(flow.job, p)) for p in versions.all_of(flow.job)] if flow.job else [],
+        )
+        or []
+    )
     if not found:
         paragraph(layout, context, t('earlier_none'))
     for name, title in found:
         act(layout, 'earlier', 'go_back', name, text=title)
 
 
-PAGES = {'copy': page_copy, 'feet': page_feet, 'pin': page_pin, 'ready': page_ready, 'walk': page_walk, 'smooth': page_smooth, 'more_poses': page_more_poses, 'hold': page_hold,
-         'add_remove': page_add_remove, 'make_room': page_make_room, 'more': page_more, 'models': page_models, 'lines': page_lines, 'move_camera': page_move_camera, 'cameras': page_cameras, 'earlier': page_earlier,
-         'clip': page_clip, 'place': page_place}
+PAGES = {
+    'copy': page_copy,
+    'feet': page_feet,
+    'pin': page_pin,
+    'ready': page_ready,
+    'walk': page_walk,
+    'smooth': page_smooth,
+    'more_poses': page_more_poses,
+    'hold': page_hold,
+    'add_remove': page_add_remove,
+    'make_room': page_make_room,
+    'more': page_more,
+    'models': page_models,
+    'lines': page_lines,
+    'move_camera': page_move_camera,
+    'cameras': page_cameras,
+    'earlier': page_earlier,
+    'clip': page_clip,
+    'place': page_place,
+}
 
 
 # ---------- The quick check in Fix ----------
+
 
 def quick(layout, context, m, card_list, status_row, sign):
     """What the quick check found; after a fix, the problem before and after"""
@@ -655,7 +782,10 @@ def quick(layout, context, m, card_list, status_row, sign):
         paragraph(layout, context, t('stale'))
     if q.get('card'):
         box, left = layout.box(), q['left']
-        level = lambda c: 'bad' if c.level == 'fail' else 'warn'
+
+        def level(c):
+            return 'bad' if c.level == 'fail' else 'warn'
+
         heading(box, t('before') + pick(q['card'].title), sign(level(q['card'])))
         paragraph(box, context, pick(q['card'].text), inset=20)
         heading(box, t('after') + (pick(left.title) if left else t('gone')), sign(level(left) if left else 'good'))
@@ -665,12 +795,16 @@ def quick(layout, context, m, card_list, status_row, sign):
             heading(box, t('new_findings', n=len(q['added'])), sign('warn'))
             for finding in q['added']:
                 paragraph(box, context, pick(finding.title), inset=20)
-        if m.restore_fix and m.restore_fix[1] == m.quick_stamp and not stale:     # a link in the box it undoes
+        if m.restore_fix and m.restore_fix[1] == m.quick_stamp and not stale:  # a link in the box it undoes
             row = box.row()
             row.alignment = 'LEFT'
             desk.op(row, 'undo_fix', *desk.pair('undo_fix'), icon='LOOP_BACK', emboss=False)
     said(layout, context)
-    heading(layout, t('quick_0') if not m.cards else t('count_1') if n == 1 else t('count_n', n=n) if n else t('quick_notes'), sign('bad' if n else 'good'))
+    heading(
+        layout,
+        t('quick_0') if not m.cards else t('count_1') if n == 1 else t('count_n', n=n) if n else t('quick_notes'),
+        sign('bad' if n else 'good'),
+    )
     card_list(layout, context, m)
     button(layout, 'manual_edit', 'm3ds.step', n=3)
     paragraph(layout, context, t('quick_about'))

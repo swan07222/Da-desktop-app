@@ -23,8 +23,9 @@ def op(layout, action, zh, en=None, arg='', icon='NONE', main=False, emboss=True
     """A button of the desk. zh, en: the two words, or zh alone: a key of the texts tables"""
     if en is None:
         zh, en = pair(zh)
-    if main:                 # the one main button of the screen is larger than the rest, as ui.button's
+    if main:  # the one main button of the screen is larger than the rest, as ui.button's
         from .ui import MAIN
+
         layout = layout.row(align=True)
         layout.scale_y = MAIN
     item = layout.operator('m3ds.desk', text=pick([zh, en]), icon=icon, translate=False, depress=main, emboss=emboss)
@@ -58,7 +59,13 @@ def matches(shot):
     query = jobs.split_name(wm.studio_search.strip().lower())[0]
     return (
         not group
-        or (shot.fix if group == 'returned' else shot.status in ('problems', 'broken') if group == 'blocked' else shot.status == group)
+        or (
+            shot.fix
+            if group == 'returned'
+            else shot.status in ('problems', 'broken')
+            if group == 'blocked'
+            else shot.status == group
+        )
     ) and query in shot.name.lower()
 
 
@@ -119,7 +126,13 @@ def choose(layout, context, m):
             selected = [item for item in m.backups if m.current and item[1].name == m.current.name]
             for stamp, path in selected[:3]:
                 when = time.strftime('%Y-%m-%d %H:%M', time.localtime(stamp))
-                op(box, 'restore_revision', f'恢复 {path.name} · {when}', f'Restore {path.name} · {when}', path.parent.name)
+                op(
+                    box,
+                    'restore_revision',
+                    f'恢复 {path.name} · {when}',
+                    f'Restore {path.name} · {when}',
+                    path.parent.name,
+                )
     for j in getattr(m, 'incoming', []):
         box = layout.box()
         words(box, *pair('incoming', name=j.package))
@@ -178,7 +191,7 @@ def read_only(layout, context):
     op(layout, 'back', 'back_to_shots', icon='BACK', main=True)
 
 
-LOOK = 'look'        # the folder in temp of the copy open to look at (peek, the original): it stays until the next copy or going back
+LOOK = 'look'  # the folder in temp of the copy open to look at (peek, the original): it stays until the next copy or going back
 
 
 def look_copy(source, name):
@@ -236,7 +249,11 @@ def lacking(found):
 def part_words(parts):
     """Body parts in the words of the language (people.PARTS are Chinese)"""
     english = [
-        'torso' if p == people.TORSO else 'head' if p == people.HEAD else f"{'left' if p[0] == '左' else 'right'} {LIMBS.get(p[1:], p[1:])}"
+        'torso'
+        if p == people.TORSO
+        else 'head'
+        if p == people.HEAD
+        else f"{'left' if p[0] == '左' else 'right'} {LIMBS.get(p[1:], p[1:])}"
         for p in parts
     ]
     return pick(['、'.join(parts), ', '.join(english)])
@@ -263,7 +280,11 @@ def audit():
     m.lacks = [k for k in m.lacks if k not in ('no_camera', 'no_floor', 'no_people')]
     m.lacks.extend(
         k
-        for k, missing in [('no_camera', not s.camera), ('no_floor', m.ready['floor_there'] == 'bad'), ('no_people', not found)]
+        for k, missing in [
+            ('no_camera', not s.camera),
+            ('no_floor', m.ready['floor_there'] == 'bad'),
+            ('no_people', not found),
+        ]
         if missing
     )
     m.unsupported = scene_tools.outside(flow.bundle)
@@ -294,7 +315,7 @@ def opened(known):
 
 def inventory(layout, context):
     m = model.now
-    if m.inventory:                          # what the shot declared and what was measured: for those who look
+    if m.inventory:  # what the shot declared and what was measured: for those who look
         words(layout, *pair('declared_observed'))
         for msg in m.inventory:
             words(layout, msg, msg)
@@ -352,11 +373,18 @@ FILTERS = ('', 'returned', 'working', 'new', 'blocked', 'ready')
 
 class M3DS_MT_filter(bpy.types.Menu):
     """The six filters of the shot list in one menu"""
+
     bl_idname, bl_label = 'M3DS_MT_filter', 'Filter'
 
     def draw(self, context):
         for key in FILTERS:
-            op(self.layout, 'filter', 'filter_' + (key or 'all'), arg=key, icon='CHECKMARK' if key == context.window_manager.studio_filter else 'NONE')
+            op(
+                self.layout,
+                'filter',
+                'filter_' + (key or 'all'),
+                arg=key,
+                icon='CHECKMARK' if key == context.window_manager.studio_filter else 'NONE',
+            )
 
 
 class M3DS_MT_frames(bpy.types.Menu):
@@ -394,6 +422,7 @@ def review_status(layout, context, shot):
     for i, line in enumerate(x for x in shot.job.notes.splitlines() if x.strip()):
         entry = m.local.get('notes', {}).get(str(i), {})
         from .review_tools import note_range
+
         words(layout, line, line)
         row = layout.row(align=True)
         zh, en = pair(('note_open', 'note_done', 'note_ask')[entry.get('status', 0)])
@@ -432,7 +461,7 @@ def add_note(text, kind='visual'):
 def icon_of(slot, path):
     """The icon of a picture, in the previews under slot ('reference', 'still'); the slot's picture before it is let go"""
     for key in [k for k in _images if k.split('|', 1)[0] == slot]:
-        del _images[key]          # frees the preview
+        del _images[key]  # frees the preview
     return _images.load(f'{slot}|{time.monotonic_ns()}', str(path), 'IMAGE').icon_id
 
 
@@ -475,13 +504,29 @@ def extract(j, seconds, vf):
     dest = b.temp / ('ref-' + key + '.jpg')
     if dest.is_file():
         with contextlib.suppress(OSError):
-            os.utime(dest)                     # used now: pruned last
+            os.utime(dest)  # used now: pruned last
     else:
         prune_refs(b.temp)
-        tmp = dest.with_suffix(f'.{os.getpid()}-{threading.get_ident()}.jpg')     # the still and a frame may be made at once
+        tmp = dest.with_suffix(
+            f'.{os.getpid()}-{threading.get_ident()}.jpg'
+        )  # the still and a frame may be made at once
         try:
             subprocess.run(
-                [b.ffmpeg, '-v', 'error', '-y', '-ss', str(max(seconds, 0)), '-i', j.video, '-frames:v', '1', '-vf', vf, tmp],
+                [
+                    b.ffmpeg,
+                    '-v',
+                    'error',
+                    '-y',
+                    '-ss',
+                    str(max(seconds, 0)),
+                    '-i',
+                    j.video,
+                    '-frames:v',
+                    '1',
+                    '-vf',
+                    vf,
+                    tmp,
+                ],
                 creationflags=NO_WINDOW,
                 timeout=20,
                 capture_output=True,
@@ -493,7 +538,7 @@ def extract(j, seconds, vf):
     return dest
 
 
-REFS_KEPT = 60       # pictures of video frames kept in temp; the oldest go
+REFS_KEPT = 60  # pictures of video frames kept in temp; the oldest go
 
 
 def prune_refs(folder, keep=REFS_KEPT):
@@ -512,7 +557,7 @@ _still_result = None
 _images = None
 
 
-_steady = [None]      # (frame, part) the last tick saw: the poses next to it are looked at once it stays for a tick
+_steady = [None]  # (frame, part) the last tick saw: the poses next to it are looked at once it stays for a tick
 
 
 def tick():
@@ -524,6 +569,7 @@ def tick():
         here = bpy.context.scene.frame_current, wm.studio_handle
         if here == _steady[0] and not flow._busy():
             from .picture import sample_neighbors
+
             sample_neighbors()
         _steady[0] = here
     if m.step != 1 or m.peek or not m.current or not m.current.job or m.current.problem:
@@ -559,7 +605,7 @@ def tick():
 def resume(id):
     m = model.now
     index = next((i for i, s in enumerate(m.shots) if s.name == id), None)
-    if index is None:                  # the shot remembered is not in jobs any more
+    if index is None:  # the shot remembered is not in jobs any more
         m.resume = ''
         flow.look_again()
         raise Stop(*TEXTS['shot_gone'], id)
@@ -635,22 +681,26 @@ def dispatch(action, arg, context):
         flow.open_file(path.parent)
     elif action in ('issue_step', 'issue_frame'):
         from . import review_tools
+
         if action == 'issue_step':
             review_tools.jump_issue(context, step=int(arg))
         else:
             review_tools.jump_issue(context, frame=int(arg))
     elif action == 'scan_motion':
         from .review_tools import inspect_motion
+
         inspect_motion()
     elif action == 'batch_feet':
         work.batch_feet()
     elif action == 'snapshot' and j and flow.can_change():
         from . import versions
+
         if flow.save(snapshot=False):
             versions.keep_soon(j, always=True)
             m.trouble = None
     elif action == 'shortcuts':
         from . import work_buttons
+
         work_buttons.issue_keys(arg)
         flow.keep(issue_keys=arg)
     elif action == 'review_range' and j:
@@ -682,7 +732,12 @@ def dispatch(action, arg, context):
         flow.fit(context.scene, flow.facts)
         actors = [
             # chosen by the tasker: these are not rebuilt when the shot opens again
-            dict(object=p.name, kind='standard' if p.kind == 'standard' else 'kept', **{'from': p.name}, **({} if p.kind == 'standard' else {'retained': True}))
+            dict(
+                object=p.name,
+                kind='standard' if p.kind == 'standard' else 'kept',
+                **{'from': p.name},
+                **({} if p.kind == 'standard' else {'retained': True}),
+            )
             for p in people.find(people.scenedoc(flow.bundle), context.scene)
         ]
         j.save_state(people=actors)
@@ -793,7 +848,9 @@ class M3DS_OT_desk(bpy.types.Operator):
 
     def execute(self, context):
         m = model.now
-        if flow.working() or (m.preview and self.action not in ('range', 'loop', 'speed', 'stop', 'side', 'frame', 'zoom')):
+        if flow.working() or (
+            m.preview and self.action not in ('range', 'loop', 'speed', 'stop', 'side', 'frame', 'zoom')
+        ):
             return {'CANCELLED'}
         if (m.peek and self.action != 'back') or (getattr(m, 'inspecting', False) and self.action != 'return'):
             return {'CANCELLED'}
@@ -875,7 +932,12 @@ def unregister():
 def accepted(p):
     m = model.now
     row = dict(
-        issue=p.card.id, actor=p.card.who or '', frame=p.card.frame, frames=p.facts.get('frames', []), cm=p.facts.get('cm'), action=p.key
+        issue=p.card.id,
+        actor=p.card.who or '',
+        frame=p.card.frame,
+        frames=p.facts.get('frames', []),
+        cm=p.facts.get('cm'),
+        action=p.key,
     )
     row['result'] = 'pending'
     activity(accepted=True)

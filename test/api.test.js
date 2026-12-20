@@ -318,3 +318,46 @@ test('late login and account responses cannot restore a discarded session', asyn
     assert.equal(api.account(), null);
     assert.equal(store.peek(), null);
 });
+
+test('a delayed 401 retries with the token another request already refreshed', async () => {
+    const late = Promise.withResolvers();
+    let count = 0;
+    const { api } = make({
+        'POST /api/v1/auth/login': () => json(200, { accessToken: 'old', refreshToken: 'refresh', account: ACCOUNT }),
+        'POST /api/v1/auth/refresh': () => json(200, { accessToken: 'new' + ++count }),
+        'GET /slow': req => req.headers.Authorization === 'Bearer old' ? late.promise : json(200, { ok: true }),
+        'GET /fast': req => json(req.headers.Authorization === 'Bearer old' ? 401 : 200, {})
+    });
+    await api.login('t', 'pw');
+    const slow = api.get('/slow');
+    await api.get('/fast');
+    late.resolve(json(401, {}));
+    assert.equal((await slow).ok, true);
+    assert.equal(count, 1);
+});
+
+test('a broken successful response cannot be mistaken for an empty success', async () => {
+    const { api } = make({
+        'POST /api/v1/auth/login': () => json(200, { accessToken: 'A', account: ACCOUNT }),
+        'GET /broken': () => new Response(new ReadableStream({ start(c) { c.error(new TypeError('disconnected')); } })),
+        'GET /empty': () => new Response(null, { status: 204 })
+    });
+    await api.login('t', 'pw');
+    assert.equal(await api.get('/empty'), '');
+    await assert.rejects(api.get('/broken'), { code: 'network', status: 0 });
+});
+
+test('oversized images are cancelled during the read even without a size header', async () => {
+    const { limitedBytes, bodyOf } = require('../src/main/net/response');
+    let cancelled = false;
+    const body = new ReadableStream({
+        pull(c) { c.enqueue(Uint8Array.of(1, 2, 3)); },
+        cancel() { cancelled = true; }
+    });
+    assert.equal(await limitedBytes(new Response(body), 5), null);
+    assert.equal(cancelled, true);
+    assert.equal((await limitedBytes(new Response('image'), 5)).toString(), 'image');
+    const invalid = status => new Response('{', { headers: { 'Content-Type': 'application/json' }, status });
+    await assert.rejects(bodyOf(invalid(200)), { code: 'bad-answer' });
+    assert.equal(await bodyOf(invalid(403)), '');
+});

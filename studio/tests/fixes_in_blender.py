@@ -14,7 +14,10 @@ from model3d_studio import fixes, model, pose_tools as P
 
 practice, folder, *given = sys.argv[sys.argv.index('--') + 1 :]
 folder = Path(folder)
-scene = lambda: bpy.context.scene
+
+
+def scene():
+    return bpy.context.scene
 
 
 def load(path):
@@ -34,7 +37,13 @@ def change(rig, bone, frames):
     ends = {min(frames) - 1: (0, 0, 0), max(frames) + 1: (0, 0, 0)}
     was = {f: P._all_at(rig, f)[bone, 'location'] for f in {**ends, **frames}}
     P.write(
-        rig, {f: {(bone, 'location'): was[f] + type(was[f])(v)} for f, v in {**ends, **frames}.items() if f <= scene().frame_end}, 'LINEAR'
+        rig,
+        {
+            f: {(bone, 'location'): was[f] + type(was[f])(v)}
+            for f, v in {**ends, **frames}.items()
+            if f <= scene().frame_end
+        },
+        'LINEAR',
     )
 
 
@@ -58,12 +67,18 @@ FAULTS = {
     'snap': lambda root, rig: change(rig, 'hand_ik.L', {20: (-0.1, -0.5, 0.6)}),
     'slide': lambda root, rig: (
         change(rig, 'foot_ik.L', {f: _bone(rig, 'foot_ik.L', (0, 0, 0.03)) for f in range(1, 28)}),
-        change(rig, 'foot_ik.R', {f: _bone(rig, 'foot_ik.R', (-0.012 * min(f - 4, 14, 32 - f), 0, 0)) for f in range(5, 32)}),
+        change(
+            rig,
+            'foot_ik.R',
+            {f: _bone(rig, 'foot_ik.R', (-0.012 * min(f - 4, 14, 32 - f), 0, 0)) for f in range(5, 32)},
+        ),
     ),
     'camera': lambda root, rig: camera_keys(
         {1: ((0, 0, 0), 1), 19: ((0, 0, 0), 1), 20: ((0.8, 0, 0), 1), 21: ((0, 0, 0), 1), 48: ((0, 0, 0), 1)}
     ),
-    'zoom': lambda root, rig: camera_keys({1: ((0, 0, 0), 1), 19: ((0, 0, 0), 1), 20: ((0, 0, 0), 1.5), 48: ((0, 0, 0), 1.5)}),
+    'zoom': lambda root, rig: camera_keys(
+        {1: ((0, 0, 0), 1), 19: ((0, 0, 0), 1), 20: ((0, 0, 0), 1.5), 48: ((0, 0, 0), 1.5)}
+    ),
     'nofloor': lambda root, rig: bpy.data.objects.remove(bpy.data.objects['floor']),
 }
 
@@ -102,7 +117,10 @@ def mend(root, rig, card):
         'pin_foot': (
             [rig],
             lambda: fixes.keep_still(
-                rig, 'foot_ik.R' if card['part'].startswith('右') else 'foot_ik.L', card['frames'][0], card['frames'][-1]
+                rig,
+                'foot_ik.R' if card['part'].startswith('右') else 'foot_ik.L',
+                card['frames'][0],
+                card['frames'][-1],
             ),
         ),
         'smooth_camera': ([camera, camera.data], lambda: fixes.smooth_camera(camera, card['frame'])),
@@ -154,11 +172,12 @@ if not given:
     camera.data.lens += 5
     bpy.context.view_layer.update()
     from model3d_studio import review_tools as review
+
     wrong = pairs + [((0, 1, 1), (0.01, 0.99))]
     assert E.suspect_point(camera, wrong) == 5
     assert E.suspect_point(camera, pairs) is None
     assert E.solve(camera, wrong) is not True
-    assert abs(camera.data.lens - lens - 5) < .001
+    assert abs(camera.data.lens - lens - 5) < 0.001
     print('solved', E.solve(camera, pairs))
     bpy.context.view_layer.update()
     print('fit error', (camera.matrix_world.translation - start).length, abs(camera.data.lens - lens))
@@ -172,13 +191,13 @@ if not given:
     obj = cube.evaluated_get(deps)
     assert review.inside_target(obj, Vector((0, 0, 0)))
     assert not review.inside_target(obj, Vector((1.04, 0, 0)))
-    low = Vector((.1, .3, 1))
+    low = Vector((0.1, 0.3, 1))
     foot = obj.matrix_world @ low
     bounds = list(P.surface_bounds([cube], deps))
     z, support = P.surface_hit(bounds, foot)
-    assert support.name == obj.name and abs(z - 1) < .0001
-    assert review.drift(foot, support, (cube.name, low)) < .001
-    assert abs(review.drift(foot + Vector((.05, 0, 0)), support, (cube.name, low)) - 5) < .001
+    assert support.name == obj.name and abs(z - 1) < 0.0001
+    assert review.drift(foot, support, (cube.name, low)) < 0.001
+    assert abs(review.drift(foot + Vector((0.05, 0, 0)), support, (cube.name, low)) - 5) < 0.001
     assert review.drift(foot, support, ('other', low)) is None
     root, rig = load(practice)
     model.now.local['protected'] = [38]
@@ -212,7 +231,7 @@ if not given:
         try:
             list(guard.run(p))
         except Exception:
-            p.finish(False)         # as work.preview does when a fix cannot be made
+            p.finish(False)  # as work.preview does when a fix cannot be made
             raise
         return p
 
@@ -223,11 +242,15 @@ if not given:
             out.append((rig.matrix_world @ rig.pose.bones['master'].head).x)
         return out
 
-    rough = lambda v: sum(abs(v[i - 1] - 2 * v[i] + v[i + 1]) for i in range(1, len(v) - 1))
+    def rough(v):
+        return sum(abs(v[i - 1] - 2 * v[i] + v[i + 1]) for i in range(1, len(v) - 1))
+
     root, rig = load(practice)
     for f in range(7, 32):
         key = ('master', 'location')
-        P.write(rig, {f: {key: P._all_at(rig, f)[key] + Vector((0 if f in (7, 31) else 0.03 * (-1) ** f, 0, 0))}}, 'LINEAR')
+        P.write(
+            rig, {f: {key: P._all_at(rig, f)[key] + Vector((0 if f in (7, 31) else 0.03 * (-1) ** f, 0, 0))}}, 'LINEAR'
+        )
     shaky, was = rough(master_x()), places(rig)
     p = shown('jitter', fixes.smooth_jitter(rig, 6, 32))
     assert p.facts['frames'] == list(range(7, 32)) and p.size == fixes.JITTER, (p.facts['frames'], p.size)
@@ -247,14 +270,18 @@ if not given:
     was = places(rig)
     p = shown('hold', fixes.hold(rig, 12, 10, 20))
     after = places(rig)
-    assert p.facts['frames'] == list(range(10, 21)) and all(off({0: was[12]}, {0: after[f]}, [0]) < 1e-4 for f in range(10, 21))
+    assert p.facts['frames'] == list(range(10, 21)) and all(
+        off({0: was[12]}, {0: after[f]}, [0]) < 1e-4 for f in range(10, 21)
+    )
     assert off(was, after, [f for f in was if f < 10 or f > 20]) < 3e-3
     p.finish(False)
     assert off(was, places(rig), was) < 1e-5
     target = Vector((-1.3, -0.4, 0))
     p = shown('walk', fixes.walk(rig, 5, 40, target, S.people_names()))
     scene().frame_set(40)
-    assert (rig.matrix_world @ rig.pose.bones['pelvis'].head).xy.length > 0 and ((rig.matrix_world @ rig.pose.bones['pelvis'].head).xy - target.xy).length < 0.05
+    assert (rig.matrix_world @ rig.pose.bones['pelvis'].head).xy.length > 0 and (
+        (rig.matrix_world @ rig.pose.bones['pelvis'].head).xy - target.xy
+    ).length < 0.05
     assert p.facts['shown'] == list(range(5, 41)) and p.facts['frames'] == list(range(5, scene().frame_end + 1))
     p.finish(False)
     assert off(was, places(rig), was) < 1e-5
@@ -284,7 +311,9 @@ else:
         p.swap()
         swapped = off(was, places(rig), was)
         p.finish(False)
-        dropped = off(was, places(rig), was) + abs(len(scene().objects) - objects) + abs(len(bpy.data.actions) - actions)
+        dropped = (
+            off(was, places(rig), was) + abs(len(scene().objects) - objects) + abs(len(bpy.data.actions) - actions)
+        )
         p = mend(root, rig, card)
         p.finish(True)
         kept = off(after, places(rig), was) + abs(len(bpy.data.actions) - actions)

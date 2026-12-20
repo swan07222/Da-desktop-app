@@ -1,4 +1,5 @@
 """Offline update (signed, all or nothing, Go back) and the help file (no personal folder names, video and work only when ticked)"""
+
 import json
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ from model3d_studio.bundle import Bundle
 from model3d_studio.jobs import sha256
 from model3d_studio.packcheck import Stop
 
-KEY = bytes(range(32))           # a test key; the tool's real one is not used here
+KEY = bytes(range(32))  # a test key; the tool's real one is not used here
 
 
 class Updates(unittest.TestCase):
@@ -41,16 +42,25 @@ class Updates(unittest.TestCase):
         return (self.root / 'app' / rel).read_text('utf-8')
 
     def make(self, version='0.5.0', files=None, blender='5.3.0', key=KEY, extra=None, listed_extra=None, tamper=None):
-        files = files or {'version.json': json.dumps({'tool': version, 'blender': blender, 'ffmpeg': '8.1.2'}),
-                          'addon/model3d_studio/a.py': 'new a', 'skills/qc/rules.py': 'new rules', 'scripts/startup/x.py': 'x',
-                          'sample/p.txt': 'p', 'guide/guide-en.html': 'g', 'studio.py': 's', 'SOURCES.txt': 'src'}
+        files = files or {
+            'version.json': json.dumps({'tool': version, 'blender': blender, 'ffmpeg': '8.1.2'}),
+            'addon/model3d_studio/a.py': 'new a',
+            'skills/qc/rules.py': 'new rules',
+            'scripts/startup/x.py': 'x',
+            'sample/p.txt': 'p',
+            'guide/guide-en.html': 'g',
+            'studio.py': 's',
+            'SOURCES.txt': 'src',
+        }
         hashes = {}
         for rel, text in {**files, **(listed_extra or {})}.items():
             p = self.root / 'scratch' / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(text, 'utf-8')
             hashes[rel] = sha256(p)
-        listed = json.dumps({'schema': 1, 'version': version, 'blender': blender, 'ffmpeg': '8.1.2', 'files': hashes}).encode()
+        listed = json.dumps(
+            {'schema': 1, 'version': version, 'blender': blender, 'ffmpeg': '8.1.2', 'files': hashes}
+        ).encode()
         file = self.root / f'studio-update-{version}.zip'
         with zipfile.ZipFile(file, 'w') as z:
             z.writestr('update.json', listed)
@@ -87,10 +97,12 @@ class Updates(unittest.TestCase):
         app = self.bundle.app
         rename = Path.rename
         for locked in (app / 'addon', app / 'previous/skills', app / update.UNDO):
+
             def fail_one(path, target):
                 if path == locked:
                     raise PermissionError('in use')
                 return rename(path, target)
+
             with self.subTest(locked=locked), mock.patch.object(Path, 'rename', fail_one), self.assertRaises(Stop):
                 update.go_back(self.bundle)
             self.assertEqual(self.read('addon/model3d_studio/a.py'), 'new a')
@@ -108,6 +120,7 @@ class Updates(unittest.TestCase):
 
     def test_interrupted_install_and_rollback_replay(self):
         from model3d_studio import recovery
+
         self.make()
         found = update.offered(self.bundle)
         app = self.bundle.app
@@ -118,8 +131,10 @@ class Updates(unittest.TestCase):
             if target == app / 'addon':
                 raise KeyboardInterrupt()
 
-        for old, operation in [('old a', lambda: update.install(self.bundle, found)),
-                               ('new a', lambda: update.go_back(self.bundle))]:
+        for old, operation in [
+            ('old a', lambda: update.install(self.bundle, found)),
+            ('new a', lambda: update.go_back(self.bundle)),
+        ]:
             with mock.patch.object(Path, 'rename', interrupt), self.assertRaises(KeyboardInterrupt):
                 operation()
             recovery.recover(app)
@@ -169,10 +184,16 @@ class Updates(unittest.TestCase):
 
     def test_real_key_is_the_one_the_build_signs_with(self):
         # the key lives outside the app's repository: Model3D/private/studio-signing (or MODEL3D_UPDATE_KEY)
-        secret = Path(os.environ.get('MODEL3D_UPDATE_KEY') or Path(__file__).resolve().parents[3] / 'private' / 'studio-signing' / 'update-key.secret')
+        secret = Path(
+            os.environ.get('MODEL3D_UPDATE_KEY')
+            or Path(__file__).resolve().parents[3] / 'private' / 'studio-signing' / 'update-key.secret'
+        )
         if not secret.is_file():
             self.skipTest('no signing key on this PC')
-        self.assertEqual(signature.public_key(bytes.fromhex(secret.read_text().strip())).hex(), 'c7f9f2ac4818de43b7d7923ddfeb8275c9de44e261486e0a6f8312c30422f171')
+        self.assertEqual(
+            signature.public_key(bytes.fromhex(secret.read_text().strip())).hex(),
+            'c7f9f2ac4818de43b7d7923ddfeb8275c9de44e261486e0a6f8312c30422f171',
+        )
 
 
 class HelpFile(unittest.TestCase):
@@ -182,8 +203,12 @@ class HelpFile(unittest.TestCase):
         self.root = Path(holder.name)
         self.bundle = Bundle(self.root)
         (self.root / 'app/settings').mkdir(parents=True)
-        (self.root / 'app/version.json').write_text(json.dumps({'tool': '0.4.0', 'blender': '5.3.0', 'sha256': {'x': 'y'}, 'sizes': {}}))
-        (self.root / 'app/settings/studio.json').write_text(json.dumps({'language': 'zh', 'last': str(self.root / 'jobs')}))
+        (self.root / 'app/version.json').write_text(
+            json.dumps({'tool': '0.4.0', 'blender': '5.3.0', 'sha256': {'x': 'y'}, 'sizes': {}})
+        )
+        (self.root / 'app/settings/studio.json').write_text(
+            json.dumps({'language': 'zh', 'last': str(self.root / 'jobs')})
+        )
         job = self.root / 'jobs/p1_t001-1'
         (job / 'work/checks/c1/logs').mkdir(parents=True)
         (job / 'target').mkdir()
@@ -192,7 +217,10 @@ class HelpFile(unittest.TestCase):
         (job / 'job.json').write_text('{"schema": 1}')
         (job / 'work/checks/c1/result.json').write_text(json.dumps({'outcome': 'problems'}))
         home = os.environ.get('USERPROFILE', 'C:\\Users\\someone')
-        (job / 'work/checks/c1/logs/render.log').write_text(f'opened {job}\\work\\x.blend\nhome {home}\\Desktop\nalso {str(self.root).replace(chr(92), "/")}/tmp', 'utf-8')
+        (job / 'work/checks/c1/logs/render.log').write_text(
+            f'opened {job}\\work\\x.blend\nhome {home}\\Desktop\nalso {str(self.root).replace(chr(92), "/")}/tmp',
+            'utf-8',
+        )
         (self.root / 'tmp/c2').mkdir(parents=True)
         (self.root / 'tmp/c2/blender.crash.txt').write_text('crash in ' + str(self.root))
         self.job = SimpleNamespace(folder=job, video=job / 'target/original.mp4', blend=job / 'work/p1_t001-1.blend')
@@ -205,9 +233,19 @@ class HelpFile(unittest.TestCase):
         file = helpfile.make(self.bundle, self.job, extra={'step': 4})
         self.assertEqual(file.parent, self.root / 'help')
         names, text = self.names_and_text(file)
-        for want in ('versions.json', 'settings/studio.json', 'shots.json', 'shot/job.json', 'shot/checks/c1/result.json', 'now.json', 'READ-ME.txt'):
+        for want in (
+            'versions.json',
+            'settings/studio.json',
+            'shots.json',
+            'shot/job.json',
+            'shot/checks/c1/result.json',
+            'now.json',
+            'READ-ME.txt',
+        ):
             self.assertIn(want, names)
-        self.assertTrue(any(n.endswith('render.log') for n in names) and any(n.endswith('blender.crash.txt') for n in names), names)
+        self.assertTrue(
+            any(n.endswith('render.log') for n in names) and any(n.endswith('blender.crash.txt') for n in names), names
+        )
         self.assertNotIn('Zhang San', text)
         self.assertNotIn(str(self.root), text)
         self.assertNotIn(os.environ.get('USERPROFILE', 'C:\\Users\\someone'), text)

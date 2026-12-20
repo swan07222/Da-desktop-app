@@ -13,7 +13,7 @@ const { load } = require('js-yaml');
 function artifact(dir) {
     const meta = load(fs.readFileSync(path.join(dir, 'latest.yml'), 'utf8'));
     const file = path.join(dir, path.basename(meta.path));
-    const map = JSON.parse(zlib.gunzipSync(fs.readFileSync(file + '.blockmap')));
+    const map = JSON.parse(zlib.gunzipSync(fs.readFileSync(file + '.blockmap')).toString('utf8'));
     const size = fs.statSync(file).size;
     assert.equal(size, meta.files[0].size);
     return { meta, file, size, map };
@@ -22,7 +22,7 @@ function artifact(dir) {
 const previous = artifact(process.argv[2] || 'dist');
 const next = artifact(process.argv[3] || 'dist/candidate');
 assert.equal(next.meta.version, require('../package.json').version);
-const plan = computeOperations(previous.map, next.map, { info() {}, warn: console.warn, debug: null });
+const plan = computeOperations(previous.map, next.map, { info() {}, warn: console.warn, error: console.error, debug: null });
 const oldFile = fs.openSync(previous.file, 'r');
 const newFile = fs.openSync(next.file, 'r');
 const result = crypto.createHash('sha512');

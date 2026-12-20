@@ -2,7 +2,7 @@
 
 // The website's API, called from the main process only (Node fetch): the window never talks to the network itself.
 // Requests count as the desktop app on the site (modules/accounts/app-client.js): X-M3D-Client and the app's user agent, no
-// Origin header (Node's fetch sends none) and no cookies. Tokens come in JSON bodies: the access token stays in memory, the
+// Origin header (Node's fetch sends none) and only the language cookie. Tokens come in JSON bodies: the access token stays in memory, the
 // refresh token is kept by `store` (encrypted with safeStorage, src/main/net/session-store.js). A request answered 401 (or sent
 // on to the sign-in page, the way the site's pages answer a signed-out visitor) refreshes once, one refresh for all requests
 // at a time, and is sent again.
@@ -13,86 +13,7 @@ const START = /^\/start(?:[/?#]|$)/;
 // Signed out, the app is an offline tasker (MERGE.md): it makes no request at all, except the sign-in steps the person starts
 // (these addresses) and what a caller marks { anyway: true } because the person pressed it (Check for updates)
 const SIGN_IN = /^\/api\/v1\/auth\/(?:login|two-factor|code|code\/resend|code\/verify|join)$/;
-// The site's gates in front of everything else (website: requests, accounts): an account with no password yet is sent to
-// /account/password?next=… (GET; a POST answers a plain 403), an admin without two-step sign-in to /account?twofactor=required.
-// A download or a call sent there did not fail by itself: the person has to do that step first (on the page it names)
-const PASSWORD_GATE = /^\/account\/password(?:[/?#]|$)/;
-const TWO_STEP_GATE = /^\/account\?(?:[^#]*&)?twofactor=required(?:[&#]|$)/;
-const GATE_WORDS = {
-    'password-needed': { zh: '请先为账号设置密码，然后再试。', en: 'Set a password for your account first, then try again.', page: '/account/password' },
-    'two-factor-needed': { zh: '管理员账号需要先开启两步验证，然后再试。', en: 'Admin accounts must turn on two-step sign-in first, then try again.', page: '/account?twofactor=required' }
-};
-
-class ApiError extends Error {
-    /** status 0: the site could not be reached (code 'network'), or the call was stopped ('aborted') */
-    constructor(status, code, message, data) {
-        super(message || code || `HTTP ${status}`);
-        this.status = status;
-        this.code = code || `http-${status}`;
-        this.data = data;
-    }
-}
-
-/** Where a redirect goes: its path, '' when there is none */
-function redirectPath(r, base) {
-    if (r.status < 300 || r.status >= 400) return '';
-    const loc = r.headers.get('location');
-    if (!loc) return '';
-    // only a page of this site: a redirect to another address is not this site's sign-in or password page
-    try {
-        const to = new URL(loc, base);
-        return to.origin === new URL(base).origin ? to.pathname + to.search : '';
-    } catch (_) { return ''; }
-}
-
-/** The answer's body: JSON when it says so, else text ('' when it cannot be read) */
-/** The ApiError(0) for a request that ended early: stopped by its caller ('aborted'), out of time ('timeout'), or the network */
-function stopped(e, signal) {
-    if (e instanceof ApiError) return e;
-    const name = e && e.name;
-    // the time limit's reason is a TimeoutError; a stop by the caller is an AbortError
-    if ((signal && signal.aborted && name !== 'TimeoutError') || (!signal && name === 'AbortError')) return new ApiError(0, 'aborted');
-    return new ApiError(0, 'network', name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : String(e?.message || e));
-}
-
-/** The answer's body (JSON or text; '' when it is not readable). A stop or the time limit mid-body throws ApiError(0) */
-async function bodyOf(r) {
-    const type = r.headers.get('content-type') || '';
-    try {
-        if (type.includes('json')) return await r.json();
-        return await r.text();
-    } catch (e) {
-        if (e && (e.name === 'AbortError' || e.name === 'TimeoutError')) throw stopped(e);
-        return '';
-    }
-}
-
-/**
- * A gate the site sent a request to instead of answering it (see PASSWORD_GATE): ApiError 403 'password-needed' |
- * 'two-factor-needed' (data.page: where the person does that step), else null
- */
-function gateOf(r, base, lang = 'zh') {
-    const to = redirectPath(r, base);
-    const code = PASSWORD_GATE.test(to) ? 'password-needed' : TWO_STEP_GATE.test(to) ? 'two-factor-needed' : '';
-    if (!code) return null;
-    const w = GATE_WORDS[code];
-    const e = new ApiError(403, code, lang === 'en' ? w.en : w.zh, { page: w.page });
-    e.zh = w.zh;
-    e.en = w.en;
-    return e;
-}
-
-/** An error for a refused answer: the site's own words ({ error, message }) when it gave them */
-function errorOf(status, body) {
-    // a plain-text answer (the site's gates answer a POST this way): its words, when they are short and not a web page
-    if (typeof body === 'string' && body.trim() && body.length <= 500 && !/^\s*</.test(body)) return new ApiError(status, `http-${status}`, body.trim());
-    const b = body && typeof body === 'object' ? body : {};
-    const code = typeof b.error === 'string' && /^[a-z0-9-]{1,40}$/.test(b.error) ? b.error : `http-${status}`;
-    const message = typeof b.message === 'string' && b.message ? b.message
-        : typeof b.error === 'string' && b.error ? b.error
-            : (b.props && typeof b.props.message === 'string' && b.props.message) || '';
-    return new ApiError(status, code, message, b);
-}
+const { ApiError, redirectPath, gateOf, stopped, bodyOf, errorOf, discard } = require('./response');
 
 /**
  * fetch: the fetch to use (tests pass a stub); site(): the site's address; version: the app's version; lang(): 'zh' | 'en';
@@ -126,6 +47,9 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
     /**
      * One request, as is: no refresh. timeoutMs 0: no time limit (downloads keep their own idle timer). Throws ApiError(0) when
      * the site cannot be reached
+     * @param {string} path
+     * @param {{method?: string, headers?: Record<string,string>, body?: BodyInit | (() => ReadableStream<Uint8Array>),
+     *   signal?: AbortSignal, timeoutMs?: number, auth?: boolean, anyway?: boolean}} options
      */
     async function raw(path, { method = 'GET', headers = {}, body, signal, timeoutMs = 30_000, auth = true, anyway = false } = {}) {
         if (!anyway && !isSignedIn() && !SIGN_IN.test(String(path).split('?')[0])) throw new ApiError(0, 'offline-mode', 'Not signed in: the app works offline');
@@ -134,14 +58,14 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         if (signal && signal.aborted) throw new ApiError(0, 'aborted');
         // the caller's signal and the time limit stay on the answer's body too: a stop or a site that stalls mid-body ends the read
         const parts = [lifetime.signal, signal, timeoutMs ? AbortSignal.timeout(timeoutMs) : null].filter(Boolean);
-        const linked = parts.length ? AbortSignal.any(parts) : undefined;
+        const linked = AbortSignal.any(parts);
         // a body given as a function (a streamed file): each try reads it afresh
         if (typeof body === 'function') body = body();
         try {
             const res = await doFetch(base + path, {
                 method, body, redirect: 'manual', signal: linked,
                 headers: { ...clientHeaders(), Accept: 'application/json', ...(auth && access ? { Authorization: `Bearer ${access}` } : {}), ...headers },
-                ...(body && typeof body.getReader === 'function' ? { duplex: 'half' } : {})
+                ...(body instanceof ReadableStream ? { duplex: 'half' } : {})
             });
             try { onReached(); } catch (_) { /* only a signal */ }
             return res;
@@ -216,17 +140,19 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             checkSession(started);
             if (!still) throw new ApiError(401, 'signed-out');      // refresh() told onSignedOut
         }
+        // A late 401 may refer to the previous token, even after the shared refresh has settled.
+        const sentToken = access;
         let r = await raw(path, opts);
         checkSession(started);
         if (signedOutAnswer(r)) {
-            await drain(r);
+            await discard(r);
             checkSession(started);
-            if (!(await refresh())) throw new ApiError(401, 'signed-out');
+            if (sentToken === access && !(await refresh())) throw new ApiError(401, 'signed-out');
             checkSession(started);
             r = await raw(path, opts);
             checkSession(started);
             if (signedOutAnswer(r)) {
-                await drain(r);
+                await discard(r);
                 checkSession(started);
                 forget();
                 onSignedOut();
@@ -235,14 +161,10 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         }
         // a pending account (joined, not approved yet) is sent to /start by the site's pages
         if (START.test(redirectPath(r, site()))) {
-            await drain(r);
+            await discard(r);
             throw new ApiError(403, 'pending');
         }
         return r;
-    }
-
-    async function drain(r) {
-        try { await r.arrayBuffer(); } catch (_) { /* already gone */ }
     }
 
     /** JSON in (object, URLSearchParams or FormData) and JSON out */
@@ -255,7 +177,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             body: data === undefined ? undefined : json ? JSON.stringify(data) : data
         });
         const gate = gateOf(r, site(), lang());
-        if (gate) { await drain(r); throw gate; }
+        if (gate) { await discard(r); throw gate; }
         const body = await bodyOf(r);
         checkSession(started);
         if (!r.ok || (body && body.ok === false)) throw errorOf(r.status, body);
@@ -270,7 +192,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         const started = lifetime;
         const r = await authed(path, { headers: { 'X-M3D-Page': '1' } });
         const gate = gateOf(r, site(), lang());
-        if (gate) { await drain(r); throw gate; }
+        if (gate) { await discard(r); throw gate; }
         const body = await bodyOf(r);
         checkSession(started);
         if (r.status >= 300 && r.status < 400) throw new ApiError(404, 'moved');
@@ -287,10 +209,10 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         const started = lifetime;
         const r = await authed(path, { method: 'POST', body: data, timeoutMs: opts.timeoutMs ?? 30_000, signal: opts.signal });
         const gate = gateOf(r, site(), lang());
-        if (gate) { await drain(r); throw gate; }
+        if (gate) { await discard(r); throw gate; }
         const to = redirectPath(r, site());
         if (to) {
-            await drain(r);
+            await discard(r);
             checkSession(started);
             const q = new URL(to, 'http://x').searchParams;
             const err = q.get('err');
@@ -396,7 +318,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             const token = access;
             forget();
             try {
-                if (token) await raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000, auth: false, anyway: true, headers: { Authorization: `Bearer ${token}` } });
+                if (token) await discard(await raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000, auth: false, anyway: true, headers: { Authorization: `Bearer ${token}` } }));
             } catch (_) { /* signed out here anyway */ }
         },
         forget

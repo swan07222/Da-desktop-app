@@ -16,12 +16,17 @@ export const teamNow = createStore<State>({ allowed: null, list: [], error: '', 
 export const useTeamNow = () => useStore(teamNow);
 export const useCanWatch = () => useStore(teamNow, (s) => Boolean(s.allowed));
 
+let generation = 0;
 let asking: Promise<boolean> | null = null;
 /** Whether this account may watch anyone (a team leader or an admin): asked once per sign-in; a 403 hides Team now */
 export function canWatch(): Promise<boolean> {
     if (teamNow.get().allowed !== null) return Promise.resolve(Boolean(teamNow.get().allowed));
-    asking ??= loadTeamNow().then(() => Boolean(teamNow.get().allowed)).finally(() => { asking = null; });
-    return asking;
+    if (asking) return asking;
+    const started = generation;
+    const request = loadTeamNow().then(() => started === generation && Boolean(teamNow.get().allowed))
+        .finally(() => { if (asking === request) asking = null; });
+    asking = request;
+    return request;
 }
 
 export type TeamNowAnswer = { ok?: boolean; allowed?: boolean; fetchedAt?: string | number; taskers?: Tasker[] };
@@ -34,9 +39,12 @@ const took = (r: Answer | null) => {
 on('team-now', (r: Answer) => { if (r && (r.taskers || r.allowed === false)) took(r); });
 
 export async function loadTeamNow() {
+    const started = generation;
     try {
-        took(await call<Answer>('team.now'));
+        const result = await call<Answer>('team.now');
+        if (started === generation) took(result);
     } catch (e) {
+        if (started !== generation) return;
         const err = e as { status?: number; zh?: string; en?: string; message?: string };
         // not a team leader or an admin: Team now is not for this account
         if (err?.status === 403 || err?.status === 404) { teamNow.set({ allowed: false, list: [], error: '', loadedAt: Date.now() }); return; }
@@ -45,7 +53,11 @@ export async function loadTeamNow() {
 }
 
 /** Signing out: asked again for the next account */
-export const forgetTeamNow = () => teamNow.set({ allowed: null, list: [], error: '', loadedAt: 0 });
+export function forgetTeamNow() {
+    generation++;
+    asking = null;
+    teamNow.set({ allowed: null, list: [], error: '', loadedAt: 0 });
+}
 
 /** Who needs a look first: a failed check, then long idle, then a check running, then the rest (by name) */
 export function attention(x: Tasker, now = Date.now()) {

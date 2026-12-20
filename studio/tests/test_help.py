@@ -1,5 +1,6 @@
 """The help file: names that tell who the person is are left out, also in the forms other programs write them; the last checks are
 the latest across New Year; files that go while it is made are skipped"""
+
 import json
 import os
 from pathlib import Path
@@ -22,15 +23,20 @@ class Scrubbing(unittest.TestCase):
         (self.root / 'app/version.json').write_text(json.dumps({'tool': '0.4.0', 'blender': '5.3.0'}))
 
     def scrub(self, user='zhangsan', computer='DESKTOP-ZS42', short='C:\\TOOLS~1\\WORK~1'):
-        with mock.patch.dict(os.environ, {'COMPUTERNAME': computer, 'USERPROFILE': 'C:\\Users\\zhangsan'}), \
-                mock.patch('getpass.getuser', return_value=user), mock.patch('platform.node', return_value=computer), \
-                mock.patch.object(helpfile, 'short_path', lambda p: short if str(p) == str(self.root) else ''):
+        with (
+            mock.patch.dict(os.environ, {'COMPUTERNAME': computer, 'USERPROFILE': 'C:\\Users\\zhangsan'}),
+            mock.patch('getpass.getuser', return_value=user),
+            mock.patch('platform.node', return_value=computer),
+            mock.patch.object(helpfile, 'short_path', lambda p: short if str(p) == str(self.root) else ''),
+        ):
             return helpfile.Scrub(self.bundle)
 
     def test_computer_name_short_paths_and_file_addresses(self):
         scrub = self.scrub()
-        text = scrub(f'on DESKTOP-ZS42 opened C:\\TOOLS~1\\WORK~1\\jobs\\a.blend and '
-                     f'file:///{str(self.root).replace(chr(92), "/").replace(" ", "%20")}/jobs/b.blend')
+        text = scrub(
+            f'on DESKTOP-ZS42 opened C:\\TOOLS~1\\WORK~1\\jobs\\a.blend and '
+            f'file:///{str(self.root).replace(chr(92), "/").replace(" ", "%20")}/jobs/b.blend'
+        )
         self.assertNotIn('DESKTOP-ZS42', text)
         self.assertNotIn('TOOLS~1', text)
         self.assertNotIn('%20', text, text)
@@ -53,11 +59,17 @@ class LatestChecks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as holder:
             checks = Path(holder)
             # folder names before 0.8.2 had no year: December's (1231...) sorted after January's (0101...)
-            for name, started in (('1231235900', '2026-12-31T23:59:00'), ('0101000100', '2027-01-01T00:01:00'),
-                                  ('0101000200', '2027-01-01T00:02:00'), ('270101000300', '2027-01-01T00:03:00')):
+            for name, started in (
+                ('1231235900', '2026-12-31T23:59:00'),
+                ('0101000100', '2027-01-01T00:01:00'),
+                ('0101000200', '2027-01-01T00:02:00'),
+                ('270101000300', '2027-01-01T00:03:00'),
+            ):
                 (checks / name).mkdir()
                 (checks / name / 'result.json').write_text(json.dumps({'started': started}))
-            self.assertEqual([p.parent.name for p in helpfile.latest_results(checks, 2)], ['0101000200', '270101000300'])
+            self.assertEqual(
+                [p.parent.name for p in helpfile.latest_results(checks, 2)], ['0101000200', '270101000300']
+            )
 
     def test_files_that_go_away_are_skipped(self):
         with tempfile.TemporaryDirectory() as holder:

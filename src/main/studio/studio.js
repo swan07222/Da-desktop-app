@@ -72,6 +72,10 @@ const listKey = (n) => (n ? [n.package, n.checking, n.active, n.check && [n.chec
 /**
  * root: Documents\Ybtianke Studio; source: the Studio app folder the installer carries (resources/studio/app), '' when this
  * build has none; spawn / run: child processes (tests pass stubs); onChange(kind): the shots or now.json changed
+ * @param {{root: string, source?: string, spawn?: typeof nodeSpawn, run?: typeof runFile,
+ *   onChange?: (kind: string) => void, onExit?: (result: {code?: number | null, error?: boolean}) => void,
+ *   keep?: {get?: (key: string, fallback: number) => unknown, set?: (key: string, pid: number) => void, isBlender?: (pid: number) => boolean},
+ *   window?: {id?: string, exe?: string, name?: string}, log?: (event: unknown) => void}} options
  */
 function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {}, window = {}, log = () => {} }) {
     const app = path.join(root, 'app');
@@ -227,25 +231,45 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         return list();
     }
 
+    function jobNames(jobs) {
+        try { return fs.readdirSync(jobs).sort(); } catch (err) {
+            if (err.code !== 'ENOENT') log(err);
+            return [];
+        }
+    }
+
+    /** A single stat identifies a regular file and its exact stamp, even when Studio is replacing ZIPs. */
+    function pendingZips(jobs, names) {
+        const done = readJson(path.join(jobs, '.unpacked.json'), {});
+        const pending = new Map();
+        for (const name of names) {
+            if (!/\.zip$/i.test(name)) continue;
+            try {
+                const info = fs.statSync(path.join(jobs, name), { bigint: true });
+                if (!info.isFile()) continue;
+                const stamp = [Number(info.size), info.mtimeNs];
+                if (!same(done[name], stamp)) pending.set(name, stamp);
+            } catch (err) {
+                if (err.code !== 'ENOENT') log(err);
+            }
+        }
+        return pending;
+    }
+
     /** The shots in jobs/, as Studio sees them; ZIPs not unpacked yet are listed apart (Studio unpacks them when it lists) */
     function list() {
         const jobs = path.join(root, 'jobs');
-        let names = [];
-        try { names = fs.readdirSync(jobs).sort(); } catch (_) { names = []; }
+        const names = jobNames(jobs);
         const v = own();
+        const cards = cardWords();
         const shots = names.filter((n) => NAME_RE.test(n) && !isLink(path.join(jobs, n)) && isDir(path.join(jobs, n)))
-            .map((n) => readJob(root, path.join(jobs, n), v, zipSha, cardWords()));
-        const done = readJson(path.join(jobs, '.unpacked.json'), {});
-        const zips = names.filter((n) => /\.zip$/i.test(n) && isFile(path.join(jobs, n))).filter((n) => {
-            const s = fs.statSync(path.join(jobs, n), { bigint: true });
-            return !same(done[n], [Number(s.size), s.mtimeNs]);
-        });
-        // why a ZIP could not be unpacked, while it is the same file (a new copy is tried again)
+            .map((n) => readJob(root, path.join(jobs, n), v, zipSha, cards));
+        const pending = pendingZips(jobs, names);
+        const zips = [...pending.keys()];
         const zipErrors = {};
-        for (const n of zips) {
-            const e = unpackErrors.get(n);
-            const s = fs.statSync(path.join(jobs, n), { bigint: true });
-            if (e && same(e.stamp, [Number(s.size), s.mtimeNs])) zipErrors[n] = { zh: e.zh, en: e.en };
+        for (const [name, stamp] of pending) {
+            const e = unpackErrors.get(name);
+            if (e && same(e.stamp, stamp)) zipErrors[name] = { zh: e.zh, en: e.en };
         }
         return { shots, zips, zipErrors, finished: path.join(root, 'finished'), jobs };
     }
@@ -256,11 +280,16 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
      */
     const unpackErrors = new Map();
     let unpacking = null;
+    /** @type {Promise<void>} */
     let lock = Promise.resolve();
-    /** Work on jobs/ one at a time: Studio's unpack takes every ZIP there, so two at once would each see the other's shot as new */
+    /**
+     * Serialize changes to jobs/. Two simultaneous imports could both see a new shot.
+     * @template T
+     * @param {() => Promise<T>} work
+     */
     function exclusive(work) {
         const run = lock.then(work, work);
-        lock = run.catch(() => {});
+        lock = run.then(() => {}, () => {});
         return run;
     }
     /**
@@ -270,17 +299,14 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
     async function unpackNow() {
         if (running()) return { ok: false, code: 'studio-open', zh: studioOpen().zh, en: studioOpen().en, errors: [] };
         const jobs = path.join(root, 'jobs');
-        const stamps = {};
-        for (const n of list().zips) {
-            try {
-                const s = fs.statSync(path.join(jobs, n), { bigint: true });
-                stamps[n] = [Number(s.size), s.mtimeNs];
-            } catch (_) { /* taken away meanwhile */ }
-        }
+        const stamps = pendingZips(jobs, jobNames(jobs));
         const r = await helper('unpack');
-        const errors = r.ok ? r.errors || [] : Object.keys(stamps).map((zip) => ({ zip, ...r }));
-        for (const n of Object.keys(stamps)) unpackErrors.delete(n);
-        for (const e of errors) if (e.zip && stamps[e.zip]) unpackErrors.set(e.zip, { zh: e.zh, en: e.en, stamp: stamps[e.zip] });
+        const errors = r.ok ? r.errors || [] : [...stamps.keys()].map((zip) => ({ zip, ...r }));
+        for (const name of stamps.keys()) unpackErrors.delete(name);
+        for (const e of errors) {
+            const stamp = stamps.get(e.zip);
+            if (stamp) unpackErrors.set(e.zip, { zh: e.zh, en: e.en, stamp });
+        }
         return { ...r, errors };
     }
     function unpack() {
@@ -391,6 +417,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
 
     function pyEnv() {
         const keep = ['SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'OS', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'PROCESSOR_IDENTIFIER', 'USERNAME', 'USERPROFILE', 'COMPUTERNAME'];
+        /** @type {NodeJS.ProcessEnv} */
         const env = {};
         for (const [k, v] of Object.entries(process.env)) if (keep.includes(k.toUpperCase())) env[k] = v;
         const sys = process.env.SystemRoot || 'C:\\Windows';
@@ -445,6 +472,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
             if (fs.existsSync(path.join(app, '.update-journal'))) throw new StudioError('interrupted', '上次更新没有完成，请联系分发人员。', 'The last Studio update did not finish. Contact your coordinator.');
         }
         fs.mkdirSync(path.join(root, 'tmp'), { recursive: true });
+        /** @type {NodeJS.ProcessEnv} */
         const env = {};
         for (const [k, v] of Object.entries(process.env)) if (!/^(ELECTRON_|NODE_|PYTHONHOME$|PYTHONPATH$|MODEL3D_SAMPLE$)/i.test(k)) env[k] = v;
         Object.assign(env, {
@@ -518,8 +546,15 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
             }, 150);
         };
         const shots = () => { clearTimeout(t.shots); t.shots = setTimeout(() => onChange('shots'), 500); };
-        for (const [dir, fn] of [[settings, (_e, f) => { if (!f || String(f).startsWith('now.json')) look(); }], [path.join(root, 'jobs'), shots], [path.join(root, 'finished'), shots]]) {
-            try { fs.mkdirSync(dir, { recursive: true }); watchers.push(fs.watch(dir, { persistent: false }, fn)); } catch (_) { /* the poll below */ }
+        /** @type {Array<[string, import('node:fs').WatchListener<string>]>} */
+        const targets = [[settings, (_e, f) => { if (!f || String(f).startsWith('now.json')) look(); }], [path.join(root, 'jobs'), shots], [path.join(root, 'finished'), shots]];
+        for (const [dir, fn] of targets) {
+            try {
+                fs.mkdirSync(dir, { recursive: true });
+                const watcher = fs.watch(dir, { persistent: false }, fn);
+                watcher.on('error', err => { log(err); watcher.close(); });
+                watchers.push(watcher);
+            } catch (err) { log(err); }
         }
         poll = setInterval(look, 5000);
         if (poll.unref) poll.unref();
@@ -576,7 +611,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
 }
 
 /** A program, to its end: { code, stdout } (rejects when it cannot start, times out, or ends with a code not in okCodes) */
-function runFile(file, args, { cwd, env, timeout = 60e3, okCodes = [0] } = {}) {
+function runFile(file, args, { cwd = undefined, env = undefined, timeout = 60e3, okCodes = [0] } = {}) {
     return new Promise((resolve, reject) => {
         execFile(file, args, { cwd, env, timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' }, (err, stdout, stderr) => {
             const code = err ? (typeof err.code === 'number' ? err.code : -1) : 0;

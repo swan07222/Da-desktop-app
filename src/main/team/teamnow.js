@@ -19,7 +19,7 @@ function clean(v, clock) {
 }
 
 /** get(): the site's list ({ taskers }); onChange(view): tell the window */
-function createTeamNow({ get, onChange = () => {}, clock = Date.now }) {
+function createTeamNow({ get, onChange = (_status) => {}, clock = Date.now }) {
     const people = new Map();
     let fetchedAt = 0;
     let allowed = null; // null: not known yet; false: this account may not watch (403)

@@ -18,15 +18,15 @@ import threading
 from . import fsutil, jobs
 from .packcheck import Stop
 
-HAND_IN = 'Ybtianke-hand-in'         # the folder on the USB stick; the team leader uploads what is in it
-OLD_HAND_IN = 'Model3D-hand-in'      # its name before Ybtianke: a stick may still have it; a ZIP in it counts, new copies go to HAND_IN
-LIST = 'hand-in.csv'                  # one line per ZIP copied there, so the leader can see what came and that it is whole
+HAND_IN = 'Ybtianke-hand-in'  # the folder on the USB stick; the team leader uploads what is in it
+OLD_HAND_IN = 'Model3D-hand-in'  # its name before Ybtianke: a stick may still have it; a ZIP in it counts, new copies go to HAND_IN
+LIST = 'hand-in.csv'  # one line per ZIP copied there, so the leader can see what came and that it is whole
 
 
-BIG = 32 << 20                        # a ZIP this size or bigger is read beside the window when soon=True
+BIG = 32 << 20  # a ZIP this size or bigger is read beside the window when soon=True
 
-_digests = {}                         # (path, size, time written) -> sha256 of the ZIP as it was then; another write has another key
-_reading = set()                      # keys being read in a thread now
+_digests = {}  # (path, size, time written) -> sha256 of the ZIP as it was then; another write has another key
+_reading = set()  # keys being read in a thread now
 _lock = threading.Lock()
 
 
@@ -95,7 +95,7 @@ def finished_zip(bundle, job, *, verify=False, soon=False):
         else:
             digest = _digest(path, stamp, soon)
         if digest == '':
-            return path                                  # being read beside the window
+            return path  # being read beside the window
         if digest != last['zip_sha256'] or _stamp(path) != stamp:
             return None
         return path
@@ -112,12 +112,20 @@ def handed_record(bundle, job, soon=False):
     'to' is empty when the tasker said they copied it by hand. soon: as in finished_zip()"""
     path = finished_zip(bundle, job, soon=soon)
     mark = job.state.get('uploaded') or {}
-    if path and mark.get('zip') == path.name and mark.get('stamp') == _stamp(path) and _matches_digest(job, mark) and mark.get('at'):
+    if (
+        path
+        and mark.get('zip') == path.name
+        and mark.get('stamp') == _stamp(path)
+        and _matches_digest(job, mark)
+        and mark.get('at')
+    ):
         return {'at': mark['at'], 'to': mark.get('to') or ''}
     return None
 
 
-MARK_REQUEST = 'mark-request.json'     # in work/: a mark the desktop app's helper left while Studio held the shot (studio-helper.py)
+MARK_REQUEST = (
+    'mark-request.json'  # in work/: a mark the desktop app's helper left while Studio held the shot (studio-helper.py)
+)
 
 
 def _request(bundle, job, path):
@@ -126,7 +134,12 @@ def _request(bundle, job, path):
     if not path or not file.exists():
         return None
     asked = jobs.read_json(file, None)
-    if isinstance(asked, dict) and asked.get('zip') == path.name and asked.get('stamp') == _stamp(path) and _matches_digest(job, asked):
+    if (
+        isinstance(asked, dict)
+        and asked.get('zip') == path.name
+        and asked.get('stamp') == _stamp(path)
+        and _matches_digest(job, asked)
+    ):
         return asked
     return None
 
@@ -170,12 +183,19 @@ def mark(bundle, job, done=True, to='', checked=False, at=None):
     """checked: the ZIP was read and compared with its hash a moment ago (to_usb), so it is not read once more. at: when (now)"""
     path = finished_zip(bundle, job, verify=not checked)
     if done and path:
-        job.save_state(uploaded={'zip': path.name, 'stamp': _stamp(path), 'at': at or datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),
-                                 'to': to, 'sha256': job.state['last']['zip_sha256']})
+        job.save_state(
+            uploaded={
+                'zip': path.name,
+                'stamp': _stamp(path),
+                'at': at or datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),
+                'to': to,
+                'sha256': job.state['last']['zip_sha256'],
+            }
+        )
     elif not done:
         job.save_state(uploaded=None)
     if done is False or path:
-        (job.work_dir / MARK_REQUEST).unlink(missing_ok=True)        # this mark, or its undoing, is the newer word
+        (job.work_dir / MARK_REQUEST).unlink(missing_ok=True)  # this mark, or its undoing, is the newer word
 
 
 def drives():
@@ -188,18 +208,20 @@ def drives():
         if not mask & (1 << i):
             continue
         root = f'{chr(65 + i)}:\\'
-        if kernel.GetDriveTypeW(root) != 2:                    # DRIVE_REMOVABLE
+        if kernel.GetDriveTypeW(root) != 2:  # DRIVE_REMOVABLE
             continue
         label = ctypes.create_unicode_buffer(261)
         if not kernel.GetVolumeInformationW(root, label, 261, None, None, None, None, 0):
-            continue                                          # a card reader with no card in it
+            continue  # a card reader with no card in it
         found.append({'root': root, 'name': f'{root[:2]} {label.value}'.strip()})
     return found
 
 
-FAT_LIMIT = (4 << 30) - 1             # the largest file FAT32 can hold
-TOO_BIG_FOR_STICK = ('这个 U 盘是 FAT32 格式，放不下 4 GB 及以上的文件。请把 U 盘格式化为 exFAT（会清空 U 盘上的所有文件），或换一个 exFAT/NTFS 格式的 U 盘。',
-                     'This USB stick uses FAT32, which cannot hold files of 4 GB or more. Format the stick as exFAT (this erases everything on it), or use an exFAT or NTFS stick.')
+FAT_LIMIT = (4 << 30) - 1  # the largest file FAT32 can hold
+TOO_BIG_FOR_STICK = (
+    '这个 U 盘是 FAT32 格式，放不下 4 GB 及以上的文件。请把 U 盘格式化为 exFAT（会清空 U 盘上的所有文件），或换一个 exFAT/NTFS 格式的 U 盘。',
+    'This USB stick uses FAT32, which cannot hold files of 4 GB or more. Format the stick as exFAT (this erases everything on it), or use an exFAT or NTFS stick.',
+)
 
 
 def file_system(root):
@@ -214,13 +236,25 @@ def file_system(root):
 
 
 def _fail(exc):
-    if getattr(exc, 'winerror', None) == 223:                  # ERROR_FILE_TOO_LARGE
+    if getattr(exc, 'winerror', None) == 223:  # ERROR_FILE_TOO_LARGE
         return Stop(*TOO_BIG_FOR_STICK, str(exc))
     if getattr(exc, 'winerror', None) in (39, 112) or exc.errno == 28:
-        return Stop('U 盘满了。请换一个 U 盘，或在 U 盘上空出空间。', 'The USB stick is full. Use another stick or free some space on it.', str(exc))
+        return Stop(
+            'U 盘满了。请换一个 U 盘，或在 U 盘上空出空间。',
+            'The USB stick is full. Use another stick or free some space on it.',
+            str(exc),
+        )
     if getattr(exc, 'winerror', None) in (19,) or exc.errno == 30:
-        return Stop('U 盘不能写入（写保护）。请打开写保护开关或换一个 U 盘。', 'The USB stick cannot be written to (write-protected). Switch off the lock or use another stick.', str(exc))
-    return Stop('复制到 U 盘时出错。请不要拔出 U 盘，再试一次。', 'Copying to the USB stick went wrong. Keep the stick plugged in and try again.', f'{type(exc).__name__}: {exc}')
+        return Stop(
+            'U 盘不能写入（写保护）。请打开写保护开关或换一个 U 盘。',
+            'The USB stick cannot be written to (write-protected). Switch off the lock or use another stick.',
+            str(exc),
+        )
+    return Stop(
+        '复制到 U 盘时出错。请不要拔出 U 盘，再试一次。',
+        'Copying to the USB stick went wrong. Keep the stick plugged in and try again.',
+        f'{type(exc).__name__}: {exc}',
+    )
 
 
 def read_back(path):
@@ -229,6 +263,7 @@ def read_back(path):
     if sys.platform != 'win32':
         return jobs.sha256(path)
     from ctypes import wintypes as w
+
     api = ctypes.WinDLL('kernel32', use_last_error=True)
     api.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE]
     api.CreateFileW.restype = w.HANDLE
@@ -241,7 +276,7 @@ def read_back(path):
     handle = api.CreateFileW(str(path), 0x80000000, 1, None, 3, 0x20000000 | 0x08000000, None)
     if handle == w.HANDLE(-1).value:
         return jobs.sha256(path)
-    size = 1 << 20                                         # a whole number of sectors of any disk; VirtualAlloc gives aligned memory
+    size = 1 << 20  # a whole number of sectors of any disk; VirtualAlloc gives aligned memory
     buffer = api.VirtualAlloc(None, size, 0x3000, 0x04)
     try:
         if not buffer:
@@ -275,11 +310,17 @@ def _copy(path, target, want, tell=lambda n: None):
             dst.flush()
             os.fsync(dst.fileno())
         if value.hexdigest() != want or _stamp(path) != stamp:
-            raise Stop('finished 里的 ZIP 刚刚变了或已损坏，没有交出。请重新检查这个镜头。',
-                       'The ZIP in finished changed or is damaged, so it was not handed in. Check the shot again.', path.name)
+            raise Stop(
+                'finished 里的 ZIP 刚刚变了或已损坏，没有交出。请重新检查这个镜头。',
+                'The ZIP in finished changed or is damaged, so it was not handed in. Check the shot again.',
+                path.name,
+            )
         remember(path, want)
         if read_back(part) != want:
-            raise Stop('复制到 U 盘的文件不完整。请换一个 U 盘再试。', 'The copy on the USB stick is not whole. Try again with another stick.')
+            raise Stop(
+                '复制到 U 盘的文件不完整。请换一个 U 盘再试。',
+                'The copy on the USB stick is not whole. Try again with another stick.',
+            )
         os.replace(part, target)
     finally:
         part.unlink(missing_ok=True)
@@ -296,7 +337,10 @@ def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext(), tell=
     if not items:
         raise Stop('没有已通过检查的 ZIP 可以交出。', 'There is no passed ZIP to hand in.')
     if not root.is_dir():
-        raise Stop('找不到这个 U 盘。请插好 U 盘后按“再看一次”。', 'That USB stick is not there. Plug it in and press “Look again”.')
+        raise Stop(
+            '找不到这个 U 盘。请插好 U 盘后按“再看一次”。',
+            'That USB stick is not there. Plug it in and press “Look again”.',
+        )
     folder = root / HAND_IN
     try:
         folder.mkdir(exist_ok=True)
@@ -306,22 +350,26 @@ def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext(), tell=
             want = last.get('zip_sha256')
             if not want or last.get('zip') != path.name:
                 raise Stop('文件已改变，请重试。', 'The ZIP changed. Retry handoff.')
-            existing = next((p for p in (folder / path.name, root / OLD_HAND_IN / path.name)
-                             if _whole(p, path, want)), None)
+            existing = next(
+                (p for p in (folder / path.name, root / OLD_HAND_IN / path.name) if _whole(p, path, want)), None
+            )
             plan.append((job, path, want, existing))
         sizes = [path.stat().st_size for _, path, _, existing in plan if not existing]
         need = sum(sizes)
         if any(size > FAT_LIMIT for size in sizes) and file_system(root).upper().startswith('FAT'):
             raise Stop(*TOO_BIG_FOR_STICK)
         if need and shutil.disk_usage(folder).free < need + (16 << 20):
-            raise Stop(f'U 盘空间不够：需要 {need / 1e6 + 17:.0f} MB。请换一个 U 盘，或空出空间。',
-                       f'Not enough space on the USB stick: {need / 1e6 + 17:.0f} MB is needed. Use another stick or free some space.')
+            raise Stop(
+                f'U 盘空间不够：需要 {need / 1e6 + 17:.0f} MB。请换一个 U 盘，或空出空间。',
+                f'Not enough space on the USB stick: {need / 1e6 + 17:.0f} MB is needed. Use another stick or free some space.',
+            )
         done, moved = [], [0]
         tell(0, need)
 
         def went(n):
             moved[0] += n
             tell(moved[0], need)
+
         for job, path, want, existing in plan:
             target = existing or folder / path.name
             if not existing:
@@ -332,8 +380,11 @@ def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext(), tell=
                 if not _whole(target, path, want) or finished_zip(bundle, job, verify=True) != path:
                     raise Stop('文件已改变，请重试。', 'The ZIP changed. Retry handoff.', job.package)
                 with jobs.STATE_LOCK:
-                    if ((job.state.get('last') or {}).get('zip_sha256') != want
-                            or finished_zip(bundle, job) != path or not target.is_file()):
+                    if (
+                        (job.state.get('last') or {}).get('zip_sha256') != want
+                        or finished_zip(bundle, job) != path
+                        or not target.is_file()
+                    ):
                         raise Stop('文件已改变，请重试。', 'The ZIP changed. Retry handoff.', job.package)
                     mark(bundle, job, True, to=root.drive or str(root), checked=True)
                 if not existing:
@@ -352,8 +403,15 @@ def _whole(target, path, want):
 def _listed(folder, job, path, want, tool):
     """A line in hand-in.csv for the team leader. The list only describes the copies: when it cannot be written (open in Excel,
     which locks it) the line goes into hand-in-<time>.csv beside it, and when that fails too the good copy still counts"""
-    row = (job.package, int(bool(job.fix)), path.name, path.stat().st_size, want,
-           datetime.datetime.now().astimezone().isoformat(timespec='seconds'), tool)
+    row = (
+        job.package,
+        int(bool(job.fix)),
+        path.name,
+        path.stat().st_size,
+        want,
+        datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
+        tool,
+    )
     for file in (folder / LIST, folder / f"{Path(LIST).stem}-{datetime.datetime.now():%Y%m%d-%H%M%S}.csv"):
         try:
             new = not file.is_file()
@@ -380,6 +438,7 @@ def copy(path):
     if sys.platform != 'win32':
         return False
     from ctypes import wintypes
+
     user, kernel = ctypes.windll.user32, ctypes.windll.kernel32
     kernel.GlobalAlloc.restype, kernel.GlobalAlloc.argtypes = wintypes.HGLOBAL, [wintypes.UINT, ctypes.c_size_t]
     kernel.GlobalLock.restype, kernel.GlobalLock.argtypes = ctypes.c_void_p, [wintypes.HGLOBAL]
@@ -390,7 +449,7 @@ def copy(path):
     user.RegisterClipboardFormatW.restype = wintypes.UINT
 
     def put(kind, data):
-        handle = kernel.GlobalAlloc(0x0002, len(data))        # GMEM_MOVEABLE; the clipboard owns it afterwards
+        handle = kernel.GlobalAlloc(0x0002, len(data))  # GMEM_MOVEABLE; the clipboard owns it afterwards
         ctypes.memmove(kernel.GlobalLock(handle), data, len(data))
         kernel.GlobalUnlock(handle)
         if not user.SetClipboardData(kind, handle):
@@ -399,13 +458,15 @@ def copy(path):
         return True
 
     files = (str(path) + '\0\0').encode('utf-16-le')
-    dropfiles = (20).to_bytes(4, 'little') + bytes(12) + (1).to_bytes(4, 'little')    # DROPFILES: offset, point, fNC, wide
+    dropfiles = (
+        (20).to_bytes(4, 'little') + bytes(12) + (1).to_bytes(4, 'little')
+    )  # DROPFILES: offset, point, fNC, wide
     if not user.OpenClipboard(None):
         return False
     try:
         user.EmptyClipboard()
-        ok = put(15, dropfiles + files)                                                  # CF_HDROP
-        put(user.RegisterClipboardFormatW('Preferred DropEffect'), (1).to_bytes(4, 'little'))   # copy, not move
+        ok = put(15, dropfiles + files)  # CF_HDROP
+        put(user.RegisterClipboardFormatW('Preferred DropEffect'), (1).to_bytes(4, 'little'))  # copy, not move
         return bool(ok)
     finally:
         user.CloseClipboard()

@@ -232,7 +232,7 @@ if (!app.requestSingleInstanceLock()) {
     Object.assign(ctx, createTransferFlow(ctx));
     Object.assign(ctx, createWorkFlow(ctx));
     Object.assign(ctx, createProtocol(ctx));
-    const { nowShare, sendNow, lookAtStudio, openShot, liveEvent, checkUnread, setUnread, setViewing, transferList, resumePending } = ctx;
+    const { nowShare, sendNow, lookAtStudio, openShot, liveEvent, checkUnread, resetAlerts, transferList, resumePending } = ctx;
 
     /**
      * The site could not be reached while signed in: the window shows one quiet banner ('net' { online: false }) and works on
@@ -270,7 +270,7 @@ if (!app.requestSingleInstanceLock()) {
             resumePending();
         } else {
             live.stop();
-            setUnread(0);
+            resetAlerts();
         }
     }
 
@@ -283,8 +283,7 @@ if (!app.requestSingleInstanceLock()) {
         chatCache.clear();
         ctx.grants.clear();
         teamNow.clear();
-        setViewing({ screen: '', id: '' });
-        setUnread(0);
+        resetAlerts();
         sendNow();
         send('signed-out', {});
     }

@@ -10,7 +10,7 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const { ApiError, bodyOf, errorOf } = require('../net/api');
+const { ApiError, bodyOf, errorOf, discard } = require('../net/response');
 const { sendPieces, sleep, sha256Hex, Stopped, PieceError, WAITS, MAX_TRIES, HEAD_BYTES } = require('./pieces');
 
 const ZIP_RE = /\.zip$/i;
@@ -73,7 +73,8 @@ const retryable = (status) => status === 0 || status === 408 || status === 429 |
  * comes; resumes it after a drop (the site serves Range for stored files; a ZIP made on the fly starts again).
  * onProgress(received, total); onVersion(v): the site's X-M3D-Version. Resolves with the saved file's path; throws Stopped or ApiError
  */
-async function download(api, { path: urlPath, dir, name = '', fallbackName = 'download', signal, onProgress = () => {}, onRetry = () => {}, onName = () => {}, onPart = () => {}, onVersion = () => {}, wait = sleep, headerTimeout = IDLE_MS, statfs = fsp.statfs, sha256 = '' }) {
+async function download(api, { path: urlPath, dir, name = '', fallbackName = 'download', signal, onProgress = (_received, _total) => {},
+    onRetry = (_seconds, _received) => {}, onName = (_name) => {}, onPart = (_path) => {}, onVersion = (_version) => {}, wait = sleep, headerTimeout = IDLE_MS, statfs = fsp.statfs, sha256 = '' }) {
     // the whole file's SHA-256, when the caller knows it or the site says it (X-Content-SHA256, Repr-Digest or Digest):
     // checked once it is all on disk, and a file that differs is removed
     const pinned = /^[0-9a-f]{64}$/i.test(String(sha256)) ? String(sha256).toLowerCase() : '';
@@ -126,21 +127,34 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
         let failed = r ? 0 : -1;
         if (r && r.status === 416 && have > 0) {
             signal?.removeEventListener('abort', stop);
-            await r.body?.cancel().catch(() => {});
+            await discard(r);
             if (pinned && await fileSha256(part) === pinned) break;
             have = 0;
             await retry();
             continue;
         }
         if (r && r.status !== 200 && r.status !== 206) {
-            signal?.removeEventListener('abort', stop);
-            // sent to a gate (no password yet, an admin without two-step sign-in): the person has a step to do first
-            const gate = api.gate ? api.gate(r) : null;
-            if (gate) { try { await r.arrayBuffer(); } catch (_) { /* gone */ } throw gate; }
-            const body = await bodyOf(r);
-            if (r.status >= 300 && r.status < 400) throw new ApiError(r.status, 'moved', 'The site sent this download elsewhere');
-            if (!retryable(r.status)) throw errorOf(r.status, body && typeof body === 'object' ? body : { error: typeof body === 'string' && body.length < 300 ? body : '' });
-            failed = r.status;
+            // A retry or a redirect doesn't need the error page. Other error bodies still have a deadline.
+            const deadline = setTimeout(stop, headerTimeout);
+            try {
+                const gate = api.gate?.(r);
+                if (gate || retryable(r.status) || (r.status >= 300 && r.status < 400)) {
+                    await discard(r);
+                    if (gate) throw gate;
+                    if (!retryable(r.status)) throw new ApiError(r.status, 'moved', 'The site sent this download elsewhere');
+                    failed = r.status;
+                } else {
+                    const body = await bodyOf(r);
+                    throw errorOf(r.status, body && typeof body === 'object' ? body : { error: typeof body === 'string' && body.length < 300 ? body : '' });
+                }
+            } catch (err) {
+                if (signal?.aborted) throw new Stopped();
+                if (ctrl.signal.aborted) throw new ApiError(0, 'network', 'timeout');
+                throw err;
+            } finally {
+                clearTimeout(deadline);
+                signal?.removeEventListener('abort', stop);
+            }
         }
         if (failed === 0) {
             if (!finalName) finalName = safeName(dispositionName(r.headers.get('content-disposition')), safeName(fallbackName, 'download'));
@@ -163,7 +177,7 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
                 || (previous.version && previous.version !== current.version)
                 || (previous.digest && current.digest && previous.digest !== current.digest))) {
                 signal?.removeEventListener('abort', stop);
-                await r.body?.cancel().catch(() => {});
+                await discard(r);
                 have = 0;
                 await retry();
                 continue;
@@ -178,7 +192,7 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
                 const reclaim = resumed ? 0 : await fsp.stat(part).then(s => s.size, () => 0);
                 if (disk && disk.bsize > 0 && disk.bavail * disk.bsize + reclaim < total - have) {
                     signal?.removeEventListener('abort', stop);
-                    await r.body?.cancel().catch(() => {});
+                    await discard(r);
                     throw new ApiError(507, 'disk-full', 'Not enough free space for the download');
                 }
             }
@@ -187,7 +201,7 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
             try { fh = await fsp.open(part, resumed ? 'a' : 'w'); } catch (e) {
                 // antivirus or a lock on the file: a plain error, and the answer is not left half read
                 signal?.removeEventListener('abort', stop);
-                try { await r.body?.cancel(); } catch (_) { /* gone */ }
+                await discard(r);
                 throw new ApiError(500, 'file-write', `Could not write ${path.basename(part)}: ${e && e.code ? e.code : 'error'}`);
             }
             let idle = null;
@@ -215,7 +229,7 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
             } catch (e) {
                 clearTimeout(idle);
                 await fh.close().catch(() => {});
-                await r.body?.cancel().catch(() => {});
+                await discard(r);
                 signal?.removeEventListener('abort', stop);
                 if (signal?.aborted) throw new Stopped();
                 // the disk is full: waiting does not help
@@ -258,9 +272,19 @@ async function fileSha256(file) {
 }
 
 /**
+ * @typedef {{ expectedZip?: string, unchecked?: boolean, studioScore?: number, studioOutcome?: string,
+ *   studioChecker?: string, studioVersion?: string }} UploadFields
+ * @typedef {{ start?: (received: number, total: number) => void, progress?: (received: number, total: number) => void,
+ *   retry?: (seconds: number) => void, back?: () => void, finishing?: () => void }} UploadEvents
+ */
+
+/**
  * Upload a tasker's finished ZIP for one shot: POST /<org>/work/tasks/<id>/uploads, the pieces, then …/finish.
  * on: { start(received, total), progress(received, total), retry(seconds), back() }. Resolves with the finish answer
  * { state, ok, text } (state queued | checking | done | failed); throws Stopped, PieceError or ApiError
+ * @param {ReturnType<typeof import('../net/api').createApi>} api
+ * @param {{org: string, taskId: string, file: string, signal?: AbortSignal, on?: UploadEvents,
+ *   wait?: typeof sleep, fields?: UploadFields, original?: import('node:fs').Stats}} options
  */
 async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fields = {}, original }) {
     const name = path.basename(file);
@@ -288,12 +312,12 @@ async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fie
     for (const k of ['studioChecker', 'studioVersion']) if (/^[\w.+-]{1,60}$/.test(String(fields[k] || ''))) form.set(k, String(fields[k]));
     const start = await api.call('POST', url, form, { signal });
     if (!start || typeof start.id !== 'string' || !/^[\w.-]{1,120}$/.test(start.id)) throw new ApiError(500, 'bad-answer');
-    const chunk = Number(start.chunk) > 0 ? Number(start.chunk) : 8 * 1024 * 1024;
+    const chunk = Number(start.chunk ?? (8 * 1024 * 1024));
     on.start?.(start.received || 0, stat.size);
     const fh = await fsp.open(file, 'r');
     try {
         await sendPieces({
-            size: stat.size, from: Number(start.received) || 0, chunk, signal, pieceHash: true, wait,
+            size: stat.size, from: Number(start.received ?? 0), chunk, signal, pieceHash: true, wait,
             read: async (offset, length) => {
                 const buf = Buffer.alloc(length);
                 const { bytesRead } = await fh.read(buf, 0, length, offset);
@@ -336,7 +360,7 @@ const passing = (e) => e instanceof ApiError && e.code !== 'aborted' && (e.statu
  * The last step of an upload, asked again on a passing failure with the pieces' waits (a lost answer to "finish" must not
  * throw away a whole upload that arrived); the site's finish answers a second ask of the same upload as the first
  */
-async function finishWithRetry(ask, { signal, wait = sleep, onRetry = () => {}, tries = MAX_TRIES } = {}) {
+async function finishWithRetry(ask, { signal = undefined, wait = sleep, onRetry = (_seconds) => {}, tries = MAX_TRIES } = {}) {
     for (let n = 1; ; n++) {
         if (signal?.aborted) throw new Stopped();
         try {

@@ -1,4 +1,5 @@
 """picture.py's keys, buttons and cards over the picture, playing a problem again and again, and the watch on the open card."""
+
 from __future__ import annotations
 
 import time
@@ -20,6 +21,7 @@ def legend_on():
     if picture._legend is None:
         try:
             from . import flow
+
             picture._legend = not flow.settings().get('keys_hidden', False)
         except (OSError, AttributeError):
             picture._legend = True
@@ -30,6 +32,7 @@ def toggle_legend():
     picture._legend = not legend_on()
     try:
         from . import flow
+
         flow.keep(keys_hidden=not picture._legend)
         flow.redraw()
     except AttributeError:
@@ -38,11 +41,12 @@ def toggle_legend():
 
 def back_to_camera():
     from . import ui
+
     wm = bpy.context.window_manager
     if wm.m3ds_view != 'camera':
-        wm.m3ds_view = 'camera'                      # its update goes through the camera
+        wm.m3ds_view = 'camera'  # its update goes through the camera
     else:
-        ui.through_camera(True)                      # the tab says "camera" already but the view was turned by hand
+        ui.through_camera(True)  # the tab says "camera" already but the view was turned by hand
     for area in look.main_window().screen.areas if look.main_window() else ():
         area.tag_redraw()
 
@@ -64,6 +68,7 @@ def _top_right(region, scene):
 
 class M3DS_GT_button(bpy.types.Gizmo):
     """A button with words, drawn over the picture"""
+
     bl_idname = 'M3DS_GT_button'
     __slots__ = ('words', 'box', 'pt', 'act', 'main')
 
@@ -73,11 +78,16 @@ class M3DS_GT_button(bpy.types.Gizmo):
         hot = self.is_highlight
         gpu.state.blend_set('ALPHA')
         rect = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
-        picture._fill(rect, ((.2, .5, .83, 1) if hot else (.157, .439, .745, 1)) if self.main else ((.22, .24, .27, .97) if hot else (.1, .105, .11, .9)))
-        picture._line(rect, (.55, .77, 1, 1) if self.main else (.45, .48, .52, 1), look.px(1.5), closed=True)
+        picture._fill(
+            rect,
+            ((0.2, 0.5, 0.83, 1) if hot else (0.157, 0.439, 0.745, 1))
+            if self.main
+            else ((0.22, 0.24, 0.27, 0.97) if hot else (0.1, 0.105, 0.11, 0.9)),
+        )
+        picture._line(rect, (0.55, 0.77, 1, 1) if self.main else (0.45, 0.48, 0.52, 1), look.px(1.5), closed=True)
         blf.size(0, look.px(self.pt))
         tw, _ = blf.dimensions(0, self.words)
-        blf.position(0, x + (w - tw) / 2, y + h / 2 - look.px(self.pt) * .35, 0)
+        blf.position(0, x + (w - tw) / 2, y + h / 2 - look.px(self.pt) * 0.35, 0)
         blf.color(0, 1, 1, 1, 1)
         blf.draw(0, self.words)
         gpu.state.blend_set('NONE')
@@ -120,7 +130,7 @@ class M3DS_GGT_view(bpy.types.GizmoGroup):
         _, _, (x, y, w, h) = _top_right(region, context.scene)
         self.keys.words, self.keys.box = t('keys_button'), (w, h)
         self.keys.matrix_basis = Matrix.Translation((x, y, 0))
-        away = view.view_perspective != 'CAMERA'          # looking from somewhere else: the way back is one click
+        away = view.view_perspective != 'CAMERA'  # looking from somewhere else: the way back is one click
         self.back.hide = not away
         if away:
             words = t('back_to_camera')
@@ -145,6 +155,7 @@ class _Told:
 
 class M3DS_OT_overlay(_Told, bpy.types.Operator):
     """The video over the camera view, on or off (V)"""
+
     bl_idname, bl_label, bl_options = 'm3ds.overlay', 'Video overlay', {'INTERNAL'}
     tip = 'tip_overlay'
 
@@ -154,7 +165,7 @@ class M3DS_OT_overlay(_Told, bpy.types.Operator):
 
     def execute(self, context):
         wm = context.window_manager
-        if wm.m3ds_view != 'camera':                  # from the free view: back to the camera, with the video over it
+        if wm.m3ds_view != 'camera':  # from the free view: back to the camera, with the video over it
             wm.m3ds_view = 'camera'
             wm.m3ds_video = wm.m3ds_video or picture._last_overlay
         elif wm.m3ds_video > 0:
@@ -167,6 +178,7 @@ class M3DS_OT_overlay(_Told, bpy.types.Operator):
 def listed():
     """The numbers of the problem cards the arrows go through, as ui.card_list lists them"""
     from . import ui
+
     m = model.now
     inside = ui.related(m.cards)
     folded = {j for js in inside.values() for j in js}
@@ -177,6 +189,7 @@ def listed():
 
 class M3DS_OT_problem(_Told, bpy.types.Operator):
     """Next problem (N) or the one before (Shift+N)"""
+
     bl_idname, bl_label, bl_options = 'm3ds.problem', 'Next problem', {'INTERNAL'}
     back: BoolProperty()
     tip = 'tip_problem'
@@ -184,7 +197,15 @@ class M3DS_OT_problem(_Told, bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         m = model.now
-        return look.is_simple() and m.showing_cards and len(m.cards) > 1 and m.progress is None and not m.preview and not m.holding and m.compare is None
+        return (
+            look.is_simple()
+            and m.showing_cards
+            and len(m.cards) > 1
+            and m.progress is None
+            and not m.preview
+            and not m.holding
+            and m.compare is None
+        )
 
     def execute(self, context):
         m, shown = model.now, listed()
@@ -222,11 +243,20 @@ def toggle_loop(slow):
     if look.main_window() is not None and look.main_window().screen.is_animation_playing:
         bpy.ops.screen.animation_cancel(restore_frame=False)
     a, b = _range()
-    picture._loop = {'a': a, 'b': b, 'pos': 0.0, 't': time.monotonic(), 'fps': scene.render.fps / scene.render.fps_base, 'slow': slow, 'start': scene.frame_current,
-             'frame': a, 'here': (m.card if m.showing_cards else None, m.step)}
+    picture._loop = {
+        'a': a,
+        'b': b,
+        'pos': 0.0,
+        't': time.monotonic(),
+        'fps': scene.render.fps / scene.render.fps_base,
+        'slow': slow,
+        'start': scene.frame_current,
+        'frame': a,
+        'here': (m.card if m.showing_cards else None, m.step),
+    }
     scene.frame_set(a)
     if not bpy.app.timers.is_registered(_loop_tick):
-        bpy.app.timers.register(_loop_tick, first_interval=.02, persistent=True)
+        bpy.app.timers.register(_loop_tick, first_interval=0.02, persistent=True)
 
 
 def stop_loop(back=False):
@@ -239,6 +269,7 @@ def stop_loop(back=False):
         scene.frame_set(now['start'])
     if bpy.context.window_manager.windows:
         from . import flow
+
         flow.redraw()
 
 
@@ -249,19 +280,25 @@ def _loop_tick():
         return None
     m, scene = model.now, bpy.context.scene
     playing = look.main_window() is not None and look.main_window().screen.is_animation_playing
-    if (scene.frame_current != now['frame'] or playing or m.holding or m.progress is not None or not look.is_simple()
-            or now['here'] != (m.card if m.showing_cards else None, m.step)):
+    if (
+        scene.frame_current != now['frame']
+        or playing
+        or m.holding
+        or m.progress is not None
+        or not look.is_simple()
+        or now['here'] != (m.card if m.showing_cards else None, m.step)
+    ):
         stop_loop(False)
         return None
     clock = time.monotonic()
     count = now['b'] - now['a'] + 1
-    now['pos'] = (now['pos'] + (clock - now['t']) * now['fps'] * (.25 if now['slow'] else 1)) % count
+    now['pos'] = (now['pos'] + (clock - now['t']) * now['fps'] * (0.25 if now['slow'] else 1)) % count
     now['t'] = clock
     frame = now['a'] + int(now['pos'])
     if frame != now['frame']:
         scene.frame_set(frame)
         now['frame'] = frame
-    return .02
+    return 0.02
 
 
 def looping():
@@ -270,6 +307,7 @@ def looping():
 
 class M3DS_OT_loop(_Told, bpy.types.Operator):
     """Play the red frames again and again (P), slowly (L)"""
+
     bl_idname, bl_label, bl_options = 'm3ds.loop', 'Play the problem', {'INTERNAL'}
     slow: BoolProperty()
 
@@ -288,6 +326,7 @@ class M3DS_OT_loop(_Told, bpy.types.Operator):
 
 class M3DS_OT_loop_stop(_Told, bpy.types.Operator):
     """Stop playing again and again (Esc)"""
+
     bl_idname, bl_label, bl_options = 'm3ds.loop_stop', 'Stop', {'INTERNAL'}
     tip = 'tip_loop_stop'
 
@@ -302,6 +341,7 @@ class M3DS_OT_loop_stop(_Told, bpy.types.Operator):
 
 class M3DS_OT_light(_Told, bpy.types.Operator):
     """Light mode on or off (Shift+L)"""
+
     bl_idname, bl_label, bl_options = 'm3ds.light', 'Light mode', {'INTERNAL'}
     tip = 'tip_light'
 
@@ -316,6 +356,7 @@ class M3DS_OT_light(_Told, bpy.types.Operator):
 
 class M3DS_OT_keys(_Told, bpy.types.Operator):
     """Show or put away the card with the keys (H)"""
+
     bl_idname, bl_label, bl_options = 'm3ds.keys', 'Keys', {'INTERNAL'}
     tip = 'tip_keys'
 
@@ -330,16 +371,25 @@ class M3DS_OT_keys(_Told, bpy.types.Operator):
 
 class M3DS_OT_range(_Told, bpy.types.Operator):
     """A click on a red stretch of the timeline opens its card, or goes to that frame when it is the open one"""
+
     bl_idname, bl_label, bl_options = 'm3ds.range', 'Open the problem', {'INTERNAL'}
 
     @classmethod
     def poll(cls, context):
         m = model.now
-        return look.is_simple() and context.area is not None and context.area.type == 'DOPESHEET_EDITOR' and m.showing_cards and m.progress is None and not m.preview and not m.holding
+        return (
+            look.is_simple()
+            and context.area is not None
+            and context.area.type == 'DOPESHEET_EDITOR'
+            and m.showing_cards
+            and m.progress is None
+            and not m.preview
+            and not m.holding
+        )
 
     def invoke(self, context, event):
         m, region = model.now, context.region
-        if event.mouse_region_y > region.height - look.px(30):       # the ruler on top is Blender's own: it sets the frame
+        if event.mouse_region_y > region.height - look.px(30):  # the ruler on top is Blender's own: it sets the frame
             return {'PASS_THROUGH'}
         view = region.view2d
         f = view.region_to_view(event.mouse_region_x, event.mouse_region_y)[0]
@@ -359,8 +409,10 @@ class M3DS_OT_range(_Told, bpy.types.Operator):
 
 # ---------- Watching the open card: the timeline's zoom, lines over the picture, a big scene ----------
 
+
 def _camera_at(camera, f):
     from .people import curves
+
     loc = {c.array_index: c for c in curves(camera) if c.data_path == 'location'}
     parent = camera.parent.matrix_world if camera.parent else Matrix()
     return parent @ Vector([loc[i].evaluate(f) if i in loc else camera.location[i] for i in range(3)])
@@ -377,13 +429,13 @@ def _make_marks(card):
     paths, label = [], ''
     if card.id == 'foot_slide' and card.frames and pose_tools.is_standard(rig):
         frames = sorted(card.frames)
-        frames = frames[::max(1, len(frames) // 90)] + ([frames[-1]] if len(frames) > 90 else [])
+        frames = frames[:: max(1, len(frames) // 90)] + ([frames[-1]] if len(frames) > 90 else [])
         part = card.part or ''
         low = part.lower()
         left = '左' in part or 'left' in low or low.endswith(('.l', '_l'))
         right = '右' in part or 'right' in low or low.endswith(('.r', '_r'))
         walk = [pose_tools.sticks(rig, f) for f in frames]
-        for index, wanted in ((6, left or not right), (10, right or not left)):       # the ends of the two leg chains
+        for index, wanted in ((6, left or not right), (10, right or not left)):  # the ends of the two leg chains
             if wanted and all(len(lines) > index for lines in walk):
                 paths.append([lines[index][1] for lines in walk])
         if len(paths) == 1 and len(paths[0]) > 1:
@@ -403,7 +455,7 @@ def _open_card():
     return m.open_card if m.showing_cards and not m.preview else None
 
 
-_errors = set()         # the errors of the drawing and the watch already printed: each once, not on every redraw
+_errors = set()  # the errors of the drawing and the watch already printed: each once, not on every redraw
 
 
 def _once(where):
@@ -421,20 +473,27 @@ def _watch():
     of the scene. It must never raise: Blender would drop the timer for the rest of the session"""
     try:
         return _watch_once()
-    except Exception:                       # noqa: BLE001 - printed once; the timer goes on
+    except Exception:  # noqa: BLE001 - printed once; the timer goes on
         _once('watch')
-        return .5
+        return 0.5
 
 
 def _watch_once():
     if not look.is_simple() or look.building():
         picture._seen = None
-        return .5
+        return 0.5
     m = model.now
     if picture._loop and not bpy.app.timers.is_registered(_loop_tick):
         picture._loop = None
     card = _open_card()
-    key = (m.step, id(m.cards), card.id if card else None, card.frame if card else None, m.progress is None, bool(m.preview))
+    key = (
+        m.step,
+        id(m.cards),
+        card.id if card else None,
+        card.frame if card else None,
+        m.progress is None,
+        bool(m.preview),
+    )
     if key != picture._seen:
         picture._seen = key
         if not m.preview and m.progress is None:
@@ -451,4 +510,4 @@ def _watch_once():
         scene = bpy.context.scene
         picture._heavy = sum(len(o.data.polygons) for o in scene.objects if o.type == 'MESH' and o.visible_get())
         picture._heavy = picture._heavy if picture._heavy > picture.HEAVY else 0
-    return .4
+    return 0.4

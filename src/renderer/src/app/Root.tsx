@@ -18,7 +18,7 @@ import { SignInModal, signInOpen } from '../features/session/SignIn';
 import { lastPath } from '../features/shell/Shell';
 import { canWatch } from '../features/team/teamNow';
 import { StudioPage } from '../features/studio/StudioPage';
-import { account, homeHref, langTick, loadWords, session, signOut, signedIn } from '../features/session/session';
+import { account, homeHref, langTick, leaveCall, loadWords, session, signOut, signedIn } from '../features/session/session';
 import { w } from '../shared/i18n/words';
 import { errorText } from '../shared/lib/errorText';
 
@@ -32,13 +32,7 @@ async function forgetAccountState() {
     await leaveCall();
 }
 
-/** Signed out: a call still running ends (the microphone off), and is not joined again at the next sign-in */
-export async function leaveCall() {
-    try {
-        const { calls } = await import('../features/calls/callStore');
-        if (calls().get().active) await calls().leave();
-    } catch { /* no call */ }
-}
+export { leaveCall } from '../features/session/session';
 
 let routerOn = false;
 function router() {

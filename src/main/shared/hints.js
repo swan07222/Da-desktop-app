@@ -48,6 +48,6 @@ function hintOf(err) {
     if (status >= 500) return words(SERVER);
     return words(['再试一次；还不行请联系组长。', 'Try again; if it still fails, ask your team leader.']);
 }
-const words = ([zh, en]) => ({ zh, en });
+const words = (pair) => ({ zh: pair[0], en: pair[1] });
 
 module.exports = { hintOf };

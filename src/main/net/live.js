@@ -11,9 +11,10 @@ const EVICTED = 4001; // pushed out by a newer connection of the same account: w
 const RESTART = 1012; // the site restarts: come back soon
 const SILENT_MS = 70_000; // the site pings every 25 s: nothing for this long means the connection is dead
 
-function createLive({ site, api, onEvent, onState = () => {}, WebSocket = WebSocketImpl }) {
+function createLive({ site, api, onEvent, onState = (_online) => {}, WebSocket = WebSocketImpl }) {
     let ws = null;
     let wanted = false;
+    let generation = 0;
     let tries = 0;
     let timer = null;
     let silent = null;
@@ -34,13 +35,17 @@ function createLive({ site, api, onEvent, onState = () => {}, WebSocket = WebSoc
 
     async function connect() {
         if (!wanted || ws) return;
+        const started = generation;
         // signed out: the offline tasker makes no connection (MERGE.md)
         if (api.signedIn && !api.signedIn()) { wanted = false; return; }
         if (!api.accessToken()) {
             try {
-                if (!(await api.refresh())) { wanted = false; return; } // signed out (a network failure throws and is tried again below)
+                const refreshed = await api.refresh();
+                if (started !== generation) return;
+                if (!refreshed) { wanted = false; return; }
             } catch (_) {
-                return schedule();
+                if (started === generation) schedule();
+                return;
             }
         }
         if (!wanted || ws) return;
@@ -57,13 +62,15 @@ function createLive({ site, api, onEvent, onState = () => {}, WebSocket = WebSoc
         refused = false;
         evicted = false;
         sock.on('open', () => {
+            if (ws !== sock) return;
             tries = 0;
             watch(sock);
             setOnline(true);
             onEvent('open', {});
         });
-        sock.on('ping', () => watch(sock));
+        sock.on('ping', () => { if (ws === sock) watch(sock); });
         sock.on('message', (raw, binary) => {
+            if (ws !== sock) return;
             watch(sock);
             if (binary) return;
             let m;
@@ -74,20 +81,21 @@ function createLive({ site, api, onEvent, onState = () => {}, WebSocket = WebSoc
         });
         sock.on('unexpected-response', (req, res) => {
             // 401: the access token is too old (or the sign-in ended); 403: not an active account (yet)
-            refused = res.statusCode === 401 || res.statusCode === 403;
             try { req.destroy(); } catch (_) { /* gone */ }
             try { res.destroy(); } catch (_) { /* gone */ }
-            if (ws === sock) ws = null;
+            if (ws !== sock) return;
+            refused = res.statusCode === 401 || res.statusCode === 403;
+            ws = null;
             setOnline(false);
             schedule();
         });
         sock.on('error', () => { /* 'close' follows */ });
         sock.on('close', (code) => {
             // a late close of a replaced socket must not stop the new one's watchdog or flip the online flag
-            if (ws && ws !== sock) return;
+            if (ws !== sock) return;
             clearTimeout(silent);
             if (code === EVICTED) evicted = true;
-            if (ws === sock) ws = null;
+            ws = null;
             setOnline(false);
             if (code === RESTART) tries = 0;
             schedule();
@@ -97,14 +105,17 @@ function createLive({ site, api, onEvent, onState = () => {}, WebSocket = WebSoc
     function schedule() {
         if (!wanted || timer || ws) return;
         const wait = evicted ? 60_000 : Math.min(30_000, 1000 * 2 ** Math.min(tries++, 5));
+        const started = generation;
         timer = setTimeout(async () => {
             timer = null;
             if (refused) {
                 try {
-                    if (!(await api.refresh())) { wanted = false; return; }
+                    const refreshed = await api.refresh();
+                    if (started !== generation || ws) return;
+                    if (!refreshed) { wanted = false; return; }
                 } catch (_) { /* offline: try again later */ }
             }
-            connect();
+            if (started === generation) connect();
         }, wait);
     }
 
@@ -116,6 +127,9 @@ function createLive({ site, api, onEvent, onState = () => {}, WebSocket = WebSoc
             connect();
         },
         stop() {
+            generation++;
+            refused = false;
+            evicted = false;
             wanted = false;
             clearTimeout(timer);
             clearTimeout(silent);

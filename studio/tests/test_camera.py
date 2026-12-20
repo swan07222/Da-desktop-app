@@ -1,5 +1,6 @@
 """The camera tools (edges_in_blender.py, group camera): taking a camera off its parent keeps its movement and the playhead; match finds a
 known camera again from the lines and dots it would show; the camera numbers read back what was set and leave the others."""
+
 import unittest
 
 from test_fixes_edges import edges
@@ -31,8 +32,8 @@ class Camera(unittest.TestCase):
         c = self.case['match']
         self.assertIs(c['said'], True)
         self.assertLess(c['place'], 1e-3)
-        self.assertLess(c['turn'], .05)
-        self.assertLess(c['lens'], .01)
+        self.assertLess(c['turn'], 0.05)
+        self.assertLess(c['lens'], 0.01)
         self.assertEqual(self.case['match_short']['said'], 'lines_short')
 
     def test_numbers_round_trip(self):
@@ -46,10 +47,10 @@ class Camera(unittest.TestCase):
         # T006: the whole camera path was turned 8.8 degrees; it can go back to the shot file's camera, on one frame or on all
         c = self.case['camera_back']
         self.assertLess(c['here'], 1e-4)
-        self.assertGreater(c['other'], .1)                # 'this frame' leaves the other frames as they were
+        self.assertGreater(c['other'], 0.1)  # 'this frame' leaves the other frames as they were
         self.assertLess(c['every'], 1e-4)
         self.assertEqual(c['told'], ['camera_back_frame', 'camera_back_done'])
-        self.assertEqual(c['left'], 1)                    # the camera read from the file is not left in the scene
+        self.assertEqual(c['left'], 1)  # the camera read from the file is not left in the scene
 
 
 if __name__ == '__main__':

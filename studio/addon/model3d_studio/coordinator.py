@@ -11,7 +11,7 @@ import uuid
 from . import checks, fsutil, jobs, storage
 from .packcheck import Stop
 
-QUEUE_LOCK = 'queue.lock'            # in app/settings: one queue worker at a time (apart from update.lock, which an update needs)
+QUEUE_LOCK = 'queue.lock'  # in app/settings: one queue worker at a time (apart from update.lock, which an update needs)
 
 
 def snapshot(j):
@@ -40,7 +40,9 @@ def drain(bundle, shots, run):
         held = fsutil.lock(bundle.settings / QUEUE_LOCK)
         held.__enter__()
     except OSError as exc:
-        raise Stop('检查队列已经在另一个窗口里运行。', 'The check queue is already running in another window.', str(exc)) from exc
+        raise Stop(
+            '检查队列已经在另一个窗口里运行。', 'The check queue is already running in another window.', str(exc)
+        ) from exc
     try:
         for path in sorted(folder.glob('*.json')):
             j = by_name.get(path.stem)
@@ -98,10 +100,15 @@ def still(bundle, blend, frame, tmp):
             timeout=120,
         )
     except subprocess.TimeoutExpired as exc:
-        raise Stop('生成审阅图片用的时间太长，已经停止。请再试一次。', 'Rendering the review image took too long and was stopped. Try again.',
-                   (exc.stdout or b'').decode('utf-8', 'replace')[-600:]) from None
+        raise Stop(
+            '生成审阅图片用的时间太长，已经停止。请再试一次。',
+            'Rendering the review image took too long and was stopped. Try again.',
+            (exc.stdout or b'').decode('utf-8', 'replace')[-600:],
+        ) from None
     except OSError as exc:
-        raise Stop('Blender 无法启动，没有生成审阅图片。', 'Blender did not start, so no review image was made.', str(exc)) from exc
+        raise Stop(
+            'Blender 无法启动，没有生成审阅图片。', 'Blender did not start, so no review image was made.', str(exc)
+        ) from exc
     if result.returncode or not out.is_file():
         raise Stop(
             '无法生成图片，请检查相机。',
@@ -145,6 +152,11 @@ def sheet(bundle, j):
             text.append('<li>' + ' · '.join(escape(str(item.get(k, '—'))) for k in fields) + '</li>')
         text.append('</ol><h2>画面备注 · Visual notes</h2><ul>')
         for item in state.get('bookmarks', []):
-            text.append('<li>' + escape(str(item['frame']) + ' · ' + item['note']) + (' ✓' if item.get('done') else '') + '</li>')
+            text.append(
+                '<li>'
+                + escape(str(item['frame']) + ' · ' + item['note'])
+                + (' ✓' if item.get('done') else '')
+                + '</li>'
+            )
         fsutil.atomic_write(file, '\n'.join(text) + '</ul>')
         return file

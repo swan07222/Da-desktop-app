@@ -5,7 +5,7 @@
 // loaded later into dist/c/*.js (the call library, pages loaded by import()): the window starts with what its first screen
 // needs. Everything is in the app; nothing is fetched from the network. And the style sheets are laid out the way the website serves its own:
 //   dist/styles.css            css/base.css (every screen; the website's look: colours, fonts)
-//   dist/static/css/<name>.css the other website sheets in css/ (chat, org, account, auth), linked per screen (core/App.tsx)
+//   dist/static/css/<name>.css the other website sheets in css/ (chat, org, account, auth), linked per screen (app/PageHost.tsx)
 //   dist/window.css            the React parts' sheets (app.css, transfers.css) and the app's own layout (css/desk.css), last
 // node scripts/build-renderer.js [--dev]
 
@@ -43,16 +43,15 @@ function listFiles(dir) {
 }
 
 /**
- * Vite's import.meta.glob (the site's page and word files) for esbuild: an object of lazy imports, which esbuild bundles into
- * the one file. import.meta.env.DEV / MODE: production.
+ * Translate the locale globs to lazy imports so each language and page can be split by esbuild.
  */
 const viteGlob = {
     name: 'vite-glob',
     setup(build) {
-        build.onLoad({ filter: /\.[jt]sx?$/ }, (args) => {
-            if (!args.path.startsWith(SRC)) return undefined;
+        // Only the translation loader uses Vite-style globs. Let esbuild read other sources directly.
+        build.onLoad({ filter: /[\\/]i18n\.ts$/ }, (args) => {
+            if (args.path !== path.join(SRC, 'shared', 'i18n', 'i18n.ts')) return undefined;
             let text = fs.readFileSync(args.path, 'utf8');
-            if (!text.includes('import.meta.')) return undefined;
             const dir = path.dirname(args.path);
             text = text.replace(/import\.meta\.glob(?:<[^>]*>)?\(\s*'([^']+)'\s*(?:,\s*(\{[^}]*\}))?\s*\)/g, (_m, glob, opts) => {
                 const only = /import:\s*'default'/.test(opts || '') ? '.then((m) => m.default)' : '';
@@ -69,7 +68,7 @@ const viteGlob = {
                 return `{${files.map((rel) => `${JSON.stringify(rel)}: () => import(${JSON.stringify(rel)})${only}`).join(', ')}}`;
             });
             text = text.replace(/import\.meta\.env\.DEV/g, 'false').replace(/import\.meta\.env\.MODE/g, '"production"');
-            return { contents: text, loader: args.path.endsWith('x') ? 'tsx' : 'ts', resolveDir: dir };
+            return { contents: text, loader: 'ts', resolveDir: dir };
         });
     }
 };

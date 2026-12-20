@@ -678,3 +678,19 @@ test('restart after a repair swap restores the shot and retains both archives', 
     assert.ok(fs.existsSync(original));
     assert.equal(fs.readdirSync(aside).filter(n => n.endsWith('.pending')).length, 0);
 });
+
+test('conversation order preserves ties, pin order and the source objects', () => {
+    const list = [{ id: 'a', last: { createdAt: '2026-02-01' } }, { id: 'b', at: 1 },
+        { id: 'c', updatedAt: '2026-02-01' }, { id: 'd', at: 'unknown' }];
+    const sorted = sortConversations(list, ['d', 'b']);
+    assert.deepEqual(sorted.map(c => c.id), ['d', 'b', 'a', 'c']);
+    assert.deepEqual(list.map(c => c.id), ['a', 'b', 'c', 'd']);
+    assert.ok(list.every(c => !Object.hasOwn(c, 'pinned')));
+});
+
+test('report fields scrub quoted secrets, including short values and error locations', async () => {
+    let sent;
+    const report = createReporter({ on: () => true, signedIn: () => true, post: async data => { sent = data; } });
+    await report.report('https://example.test/private', new Error('{"password":"short value","refreshToken":"abc"}'));
+    assert.doesNotMatch(JSON.stringify(sent), /example\.test|short value|abc/);
+});

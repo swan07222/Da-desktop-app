@@ -76,3 +76,40 @@ test('cancelling stops while waiting', async () => {
     setTimeout(() => ctrl.abort(), 30);
     await assert.rejects(p, (e) => e instanceof Stopped);
 });
+
+test('invalid offsets and stalled successful replies never finish the upload or loop', async () => {
+    for (const received of [-1, 1.5, 11, 0]) {
+        let puts = 0;
+        const result = sendPieces({
+            size: 10, from: 0, chunk: 10, read,
+            put: async () => ({ status: 200, received: ++puts > 5 ? 10 : received })
+        });
+        await assert.rejects(result, PieceError);
+        assert.ok(puts <= 4);
+    }
+    await assert.rejects(sendPieces({ size: 10, from: 11, chunk: 10, read }), PieceError);
+});
+
+test('a 409 can rewind by several chunks while the client catches up', async () => {
+    const offsets = [];
+    const done = await sendPieces({
+        size: data.length, from: 30, chunk: 5, read,
+        put: async (offset, bytes) => {
+            offsets.push(offset);
+            return offsets.length === 1 ? { status: 409, received: 0 } : { status: 200, received: offset + bytes.length };
+        }
+    });
+    assert.equal(done, data.length);
+    assert.deepEqual(offsets, [30, 0, 5, 10, 15, 20, 25, 30, 35]);
+});
+
+test('repeated conflicts cannot send the same two pieces forever', async () => {
+    let puts = 0;
+    await assert.rejects(sendPieces({
+        size: 10, from: 0, chunk: 5, read,
+        put: async offset => {
+            if (++puts > 10) return { status: 200, received: 10 };
+            return offset === 0 ? { status: 200, received: 5 } : { status: 409, received: 0 };
+        }
+    }), e => e instanceof PieceError && e.status === 409);
+});

@@ -3,6 +3,7 @@
 Each fix is a generator for fixes.Preview, like those in fixes.py. Depth is measured on Blender's evaluated meshes the way the client's
 checker measures it: points of every body part (its corners, and more along its edges) inside a closed piece of a thing. Only closed
 pieces count, as for the checker. Whether a fix was enough is still for the checker to say."""
+
 from __future__ import annotations
 
 import math
@@ -15,27 +16,31 @@ import numpy as np
 from . import frames as F, pose_tools as P, scene_tools as S
 from .fixes import Stuck, _runs, move_person
 from .geometry import bottom, box_of, inverse, local_points, transform, world_box
-from .people import CHAINS, curves, rig_of as rig_of, root_of        # rig_of, root_of: also asked for here by other modules
+from .people import CHAINS, curves, rig_of as rig_of, root_of  # rig_of, root_of: also asked for here by other modules
 
-MARGIN = .03            # metres left free after a fix
-TOL = .005              # deeper than this counts as inside
-EASE_STEP = .04         # metres per frame at most while a move comes and goes: far below the checker's jumps (0.3 m)
-FAR = 2.0               # the furthest a thing or a person is moved out
-LEFT_OVER = .02         # metres still inside after a person was moved out: more than this and the fix says it cannot
-BIG = 2.5               # metres: a thing longer than this (a floor, a wall) is never moved with another
-TOUCH = .01             # metres: boxes this close count as joined
-GROUP_MOST = 30         # pieces at most in one group of things
-SETTLE = .3             # metres: a moved thing settles on a surface this close above or below it
-EDGE_POINTS_UP_TO = 400     # meshes with fewer edges get points along their edges too (small, coarse body parts)
-FOLLOW_FLOOR = (.02, .6)    # metres: at the new place a person goes up or down with the floor when it is this much higher or lower
-BLOCK = 2_000_000         # point and triangle pairs worked out at once (memory: about 50 bytes each)
-VOXEL = .001            # metres: the clipping search keeps one point of each cube this size
+MARGIN = 0.03  # metres left free after a fix
+TOL = 0.005  # deeper than this counts as inside
+EASE_STEP = 0.04  # metres per frame at most while a move comes and goes: far below the checker's jumps (0.3 m)
+FAR = 2.0  # the furthest a thing or a person is moved out
+LEFT_OVER = 0.02  # metres still inside after a person was moved out: more than this and the fix says it cannot
+BIG = 2.5  # metres: a thing longer than this (a floor, a wall) is never moved with another
+TOUCH = 0.01  # metres: boxes this close count as joined
+GROUP_MOST = 30  # pieces at most in one group of things
+SETTLE = 0.3  # metres: a moved thing settles on a surface this close above or below it
+EDGE_POINTS_UP_TO = 400  # meshes with fewer edges get points along their edges too (small, coarse body parts)
+FOLLOW_FLOOR = (
+    0.02,
+    0.6,
+)  # metres: at the new place a person goes up or down with the floor when it is this much higher or lower
+BLOCK = 2_000_000  # point and triangle pairs worked out at once (memory: about 50 bytes each)
+VOXEL = 0.001  # metres: the clipping search keeps one point of each cube this size
 WAYS = [Vector((math.cos(a), math.sin(a), 0)) for a in (i * math.tau / 16 for i in range(16))]
-UP_WAYS = [Vector((0, 0, 1))] + [(w * .5 + Vector((0, 0, .87))).normalized() for w in WAYS[::2]]
-_RAY = Vector((.0123, .0217, 1)).normalized()    # never exactly along an edge of a box
+UP_WAYS = [Vector((0, 0, 1))] + [(w * 0.5 + Vector((0, 0, 0.87))).normalized() for w in WAYS[::2]]
+_RAY = Vector((0.0123, 0.0217, 1)).normalized()  # never exactly along an edge of a box
 
 
 # ---------- Who and what ----------
+
 
 def thing_group(o, people=None):
     """The thing and what is joined to it (the legs of a table made of several pieces, a lamp on it): moved together.
@@ -52,8 +57,12 @@ def thing_group(o, people=None):
     def big(x):
         lo, hi = box(x)
         return max(hi - lo) > BIG
-    candidates = [x for x in scene.objects if x.type == 'MESH' and x.name not in people and not x.hide_render and S.movable(x, people)
-                  and not big(x)]
+
+    candidates = [
+        x
+        for x in scene.objects
+        if x.type == 'MESH' and x.name not in people and not x.hide_render and S.movable(x, people) and not big(x)
+    ]
     group, todo = [o], [o]
     while todo and len(group) < GROUP_MOST:
         a = todo.pop()
@@ -70,8 +79,10 @@ def thing_group(o, people=None):
 
 # ---------- Closed pieces and points ----------
 
+
 class Piece:
     """A closed piece of a mesh, in the world: its triangles, its box, and (made when first asked) a BVHTree for the nearest surface"""
+
     __slots__ = ('points', 'polygons', 'triangles', 'lo', 'hi', '_tree')
 
     def __init__(self, points, polygons, triangles):
@@ -89,7 +100,7 @@ class Piece:
         return self.tree.find_nearest(Vector(p))[3]
 
 
-_TOPOLOGY = {}          # the closed islands of a mesh, kept while its points, edges and faces stay the same: only their places change
+_TOPOLOGY = {}  # the closed islands of a mesh, kept while its points, edges and faces stay the same: only their places change
 _TOPOLOGY_KEEP = 64
 
 
@@ -114,9 +125,10 @@ def _islands(mesh, name):
             parent[x] = parent[parent[x]]
             x = parent[x]
         return x
+
     first = {}
     for i in range(npoly):
-        for k in loop_edge[start[i]:start[i] + total[i]].tolist():
+        for k in loop_edge[start[i] : start[i] + total[i]].tolist():
             if k in first:
                 parent[find(i)] = find(first[k])
             else:
@@ -135,10 +147,10 @@ def _islands(mesh, name):
     for n, faces in enumerate(islands.values()):
         island_of[faces] = n
     for n, faces in enumerate(islands.values()):
-        edges = np.concatenate([loop_edge[start[i]:start[i] + total[i]] for i in faces])
+        edges = np.concatenate([loop_edge[start[i] : start[i] + total[i]] for i in faces])
         if np.any(count[edges] != 2):
-            continue                                   # open: no inside, as for the checker
-        polys = [loop_vertex[start[i]:start[i] + total[i]] for i in faces]
+            continue  # open: no inside, as for the checker
+        polys = [loop_vertex[start[i] : start[i] + total[i]] for i in faces]
         used = np.unique(np.concatenate(polys))
         at = np.full(nv, -1, np.int64)
         at[used] = np.arange(len(used))
@@ -182,7 +194,7 @@ def _crossings(points, triangles, way):
     ch, cg, cn = (np.einsum('ij,ij->i', v0, x) for x in (h, g, n))
     # the triangles that can meet a point's line: sorted into a grid across the line, so that each point is only paired with the
     # triangles of its own cell. All pairs are made at once, without a loop over the cells
-    side = np.cross(way, (1, 0, 0) if abs(way[0]) < .9 else (0, 1, 0))
+    side = np.cross(way, (1, 0, 0) if abs(way[0]) < 0.9 else (0, 1, 0))
     side /= np.linalg.norm(side)
     up = np.cross(way, side)
     tri = triangles[ok]
@@ -192,7 +204,10 @@ def _crossings(points, triangles, way):
     lo, hi = tlo.min(axis=0), thi.max(axis=0)
     cells = max(1, min(64, int(math.sqrt(len(tri) / 8))))
     size = np.maximum((hi - lo) / cells, 1e-9)
-    cell_of = lambda q: np.clip(np.floor((q - lo) / size).astype(np.int64), 0, cells - 1)
+
+    def cell_of(q):
+        return np.clip(np.floor((q - lo) / size).astype(np.int64), 0, cells - 1)
+
     a0, a1 = cell_of(tlo - 1e-7), cell_of(thi + 1e-7)
     wide = a1 - a0 + 1
     count = wide[:, 0] * wide[:, 1]
@@ -255,7 +270,7 @@ def _spans(points, piece, way):
     starts = np.r_[0, np.nonzero(np.diff(idx))[0] + 1]
     rank = np.arange(len(idx)) - np.repeat(starts, np.diff(np.r_[starts, len(idx)]))
     count = np.repeat(np.diff(np.r_[starts, len(idx)]), np.diff(np.r_[starts, len(idx)]))
-    pair = (rank % 2 == 0) & (rank + 1 < count)          # a crossing still left over (still odd) pairs with nothing
+    pair = (rank % 2 == 0) & (rank + 1 < count)  # a crossing still left over (still odd) pairs with nothing
     at = np.nonzero(pair)[0]
     return idx[at], t[at], t[at + 1]
 
@@ -350,8 +365,8 @@ def _need(points, pieces, ways, far=FAR):
         for piece in pieces:
             lo, hi = piece.lo + TOL, piece.hi - TOL
             if np.any(lo > hi):
-                continue                                 # thinner than twice TOL: nothing can be deeper than TOL in it
-            near = np.nonzero(_crosses_box(points, step, far + .1, lo, hi))[0]
+                continue  # thinner than twice TOL: nothing can be deeper than TOL in it
+            near = np.nonzero(_crosses_box(points, step, far + 0.1, lo, hi))[0]
             if not len(near):
                 continue
             i, a, b = _spans(points[near], piece, step)
@@ -371,15 +386,16 @@ def _need(points, pieces, ways, far=FAR):
                     if piece.nearest(q[box][k]) > TOL:
                         return True
             return False
+
         s, found = 0.0, None
         while s <= far:
-            s += .05
+            s += 0.05
             if not inside(s):
                 found = s
                 break
         if found is None:
             continue
-        lo, hi = max(0.0, found - .05), found
+        lo, hi = max(0.0, found - 0.05), found
         for _ in range(5):
             mid = (lo + hi) / 2
             if inside(mid):
@@ -392,8 +408,12 @@ def _need(points, pieces, ways, far=FAR):
 
 # ---------- Measuring ----------
 
+
 def _static(objects):
-    return all(not curves(o) and o.parent is None and not o.constraints and not any(m.type == 'ARMATURE' for m in o.modifiers) for o in objects)
+    return all(
+        not curves(o) and o.parent is None and not o.constraints and not any(m.type == 'ARMATURE' for m in o.modifiers)
+        for o in objects
+    )
 
 
 def measure(movers, colliders, frames=None):
@@ -429,9 +449,18 @@ def describe(root, thing, part=None, frame=None):
     worst = max(found, key=lambda f: found[f][0]) if found else frame
     if part is None and found:
         part = found[worst][1].removeprefix(root.name + '_')
-    return {'mover': root.name, 'other': other.name if other else None, 'thing': thing.name, 'colliders': [o.name for o in colliders],
-            'frames': sorted(found), 'worst': worst, 'cm': found[worst][0] * 100 if found else 0.0, 'part': part,
-            'limb': limb_of(part), 'still': _static(colliders)}
+    return {
+        'mover': root.name,
+        'other': other.name if other else None,
+        'thing': thing.name,
+        'colliders': [o.name for o in colliders],
+        'frames': sorted(found),
+        'worst': worst,
+        'cm': found[worst][0] * 100 if found else 0.0,
+        'part': part,
+        'limb': limb_of(part),
+        'still': _static(colliders),
+    }
 
 
 def limb_of(part):
@@ -444,16 +473,17 @@ def limb_of(part):
 
 # ---------- Moving a person along the floor, frame by frame ----------
 
+
 def shift(root, rig, change):
     """Move the whole person by change[frame] (world vectors, metres); frames not named stay as they are"""
-    move_person(root, rig, dict(change), .001)
+    move_person(root, rig, dict(change), 0.001)
 
 
 def _eased(runs, size, ease, first, last, bounds=None):
     """{frame: weight 0..1}: 1 on the runs, coming and going smoothly over ease frames around them"""
     w = {}
     for a, b in runs:
-        lo, hi = (bounds(a) if bounds else (first, last))
+        lo, hi = bounds(a) if bounds else (first, last)
         for f in range(max(lo, a - ease), min(hi, b + ease) + 1):
             if a <= f <= b:
                 x = 1.0
@@ -485,9 +515,11 @@ def _bounds():
 
 # ---------- Clipping: the thing moves ----------
 
+
 def thing_out(thing, people_roots):
     """The smallest move along the floor of a thing that stands still (and what is joined to it), so that no body is inside it on any
     frame, plus a margin. It stays at its height, or settles on the surface under it"""
+
     def work(preview):
         scene = bpy.context.scene
         group = preview.owners
@@ -528,8 +560,14 @@ def thing_out(thing, people_roots):
             o.location += by
         bpy.context.view_layer.update()
         _settle_things(group)
-        return {'frames': list(frames), 'cm': (need[n] + MARGIN) * 100, 'issue': worst[1], 'depth': worst[0] * 100,
-                'label': ', '.join(o.name for o in group)}
+        return {
+            'frames': list(frames),
+            'cm': (need[n] + MARGIN) * 100,
+            'issue': worst[1],
+            'depth': worst[0] * 100,
+            'label': ', '.join(o.name for o in group),
+        }
+
     return work
 
 
@@ -547,9 +585,11 @@ def _settle_things(group):
 
 # ---------- Clipping: the person moves ----------
 
+
 def person_out(root, rig, colliders, frames=None, limb=None):
     """Move the person (or only the hand or foot handle limb) out of the colliders on the frames where they are inside, with the same
     offset over each stretch and smooth easing before and after, so that nothing jumps"""
+
     def work(preview):
         scene = bpy.context.scene
         here = scene.frame_current
@@ -589,14 +629,18 @@ def person_out(root, rig, colliders, frames=None, limb=None):
                 common = [n for n in range(len(ways)) if all(n in t for t in table)]
                 if not common:
                     raise Stuck('too_deep')
-                n = min(common, key=lambda n: max(t[n] for t in table) + (.02 if ways[n].z else 0))   # along the floor when it is as short
+                n = min(
+                    common, key=lambda n: max(t[n] for t in table) + (0.02 if ways[n].z else 0)
+                )  # along the floor when it is as short
                 size = max(t[n] for t in table) + MARGIN
                 moves[a, b] = ways[n] * size
                 yield 2 + round_, 8
             bounds = _bounds()
             change = {}
             for (a, b), by in moves.items():
-                for f, w in _eased([(a, b)], 0, _ease_for(by.length), scene.frame_start, scene.frame_end, bounds).items():
+                for f, w in _eased(
+                    [(a, b)], 0, _ease_for(by.length), scene.frame_start, scene.frame_end, bounds
+                ).items():
                     change[f] = change.get(f, Vector()) + by * w
                 most = max(most, by.length)
             if limb:
@@ -610,8 +654,14 @@ def person_out(root, rig, colliders, frames=None, limb=None):
         yield 8, 8
         if left and max(v[0] for v in left.values()) > LEFT_OVER:
             raise Stuck('too_deep')
-        return {'frames': sorted(changed), 'cm': most * 100, 'issue': worst, 'depth': first[worst][0] * 100,
-                'limb': limb}
+        return {
+            'frames': sorted(changed),
+            'cm': most * 100,
+            'issue': worst,
+            'depth': first[worst][0] * 100,
+            'limb': limb,
+        }
+
     return work
 
 
@@ -634,16 +684,17 @@ def _move_handle(rig, ik, change):
 
 # ---------- Floating things ----------
 
+
 def surface_under(o, skip, depsgraph):
     """The height of the highest surface under a thing's footprint, None when there is nothing"""
     scene = bpy.context.scene
     lo, hi = box_of(o)
     z = bottom(o, depsgraph)
     best = None
-    for u in (.1, .5, .9):
-        for v in (.1, .5, .9):
+    for u in (0.1, 0.5, 0.9):
+        for v in (0.1, 0.5, 0.9):
             p = o.matrix_world @ Vector((lo.x + (hi.x - lo.x) * u, lo.y + (hi.y - lo.y) * v, lo.z))
-            start = Vector((p.x, p.y, z + .002))
+            start = Vector((p.x, p.y, z + 0.002))
             for _ in range(40):
                 hit, q, normal, _, x, _ = scene.ray_cast(depsgraph, start, Vector((0, 0, -1)))
                 if not hit:
@@ -651,12 +702,13 @@ def surface_under(o, skip, depsgraph):
                 if x.name not in skip and x.visible_get() and not x.hide_render:
                     best = q.z if best is None else max(best, q.z)
                     break
-                start = q - Vector((0, 0, .0005))
+                start = q - Vector((0, 0, 0.0005))
     return best
 
 
 def thing_down(thing):
     """Put a thing down on the surface under it, or on the lowest floor when there is nothing under it"""
+
     def work(preview):
         if curves(thing) or thing.parent:
             raise Stuck('thing_moves')
@@ -665,21 +717,27 @@ def thing_down(thing):
         skip = {thing.name} | S.people_names()
         under = surface_under(thing, skip, depsgraph)
         if under is None:
-            others = [bottom(o, depsgraph) for o in scene.objects if o.type == 'MESH' and o.name not in skip and not o.hide_render]
+            others = [
+                bottom(o, depsgraph)
+                for o in scene.objects
+                if o.type == 'MESH' and o.name not in skip and not o.hide_render
+            ]
             under = min(others) if others else None
         yield 1, 1
         if under is None:
             raise Stuck('nothing_under')
         by = bottom(thing, depsgraph) - under
-        if abs(by) < .005:
+        if abs(by) < 0.005:
             raise Stuck('nothing_off')
         thing.location.z -= by
         bpy.context.view_layer.update()
         return {'frames': list(range(scene.frame_start, scene.frame_end + 1)), 'cm': by * 100, 'label': thing.name}
+
     return work
 
 
 # ---------- A person in the wrong place ----------
+
 
 def feet_at(rig):
     """The point on the floor between the feet, on the frame of now"""
@@ -692,11 +750,12 @@ def feet_at(rig):
 def person_to(root, rig, by, start=None):
     """Move the person along the floor by a vector: the whole shot (start None), or from the frame start on, coming smoothly over the
     frames before it. When the new place is higher or lower, the person goes with it"""
+
     def work(preview):
         scene = bpy.context.scene
         here = scene.frame_current
         flat = Vector((by.x, by.y, 0))
-        if flat.length < .005:
+        if flat.length < 0.005:
             raise Stuck('nothing_off')
         last = scene.frame_end
         if start is None:
@@ -715,6 +774,7 @@ def person_to(root, rig, by, start=None):
         scene.frame_set(here)
         yield 2, 2
         return {'frames': sorted(weights), 'cm': flat.length * 100, 'issue': start}
+
     return work
 
 

@@ -1,11 +1,13 @@
 {
   "compilerOptions": {
     "allowJs": true,
-    "checkJs": false,
+    "checkJs": true,
+    "noUnusedLocals": true,
+    "resolveJsonModule": true,
     "noEmit": true,
     "module": "commonjs",
     "target": "es2023",
-    "lib": ["es2023", "dom"],
+    "lib": ["es2023", "dom", "dom.asynciterable"],
     "moduleResolution": "node",
     "strict": false,
     "skipLibCheck": true,

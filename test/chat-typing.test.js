@@ -34,3 +34,33 @@ test('typing is sent as a request when the connection just closed', async () => 
     assert.equal(await h['chat.typing']('c_abc123', false), true);
     assert.deepEqual(posts, [['/chat/api/c/c_abc123/typing', { on: '0' }]]);
 });
+
+test('a file picker that outlives its chat session never sends to the next account', async () => {
+    const session = new AbortController();
+    const h = handlers({
+        api: { sessionSignal: () => session.signal },
+        need: assert.ok,
+        pickFile: async () => { session.abort(); return __filename; },
+        send: () => assert.fail('file belongs to an expired session')
+    });
+    assert.deepEqual(await h['chat.sendFile']('c1', 'cid'), { cancelled: true });
+});
+
+test('screenshot previews expire, are single-use and cannot cross sign-ins', t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const previews = require('../src/main/chat/studioshot').createPreviews();
+    const account = new AbortController();
+    const image = { name: 'photo', png: Buffer.from('png') };
+    const save = () => previews.keep(account.signal, 'c1', image);
+    const old = save(), token = save();
+    assert.equal(previews.take(account.signal, 'c1', old), null);
+    assert.equal(previews.take(new AbortController().signal, 'c1', token), null);
+    assert.deepEqual(previews.take(account.signal, 'c1', token), image);
+    assert.equal(previews.take(account.signal, 'c1', token), null);
+    const stale = save();
+    t.mock.timers.tick(600_001);
+    assert.equal(previews.take(account.signal, 'c1', stale), null);
+    const last = save();
+    account.abort();
+    assert.equal(previews.take(account.signal, 'c1', last), null);
+});

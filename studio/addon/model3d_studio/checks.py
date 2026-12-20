@@ -1,5 +1,6 @@
 """The full check: pack a copy of the work, name the people, run the client's checker with the rebuild test, and put a ZIP in
 finished/ only when it passed. Anything that stopped early or left a check out is "unfinished", never "passed"."""
+
 from __future__ import annotations
 
 import contextlib
@@ -34,7 +35,9 @@ def judge(answer):
 
 def blend_series(bundle, blend):
     """'5.3' of a .blend, read by the packer's own reader"""
-    spec = importlib.util.spec_from_file_location('_model3d_blender_runtime', bundle.skills / 'white-model-reference-pack/scripts/blender_runtime.py')
+    spec = importlib.util.spec_from_file_location(
+        '_model3d_blender_runtime', bundle.skills / 'white-model-reference-pack/scripts/blender_runtime.py'
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     found = module.blend_version(blend)
@@ -44,22 +47,30 @@ def blend_series(bundle, blend):
 def check_series(bundle, blend):
     have, want = blend_series(bundle, blend), '.'.join(bundle.version['blender'].split('.')[:2])
     if have is None:
-        raise Stop('工程文件已损坏。请回到更早的保存，或向分发人员重新要一份。', 'The work file is damaged. Go back to an earlier save, or ask your coordinator for a new copy.')
+        raise Stop(
+            '工程文件已损坏。请回到更早的保存，或向分发人员重新要一份。',
+            'The work file is damaged. Go back to an earlier save, or ask your coordinator for a new copy.',
+        )
     if have != want:
-        raise Stop(f'这个工程是 Blender {have} 做的，本工具用的是 {want}。请向分发人员要 {want} 的起始文件。',
-                   f'This file was made with Blender {have}; this tool uses {want}. Ask your coordinator for a {want} starter file.')
+        raise Stop(
+            f'这个工程是 Blender {have} 做的，本工具用的是 {want}。请向分发人员要 {want} 的起始文件。',
+            f'This file was made with Blender {have}; this tool uses {want}. Ask your coordinator for a {want} starter file.',
+        )
 
 
 def _space(bundle, video, facts):
     # rendered pictures, then the package four times over (payload, ZIP, read back, checker's copy)
-    need = facts['frames'] * facts['width'] * facts['height'] * 2 + video.stat().st_size * 10 + 1024 ** 3
+    need = facts['frames'] * facts['width'] * facts['height'] * 2 + video.stat().st_size * 10 + 1024**3
     if shutil.disk_usage(bundle.temp).free < need:
-        raise Stop(f'磁盘空间不够，这次检查约需 {need / 1024 ** 3:.1f} GB。', f'Not enough free disk space: this check needs about {need / 1024 ** 3:.1f} GB.')
+        raise Stop(
+            f'磁盘空间不够，这次检查约需 {need / 1024**3:.1f} GB。',
+            f'Not enough free disk space: this check needs about {need / 1024**3:.1f} GB.',
+        )
 
 
 def full_check(bundle, job, *, leased=False, expected=None, **options):
     result = None
-    nowfile.tell(checking=True)             # the app may show that a check runs (Studio's window only)
+    nowfile.tell(checking=True)  # the app may show that a check runs (Studio's window only)
     try:
         with contextlib.nullcontext() if leased else storage.writer(job):
             if expected is not None and job.stamp() != expected:
@@ -76,7 +87,14 @@ def _full_check(bundle, job, *, links=None, ask=None, progress=None, cancelled=N
     ask(characters) -> {character: person in the video}; the answers are kept with the job. finished: another folder for the ZIP."""
     began = datetime.datetime.now()
     bundle.temp.mkdir(parents=True, exist_ok=True)
-    result = {'package': job.package, 'started': began.isoformat(timespec='seconds'), 'outcome': UNFINISHED, 'score': None, 'findings': [], 'left_out': []}
+    result = {
+        'package': job.package,
+        'started': began.isoformat(timespec='seconds'),
+        'outcome': UNFINISHED,
+        'score': None,
+        'findings': [],
+        'left_out': [],
+    }
     temp = lock = None
     stamp = None
 
@@ -84,8 +102,10 @@ def _full_check(bundle, job, *, links=None, ask=None, progress=None, cancelled=N
         if cancelled and cancelled():
             raise Cancelled()
         if job.stamp() != stamp:
-            raise Stop('检查期间工程、原片或人物名称有改动，请重新检查。',
-                       'The scene, video or names changed during the check. Check again.')
+            raise Stop(
+                '检查期间工程、原片或人物名称有改动，请重新检查。',
+                'The scene, video or names changed during the check. Check again.',
+            )
 
     def ask_and_keep(characters):
         given = ask(characters) if ask else None
@@ -97,7 +117,9 @@ def _full_check(bundle, job, *, links=None, ask=None, progress=None, cancelled=N
 
     try:
         blend = job.open_copy()
-        versions.label_newest(job, 'check')          # the save the tool made just before this check says so in the list of earlier saves
+        versions.label_newest(
+            job, 'check'
+        )  # the save the tool made just before this check says so in the list of earlier saves
         if links is not None and links != job.state.get('links'):
             job.save_state(links=links)
         stamp = job.stamp()
@@ -107,8 +129,16 @@ def _full_check(bundle, job, *, links=None, ask=None, progress=None, cancelled=N
         temp = new_folder(bundle.temp)
         lock = (temp / 'running').open('w')
         job.save_state(running=temp.name)
-        tools = Tools(skills=bundle.skills, python=str(bundle.python), blender=str(bundle.blender), ffmpeg=str(bundle.ffmpeg), ffprobe=str(bundle.ffprobe),
-                      env=bundle.env(temp), progress=progress, cancelled=cancelled)
+        tools = Tools(
+            skills=bundle.skills,
+            python=str(bundle.python),
+            blender=str(bundle.blender),
+            ffmpeg=str(bundle.ffmpeg),
+            ffprobe=str(bundle.ffprobe),
+            env=bundle.env(temp),
+            progress=progress,
+            cancelled=cancelled,
+        )
         tools.tell('copy')
         job.verify_video()
         copy = temp / 'in' / f'{job.package}.blend'
@@ -119,10 +149,24 @@ def _full_check(bundle, job, *, links=None, ask=None, progress=None, cancelled=N
         facts = setup_scene.probe_video(tools, job.video, temp / 'video.log')
         _space(bundle, job.video, facts)
         setup_scene.exact_speed(tools, copy, facts['rate'], temp / 'speed.log')
-        package, answer = pack_and_check(tools, copy, job.package, temp, options={'source': job.video}, frames=facts['frames'],
-                                         links=stamp['links'], ask=ask_and_keep)
-        result.update(machine_status=answer.item.get('machine_status'), score=answer.item.get('score'), characters=answer.characters,
-                      findings=answer.findings, rebuild=answer.rebuild, names_needed=answer.needs_names)
+        package, answer = pack_and_check(
+            tools,
+            copy,
+            job.package,
+            temp,
+            options={'source': job.video},
+            frames=facts['frames'],
+            links=stamp['links'],
+            ask=ask_and_keep,
+        )
+        result.update(
+            machine_status=answer.item.get('machine_status'),
+            score=answer.item.get('score'),
+            characters=answer.characters,
+            findings=answer.findings,
+            rebuild=answer.rebuild,
+            names_needed=answer.needs_names,
+        )
         result['outcome'], result['left_out'] = judge(answer)
         keep = job.work_dir / 'checks' / temp.name
         keep.mkdir(parents=True)
@@ -145,15 +189,25 @@ def _full_check(bundle, job, *, links=None, ask=None, progress=None, cancelled=N
             unchanged()
             storage.publish(job, staged, target, dict(record, check=temp.name, stamp=stamp))
             from . import upload
-            upload.remember(target, digest)          # read here, in the check's thread: Blender need not read the ZIP again
+
+            upload.remember(target, digest)  # read here, in the check's thread: Blender need not read the ZIP again
     except Cancelled:
         result['outcome'] = CANCELLED
     except Stop as stop:
         result.update(outcome=UNFINISHED, zh=stop.zh, en=stop.en, details=stop.details)
     except OSError as exc:
         full = getattr(exc, 'winerror', None) in (39, 112) or exc.errno == 28
-        zh, en = ('磁盘满了，检查没有完成。请空出空间后再检查一次。', 'The disk is full, so the check did not finish. Free some space and check again.') if full else \
-            ('文件读写出错，检查没有完成。请再检查一次。', 'A file could not be read or written, so the check did not finish. Check again.')
+        zh, en = (
+            (
+                '磁盘满了，检查没有完成。请空出空间后再检查一次。',
+                'The disk is full, so the check did not finish. Free some space and check again.',
+            )
+            if full
+            else (
+                '文件读写出错，检查没有完成。请再检查一次。',
+                'A file could not be read or written, so the check did not finish. Check again.',
+            )
+        )
         result.update(outcome=UNFINISHED, zh=zh, en=en, details=f'{type(exc).__name__}: {exc}')
     finally:
         if lock:
@@ -184,11 +238,18 @@ def _keep(job, temp, result, stamp):
                 shutil.copyfile(log, target)
         if not (job.work_dir / 'publishing.json').exists():
             write_json(keep / 'result.json', result)
-    with contextlib.suppress(OSError, Stop), jobs.STATE_LOCK:          # Stop: a damaged state.json is not written over
+    with contextlib.suppress(OSError, Stop), jobs.STATE_LOCK:  # Stop: a damaged state.json is not written over
         state = {k: v for k, v in job.state.items() if k != 'running'}
         if result['outcome'] not in (CANCELLED, PASSED) and not (job.work_dir / 'publishing.json').exists():
-            state['last'] = {'check': temp.name, 'outcome': result['outcome'], 'score': result['score'], 'stamp': stamp,
-                             'zip': result.get('zip'), 'zip_sha256': result.get('zip_sha256'), 'zip_bytes': result.get('zip_bytes')}
+            state['last'] = {
+                'check': temp.name,
+                'outcome': result['outcome'],
+                'score': result['score'],
+                'stamp': stamp,
+                'zip': result.get('zip'),
+                'zip_sha256': result.get('zip_sha256'),
+                'zip_bytes': result.get('zip_bytes'),
+            }
         job.write_state(state)
 
 
@@ -199,7 +260,11 @@ def history(job, limit=8):
     for file in (job.work_dir / 'checks').glob('*/result.json'):
         result = read_json(file, {})
         score = result.get('score')
-        if result.get('outcome') in (PASSED, PROBLEMS) and isinstance(score, (int, float)) and not isinstance(score, bool):
+        if (
+            result.get('outcome') in (PASSED, PROBLEMS)
+            and isinstance(score, (int, float))
+            and not isinstance(score, bool)
+        ):
             found.append((str(result.get('started', '')), float(score)))
     return [score for _, score in sorted(found)][-limit:]
 

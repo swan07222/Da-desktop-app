@@ -20,8 +20,10 @@ class Review(unittest.TestCase):
             self.assertIsNone(tools.note_range(note, 1, 20))
 
     def test_batch_uses_unique_identified_actors(self):
-        m = Row(people=[Row(object='a'), Row(object='b')],
-                cards=[Row(fix='feet_on_floor', who=n) for n in ['a', 'b', 'a', 'c']])
+        m = Row(
+            people=[Row(object='a'), Row(object='b')],
+            cards=[Row(fix='feet_on_floor', who=n) for n in ['a', 'b', 'a', 'c']],
+        )
         self.assertEqual(tools.floor_actors(m), ['a', 'b'])
 
     def test_motion_ranges_break_at_cuts_and_drop_isolated_drift(self):

@@ -4,7 +4,7 @@ import { calls, lobbyNext, useCalls, type Lang } from './callStore';
 import { askAlerts, copyLink, errorKey } from './CallLayer';
 import { DevicePicker, MeetingScreen, SpeakerCheck } from './MeetingScreen';
 import { clock, downloadText, notesFileName, notesText, readLine, type MeetingNotes } from './meetingNotes';
-import { usePeopleList } from '../chat/dialogs';
+import { usePeopleList } from '../chat/people';
 import { loadFailed } from '../chat/store';
 import { ApiError, getJson, post, postJson } from '../../shared/lib/api';
 import { fmtTime } from '../../shared/lib/format';

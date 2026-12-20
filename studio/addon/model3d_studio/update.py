@@ -9,6 +9,7 @@ Key rotation: studio/docs/update-key-rotation.md.
     update.sig    the Ed25519 signature of update.json's bytes, in hex
     app/...       the files
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -35,13 +36,13 @@ NAME_RE = re.compile(r'studio-update-(\d+)\.(\d+)\.(\d+)\.zip', re.I)
 # New parts go inside one of these folders (the model library is in addon/library).
 FOLDERS = ('addon', 'skills', 'scripts', 'sample', 'guide')
 FILES = ('studio.py', 'version.json', 'SOURCES.txt')
-MAX_FILES, MAX_BYTES = 20000, 2 * 1024 ** 3
+MAX_FILES, MAX_BYTES = 20000, 2 * 1024**3
 PREVIOUS, STAGING, UNDO = 'previous', '.update-new', '.update-old'
 
 
 numbers = fsutil.version_key
 VERSION_RE = re.compile(r'\d{1,4}\.\d{1,4}\.\d{1,4}')
-MOST_VERSION_JSON = 4 * 1024 ** 2
+MOST_VERSION_JSON = 4 * 1024**2
 
 
 def signer(listed, signed):
@@ -73,7 +74,9 @@ def read(bundle, file):
     try:
         archive = zipfile.ZipFile(file)
     except (OSError, zipfile.BadZipFile) as exc:
-        raise Stop('更新文件打不开，请重新复制一份。', 'The update file cannot be opened. Copy it again.', str(exc)) from exc
+        raise Stop(
+            '更新文件打不开，请重新复制一份。', 'The update file cannot be opened. Copy it again.', str(exc)
+        ) from exc
     with archive:
         infos = archive.infolist()
         if len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_BYTES:
@@ -82,10 +85,18 @@ def read(bundle, file):
             listed = archive.read('update.json')
             signed = bytes.fromhex(archive.read('update.sig').decode('ascii').strip())
         except (KeyError, ValueError, UnicodeDecodeError) as exc:
-            raise Stop('更新文件不完整，请重新复制一份。', 'The update file is not complete. Copy it again.', str(exc)) from exc
+            raise Stop(
+                '更新文件不完整，请重新复制一份。', 'The update file is not complete. Copy it again.', str(exc)
+            ) from exc
         if signer(listed, signed) is None:
-            raise Stop('更新文件的签名不对，不是正式的更新，不能使用。', 'The update file is not signed by Ybtianke, so it cannot be used.')
-        incomplete = lambda why: Stop('更新文件不完整，请重新复制一份。', 'The update file is not complete. Copy it again.', why)
+            raise Stop(
+                '更新文件的签名不对，不是正式的更新，不能使用。',
+                'The update file is not signed by Ybtianke, so it cannot be used.',
+            )
+
+        def incomplete(why):
+            return Stop('更新文件不完整，请重新复制一份。', 'The update file is not complete. Copy it again.', why)
+
         try:
             facts = json.loads(listed.decode('utf-8'))
         except (ValueError, UnicodeDecodeError) as exc:
@@ -94,31 +105,54 @@ def read(bundle, file):
         if not isinstance(facts, dict):
             raise incomplete('update.json')
         files = facts.get('files')
-        if facts.get('schema') != 1 or not isinstance(files, dict) or not files or not all(isinstance(k, str) and isinstance(v, str) and re.fullmatch(r'[0-9a-f]{64}', v) for k, v in files.items()):
+        if (
+            facts.get('schema') != 1
+            or not isinstance(files, dict)
+            or not files
+            or not all(
+                isinstance(k, str) and isinstance(v, str) and re.fullmatch(r'[0-9a-f]{64}', v) for k, v in files.items()
+            )
+        ):
             raise incomplete('update.json')
         if not isinstance(facts.get('version'), str) or not VERSION_RE.fullmatch(facts['version']):
             raise incomplete('update.json: version')
         for rel in files:
             if safe_parts(rel) is None or not allowed(rel):
-                raise Stop('更新文件想改动不该改动的文件，不能使用。', 'The update file would change files it must not change, so it cannot be used.', rel)
+                raise Stop(
+                    '更新文件想改动不该改动的文件，不能使用。',
+                    'The update file would change files it must not change, so it cannot be used.',
+                    rel,
+                )
         # every part an update replaces must be in it: a part left out would be deleted with the version before
-        missing = [name for name in FOLDERS if not any(rel.startswith(name + '/') for rel in files)] + [name for name in FILES if name not in files]
+        missing = [name for name in FOLDERS if not any(rel.startswith(name + '/') for rel in files)] + [
+            name for name in FILES if name not in files
+        ]
         if missing:
             raise incomplete(', '.join(missing))
         here = bundle.version
         if str(facts.get('blender')) != str(here.get('blender')) or str(facts.get('ffmpeg')) != str(here.get('ffmpeg')):
-            raise Stop(f"这个更新要配 Blender {facts.get('blender')}，这个工具是 Blender {here.get('blender')}。请下载完整的新工具。",
-                       f"This update needs Blender {facts.get('blender')}; this tool has Blender {here.get('blender')}. Download the whole new tool.")
+            raise Stop(
+                f"这个更新要配 Blender {facts.get('blender')}，这个工具是 Blender {here.get('blender')}。请下载完整的新工具。",
+                f"This update needs Blender {facts.get('blender')}; this tool has Blender {here.get('blender')}. Download the whole new tool.",
+            )
         entries, folded = {}, set()
         for info in infos:
             if info.is_dir() or info.filename in ('update.json', 'update.sig'):
                 continue
             parts = safe_parts(info.filename)
             if parts is None or parts[0] != 'app' or stat.S_ISLNK(info.external_attr >> 16):
-                raise Stop('更新文件里有不安全的文件名，不能使用。', 'The update file holds an unsafe file name, so it cannot be used.', info.filename)
+                raise Stop(
+                    '更新文件里有不安全的文件名，不能使用。',
+                    'The update file holds an unsafe file name, so it cannot be used.',
+                    info.filename,
+                )
             rel = '/'.join(parts[1:])
             if rel not in files or rel.casefold() in folded:
-                raise Stop('更新文件里有签名之外的文件，不能使用。', 'The update file holds a file that is not signed, so it cannot be used.', info.filename)
+                raise Stop(
+                    '更新文件里有签名之外的文件，不能使用。',
+                    'The update file holds a file that is not signed, so it cannot be used.',
+                    info.filename,
+                )
             entries[rel] = info
             folded.add(rel.casefold())
         if set(entries) != set(files):
@@ -134,7 +168,9 @@ def read(bundle, file):
             raise incomplete(f'version.json: {exc}') from exc
         if hashlib.sha256(data).hexdigest() != files['version.json']:
             raise Stop('更新文件已损坏，请重新复制一份。', 'The update file is damaged. Copy it again.', 'version.json')
-        if not isinstance(shipped, dict) or [str(shipped.get(k)) for k in ('tool', 'blender', 'ffmpeg')] != [str(facts.get(k)) for k in ('version', 'blender', 'ffmpeg')]:
+        if not isinstance(shipped, dict) or [str(shipped.get(k)) for k in ('tool', 'blender', 'ffmpeg')] != [
+            str(facts.get(k)) for k in ('version', 'blender', 'ffmpeg')
+        ]:
             raise incomplete('version.json does not match update.json')
         return facts['version'], files
 
@@ -177,13 +213,24 @@ def look(bundle, declined_too=False):
             found.append(Found(file, '.'.join(map(str, numbers(file.name))), stop))
             continue
         try:
-            was_declined = not declined_too and refused.get('version') == version and _identity(file) in refused['files']
+            was_declined = (
+                not declined_too and refused.get('version') == version and _identity(file) in refused['files']
+            )
         except OSError:
             was_declined = False
         if was_declined:
-            found.append(Found(file, version, Stop(f'你已经从 {version} 回到了上一个版本，所以不再提供这个更新。要再装它，请先删掉工具文件夹里的这个更新文件，再重新复制进来。',
-                                                   f'You went back from {version}, so this update is not offered again. To install it after all, delete this update file from the tool folder, then copy it in again.'),
-                               files, declined=True))
+            found.append(
+                Found(
+                    file,
+                    version,
+                    Stop(
+                        f'你已经从 {version} 回到了上一个版本，所以不再提供这个更新。要再装它，请先删掉工具文件夹里的这个更新文件，再重新复制进来。',
+                        f'You went back from {version}, so this update is not offered again. To install it after all, delete this update file from the tool folder, then copy it in again.',
+                    ),
+                    files,
+                    declined=True,
+                )
+            )
             continue
         found.append(Found(file, version, None, files))
     return found
@@ -215,10 +262,12 @@ def _replace(app, new):
             source.rename(target)
 
     if spare.exists() and not (app / recovery.JOURNAL).exists():
-        recovery._drop_spare(app)               # left by a committed swap whose clean-up Windows refused at that moment
+        recovery._drop_spare(app)  # left by a committed swap whose clean-up Windows refused at that moment
     if undo.exists() or spare.exists():
-        raise Stop('检测到中断的更新，请保留备份并联系分发人员。',
-                   'An interrupted update needs recovery. Keep the backups and contact the coordinator.')
+        raise Stop(
+            '检测到中断的更新，请保留备份并联系分发人员。',
+            'An interrupted update needs recovery. Keep the backups and contact the coordinator.',
+        )
     try:
         recovery.record(app, [])
         undo.mkdir()
@@ -233,10 +282,16 @@ def _replace(app, new):
         try:
             recovery.recover(app)
         except OSError as rollback:
-            raise Stop('更新恢复中断，请保留所有文件并联系分发人员。',
-                       'Recovery was interrupted. Keep all files and contact your coordinator.', str(rollback)) from exc
-        raise Stop('更新没有完成，工具保持原来的版本。请关掉工具后再试。',
-                   'The update did not finish. Both versions were preserved. Close Studio and try again.', str(exc)) from exc
+            raise Stop(
+                '更新恢复中断，请保留所有文件并联系分发人员。',
+                'Recovery was interrupted. Keep all files and contact your coordinator.',
+                str(rollback),
+            ) from exc
+        raise Stop(
+            '更新没有完成，工具保持原来的版本。请关掉工具后再试。',
+            'The update did not finish. Both versions were preserved. Close Studio and try again.',
+            str(exc),
+        ) from exc
     # committed: the new version is in place. Cleaning up is best effort, and a failure here never reports the update as failed
     # (recover() at the next start, or before the next swap, finishes it)
     with contextlib.suppress(OSError, ValueError):
@@ -253,7 +308,10 @@ def locked(func):
                 recovery.recover(bundle.app)
                 return func(bundle, *args, **kwargs)
         except (OSError, ValueError) as exc:
-            raise Stop('请关闭其他窗口后重试。保留备份。', 'Close other windows and retry. Preserve backups.', str(exc)) from exc
+            raise Stop(
+                '请关闭其他窗口后重试。保留备份。', 'Close other windows and retry. Preserve backups.', str(exc)
+            ) from exc
+
     return invoke
 
 
@@ -281,12 +339,18 @@ def install(bundle, found):
                     raise Stop('更新文件已损坏，请重新复制一份。', 'The update file is damaged. Copy it again.', rel)
     except OSError as exc:
         shutil.rmtree(staging, ignore_errors=True)
-        raise Stop('更新没有装上：磁盘满了或文件夹不能写。', 'The update was not installed: the disk is full or the folder cannot be written.', str(exc)) from exc
+        raise Stop(
+            '更新没有装上：磁盘满了或文件夹不能写。',
+            'The update was not installed: the disk is full or the folder cannot be written.',
+            str(exc),
+        ) from exc
     except Stop:
         shutil.rmtree(staging, ignore_errors=True)
         raise
     _replace(app, staging)
-    with contextlib.suppress(OSError):          # only a record: the update is in place (it also forgets an update gone back from)
+    with contextlib.suppress(
+        OSError
+    ):  # only a record: the update is in place (it also forgets an update gone back from)
         write_json(bundle.settings / 'update.json', {'installed': version, 'from': previous(bundle)})
     return version
 

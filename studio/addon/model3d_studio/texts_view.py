@@ -31,11 +31,20 @@ TEXTS = {
     'tip_loop': ('反复播放有问题的这几帧（P 键）', 'Play the problem frames again and again (P key)'),
     'tip_slow': ('反复慢放有问题的这几帧（L 键）', 'Play the problem frames again and again, slowly (L key)'),
     'tip_loop_stop': ('停止反复播放（Esc 键）', 'Stop playing again and again (Esc key)'),
-    'tip_light': ('轻量模式：画面更流畅，细节更少（Shift+L 键）', 'Light mode: a smoother picture with less detail (Shift+L key)'),
+    'tip_light': (
+        '轻量模式：画面更流畅，细节更少（Shift+L 键）',
+        'Light mode: a smoother picture with less detail (Shift+L key)',
+    ),
     'tip_keys': ('显示或收起快捷键卡片（H 键）', 'Show or put away the keys card (H key)'),
     # a slow PC
-    'heavy_scene': ('场景很大（{n} 个面），画面可能会卡。按 Shift+L 打开轻量模式。', 'Big scene ({n} faces): the view may be slow. Shift+L turns on Light mode.'),
-    'light_on': ('轻量模式已打开：更流畅，细节更少（Shift+L 关闭）', 'Light mode is on: smoother, less detail (Shift+L turns it off)'),
+    'heavy_scene': (
+        '场景很大（{n} 个面），画面可能会卡。按 Shift+L 打开轻量模式。',
+        'Big scene ({n} faces): the view may be slow. Shift+L turns on Light mode.',
+    ),
+    'light_on': (
+        '轻量模式已打开：更流畅，细节更少（Shift+L 关闭）',
+        'Light mode is on: smoother, less detail (Shift+L turns it off)',
+    ),
     # timeline
     'sec_label': ('{n} 秒', '{n} s'),
     # guides for problems about the edge of the picture

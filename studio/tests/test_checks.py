@@ -1,7 +1,6 @@
 from fractions import Fraction
 from pathlib import Path
 from built_tool import TOOL as BUILT_TOOL
-import os
 import shutil
 import sys
 import tempfile
@@ -13,19 +12,33 @@ from unittest import mock
 from model3d_studio import checks, jobs, packcheck, selftest, setup_scene
 from model3d_studio.bundle import Bundle
 
-TOOL = BUILT_TOOL     # the built programs and skills, whether the add-on comes from source or the build
+TOOL = BUILT_TOOL  # the built programs and skills, whether the add-on comes from source or the build
 
 
 def answer(machine='passed', findings=(), incomplete=(), compared=True):
-    return packcheck.Answer({'machine_status': machine, 'incomplete_reasons': list(incomplete)},
-                            {'findings': [{'level': lv, 'id': i, 'msg': ''} for lv, i in findings], 'layers': {'manifest': {'rebuild': {'compared': compared}}}}, Path('.'))
+    return packcheck.Answer(
+        {'machine_status': machine, 'incomplete_reasons': list(incomplete)},
+        {
+            'findings': [{'level': lv, 'id': i, 'msg': ''} for lv, i in findings],
+            'layers': {'manifest': {'rebuild': {'compared': compared}}},
+        },
+        Path('.'),
+    )
 
 
 class Judge(unittest.TestCase):
     def test_outcomes(self):
-        for want, kw in (('passed', {}), ('passed', {'findings': [('warn', 'alignment_unverified')]}), ('problems', {'machine': 'failed', 'findings': [('fail', 'contact')]}),
-                         ('unfinished', {'findings': [('warn', 'decode_failed')]}), ('unfinished', {'findings': [('warn', 'bones_unprobed')]}), ('unfinished', {'compared': False}),
-                         ('unfinished', {'incomplete': ['repair']}), ('unfinished', {'machine': 'incomplete'}), ('unfinished', {'machine': None})):
+        for want, kw in (
+            ('passed', {}),
+            ('passed', {'findings': [('warn', 'alignment_unverified')]}),
+            ('problems', {'machine': 'failed', 'findings': [('fail', 'contact')]}),
+            ('unfinished', {'findings': [('warn', 'decode_failed')]}),
+            ('unfinished', {'findings': [('warn', 'bones_unprobed')]}),
+            ('unfinished', {'compared': False}),
+            ('unfinished', {'incomplete': ['repair']}),
+            ('unfinished', {'machine': 'incomplete'}),
+            ('unfinished', {'machine': None}),
+        ):
             self.assertEqual(checks.judge(answer(**kw))[0], want, kw)
 
     def test_only_a_passed_package_is_delivered(self):
@@ -33,7 +46,9 @@ class Judge(unittest.TestCase):
             packcheck.deliver(Path('x.zip'), answer('failed'), Path('y.zip'))
 
     def test_every_left_out_id_is_one_the_checker_has(self):
-        source = ''.join(p.read_text('utf-8') for p in (TOOL / 'app/skills/white-model-script-qc/scripts/vendor/qc').glob('*.py'))
+        source = ''.join(
+            p.read_text('utf-8') for p in (TOOL / 'app/skills/white-model-script-qc/scripts/vendor/qc').glob('*.py')
+        )
         for i in checks.LEFT_OUT:
             self.assertIn(f'"{i}"', source)
 
@@ -41,7 +56,18 @@ class Judge(unittest.TestCase):
 class Speed(unittest.TestCase):
     def test_exact(self):
         import struct
-        for n, d in ((24000, 1001), (30000, 1001), (60000, 1001), (120000, 1001), (24, 1), (25, 1), (30, 1), (15, 1), (25, 2)):
+
+        for n, d in (
+            (24000, 1001),
+            (30000, 1001),
+            (60000, 1001),
+            (120000, 1001),
+            (24, 1),
+            (25, 1),
+            (30, 1),
+            (15, 1),
+            (25, 2),
+        ):
             fps, base = setup_scene.blender_speed(Fraction(n, d))
             stored = struct.unpack('f', struct.pack('f', base))[0]
             self.assertLessEqual(fps, 32767)
@@ -67,11 +93,12 @@ class Processes(unittest.TestCase):
         self.assertLess(time.monotonic() - began, 10)
         size = beat.stat().st_size
         self.assertGreater(size, 0)
-        time.sleep(.5)
+        time.sleep(0.5)
         self.assertEqual(beat.stat().st_size, size, 'the grandchild still runs')
 
     def test_rewrite_leaves_nothing_half_made(self):
         import zipfile
+
         source, target = self.dir / 'a.zip', self.dir / 'out/b.zip'
         with zipfile.ZipFile(source, 'w') as z:
             z.writestr('a/meta/meta.json', '{}')
@@ -106,7 +133,7 @@ class SelfTest(unittest.TestCase):
         b.root = Path('D:/' + 'x' * 120)
         self.assertFalse(selftest.run(b, {'path'})[0]['ok'])
         b.root = root
-        with mock.patch('shutil.disk_usage', return_value=mock.Mock(free=10 ** 9)):
+        with mock.patch('shutil.disk_usage', return_value=mock.Mock(free=10**9)):
             self.assertFalse(selftest.run(b, {'space'})[0]['ok'])
         with mock.patch.object(Path, 'write_bytes', side_effect=PermissionError('read-only')):
             self.assertFalse(selftest.run(b, {'write'})[0]['ok'])
@@ -141,11 +168,19 @@ class History(unittest.TestCase):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, True)
         job = jobs.Job(root / 'p1_t001-1')
-        for name, started, outcome, score in (('a', '2026-12-01T10:00:00', 'problems', 2.0), ('b', '2026-12-01T11:00:00', 'problems', 4.0),
-                                              ('c', '2026-12-01T12:00:00', 'cancelled', None), ('d', '2026-12-01T13:00:00', 'unfinished', 3.0),
-                                              ('e', '2026-12-02T09:00:00', 'passed', 4.5)):
-            jobs.write_json(job.work_dir / 'checks' / name / 'result.json', {'started': started, 'outcome': outcome, 'score': score})
+        for name, started, outcome, score in (
+            ('a', '2026-12-01T10:00:00', 'problems', 2.0),
+            ('b', '2026-12-01T11:00:00', 'problems', 4.0),
+            ('c', '2026-12-01T12:00:00', 'cancelled', None),
+            ('d', '2026-12-01T13:00:00', 'unfinished', 3.0),
+            ('e', '2026-12-02T09:00:00', 'passed', 4.5),
+        ):
+            jobs.write_json(
+                job.work_dir / 'checks' / name / 'result.json', {'started': started, 'outcome': outcome, 'score': score}
+            )
         (job.work_dir / 'checks' / 'f').mkdir()
-        self.assertEqual(checks.history(job), [2.0, 4.0, 4.5], 'cancelled, unfinished and unreadable checks have no score')
+        self.assertEqual(
+            checks.history(job), [2.0, 4.0, 4.5], 'cancelled, unfinished and unreadable checks have no score'
+        )
         self.assertEqual(checks.history(job, limit=2), [4.0, 4.5])
         self.assertEqual(checks.history(jobs.Job(root / 'another')), [])

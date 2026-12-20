@@ -32,7 +32,7 @@ const sameBody = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  * post(body): the API call (rejects with { status }); siteOf(package) → site.json or null; signedIn() → boolean;
  * onSent(body): what the site has now (the window shows it); clock / setTimer / clearTimer for tests
  */
-function createNowShare({ post, siteOf, signedIn, onSent = () => {}, clock = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, every = EVERY_MS }) {
+function createNowShare({ post, siteOf, signedIn, onSent = (_status) => {}, clock = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, every = EVERY_MS }) {
     let now = null;
     let open = false;
     let sent = null;

@@ -1,4 +1,5 @@
 """Verify the shipped catalog against the actual Blender data blocks."""
+
 import json
 from pathlib import Path
 
@@ -13,7 +14,11 @@ for file in {item['file'] for item in catalog.values()}:
             raise ValueError('Catalog and Blender meshes disagree')
         dst.meshes = [x['mesh'] for x in items]
     for item, mesh in zip(items, dst.meshes):
-        if not mesh or not mesh.polygons or (item['mesh'] != 'window' and abs(min(v.co.z for v in mesh.vertices)) > .001):
+        if (
+            not mesh
+            or not mesh.polygons
+            or (item['mesh'] != 'window' and abs(min(v.co.z for v in mesh.vertices)) > 0.001)
+        ):
             raise ValueError(item['mesh'])
         image = bpy.data.images.load(str(folder / item['thumb']))
         if min(image.size) <= 0:

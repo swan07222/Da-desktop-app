@@ -2,24 +2,35 @@
 
 The characters in a starter file each have their own colour, and the same colour is on the person in the video, so the colour is
 enough to tell the checker who is who. The tasker can still type something else. Nothing here needs Blender except `dominant`."""
+
 import colorsys
 
 # (hue range in degrees, name); checked after the grey and brown rules
-HUES = ((15, 'red'), (40, 'orange'), (70, 'yellow'), (165, 'green'), (200, 'cyan'), (255, 'blue'), (290, 'purple'), (345, 'pink'), (360, 'red'))
+HUES = (
+    (15, 'red'),
+    (40, 'orange'),
+    (70, 'yellow'),
+    (165, 'green'),
+    (200, 'cyan'),
+    (255, 'blue'),
+    (290, 'purple'),
+    (345, 'pink'),
+    (360, 'red'),
+)
 
 
 def name_of(rgb):
     """English colour word for a linear-or-display RGB triple in 0..1"""
     r, g, b = (min(1.0, max(0.0, float(x))) for x in rgb[:3])
     h, s, v = colorsys.rgb_to_hsv(r, g, b)
-    if v < .16:
+    if v < 0.16:
         return 'black'
-    if s < .14:
-        return 'white' if v > .82 else 'grey'
+    if s < 0.14:
+        return 'white' if v > 0.82 else 'grey'
     hue = h * 360
-    if 15 <= hue < 50 and v < .6:
+    if 15 <= hue < 50 and v < 0.6:
         return 'brown'
-    if (hue < 15 or hue >= 345) and s < .45 and v > .7:
+    if (hue < 15 or hue >= 345) and s < 0.45 and v > 0.7:
         return 'pink'
     return next(n for top, n in HUES if hue < top)
 
@@ -75,4 +86,6 @@ def _base(material):
 
 
 def to_display(linear):
-    return tuple(x * 12.92 if x <= .0031308 else 1.055 * x ** (1 / 2.4) - .055 for x in (max(0.0, float(v)) for v in linear))
+    return tuple(
+        x * 12.92 if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055 for x in (max(0.0, float(v)) for v in linear)
+    )

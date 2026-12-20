@@ -99,7 +99,9 @@ def parity(rows):
         failures += int(server[0] == 'problems')
         if result('local') != server:
             differences.append(name)
-    return dict(n=len(compared), failures=failures, enough=len(compared) >= 10 and failures >= 5, investigate=differences)
+    return dict(
+        n=len(compared), failures=failures, enough=len(compared) >= 10 and failures >= 5, investigate=differences
+    )
 
 
 def effort(rows):

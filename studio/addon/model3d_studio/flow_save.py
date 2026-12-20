@@ -1,5 +1,6 @@
 """flow.py's saving: the original behind the camera, the work file written, Blender's save, undo and load handlers, and the
 full check with what it found."""
+
 from __future__ import annotations
 
 import contextlib
@@ -18,13 +19,19 @@ from . import flow
 
 # ---------- The original behind the camera ----------
 
+
 def show_video():
     """Put the original behind the camera. It is taken out again whenever the file is saved"""
     from . import ui
+
     camera = bpy.context.scene.camera
-    if not (flow.job and camera and camera.type == 'CAMERA') or any(b.image and b.image.name.startswith(flow.VIDEO) for b in camera.data.background_images):
+    if not (flow.job and camera and camera.type == 'CAMERA') or any(
+        b.image and b.image.name.startswith(flow.VIDEO) for b in camera.data.background_images
+    ):
         return
-    image = next((i for i in bpy.data.images if i.name == flow.VIDEO and _same_file(i.filepath, flow.job.video)), None)    # kept over a save
+    image = next(
+        (i for i in bpy.data.images if i.name == flow.VIDEO and _same_file(i.filepath, flow.job.video)), None
+    )  # kept over a save
     if image is None:
         image = bpy.data.images.load(str(flow.job.video))
         image.name = flow.VIDEO
@@ -57,13 +64,16 @@ def hide_video(keep=False):
 
 # ---------- Saving ----------
 
+
 def save(*, snapshot=True):
     """Write the work file. Blender writes beside it first, so a crash in between loses nothing"""
     if not flow.job or model.now.peek or model.now.inspecting or model.now.preview or not flow.keep_names():
         return False
     flow._saved_at = time.monotonic()
     if not (bpy.data.is_dirty or model.now.unsaved) and _is_work_file():
-        model.now.saved = time.strftime('%H:%M')      # nothing changed: the file holds it all already. Writing it again would end a passed check
+        model.now.saved = time.strftime(
+            '%H:%M'
+        )  # nothing changed: the file holds it all already. Writing it again would end a passed check
         return True
     try:
         if 'FINISHED' not in bpy.ops.wm.save_mainfile(filepath=str(flow.job.blend)):
@@ -71,14 +81,26 @@ def save(*, snapshot=True):
     except RuntimeError as exc:
         show_video()
         model.now.unsaved = True
-        flow.say(Stop('没有保存成功。请检查磁盘空间，再按 Ctrl+S。', 'The work could not be saved. Check the free disk space, then press Ctrl+S.', str(exc)))
+        flow.say(
+            Stop(
+                '没有保存成功。请检查磁盘空间，再按 Ctrl+S。',
+                'The work could not be saved. Check the free disk space, then press Ctrl+S.',
+                str(exc),
+            )
+        )
         return False
     try:
         _update_stale()
         if snapshot:
-            versions.keep_soon(flow.job)                  # the copy is made beside the window; a full disk only loses the copy
-    except OSError as exc:                           # the work is in the file; only what is kept about it was not written
-        flow.say(Stop('作品已保存，但检查记录没有更新。请检查磁盘空间。', 'The work is saved, but its records could not be updated. Check the free disk space.', str(exc)))
+            versions.keep_soon(flow.job)  # the copy is made beside the window; a full disk only loses the copy
+    except OSError as exc:  # the work is in the file; only what is kept about it was not written
+        flow.say(
+            Stop(
+                '作品已保存，但检查记录没有更新。请检查磁盘空间。',
+                'The work is saved, but its records could not be updated. Check the free disk space.',
+                str(exc),
+            )
+        )
     return True
 
 
@@ -90,7 +112,7 @@ def _is_work_file():
         return False
 
 
-_copying = [False]             # save_copy() runs: the handlers leave the work file's records alone
+_copying = [False]  # save_copy() runs: the handlers leave the work file's records alone
 
 
 def save_copy(path):
@@ -111,7 +133,7 @@ def save_copy(path):
 def _before_save(*_):
     if _copying[0]:
         return
-    versions.wait()                         # a version still being copied holds the file open, and Windows would refuse to replace it
+    versions.wait()  # a version still being copied holds the file open, and Windows would refuse to replace it
     hide_video(keep=True)
 
 
@@ -121,7 +143,9 @@ def _after_save(*_):
         return
     if flow.job and (model.now.preview or model.now.inspecting):
         if model.now.preview:
-            model.now.preview.saved = True       # the file now holds what may still be thrown away (preview_drop makes an Undo step)
+            model.now.preview.saved = (
+                True  # the file now holds what may still be thrown away (preview_drop makes an Undo step)
+            )
         show_video()
         return
     if flow.job:
@@ -150,11 +174,12 @@ def _after_save(*_):
 def _after_undo(*_):
     model.now.motion_review = None
     from . import work
+
     p = model.now.preview
-    if p is not None:                       # undone or redone past a shown fix (Ctrl+Z and Ctrl+Shift+Z drop it first): finished as not kept
-        try:                                # while what it holds is still there; its files are let go of either way
+    if p is not None:  # undone or redone past a shown fix (Ctrl+Z and Ctrl+Shift+Z drop it first): finished as not kept
+        try:  # while what it holds is still there; its files are let go of either way
             p.finish(False)
-        except Exception:                   # noqa: BLE001 - after an undo its objects may be gone
+        except Exception:  # noqa: BLE001 - after an undo its objects may be gone
             with contextlib.suppress(Exception):
                 p.unlock()
         model.now.play_range = None
@@ -172,11 +197,11 @@ def _after_load(*_):
             with contextlib.suppress(Exception):
                 m.preview.unlock()
         if flow._task:
-            flow._task.stop.set()            # the lease goes when it has ended (_tick)
+            flow._task.stop.set()  # the lease goes when it has ended (_tick)
         else:
             flow._lease.release()
         flow.job = None
-        m.reset_shot()                  # no cards or people of the shot that is not open any more
+        m.reset_shot()  # no cards or people of the shot that is not open any more
         m.step, m.reached, m.practice = 1, 1, False
         with contextlib.suppress(Exception):
             flow.refresh()
@@ -184,9 +209,11 @@ def _after_load(*_):
 
 # ---------- 4 Check ----------
 
+
 def check():
     """Look at the poses that were not compared with the video yet, then the full check"""
     from . import work
+
     model.now.trouble = model.now.said = None
     if not flow.can_change() or not flow.job or not work.look_outside():
         return
@@ -213,12 +240,16 @@ def full_check():
             versions.keep(j, always=True)
         except OSError as exc:
             versions.failures.put((j.blend.name, str(exc)))
-        return checks.full_check(flow.bundle, j, leased=True, links=links, progress=tell, cancelled=cancelled, finished=finished)
+        return checks.full_check(
+            flow.bundle, j, leased=True, links=links, progress=tell, cancelled=cancelled, finished=finished
+        )
+
     flow._begin('check', todo, _checked)
 
 
 def _checked(result):
     from . import ui
+
     m = model.now
     last_result()
     m.cancelled = result['outcome'] == checks.CANCELLED
@@ -244,7 +275,9 @@ def last_result():
     _update_stale()
 
 
-_stale_seen = [None]              # what _update_stale last looked at (files' sizes and times), so the tick reads them only when they change
+_stale_seen = [
+    None
+]  # what _update_stale last looked at (files' sizes and times), so the tick reads them only when they change
 
 
 def _stale_inputs(m):
@@ -254,8 +287,20 @@ def _stale_inputs(m):
             return info.st_size, info.st_mtime_ns
         except (OSError, TypeError):
             return None
-    return (str(flow.job.folder), stat(flow.job.blend), stat(flow.job.state_file), stat(flow.job.folder / 'target'), stat(flow.job.video), stat(flow.bundle.finished),
-            id(m.quick), id(m.result), repr(m.quick_stamp if m.quick else m.checked_stamp), m.practice, m.stale)
+
+    return (
+        str(flow.job.folder),
+        stat(flow.job.blend),
+        stat(flow.job.state_file),
+        stat(flow.job.folder / 'target'),
+        stat(flow.job.video),
+        stat(flow.bundle.finished),
+        id(m.quick),
+        id(m.result),
+        repr(m.quick_stamp if m.quick else m.checked_stamp),
+        m.practice,
+        m.stale,
+    )
 
 
 def _update_stale(cached=False):
@@ -274,8 +319,9 @@ def changed():
     """The work is not what was checked"""
     m = model.now
     stamp = m.quick_stamp if m.quick else m.checked_stamp
-    return m.stale or bool(flow.job and (bpy.data.is_dirty or m.unsaved or
-                                    isinstance(stamp, dict) and stamp.get('links') != m.names()))
+    return m.stale or bool(
+        flow.job and (bpy.data.is_dirty or m.unsaved or isinstance(stamp, dict) and stamp.get('links') != m.names())
+    )
 
 
 def reopen():
@@ -289,10 +335,15 @@ def reopen():
     names = {p.object: p for p in m.people}
     links = flow.job.state.get('links') or {}
     found = people.find(people.scenedoc(flow.bundle), bpy.context.scene)
-    m.people = [names.get(p.name) or model.Person(p.name, str(links.get(p.name, '')), 'standard' if p.kind == 'standard' else 'kept') for p in found]
+    m.people = [
+        names.get(p.name)
+        or model.Person(p.name, str(links.get(p.name, '')), 'standard' if p.kind == 'standard' else 'kept')
+        for p in found
+    ]
     m.known, m.asked = {p.object: p for p in m.people}, 0
     flow.job.save_state(people=[{'object': p.object, 'kind': p.kind, 'from': p.object} for p in m.people])
     from . import desk
+
     desk.opened(flow.job.state['people'])
     last_result()
     show_video()
@@ -300,17 +351,18 @@ def reopen():
         m.step, m.reached = 2, 2
     flow.ask(0)
     flow.refresh()
-    bpy.app.timers.register(_look_through, first_interval=.2)
+    bpy.app.timers.register(_look_through, first_interval=0.2)
     return True
 
 
 def _look_through():
     """Blender sets the view itself right after it has loaded a file"""
     from . import ui
+
     try:
         bpy.context.window_manager.m3ds_view = 'camera'
         ui.through_camera(True)
         look.show_all_frames()
-    except Exception:                       # noqa: BLE001 - only the view: the work is not touched
+    except Exception:  # noqa: BLE001 - only the view: the work is not touched
         traceback.print_exc()
     return None

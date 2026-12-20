@@ -16,7 +16,7 @@ function createLog(file, { home = '', most = MOST_BYTES, clock = () => new Date(
         /** One line: kind, then the error's message and stack (or any text), scrubbed */
         write(kind, err) {
             const text = err && err.stack ? String(err.stack) : err && err.message ? String(err.message) : String(err);
-            const line = `${clock().toISOString()} ${String(kind).slice(0, 40)} ${scrub(text, { home }).replace(/\r?\n/g, '\n    ')}\n`;
+            const line = `${clock().toISOString()} ${scrub(kind, { home }).replace(/[\r\n]/g, ' ').slice(0, 40)} ${scrub(text, { home }).replace(/\r?\n/g, '\n    ')}\n`;
             try {
                 fs.mkdirSync(path.dirname(file), { recursive: true });
                 if ((fs.statSync(file, { throwIfNoEntry: false })?.size || 0) > most) fs.renameSync(file, `${file}.old`);

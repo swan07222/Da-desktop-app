@@ -1,7 +1,8 @@
 import { ApiError, getJson, post } from '../../shared/lib/api';
 import { fmtBytes } from '../../shared/lib/format';
 import { getLang, t } from '../../shared/i18n/i18n';
-import { call, on, pathOf } from '../../shared/lib/bridge';
+import { submitMessage, type SendAnswer } from './submitMessage';
+import { call, on } from '../../shared/lib/bridge';
 import { w } from '../../shared/i18n/words';
 import { liveSend } from '../../shared/lib/live';
 import { path } from '../../shared/lib/path';
@@ -80,11 +81,33 @@ export const useChat = <T>(pick: (s: State) => T) => useStore(store, pick);
 const state = store.get;
 export const chatState = state;
 
+// A fresh generation also invalidates delayed work when the same account signs in again.
+let generation = 0;
+function resetChat() {
+    generation++;
+    listVersion++;
+    me = '';
+    clearVersions.clear();
+    for (const timer of typingTimers.values()) clearTimeout(timer);
+    typingTimers.clear();
+    clearTimeout(shotTimer);
+    wantIds.clear();
+    wantCodes.clear();
+    older.clear();
+    reading.clear();
+    stopped.clear();
+    sendingBy.clear();
+    repliesAsked = false;
+    lostNotice = '';
+    try { sessionStorage.removeItem(ATTACH); } catch { /* storage unavailable */ }
+    store.set(empty());
+}
+
 /** The chat page is shown for this account (from a layout effect, before paint): another account's chats are dropped */
 export function start(account: string) {
     hookChatEvents();
     if (me === account) return;
-    if (me) { store.set(empty()); clearVersions.clear(); }
+    if (me) resetChat();
     me = account;
     set({ pins: savedPins() });
 }
@@ -175,8 +198,8 @@ export function takeAttach() {
 // ---------- conversations
 let listVersion = 0;
 /** A hidden conversation: answers to older requests are dropped. */
-const clearVersions = new Map<string, number>();
-const version = (id: string) => clearVersions.get(id) || 0;
+const clearVersions = new Map<string, symbol>();
+const version = (id: string) => clearVersions.get(id) ?? generation;
 const conv = (id: string) => state().convs.find((c) => c.id === id);
 const withConv = (c: Conv | undefined) => (!c ? state().convs : conv(c.id) ? state().convs.map((x) => (x.id === c.id ? c : x)) : [c, ...state().convs]);
 
@@ -192,7 +215,8 @@ let hooked = false;
 export function hookChatEvents() {
     if (hooked) return;
     hooked = true;
-    on('chat-list', (d: { conversations?: Conv[] }) => { if (Array.isArray(d?.conversations)) { listVersion += 1; set({ convs: d.conversations, ready: true }); } });
+    on('signed-out', resetChat);
+    on('chat-list', (d: { conversations?: Conv[] }) => { if (me && Array.isArray(d?.conversations)) { listVersion += 1; set({ convs: d.conversations, ready: true }); } });
     on('chat-messages', (d: { id?: string; messages?: Msg[] }) => {
         if (!d?.id || !Array.isArray(d.messages) || !state().msgs[d.id]) return;
         set({ msgs: { ...state().msgs, [d.id]: merge(state().msgs[d.id] || [], d.messages) } });
@@ -212,6 +236,13 @@ const merge = (a: Msg[], b: Msg[]) => {
     for (const m of b) by.set(m.seq, m);
     return [...by.values()].sort((x, y) => x.seq - y.seq);
 };
+
+// A push may already have delivered this message, with a more recent edit or reaction.
+function insertSent(list: Msg[], msg: Msg) {
+    if (!list.length || list[list.length - 1].seq < msg.seq) return [...list, msg];
+    const at = list.findIndex(m => m.seq >= msg.seq);
+    return list[at].seq === msg.seq ? list : list.toSpliced(at, 0, msg);
+}
 
 /** seq: a message to show (from search); older pages are loaded around it */
 export async function openConv(id: string, seq = 0) {
@@ -238,12 +269,18 @@ export async function openConv(id: string, seq = 0) {
         // the pages already loaded (older ones too) stay: a search hit among them is still there to scroll to
         // only when the two touch: with a gap (many messages came while this chat was closed and not followed) the newest page
         // replaces the old ones, so loading older ones fills the gap instead of leaving it unseen
-        if (!needOlder && have?.length && (!list.length || list[0].seq <= have[have.length - 1].seq + 1)) { list = merge(have, list); more = state().more[id] ?? more; }
+        // A live push or send can finish during the request. Merge against the current thread.
+        const current = state().msgs[id];
+        if (!needOlder && current?.length && (!list.length || list[0].seq <= current[current.length - 1].seq + 1)) {
+            list = merge(current, list);
+            more = state().more[id] ?? more;
+        }
         set({
             msgs: { ...state().msgs, [id]: list }, more: { ...state().more, [id]: more }, convs: withConv(d.conversation),
             ...(id === state().current ? { toEnd: state().toEnd + 1, opened: state().opened + 1 } : {})
         });
     } catch (err) {
+        if (v !== version(id)) return;
         const text = reason(err);
         if (id === state().current) set({ notice: text });
     }
@@ -257,6 +294,7 @@ const older = new Set<string>();
 export async function loadOlder(id: string) {
     const first = state().msgs[id]?.[0];
     if (!first || older.has(id)) return;
+    const started = generation;
     older.add(id);
     const v = version(id);
     try {
@@ -264,16 +302,18 @@ export async function loadOlder(id: string) {
         if (v !== version(id)) return;
         set({ msgs: { ...state().msgs, [id]: [...d.messages.filter((m) => m.seq < (state().msgs[id]?.[0]?.seq ?? Infinity)), ...(state().msgs[id] || [])] }, more: { ...state().more, [id]: d.hasMore } });
     } catch (err) {
-        if (id === state().current) set({ notice: reason(err) }); // the button stays: try again
+        if (v === version(id) && id === state().current) set({ notice: reason(err) }); // the button stays: try again
     } finally {
-        older.delete(id);
+        if (started === generation) older.delete(id);
     }
 }
 
 export async function poll() {
     if (document.hidden) return; // a hidden window is not polled
     try {
+        const started = generation;
         await loadList();
+        if (started !== generation) return;
         const id = state().current;
         const c = conv(id);
         if (!c || !state().msgs[id] || c.seq <= lastSeq(id)) return;
@@ -306,10 +346,11 @@ const reading = new Set<string>();
 export function markRead(id: string) {
     const c = conv(id);
     if (!c || !c.unread || reading.has(id) || !state().msgs[id]) return;
+    const started = generation;
     reading.add(id);
     const { [id]: _, ...mentions } = state().mentions;
     set({ convs: state().convs.map((x) => (x.id === id ? { ...x, unread: 0 } : x)), mentions });
-    void call('chat.read', id).catch(() => {}).finally(() => reading.delete(id));
+    void call('chat.read', id).catch(() => {}).finally(() => { if (started === generation) reading.delete(id); });
 }
 
 /** Someone @mentioned me in this conversation (the main process's 'chat-mention'): marked in the list until read */
@@ -321,8 +362,10 @@ export function mentioned(id: string) {
 /** One message changed (edited, recalled) somewhere: fetched again if it is loaded here */
 export async function refreshMsg(id: string, seq: number) {
     if (!state().msgs[id]?.some((m) => m.seq === seq)) return;
+    const v = version(id);
     try {
         const d = await getJson<{ message: Msg }>(path`/chat/api/c/${id}/messages/${seq}`);
+        if (v !== version(id)) return;
         replaceMsg(id, d.message);
     } catch { /* the next poll shows it */ }
 }
@@ -349,16 +392,21 @@ export function cancelReply(id: string) {
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '👌', '🎉'];
 /** The same emoji again takes mine off */
 export async function reactMsg(id: string, seq: number, emoji: string) {
+    const v = version(id);
     try {
         const d = await post<{ message: Msg }>(path`/chat/api/c/${id}/messages/${seq}/react`, JSON.stringify({ emoji }), { headers: { 'content-type': 'application/json' } });
+        if (v !== version(id)) return;
         if (d?.message) replaceMsg(id, d.message);
     } catch (err) {
+        if (v !== version(id)) return;
         set({ notice: reason(err) });
     }
 }
 /** To up to 10 conversations; throws the site's words */
 export async function forwardMsg(id: string, seq: number, to: string[]) {
+    const v = version(id);
     await post(path`/chat/api/c/${id}/messages/${seq}/forward`, JSON.stringify({ to }), { headers: { 'content-type': 'application/json' } });
+    if (v !== version(id)) return;
     void loadList().catch(() => {});
 }
 
@@ -378,31 +426,39 @@ export function cancelEdit() {
 export async function saveEdit(text: string) {
     const e = state().editing;
     if (!e) return;
+    const v = version(e.conv);
     try {
         const d = await post<{ message: Msg }>(path`/chat/api/c/${e.conv}/messages/${e.seq}/edit`, { text });
+        if (v !== version(e.conv)) return;
         replaceMsg(e.conv, d.message);
-        cancelEdit();
+        if (state().editing === e) cancelEdit();
         void loadList().catch(() => {});
     } catch (err) {
+        if (v !== version(e.conv)) return;
         set({ notice: reason(err) });
     }
 }
 export async function recallMsg(id: string, seq: number) {
+    const v = version(id);
     try {
         const d = await post<{ message: Msg }>(path`/chat/api/c/${id}/messages/${seq}/recall`);
+        if (v !== version(id)) return;
         replaceMsg(id, d.message);
         const editing = state().editing;
         if (editing?.conv === id && editing.seq === seq) cancelEdit();
         void loadList().catch(() => {});
     } catch (err) {
+        if (v !== version(id)) return;
         set({ notice: reason(err) });
     }
 }
 
 /** Hidden for this person only: off the list until someone writes again. */
 export async function hideConv(id: string) {
+    const v = version(id);
     await post(path`/chat/api/c/${id}/hide`);
-    clearVersions.set(id, version(id) + 1);
+    if (v !== version(id)) return;
+    clearVersions.set(id, Symbol());
     const { [id]: _m, ...msgs } = state().msgs;
     const { [id]: _o, ...more } = state().more;
     set({ msgs, more, pending: state().pending.filter((p) => p.conv !== id), convs: state().convs.filter((c) => c.id !== id) });
@@ -429,11 +485,13 @@ export function wantShots(conv: string, ids: string[], codes: string[]) {
     shotTimer = setTimeout(() => void fetchShots(), 150);
 }
 async function fetchShots() {
+    const started = generation;
     const ids = [...wantIds].slice(0, 20);
     ids.forEach((id) => wantIds.delete(id));
     const jobs: Promise<void>[] = [];
     if (ids.length) {
         jobs.push(getJson<{ shots: Shot[] }>(`/chat/api/shots?ids=${ids.map(encodeURIComponent).join(',')}`).then((d) => {
+            if (started !== generation) return;
             const shots = { ...state().shots };
             for (const id of ids) shots[id] = null;
             for (const s of d.shots) shots[s.id] = s;
@@ -446,6 +504,7 @@ async function fetchShots() {
         if (!set1.size) wantCodes.delete(convId);
         if (!codes.length) continue;
         jobs.push(getJson<{ shots: Shot[] }>(`/chat/api/shots?codes=${codes.join(',')}&conversation=${encodeURIComponent(convId)}`).then((d) => {
+            if (started !== generation) return;
             const found: Record<string, Shot | null> = { ...(state().codes[convId] || {}) };
             for (const c of codes) found[c] = null;
             // the same code in several projects: the first (newest project, or this channel's project) is the one meant
@@ -456,6 +515,7 @@ async function fetchShots() {
         }, () => {}));
     }
     await Promise.all(jobs);
+    if (started !== generation) return;
     if (wantIds.size || wantCodes.size) shotTimer = setTimeout(() => void fetchShots(), 50);
 }
 export const SHOT_CODE = /\b(T\d{3,4})\b/g;
@@ -464,9 +524,11 @@ export const SHOT_CODE = /\b(T\d{3,4})\b/g;
 let repliesAsked = false;
 export function loadReplies(force = false) {
     if (repliesAsked && !force) return;
+    const started = generation;
     repliesAsked = true;
     getJson<{ replies: string[] }>('/chat/api/quick-replies')
-        .then((d) => set({ replies: d.replies }), () => { repliesAsked = false; });
+        .then((d) => { if (started === generation) set({ replies: d.replies }); },
+            () => { if (started === generation) repliesAsked = false; });
 }
 
 // ---------- sending
@@ -474,7 +536,6 @@ let keys = 0;
 const patch = (key: number, change: Partial<Pending>) => set({ pending: state().pending.map((p) => (p.key === key ? { ...p, ...change } : p)) });
 // trying again: the "not sent" banner goes (it comes back if this try fails too)
 export const retry = (p: Pending) => { set({ pending: state().pending.filter((x) => x.key !== p.key), notice: '' }); send(p.conv, p.text, p.file, p.shots, p.cid, p.mentions, { reply: p.reply, voice: p.voice }); };
-/** A message that did not go is dropped */
 /** Files whose sending the person stopped (by cid): the stop's own failure is not a "not sent" */
 const stopped = new Set<string>();
 /**
@@ -516,16 +577,20 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
     const voice = extra.voice && file ? extra.voice : 0;
     const key = (keys += 1);
     const v = version(id);
-    const shotIds = shots.map((s) => s.id);
+    const started = generation;
     // the newest message loaded when it was sent (none loaded yet: unknown, so no older message is taken for this one)
     const loaded = state().msgs[id];
     const after = loaded ? loaded.reduce((n, m) => Math.max(n, m.seq), 0) : undefined;
-    set({ pending: [...state().pending, { after, key, conv: id, at: new Date().toISOString(), text, file, shots, progress: 0, failed: false, cid, mentions, reply, ...(voice ? { voice } : {}) }], toEnd: state().toEnd + 1 });
+    const pending: Pending = {
+        after, key, conv: id, at: new Date().toISOString(), text, file, shots,
+        progress: 0, failed: false, cid, mentions, reply, ...(voice ? { voice } : {})
+    };
+    set({ pending: [...state().pending, pending], toEnd: state().toEnd + 1 });
     const sent = (msg: Msg) => {
         const list = state().msgs[id] || [];
         // one got through: the connection is back (the very words shown then, in whatever language they were shown)
         if (lostNotice && state().notice === lostNotice) set({ notice: '' });
-        set({ pending: state().pending.filter((p) => p.key !== key), msgs: { ...state().msgs, [id]: list.some((m) => m.seq === msg.seq) ? list : [...list, msg].sort((a, b) => a.seq - b.seq) } });
+        set({ pending: state().pending.filter((p) => p.key !== key), msgs: { ...state().msgs, [id]: insertSent(list, msg) } });
         void loadList().catch(() => {});
     };
     const refused = (error: string) => {
@@ -538,12 +603,8 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
         lostNotice = t('chat.store.connectionLostTheMessageWas');
         if (id === state().current) set({ notice: lostNotice });
     };
-    // through the main process (the window has no network of its own): text with chat.send, text with shots with the site's
-    // JSON answer (site.call), a file (pasted or dropped) with chat.sendData: by its path when it is on disk (the main process
-    // reads it from there as it sends it, telling its progress by the cid), else its bytes (a pasted picture). The picker's way
-    // is chat.sendFile
-    type Out = { status?: number; message?: Msg; error?: string; code?: string; zh?: string; en?: string; hint?: { zh?: string; en?: string } };
-    const done = (status: number, d: Out | null) => {
+    const done = (status: number, d: SendAnswer | null) => {
+        if (started !== generation) return;
         if (stopped.delete(cid) && !((status === 201 || status === 200) && d?.message)) return;
         if (v !== version(id)) { void poll(); return; }
         if ((status === 201 || status === 200) && d?.message) { sent(d.message); return; }
@@ -558,44 +619,14 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
         patch(key, { failed: true });
     };
     const thrown = (e: unknown) => {
-        const x = (e || {}) as Out & { status?: number };
+        if (started !== generation) return;
+        const x = (e || {}) as SendAnswer;
         if (x.code === 'unknown-channel') { if (id === state().current) set({ notice: w().fileNeedsUpdate }); patch(key, { failed: true }); return; }
         done(typeof x.status === 'number' ? x.status : 0, x);
     };
-    // a reply or a voice message: through the site's own form (the window's fetch reaches the site by the main process)
-    if (reply || voice) {
-        if (file) {
-            const form = new FormData();
-            form.append('cid', cid);
-            if (text.trim()) form.append('text', text);
-            if (reply) form.append('replyTo', String(reply.seq));
-            if (voice) form.append('voice', String(Math.round(voice)));
-            for (const s of shotIds) form.append('shots', s);
-            for (const m of mentions) form.append('mentions', m);
-            form.append('file', file, file.name || 'file');
-            void post<Out>(path`/chat/api/c/${id}/messages`, form).then((d) => done(201, d), thrown);
-            return;
-        }
-        void call<{ status: number; data: Out | null }>('site.call', 'POST', path`/chat/api/c/${id}/messages`, {
-            json: { text, cid, ...(reply ? { replyTo: reply.seq } : {}), ...(shotIds.length ? { shots: shotIds } : {}), ...(mentions.length ? { mentions } : {}) }
-        }).then((r) => done(r.status, r.data), thrown);
-        return;
-    }
-    if (file) {
-        const meta = { name: file.name || 'image.png', type: file.type || 'application/octet-stream', text, shots: shotIds, mentions };
-        const at = pathOf(file);
-        const off = on('upload', (u) => { if (u.id === cid && u.total > 0) patch(key, { progress: Math.min(99, Math.floor((u.loaded / u.total) * 100)) }); });
-        const sent = at ? call<Out>('chat.sendData', id, cid, { ...meta, path: at })
-            : file.arrayBuffer().then((buf) => call<Out>('chat.sendData', id, cid, { ...meta, bytes: new Uint8Array(buf) }));
-        void sent.then((d) => done(201, d), thrown).finally(off);
-        return;
-    }
-    if (shotIds.length) {
-        void call<{ status: number; data: Out | null }>('site.call', 'POST', path`/chat/api/c/${id}/messages`, { json: { text, cid, shots: shotIds, ...(mentions.length ? { mentions } : {}) } })
-            .then((r) => done(r.status, r.data), thrown);
-        return;
-    }
-    void call<Out>('chat.send', id, text, cid, ...(mentions.length ? [mentions] : [])).then((d) => done(201, d), thrown);
+    const cancelled = () => v !== version(id) || stopped.has(cid);
+    void submitMessage(pending, cancelled, progress => patch(key, { progress }))
+        .then(({ status, data }) => done(status, data), thrown);
 }
 
 /**
@@ -606,30 +637,37 @@ const sendingBy = new Set<string>();
 export async function sendBy(id: string, channel: 'chat.sendFile' | 'chat.studioShot', extra?: { token: string }) {
     // one picked file or screenshot at a time per conversation: a second click would send it twice
     if (sendingBy.has(id)) return;
+    const started = generation;
     sendingBy.add(id);
     const cid = newCid();
+    const v = version(id);
     try {
         const d = await call<{ cancelled?: boolean; message?: Msg }>(channel, id, cid, ...(extra ? [extra] : []));
+        if (v !== version(id)) return;
         if (d?.message) {
             const list = state().msgs[id] || [];
             const msg = d.message;
-            set({ msgs: { ...state().msgs, [id]: list.some((m) => m.seq === msg.seq) ? list : [...list, msg].sort((a, b) => a.seq - b.seq) }, toEnd: state().toEnd + 1 });
+            set({ msgs: { ...state().msgs, [id]: insertSent(list, msg) }, toEnd: state().toEnd + 1 });
             void loadList().catch(() => {});
         }
     } catch (e) {
+        if (v !== version(id)) return;
         if (id === state().current) set({ notice: bridgeWords(e as { zh?: string; en?: string }) || errorText(String((e as { message?: string })?.message || '')) });
     } finally {
-        sendingBy.delete(id);
+        if (started === generation) sendingBy.delete(id);
     }
 }
 
 /** A Studio screenshot to look at before it is sent (chat.studioShot { preview }); null when it could not be taken (said) */
 export type ShotPreview = { token: string; preview: string; name: string; size: number };
 export async function previewStudioShot(id: string): Promise<ShotPreview | null> {
+    const v = version(id);
     try {
         const d = await call<ShotPreview>('chat.studioShot', id, '', { preview: true });
+        if (v !== version(id)) return null;
         return d?.token && d.preview ? d : null;
     } catch (e) {
+        if (v !== version(id)) return null;
         if (id === state().current) set({ notice: bridgeWords(e as { zh?: string; en?: string }) || errorText(String((e as { message?: string })?.message || '')) });
         return null;
     }

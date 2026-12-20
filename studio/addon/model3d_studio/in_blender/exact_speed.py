@@ -1,10 +1,11 @@
 """Runs inside background Blender on a copy: blender -b COPY --python this -- NUMERATOR DENOMINATOR FPS BASE"""
+
 from fractions import Fraction
 import sys
 
 import bpy
 
-num, den, fps, base = sys.argv[sys.argv.index('--') + 1:]
+num, den, fps, base = sys.argv[sys.argv.index('--') + 1 :]
 want = Fraction(int(num), int(den))
 changed = False
 for scene in bpy.data.scenes:

@@ -5,7 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { app, nativeTheme } = require('electron');
+const { nativeTheme } = require('electron');
 const { cleanSite } = require('../app/settings');
 const { validId } = require('../shared/rules');
 const { setStartAtLogin } = require('../app/login');

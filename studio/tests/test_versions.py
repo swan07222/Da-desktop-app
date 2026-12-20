@@ -1,4 +1,5 @@
 """Earlier versions of the work file"""
+
 import datetime
 import os
 from pathlib import Path
@@ -20,6 +21,7 @@ class Versions(unittest.TestCase):
 
     def test_failed_snapshot_is_reported(self):
         from unittest.mock import patch
+
         with patch.object(versions, 'keep', side_effect=OSError('disk full')):
             versions.keep_soon(self.job)
             versions.wait()
@@ -87,6 +89,7 @@ class Versions(unittest.TestCase):
 
     def test_interrupted_snapshot_preserves_previous_copy(self):
         from unittest.mock import patch
+
         self.save('first')
         with patch.object(versions.fsutil, 'replace', side_effect=OSError('disk full')):
             with self.assertRaises(OSError):
@@ -102,7 +105,6 @@ class Versions(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             versions.bring_back(self.job, other)
 
-
     def test_a_save_made_for_a_reason_says_so_in_the_list(self):
         self.save('first')
         self.save('second', always=True, label='check')
@@ -110,11 +112,16 @@ class Versions(unittest.TestCase):
         self.assertEqual(versions.labels(self.job), {newest.name: 'check'})
         self.english()
         self.assertIn('Saved before a check', versions.title(self.job, newest))
-        self.assertEqual(versions.title(self.job, older), versions.when(older).strftime('%Y-%m-%d   %H:%M'), 'a plain save has only the time')
+        self.assertEqual(
+            versions.title(self.job, older),
+            versions.when(older).strftime('%Y-%m-%d   %H:%M'),
+            'a plain save has only the time',
+        )
         self.assertEqual(versions.all_of(self.job), [newest, older], 'the labels are not a version')
 
     def english(self):
         from model3d_studio import texts
+
         texts.choose('en')
         self.addCleanup(texts.choose, 'zh')
 
@@ -125,7 +132,9 @@ class Versions(unittest.TestCase):
         self.assertEqual(versions.labels(self.job), {newest.name: 'check'})
         self.job.blend.write_text('changed since')
         versions.label_newest(self.job, 'going_back')
-        self.assertEqual(versions.labels(self.job), {newest.name: 'check'}, 'a save that is not the work now is not labelled for it')
+        self.assertEqual(
+            versions.labels(self.job), {newest.name: 'check'}, 'a save that is not the work now is not labelled for it'
+        )
 
     def test_going_back_labels_the_present_work_and_a_label_is_not_replaced(self):
         self.save('old')

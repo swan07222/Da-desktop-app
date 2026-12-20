@@ -4,7 +4,6 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-import json
 import zipfile
 
 from model3d_studio import jobs
@@ -35,7 +34,9 @@ class Jobs(unittest.TestCase):
         return self.dir / file
 
     def test_good_job_and_status(self):
-        job = self.make({'fps': '24000/1001', 'frames': 10, 'width': 1920, 'height': 1080, 'characters': 2, 'fix': False})
+        job = self.make(
+            {'fps': '24000/1001', 'frames': 10, 'width': 1920, 'height': 1080, 'characters': 2, 'fix': False}
+        )
         self.assertIsNone(job.problem)
         self.assertEqual(job.status, 'new')
         job.open_copy()
@@ -54,17 +55,33 @@ class Jobs(unittest.TestCase):
         self.assertEqual((job.folder / 'start.blend').read_bytes(), b'blend')
 
     def test_bad_facts(self):
-        for i, facts in enumerate(({'schema': 2}, {'package': 'p9_t001-1'}, {'frames': '10'}, {'frames': True}, {'fps': '24/0'}, {'width': -4}, {'sha256': {'start': 'x'}}, {'sha256': {'../x': 'a' * 64}}, {'fix': 'yes'})):
+        for i, facts in enumerate(
+            (
+                {'schema': 2},
+                {'package': 'p9_t001-1'},
+                {'frames': '10'},
+                {'frames': True},
+                {'fps': '24/0'},
+                {'width': -4},
+                {'sha256': {'start': 'x'}},
+                {'sha256': {'../x': 'a' * 64}},
+                {'fix': 'yes'},
+            )
+        ):
             job = self.make(facts, f'p{i}_t001-1')
             self.assertEqual(job.status, 'broken', facts)
             with self.assertRaises(Stop):
                 job.open_copy()
 
     def test_a_job_for_a_newer_tool_or_another_qc_is_refused(self):
-        self.addCleanup(lambda: (jobs.OWN.clear()))
+        self.addCleanup(lambda: jobs.OWN.clear())
         jobs.OWN.update({'tool': '0.4.0', 'qc': '0.9.7'})
-        cases = {'p1_t001-1': ({'min_tool_version': '0.4.0', 'qc_version': '0.9.7'}, None), 'p2_t001-1': ({'min_tool_version': '0.10.0'}, 'newer'),
-                 'p3_t001-1': ({'qc_version': '0.9.8'}, 'QC'), 'p4_t001-1': ({'min_tool_version': '0.3.9', 'qc_version': '0.9.7'}, None)}
+        cases = {
+            'p1_t001-1': ({'min_tool_version': '0.4.0', 'qc_version': '0.9.7'}, None),
+            'p2_t001-1': ({'min_tool_version': '0.10.0'}, 'newer'),
+            'p3_t001-1': ({'qc_version': '0.9.8'}, 'QC'),
+            'p4_t001-1': ({'min_tool_version': '0.3.9', 'qc_version': '0.9.7'}, None),
+        }
         for package, (facts, why) in cases.items():
             job = self.make(facts, package)
             if why is None:
@@ -72,6 +89,12 @@ class Jobs(unittest.TestCase):
             else:
                 self.assertEqual(job.status, 'broken', package)
                 self.assertIn(why, job.problem.en)
+
+    def test_invalid_check_record_does_not_mark_a_shot_ready(self):
+        job = self.make()
+        job.open_copy()
+        job.save_state(last=['damaged'])
+        self.assertEqual(job.status, 'working')
 
     def test_damaged_start_is_refused(self):
         job = self.make({'sha256': {'start': 'a' * 64}})
@@ -86,23 +109,52 @@ class Jobs(unittest.TestCase):
         outside = self.dir / 'outside'
         outside.mkdir()
         (outside / 'original.mp4').write_bytes(b'x')
-        if subprocess.run(['cmd', '/c', 'mklink', '/J', str(job.folder / 'target'), str(outside)], capture_output=True).returncode:
+        if subprocess.run(
+            ['cmd', '/c', 'mklink', '/J', str(job.folder / 'target'), str(outside)], capture_output=True
+        ).returncode:
             self.skipTest('no junctions here')
         self.assertIsNone(job.video)
+
+    def test_compressed_nested_shots(self):
+        batch = self.dir / 'batch-1.zip'
+        packages = [P, 'p1_t002-1']
+        with zipfile.ZipFile(batch, 'w', compression=zipfile.ZIP_DEFLATED) as outer:
+            for package in packages:
+                data = io.BytesIO()
+                with zipfile.ZipFile(data, 'w') as inner:
+                    inner.writestr('start.blend', package)
+                    inner.writestr('target/original.mp4', 'video')
+                outer.writestr(package + '.zip', data.getvalue())
+        self.assertEqual(jobs.import_zip(batch, self.dir), (packages, []))
+        self.assertEqual(jobs.import_zip(batch, self.dir), ([], packages))
+        for package in packages:
+            self.assertEqual((self.dir / package / 'start.blend').read_text(), package)
+        self.assertFalse(list(self.dir.glob('.unpack-*')))
 
     def test_todays_batch_layout(self):
         pack = self.dir / 'inner.zip'
         with zipfile.ZipFile(pack, 'w') as z:
             z.writestr('target/original.mp4', b'v')
             z.writestr('model_3d/x.blend', b'b')
-        self.zip({'先读我.txt': 'hi', f'{P}/target/original.mp4': b'v', f'{P}/meta/': '', 'p1_t002-1/target/original.mp4': b'v', 'p1_t002-1/model_3d/p1_t002-1.blend': b'b',
-                  '_review/p1_t002-1/说明.txt': '脚浮空', '_review/p1_t002-1/mark-1.jpg': b'j', 'p1_t003-1.zip': pack.read_bytes()}, 'g-batch-2026-12-12-3.zip')
+        self.zip(
+            {
+                '先读我.txt': 'hi',
+                f'{P}/target/original.mp4': b'v',
+                f'{P}/meta/': '',
+                'p1_t002-1/target/original.mp4': b'v',
+                'p1_t002-1/model_3d/p1_t002-1.blend': b'b',
+                '_review/p1_t002-1/说明.txt': '脚浮空',
+                '_review/p1_t002-1/mark-1.jpg': b'j',
+                'p1_t003-1.zip': pack.read_bytes(),
+            },
+            'g-batch-2026-12-12-3.zip',
+        )
         pack.unlink()
         found, errors = jobs.load_all(self.dir)
         self.assertEqual(errors, [])
         by = {j.package: j for j in found}
         self.assertEqual(set(by), {P, 'p1_t002-1', 'p1_t003-1'})
-        self.assertIn('start.blend', by[P].problem.en)      # a batch of today holds only the video
+        self.assertIn('start.blend', by[P].problem.en)  # a batch of today holds only the video
         self.assertTrue(by['p1_t002-1'].fix)
         self.assertEqual((by['p1_t002-1'].notes, len(by['p1_t002-1'].marks)), ('脚浮空', 1))
         self.assertIsNone(by['p1_t003-1'].problem)
@@ -113,6 +165,7 @@ class Jobs(unittest.TestCase):
 
     def test_nested_repair_with_sibling_notes(self):
         import io
+
         pack = io.BytesIO()
         with zipfile.ZipFile(pack, 'w') as z:
             z.writestr('target/original.mp4', b'video')
@@ -169,6 +222,7 @@ class Jobs(unittest.TestCase):
 
     def test_revision_failure_rolls_back(self):
         from unittest.mock import patch
+
         incoming = self.revision()
         rename = Path.rename
 
@@ -204,10 +258,19 @@ class Jobs(unittest.TestCase):
                 for n, d in files.items():
                     z.writestr(n, d)
             return data.getvalue()
+
         meta = json.dumps({'id': P})
-        self.zip({'Test/T006_' + P + '.zip': inner({'meta/meta.json': meta, 'target/original.mp4': b'v', 'model_3d/x.blend': b'b'}),
-                  'Test/T007_' + P + '9-repair.zip': inner({'meta/meta.json': meta.replace(P, P + '9'), 'target/original.mp4': b'v'})},
-                 'review-approved-2026-12-17.zip')
+        self.zip(
+            {
+                'Test/T006_' + P + '.zip': inner(
+                    {'meta/meta.json': meta, 'target/original.mp4': b'v', 'model_3d/x.blend': b'b'}
+                ),
+                'Test/T007_' + P + '9-repair.zip': inner(
+                    {'meta/meta.json': meta.replace(P, P + '9'), 'target/original.mp4': b'v'}
+                ),
+            },
+            'review-approved-2026-12-17.zip',
+        )
         found, errors = jobs.load_all(self.dir)
         self.assertFalse(errors)
         self.assertEqual(sorted((j.package, j.fix) for j in found), [(P, False), (P + '9', True)])
@@ -232,7 +295,9 @@ class Jobs(unittest.TestCase):
         self.assertIn('holds no shot folders', errors[0][1].en)
 
     def test_unsafe_zips(self):
-        for i, name in enumerate((f'{P}/../../evil.txt', '/abs/x', f'{P}\\..\\..\\evil.txt', f'{P}/C:x', f'{P}/NUL.txt', f'{P}/a./b')):
+        for i, name in enumerate(
+            (f'{P}/../../evil.txt', '/abs/x', f'{P}\\..\\..\\evil.txt', f'{P}/C:x', f'{P}/NUL.txt', f'{P}/a./b')
+        ):
             file = self.zip({f'{P}/ok.txt': 'x', 'zz': 'y'}, f'bad{i}.zip')
             with zipfile.ZipFile(file, 'w') as z:
                 info = zipfile.ZipInfo('x')

@@ -1,0 +1,6 @@
+target-version = "py312"
+line-length = 120
+extend-exclude = ["studio/inputs", "studio/dist", "studio/spike-out", "dist", "node_modules"]
+
+[format]
+quote-style = "preserve"

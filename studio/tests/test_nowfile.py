@@ -1,6 +1,6 @@
 """now.json for the Ybtianke app: only the agreed keys, written whole, on a change and as a heartbeat while there is input"""
+
 import json
-import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -31,8 +31,11 @@ class NowFile(unittest.TestCase):
         self.now.set(package='p1_t001-1', step=2)
         data = self.read()
         self.assertEqual(set(data), {'package', 'step', 'checking', 'check', 'active', 'at'})
-        self.assertEqual((data['package'], data['step'], data['checking'], data['check'], data['active']), ('p1_t001-1', 'prepare', False, None, False))
-        self.assertEqual(list(self.folder.iterdir()), [self.folder / 'now.json'])      # no part file left behind
+        self.assertEqual(
+            (data['package'], data['step'], data['checking'], data['check'], data['active']),
+            ('p1_t001-1', 'prepare', False, None, False),
+        )
+        self.assertEqual(list(self.folder.iterdir()), [self.folder / 'now.json'])  # no part file left behind
 
     def test_steps_by_number_and_name(self):
         for step, name in ((1, 'choose'), (2, 'prepare'), (3, 'work'), (4, 'check'), ('work', 'work')):
@@ -44,33 +47,45 @@ class NowFile(unittest.TestCase):
     def test_written_only_on_change(self):
         self.assertIsNotNone(self.now.set(package='p1_t001-1', step=3))
         self.assertIsNone(self.now.set(package='p1_t001-1', step=3))
-        self.assertIsNone(self.now.beat())                     # no input: no heartbeat
+        self.assertIsNone(self.now.beat())  # no input: no heartbeat
         self.assertIsNotNone(self.now.set(checking=True))
         self.assertTrue(self.read()['checking'])
 
     def test_heartbeat_while_active(self):
         self.now.set(package='p1_t001-1', step=3)
         self.now.touch()
-        self.assertTrue(self.now.beat()['active'])             # active turned on: a change
+        self.assertTrue(self.now.beat()['active'])  # active turned on: a change
         self.clock.t += 30
         self.now.touch()
-        self.assertIsNone(self.now.beat())                     # not a minute yet
+        self.assertIsNone(self.now.beat())  # not a minute yet
         self.clock.t += 31
-        self.assertIsNotNone(self.now.beat())                  # the minute's heartbeat
+        self.assertIsNotNone(self.now.beat())  # the minute's heartbeat
         self.clock.t += nowfile.ACTIVE + 1
-        self.assertFalse(self.now.beat()['active'])            # two minutes without input
+        self.assertFalse(self.now.beat()['active'])  # two minutes without input
         self.clock.t += 600
-        self.assertIsNone(self.now.beat())                     # idle: nothing more
+        self.assertIsNone(self.now.beat())  # idle: nothing more
 
     def test_check_result_and_another_shot(self):
         self.now.set(package='p1_t001-1', step=4, checking=True)
-        result = {'outcome': 'passed', 'score': 4.5, 'started': '2026-12-17T10:00:00', 'zip': 'secret.zip', 'details': 'C:\\path',
-                  'findings': [{'level': 'warn', 'id': 'x', 'msg': 'a'}, {'level': 'fail', 'id': 'y', 'msg': 'b'}, {'level': 'info', 'id': 'z', 'msg': 'c'}]}
+        result = {
+            'outcome': 'passed',
+            'score': 4.5,
+            'started': '2026-12-17T10:00:00',
+            'zip': 'secret.zip',
+            'details': 'C:\\path',
+            'findings': [
+                {'level': 'warn', 'id': 'x', 'msg': 'a'},
+                {'level': 'fail', 'id': 'y', 'msg': 'b'},
+                {'level': 'info', 'id': 'z', 'msg': 'c'},
+            ],
+        }
         self.now.set(checking=False, check=nowfile.check_of(result))
         check = self.read()['check']
-        self.assertEqual(check, {'outcome': 'passed', 'score': 4.5, 'parts': {'fail': 1, 'warn': 1}, 'at': '2026-12-17T10:00:00'})
+        self.assertEqual(
+            check, {'outcome': 'passed', 'score': 4.5, 'parts': {'fail': 1, 'warn': 1}, 'at': '2026-12-17T10:00:00'}
+        )
         self.now.set(package='p2_t002-1')
-        self.assertIsNone(self.read()['check'])                # another shot: not that shot's score
+        self.assertIsNone(self.read()['check'])  # another shot: not that shot's score
 
     def test_leave_and_disabled(self):
         self.now.touch()
@@ -100,19 +115,40 @@ class NowFile(unittest.TestCase):
         self.folder.mkdir(parents=True)
         file = self.folder / 'open.json'
         file.write_text(json.dumps({'package': 'p1_t001-1', 'at': 'x', 'card': 'foot_slide', 'frame': 137}), 'utf-8')
-        self.assertEqual(nowfile.read_request(self.folder), {'package': 'p1_t001-1', 'card': 'foot_slide', 'frame': 137})
+        self.assertEqual(
+            nowfile.read_request(self.folder), {'package': 'p1_t001-1', 'card': 'foot_slide', 'frame': 137}
+        )
         self.assertFalse(file.exists())
-        file.write_text(json.dumps({'package': 'p1_t001-1', 'at': 'x'}), 'utf-8')           # an app that asks for no place
+        file.write_text(json.dumps({'package': 'p1_t001-1', 'at': 'x'}), 'utf-8')  # an app that asks for no place
         self.assertEqual(nowfile.read_request(self.folder), {'package': 'p1_t001-1', 'card': None, 'frame': None})
-        for bad in ({'card': '../x'}, {'card': 'A B'}, {'card': ''}, {'card': 7}, {'card': 'a' * 61}, {'frame': -1}, {'frame': 1.5}, {'frame': True}, {'frame': '3'}, {'frame': 10 ** 9}):
+        for bad in (
+            {'card': '../x'},
+            {'card': 'A B'},
+            {'card': ''},
+            {'card': 7},
+            {'card': 'a' * 61},
+            {'frame': -1},
+            {'frame': 1.5},
+            {'frame': True},
+            {'frame': '3'},
+            {'frame': 10**9},
+        ):
             file.write_text(json.dumps({'package': 'p1_t001-1', **bad}), 'utf-8')
-            self.assertEqual(nowfile.read_request(self.folder), {'package': 'p1_t001-1', 'card': None, 'frame': None}, bad)
-        for bad in ('[]', '{}', json.dumps({'package': 5}), json.dumps({'package': ''}), json.dumps({'package': 'x' * 121})):
+            self.assertEqual(
+                nowfile.read_request(self.folder), {'package': 'p1_t001-1', 'card': None, 'frame': None}, bad
+            )
+        for bad in (
+            '[]',
+            '{}',
+            json.dumps({'package': 5}),
+            json.dumps({'package': ''}),
+            json.dumps({'package': 'x' * 121}),
+        ):
             file.write_text(bad, 'utf-8')
             self.assertIsNone(nowfile.read_request(self.folder), bad)
             self.assertFalse(file.exists(), 'taken away even when it is not usable')
         file.write_text(json.dumps({'package': 'p1_t001-1', 'card': 'foot_slide'}), 'utf-8')
-        self.assertEqual(nowfile.read_open(self.folder), 'p1_t001-1')                      # the old reader still gets the shot
+        self.assertEqual(nowfile.read_open(self.folder), 'p1_t001-1')  # the old reader still gets the shot
 
 
 if __name__ == '__main__':

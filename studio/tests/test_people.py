@@ -1,4 +1,5 @@
 """People of older files on the standard rig, in real Blender. Uses the website's old base model when that project lies beside this one"""
+
 import json
 from pathlib import Path
 from built_tool import TOOL as BUILT_TOOL
@@ -11,18 +12,43 @@ from model3d_studio.bundle import Bundle
 
 HERE = Path(__file__).resolve().parent
 BUNDLE = Bundle(BUILT_TOOL)
-ADDON = Path(model3d_studio.__file__).resolve().parents[1]      # Blender runs the add-on these tests import: built, or the source (run.py --source)
-OLD = next((p / 'website/frontend/public/models/character-base.blend' for p in HERE.parents[1:3] if (p / 'website/frontend/public/models/character-base.blend').is_file()),
-           HERE.parents[1] / 'website/frontend/public/models/character-base.blend')
+ADDON = (
+    Path(model3d_studio.__file__).resolve().parents[1]
+)  # Blender runs the add-on these tests import: built, or the source (run.py --source)
+OLD = next(
+    (
+        p / 'website/frontend/public/models/character-base.blend'
+        for p in HERE.parents[1:3]
+        if (p / 'website/frontend/public/models/character-base.blend').is_file()
+    ),
+    HERE.parents[1] / 'website/frontend/public/models/character-base.blend',
+)
 
 
 @unittest.skipUnless(OLD.is_file(), 'the old base model is not here')
 class People(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        done = subprocess.run([BUNDLE.blender, '-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '3', '--python-expr',
-                               f'import sys; sys.path.insert(0, {str(ADDON)!r})', '--python', HERE / 'people_in_blender.py', '--',
-                               OLD, HERE / 'sample/start.blend', BUNDLE.skills], capture_output=True, timeout=300)
+        done = subprocess.run(
+            [
+                BUNDLE.blender,
+                '-b',
+                '--factory-startup',
+                '--disable-autoexec',
+                '--python-exit-code',
+                '3',
+                '--python-expr',
+                f'import sys; sys.path.insert(0, {str(ADDON)!r})',
+                '--python',
+                HERE / 'people_in_blender.py',
+                '--',
+                OLD,
+                HERE / 'sample/start.blend',
+                BUNDLE.skills,
+            ],
+            capture_output=True,
+            timeout=300,
+        )
         said = (done.stdout + done.stderr).decode('utf-8', 'replace')
         assert done.returncode == 0, said[-3000:]
         cls.case = {c['case']: c for c in (json.loads(x[5:]) for x in said.splitlines() if x.startswith('CASE '))}

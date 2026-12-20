@@ -62,3 +62,21 @@ test('a chat changing fast is fetched once it settles; the unread count starts a
     await wait(20);
     assert.equal(shown.length, told + 1, 'the same count after a sign-out is new again');
 });
+
+test('sign-out clears queued chat work and invalidates an outstanding badge request', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const reply = Promise.withResolvers();
+    let calls = 0;
+    const alerts = createAlerts({
+        api: { account: () => ({ id: 'a', status: 'active' }), get() { calls++; return reply.promise; } },
+        send() {}, win: null
+    });
+    const check = alerts.checkUnread();
+    alerts.liveEvent('chat', { id: 'a' });
+    alerts.resetAlerts();
+    reply.resolve({ total: 7 });
+    await check;
+    t.mock.timers.tick(1000);
+    assert.equal(calls, 1);
+    assert.equal(alerts.unreadNow(), 0);
+});

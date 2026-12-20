@@ -11,6 +11,7 @@ const crypto = require('crypto');
 // Waits after a dropped piece; the last one repeats until the network comes back (or the upload is cancelled)
 const WAITS = [3, 5, 10, 20, 30, 60];
 const MAX_TRIES = 30;
+const MAX_STALLS = 3;
 /** Bytes at the start of a file the server checks against the hash sent when the upload starts (upload-sessions.js HEAD_BYTES) */
 const HEAD_BYTES = 1024 * 1024;
 
@@ -51,11 +52,16 @@ function sleep(ms, signal) {
  *   onProgress(received, sending), onBack(), onRetry(seconds, received); wait(ms, signal): for tests
  */
 async function sendPieces(o) {
+    const validOffset = n => Number.isSafeInteger(n) && n >= 0 && n <= o.size;
+    if (!Number.isSafeInteger(o.size) || !validOffset(o.from) || !Number.isSafeInteger(o.chunk) || o.chunk <= 0) {
+        throw new PieceError(502, 'Invalid upload range');
+    }
     const wait = o.wait || sleep;
     let done = o.from;
     let tries = 0;
-    // 409s in a row that leave the server where it was (a piece that keeps arriving damaged): stop rather than loop forever
-    let same = 0;
+    // Count only rewinds and stalls until we pass the previous high point. Catching up can take many chunks.
+    let furthest = done;
+    let stalled = 0;
     while (done < o.size) {
         if (o.signal?.aborted) throw new Stopped();
         const from = done;
@@ -80,9 +86,14 @@ async function sendPieces(o) {
             }
         }
         if (o.signal?.aborted) throw new Stopped();
-        if ((result.status === 200 || result.status === 409) && Number.isFinite(result.received)) {
-            same = result.status === 409 && result.received === from ? same + 1 : 0;
-            if (same > 3) throw new PieceError(409, result.error || '');
+        if (result.status === 200 || result.status === 409) {
+            if (!validOffset(result.received)) throw new PieceError(result.status === 409 ? 409 : 502, result.error || 'Invalid upload offset');
+            if (result.received > furthest) {
+                furthest = result.received;
+                stalled = 0;
+            } else if (result.received <= from && ++stalled > MAX_STALLS) {
+                throw new PieceError(409, result.error || '');
+            }
             done = result.received;
             if (tries) o.onBack?.();
             tries = 0;

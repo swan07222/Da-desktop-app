@@ -84,7 +84,7 @@ function Head({ conv, me, onBack, onFind, onHide, onInfo }: { conv: Conv | undef
 
 export default function Chat({ me, admin, open }: Props) {
     // this account's chats (another's are dropped), before the first paint
-    useLayoutEffect(() => { start(me); }, [me]);
+    useLayoutEffect(() => { start(me); forgetPeople(); }, [me]);
     const current = useChat((s) => s.current);
     const conv = useChat((s) => s.convs.find((c) => c.id === s.current));
     const notice = useChat((s) => s.notice);
@@ -123,7 +123,6 @@ export default function Chat({ me, admin, open }: Props) {
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: sets the chat up once on mount with the page as it was opened
     useEffect(() => {
-        forgetPeople();
         void loadList().catch(() => {});
         show(open);
         // before the router: it would load the page again

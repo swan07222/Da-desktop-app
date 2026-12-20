@@ -7,7 +7,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
-const { createApi } = require('../src/main/net/api');
+const { createApi, ApiError } = require('../src/main/net/api');
 const { setTimeout: pause } = require('node:timers/promises');
 const { version } = require('../package.json');
 const results = process.env.TRIAL_RESULTS;
@@ -42,7 +42,7 @@ const totalStaff = Math.max(2, 2 * Math.floor(count / 10));
 const workers = count - totalStaff;
 const people = Array.from({ length: count }, (_, i) => ({
     id: 'person' + i, role: i < workers ? 'tasker_online' : i % 2 ? 'review' : 'dispatch',
-    code: 'T' + String(i + 1).padStart(3, '0'), i
+    code: 'T' + String(i + 1).padStart(3, '0'), i, conversation: '', mentions: new Set(), uploadHints: 0
 }));
 const crew = people.slice(0, workers);
 const reviewers = people.filter(p => p.role === 'review');
@@ -170,8 +170,6 @@ async function exercise(pool, folder) {
     const identity = async (p, api) => assert.equal((await api.me()).id, p.id);
     await phase('account identity', people, identity);
     await phase('live connections', people, async (p, api) => {
-        p.mentions = new Set();
-        p.uploadHints = 0;
         const ws = new WebSocket(base.replace('http:', 'ws:') + '/live/ws', {
             headers: { ...api.clientHeaders(), authorization: 'Bearer ' + api.accessToken() }, handshakeTimeout: 15000
         });
@@ -248,8 +246,8 @@ async function exercise(pool, folder) {
     assert.deepEqual(entries(expanded), entries(all));
     report.desktopRowsVerified = expanded.length;
     await phase('role restrictions', crew.filter(p => p.i % 8 !== 0), async (p, api) => {
-        await assert.rejects(api.page('/briefs'), e => e.status === 403);
-        await assert.rejects(api.get('/api/v1/app/now'), e => e.status === 403);
+        await assert.rejects(api.page('/briefs'), e => e instanceof ApiError && e.status === 403);
+        await assert.rejects(api.get('/api/v1/app/now'), e => e instanceof ApiError && e.status === 403);
     });
     await phase('live status', crew, (p, api) => api.post('/api/v1/app/now', { taskId: task(p.code), code: p.code, step: 'work', active: true }));
     await phase('team visibility', crew.filter(p => p.i % 8 === 0), async (p, api) => {

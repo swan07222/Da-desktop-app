@@ -18,8 +18,11 @@ const bad = (what) => new ApiError(400, 'bad-request', what);
 
 /** bytes from the window (Uint8Array, ArrayBuffer, Buffer) → Buffer, or null */
 function bytesOf(v) {
-    if (Buffer.isBuffer(v)) return v;
-    if (v instanceof Uint8Array) return Buffer.from(v.buffer, v.byteOffset, v.byteLength);
+    if (v instanceof Uint8Array) {
+        // Blob inputs must have ordinary ArrayBuffer backing. Copy shared memory before use.
+        if (!(v.buffer instanceof ArrayBuffer)) return Buffer.from(v);
+        return Buffer.from(v.buffer, v.byteOffset, v.byteLength);
+    }
     if (v instanceof ArrayBuffer) return Buffer.from(v);
     return null;
 }

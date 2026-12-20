@@ -38,7 +38,7 @@ function errorAnswer(err) {
  * The handler of one channel, as ipcMain.handle takes it: the gate, then fn; window(): the app's window; onError(name, err,
  * answer): to set the offline banner and report
  */
-function guarded(name, fn, window, onError = () => {}) {
+function guarded(name, fn, window, onError = (_name, _err, _answer) => {}) {
     return async (e, ...args) => {
         if (!fromAppWindow(e, window())) return FORBIDDEN;
         try {

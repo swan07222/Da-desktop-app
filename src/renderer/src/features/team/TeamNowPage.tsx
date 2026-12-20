@@ -14,7 +14,7 @@ import { cx, Ic } from '../../shared/ui/bits';
 import { toast } from '../../shared/ui/overlay';
 import { showError, StudioButton } from '../studio/StudioButtons';
 import { TeamDay } from './TeamDay';
-import { usePeopleList } from '../chat/dialogs';
+import { usePeopleList } from '../chat/people';
 import { attention, loadTeamNow, useTeamNow, type Tasker } from './teamNow';
 import { account } from '../session/session';
 import { w } from '../../shared/i18n/words';

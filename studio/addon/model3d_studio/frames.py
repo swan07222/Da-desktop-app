@@ -2,6 +2,7 @@
 
 Apart from guard.py (which checks a finished preview) so that pose_tools, contact_fixes and editing can ask without importing each
 other or the fixes. Asks only the model and the scene."""
+
 from __future__ import annotations
 
 import bpy
@@ -13,8 +14,12 @@ def cuts():
     """The frames a new camera shot begins on: from the checker's report, and the camera markers of the scene"""
     m = model.now
     layers = (m.full or m.report or {}).get('layers') or {}
-    found = (layers.get('pixel', {}).get('cuts') or {}).get('all_frames', []) or layers.get('geometry', {}).get('cut_frames', [])
-    return {int(x) for x in found if isinstance(x, (int, float))} | {x.frame for x in bpy.context.scene.timeline_markers if x.camera}
+    found = (layers.get('pixel', {}).get('cuts') or {}).get('all_frames', []) or layers.get('geometry', {}).get(
+        'cut_frames', []
+    )
+    return {int(x) for x in found if isinstance(x, (int, float))} | {
+        x.frame for x in bpy.context.scene.timeline_markers if x.camera
+    }
 
 
 def bounds(frame, known=None):

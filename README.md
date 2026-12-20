@@ -28,8 +28,8 @@ Only the screens the account's roles allow are shown.
 
 - `src/main/` — the main process does all network calls (Node fetch and a WebSocket). `index.js` starts the app (window,
   tray, taskbar ID, crash log); the rest is in folders by job:
-  - `net/` — `api.js` (the website's API client: `X-M3D-Client: desktop/<version>`, no Origin and no cookies, one refresh for
-    all requests on a 401), `session-store.js` (the refresh token, encrypted with Windows safeStorage; the access token stays
+  - `net/` — `api.js` (the website's API client: `X-M3D-Client: desktop/<version>`, no Origin, only the language cookie, one refresh for
+    concurrent requests on a 401), response handling in `response.js`, `session-store.js` (the refresh token, encrypted with Windows safeStorage; the access token stays
     in memory) and `live.js` (the live socket `/live/ws`, reconnects by itself);
   - `app/` — settings, the list of window channels, the `app://` protocol, alerts and badge, start at sign-in, error reports;
   - `handlers/` — one file per group of window calls;
@@ -47,8 +47,8 @@ Only the screens the account's roles allow are shown.
     dialogs, menus, the transfers dock; `shared/i18n/` — texts and the `locales/` files;
   - `features/` — one folder per part of the app: `session` (sign-in), `shell` (the rail and top bar), `chat`, `calls`
     (meetings), `notices`, `tasks` (Returned to fix, To do, Uploaded, Done and the picked task), `studio`, `team`
-    (Team now), `review` and `settings`. A feature uses `shared/` and its own files; it reaches other features only
-    through their stores;
+    (Team now), `review` and `settings`. Directory lookups live in `chat/people.ts` and message submission in `chat/submitMessage.ts`.
+    Other features can load the directory independently of the chat dialogs;
   - signed out: the Studio home and Settings, sign-in as a modal; signed in: the rail with Messages, Tasks, Studio,
     Meetings (when the site has them), Team now for leaders and admins, and Settings. Every other website page opens in
     the browser;
@@ -77,14 +77,41 @@ in `session.bin`. Downloaded files and Studio projects stay in their existing fo
 
 ## Develop
 
-Use Node.js 24 or newer for the development scripts and tests.
+Use Node.js 24 with npm on Windows. Run the commands from the repository root. A fresh checkout can run
+the desktop without a Studio bundle. The Studio build also needs Python 3.12 and the local inputs listed
+in [studio/pins.json](studio/pins.json). See the [Studio guide](studio/README.md) before building it.
 
+```powershell
+npm.cmd ci
+npm.cmd start
 ```
-npm install
-npm start            # bundles the window (dev) and starts the app; asks for the site address on first start
-npm test             # unit tests (API client, uploads, downloads, bridge) with stub fetch
-npm run typecheck    # TypeScript check of the window
+
+For isolated development, set `MODEL3D_USER_DATA` and `MODEL3D_DOCUMENTS` in the shell before starting.
+The installed app ignores those overrides. [Example settings](.env.example) lists the optional environment
+variables. The scripts read the process environment directly. They do not automatically load `.env`.
+
+```powershell
+python -m pip install ruff==0.15.1
+npm.cmd run check                # type checks, renderer build, desktop tests, Python lint and format checks
+npm.cmd run smoke                # source Electron app, disposable profiles in both languages
+npm.cmd run typecheck            # strict renderer TS and checked main, preload and script JS
+npm.cmd run build:renderer       # production bundle
+npm.cmd test                     # desktop tests, including temporary databases and loopback servers
+npm.cmd run benchmark            # synthetic conversation sorting and Studio directory scans
+npm.cmd audit --omit=dev         # installed runtime dependency advisories
+npm.cmd audit                    # include development and packaging tools
+python studio/build.py --check   # verify pinned inputs without rebuilding
+npm.cmd run studio:build         # local portable build
+npm.cmd run studio:test          # built add-on, standard suite
+npm.cmd run studio:test:source   # source add-on, using the built Python and tools
+npm.cmd run studio:test:source -- --full  # also pack and check real test shots in Blender
 ```
+
+Keep desktop IPC names synchronized across main, preload and the renderer bridge. Use four spaces,
+single quotes and explicit error paths. Keep Node services independent of Electron where practical.
+Capture the session before asynchronous file or account work and check it before publishing a result.
+Run `ruff format .` for Python. Commit source files and the lockfile together when changing dependencies.
+The [engineering report](docs/engineering-audit.md) describes the module boundaries and validation scope.
 
 ## Windows release
 

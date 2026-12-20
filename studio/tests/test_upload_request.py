@@ -1,4 +1,5 @@
 """A mark the desktop app asked for while Studio held the shot (work/mark-request.json)"""
+
 import json
 import unittest
 

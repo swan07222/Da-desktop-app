@@ -25,7 +25,10 @@ export async function changeLang(next: Lang) {
     const v = await call<Lang>('app.setLang', next).catch(() => next);
     await loadWords(v);
     // the contacts list (roles, groups) is cached in the old language
-    void import('../chat/dialogs').then((m) => m.forgetPeople()).catch(() => {});
+    void import('../chat/people').then(({ forgetPeople, loadPeople }) => {
+        forgetPeople();
+        if (session.get().kind === 'online') return loadPeople();
+    });
     langTick.set(langTick.get() + 1);
     window.dispatchEvent(new Event('m3d:lang'));
     // signed in: the page again, in the other language (the site keeps the account's language)
@@ -51,13 +54,20 @@ export async function signOutAsk() {
     if (await confirm(text, { ok: w().signOut, danger: names.length > 0 || c.transfers > 0 })) await signOut();
 }
 
+/** Signed out: a call still running ends (the microphone off), and is not joined again at the next sign-in */
+export async function leaveCall() {
+    try {
+        const { calls } = await import('../calls/callStore');
+        if (calls().get().active) await calls().leave();
+    } catch { /* no call */ }
+}
+
 export async function signOut() {
     const leaving = session.get();
     const { forgetTeamNow } = await import('../team/teamNow');
     forgetTeamNow();
     const { forgetReview } = await import('../review/review');
     forgetReview();
-    const { leaveCall } = await import('../../app/Root');
     await leaveCall();
     if (session.get() !== leaving) return;
     await call('auth.logout').catch(() => {});

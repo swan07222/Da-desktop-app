@@ -7,7 +7,6 @@ from mathutils import Vector
 
 from . import flow, model, pose_tools as P, scene_tools as S, work
 from .desk import op, pair, prop, words
-from .editing import dependents, handle_name
 from .texts import pick
 
 
@@ -26,6 +25,8 @@ def speed_controls(layout):
 
 
 def precision(layout, wm, rig):
+    from .editing import handle_name
+
     handle = wm.studio_handle
     op(layout, 'cycle', *pair('adv_next_part'), icon='LOOP_FORWARDS')
     for group in [('hand_ik.L', 'hand_ik.R'), ('foot_ik.L', 'foot_ik.R'), ('master', 'pelvis', 'head')]:
@@ -47,7 +48,9 @@ def precision(layout, wm, rig):
             prop(row, 'angle', *pair('adv_angle'))
             for n in (-1, 1):
                 op(row, 'swivel', *pair('adv_bend_turn'), n, 'TRIA_LEFT' if n < 0 else 'TRIA_RIGHT')
-    options(layout, 'part', [('all', 'adv_whole'), ('upper', 'adv_upper'), ('lower', 'adv_lower')], wm.studio_proportion)
+    options(
+        layout, 'part', [('all', 'adv_whole'), ('upper', 'adv_upper'), ('lower', 'adv_lower')], wm.studio_proportion
+    )
     options(layout, 'part', [('R', 'adv_arm_r'), ('L', 'adv_arm_l')], wm.studio_proportion)
     options(layout, 'part', [('legR', 'adv_leg_r'), ('legL', 'adv_leg_l')], wm.studio_proportion)
     from .ui_work import act
@@ -58,10 +61,19 @@ def precision(layout, wm, rig):
 
 
 def target_field(layout, key='target', text='adv_target'):
-    layout.prop_search(bpy.context.window_manager, 'studio_' + key, bpy.context.scene, 'objects', text=pick(pair(text)), translate=False)
+    layout.prop_search(
+        bpy.context.window_manager,
+        'studio_' + key,
+        bpy.context.scene,
+        'objects',
+        text=pick(pair(text)),
+        translate=False,
+    )
 
 
 def contacts(layout, wm):
+    from .editing import handle_name
+
     from .ui_work import between
 
     between(layout, wm)
@@ -88,7 +100,9 @@ def contacts(layout, wm):
     row = layout.row(align=True)
     op(row, 'anchor_point', *pair('adv_use_limb'))
     op(row, 'anchor_point', *pair('adv_use_point'), 'point')
-    op(layout, 'anchor', *pair('adv_follow', limb=handle_name(wm.studio_handle).lower()))      # lower() leaves Chinese as it is
+    op(
+        layout, 'anchor', *pair('adv_follow', limb=handle_name(wm.studio_handle).lower())
+    )  # lower() leaves Chinese as it is
     prop(layout, 'cm', *pair('adv_move_cm'))
     row = layout.row(align=True)
     op(row, 'offset', *pair('adv_down'), -1)
@@ -154,9 +168,17 @@ def framing(layout, wm, m):
     if s.camera and 5 <= len(m.landmarks) <= 32:
         from .editing import suspect_point
         from .ui_check import _cached
+
         cam = s.camera
-        signature = (tuple(m.landmarks), tuple(map(tuple, cam.matrix_world)), cam.data.type, cam.data.lens,
-                     S.rays(s, cam), cam.data.shift_x, cam.data.shift_y)
+        signature = (
+            tuple(m.landmarks),
+            tuple(map(tuple, cam.matrix_world)),
+            cam.data.type,
+            cam.data.lens,
+            S.rays(s, cam),
+            cam.data.shift_x,
+            cam.data.shift_y,
+        )
         suspect = _cached('landmark_fit', signature, lambda: suspect_point(cam, m.landmarks))
         if suspect is not None:
             words(layout, *pair('adv_suspect_point', n=suspect + 1))
@@ -164,7 +186,11 @@ def framing(layout, wm, m):
         q = S.to_picture(s, s.camera, Vector(pos)) if s.camera else None
         row = layout.row(align=True)
         row.alert = i == suspect
-        delta = f'Δ {(q.x - uv[0]) * s.render.resolution_x:.1f}, {(q.y - uv[1]) * s.render.resolution_y:.1f} px' if q is not None else '—'
+        delta = (
+            f'Δ {(q.x - uv[0]) * s.render.resolution_x:.1f}, {(q.y - uv[1]) * s.render.resolution_y:.1f} px'
+            if q is not None
+            else '—'
+        )
         row.label(text=f'{i + 1}  {delta}', translate=False)
         op(row, 'remove_point', *pair('adv_remove_point'), i)
     op(layout, 'solve', *pair('adv_solve'))
@@ -172,6 +198,7 @@ def framing(layout, wm, m):
 
 def issue_link(layout, card):
     from .cards import frames_text
+
     span = frames_text(card.frames or ([card.frame] if card.frame is not None else []))
     label = (span + ' · ' if span else '') + pick(card.title)
     op(layout, 'issue', label, label, 0, 'BACK')
@@ -184,6 +211,8 @@ def tools(layout, context, m):
 
 
 def advanced(layout, context, m):
+    from .editing import dependents
+
     """Inside Advanced tools (folded): the notes on the picture and the drawers of the tab (fine moves, contact, timing, camera and cuts)"""
     wm = context.window_manager
     if not flow.job:

@@ -5,6 +5,7 @@ MODEL3D_APP_ID and its exe in MODEL3D_APP_EXE, and Studio's windows take that ID
 instead of a second "Blender" one. Pinning the group starts the desktop app. Without the variables (Studio started
 on its own, the tests) nothing changes. Any failure only leaves the old separate button.
 """
+
 import os
 import sys
 
@@ -27,6 +28,7 @@ def claim_process():
         return False
     try:
         import ctypes
+
         return ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(ctypes.c_wchar_p(aid)) == 0
     except Exception:
         return False
@@ -60,11 +62,17 @@ def _claim(aid, exe, name):
         _fields_ = [('fmtid', GUID), ('pid', w.DWORD)]
 
     class PROPVARIANT(ctypes.Structure):
-        _fields_ = [('vt', ctypes.c_ushort), ('r1', w.WORD), ('r2', w.WORD), ('r3', w.WORD),
-                    ('value', ctypes.c_wchar_p), ('pad', ctypes.c_void_p)]
+        _fields_ = [
+            ('vt', ctypes.c_ushort),
+            ('r1', w.WORD),
+            ('r2', w.WORD),
+            ('r3', w.WORD),
+            ('value', ctypes.c_wchar_p),
+            ('pad', ctypes.c_void_p),
+        ]
 
     ole = ctypes.windll.ole32
-    ole.CoInitializeEx(None, 2)      # already set up on Blender's thread: then a harmless refusal
+    ole.CoInitializeEx(None, 2)  # already set up on Blender's thread: then a harmless refusal
 
     def guid(text):
         g = GUID()
@@ -82,7 +90,9 @@ def _claim(aid, exe, name):
     def each(hwnd, _):
         pid = w.DWORD()
         user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if pid.value == me and user.IsWindowVisible(hwnd) and not user.GetWindow(hwnd, 4):     # 4: GW_OWNER, owned popups follow their owner
+        if (
+            pid.value == me and user.IsWindowVisible(hwnd) and not user.GetWindow(hwnd, 4)
+        ):  # 4: GW_OWNER, owned popups follow their owner
             found.append(hwnd)
         return True
 
@@ -90,14 +100,16 @@ def _claim(aid, exe, name):
     values = []
     if exe and os.path.isfile(exe):
         values = [(RELAUNCH_COMMAND, '"%s"' % exe), (RELAUNCH_ICON, '%s,0' % exe), (RELAUNCH_NAME, name)]
-    values.append((APP_ID, aid))      # last: Windows reads the relaunch values when the ID is set
+    values.append((APP_ID, aid))  # last: Windows reads the relaunch values when the ID is set
     done = 0
     for hwnd in found:
         store = ctypes.c_void_p()
         if shell.SHGetPropertyStoreForWindow(hwnd, ctypes.byref(iid), ctypes.byref(store)) != 0 or not store.value:
             continue
         table = ctypes.cast(ctypes.cast(store, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
-        set_value = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(PROPERTYKEY), ctypes.POINTER(PROPVARIANT))(table[6])
+        set_value = ctypes.WINFUNCTYPE(
+            ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(PROPERTYKEY), ctypes.POINTER(PROPVARIANT)
+        )(table[6])
         commit = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)(table[7])
         release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(table[2])
         try:

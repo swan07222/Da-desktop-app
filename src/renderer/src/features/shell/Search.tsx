@@ -6,7 +6,7 @@ import { chatPath, go } from '../../app/router';
 import { Ic } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
 import { errorText } from '../../shared/lib/errorText';
-import { usePeopleList } from '../chat/dialogs';
+import { usePeopleList } from '../chat/people';
 import { useChat } from '../chat/store';
 import { allTasks } from '../tasks/taskIndex';
 import { w } from '../../shared/i18n/words';

@@ -1,6 +1,7 @@
 """Safe fixes. Each one is a generator that changes the open scene and returns what it changed, in words of numbers: {'frames', ...}.
 Preview holds the state before, so that it can be shown, kept as one undo step, or thrown away. Only the stated frames and the stated
 person, limb or camera change; nothing is ever deleted. Whether a fix was enough is for the client's checker to say, not for this file."""
+
 from __future__ import annotations
 
 import contextlib
@@ -17,12 +18,14 @@ from .people import CHAINS, LIMBS, curves
 
 # metres. A stretch is put right when it gets further off than WORTH, from where it is further off than OFF_FLOOR; frames the tasker chose,
 # down to CLOSE. (Not people_limits.NEAR, which is how close a rebuilt person must stay to the original)
-CLOSE, OFF_FLOOR, WORTH = .004, .02, .03
-CALM_STEP = .06         # metres a joint may always move in one frame: a jump is smoothed until no step is bigger than this ...
-CALM_TIMES = 2.5        # ... or than this many times the usual step around it
-FLOOR_REACH = 15        # metres: things further than this from where the person stands do not make the new floor wider
-FLOOR_SAME = .05        # metres: things that stand this close to the floor's height stand on the same floor
-FLOOR_CLOSE = .3        # metres: a surface this close under the feet is what the person stands on
+CLOSE, OFF_FLOOR, WORTH = 0.004, 0.02, 0.03
+CALM_STEP = (
+    0.06  # metres a joint may always move in one frame: a jump is smoothed until no step is bigger than this ...
+)
+CALM_TIMES = 2.5  # ... or than this many times the usual step around it
+FLOOR_REACH = 15  # metres: things further than this from where the person stands do not make the new floor wider
+FLOOR_SAME = 0.05  # metres: things that stand this close to the floor's height stand on the same floor
+FLOOR_CLOSE = 0.3  # metres: a surface this close under the feet is what the person stands on
 
 
 class Stuck(Exception):
@@ -39,8 +42,21 @@ class _State:
         self.slot = ad.action_slot.identifier if self.action and ad.action_slot else None
         self.matrix = owner.matrix_basis.copy() if isinstance(owner, bpy.types.Object) else None
         # every way a bone can be turned is kept, with its scale: a rig may turn its bones by Euler angles
-        self.pose = {b.name: (b.location.copy(), b.rotation_mode, b.rotation_quaternion.copy(), b.rotation_euler.copy(), tuple(b.rotation_axis_angle),
-                              b.scale.copy()) for b in owner.pose.bones} if getattr(owner, 'pose', None) else {}
+        self.pose = (
+            {
+                b.name: (
+                    b.location.copy(),
+                    b.rotation_mode,
+                    b.rotation_quaternion.copy(),
+                    b.rotation_euler.copy(),
+                    tuple(b.rotation_axis_angle),
+                    b.scale.copy(),
+                )
+                for b in owner.pose.bones
+            }
+            if getattr(owner, 'pose', None)
+            else {}
+        )
         self.lens = (owner.lens, owner.shift_x, owner.shift_y) if isinstance(owner, bpy.types.Camera) else None
 
     def put(self):
@@ -51,12 +67,20 @@ class _State:
         else:
             ad = o.animation_data or o.animation_data_create()
             ad.action = self.action
-            ad.action_slot = next((s for s in self.action.slots if s.identifier == self.slot), None) or self.action.slots[0]
+            ad.action_slot = (
+                next((s for s in self.action.slots if s.identifier == self.slot), None) or self.action.slots[0]
+            )
         if self.matrix is not None:
             o.matrix_basis = self.matrix
         for name, (loc, mode, quaternion, euler, axis_angle, scale) in self.pose.items():
             b = o.pose.bones[name]
-            b.location, b.rotation_mode, b.rotation_quaternion, b.rotation_euler, b.scale = loc, mode, quaternion, euler, scale
+            b.location, b.rotation_mode, b.rotation_quaternion, b.rotation_euler, b.scale = (
+                loc,
+                mode,
+                quaternion,
+                euler,
+                scale,
+            )
             b.rotation_axis_angle = axis_angle
         if self.lens:
             o.lens, o.shift_x, o.shift_y = self.lens
@@ -78,9 +102,9 @@ class Preview:
             s = _State(o)
             if s.action:
                 name = s.action.name
-                if name not in copies:               # a camera and its lens may share one
+                if name not in copies:  # a camera and its lens may share one
                     copies[name] = s.action.copy()
-                s.action = copies[name]              # the fix works on the real one
+                s.action = copies[name]  # the fix works on the real one
                 s.real = name
             self.other.append(s)
 
@@ -110,10 +134,14 @@ class Preview:
         if (self.shown == 'after') != keep:
             self.swap()
         away = {s.action.name: getattr(s, 'real', None) for s in self.other if s.action}
-        now = {s.action.name: s.owner.animation_data.action for s in self.other if s.action and s.owner.animation_data and s.owner.animation_data.action}
+        now = {
+            s.action.name: s.owner.animation_data.action
+            for s in self.other
+            if s.action and s.owner.animation_data and s.owner.animation_data.action
+        }
         for name, real in away.items():
             action = bpy.data.actions[name]
-            if action.users > action.use_fake_user:              # something else moves by it too
+            if action.users > action.use_fake_user:  # something else moves by it too
                 continue
             bpy.data.actions.remove(action)
             if real and now.get(name):
@@ -138,12 +166,30 @@ def _held_curves(held):
     slot = next((x for x in action.slots if x.identifier == held.slot), None)
     if slot is None:
         return {}
-    return {(c.data_path, c.array_index): c for layer in action.layers for strip in layer.strips for bag in getattr(strip, 'channelbags', ())
-            if bag.slot_handle == slot.handle for c in bag.fcurves}
+    return {
+        (c.data_path, c.array_index): c
+        for layer in action.layers
+        for strip in layer.strips
+        for bag in getattr(strip, 'channelbags', ())
+        if bag.slot_handle == slot.handle
+        for c in bag.fcurves
+    }
 
 
 def _key_rows(c):
-    return [(tuple(k.co), tuple(k.handle_left), tuple(k.handle_right), k.interpolation, k.easing, k.back, k.amplitude, k.period) for k in c.keyframe_points]
+    return [
+        (
+            tuple(k.co),
+            tuple(k.handle_left),
+            tuple(k.handle_right),
+            k.interpolation,
+            k.easing,
+            k.back,
+            k.amplitude,
+            k.period,
+        )
+        for k in c.keyframe_points
+    ]
 
 
 def _changed_span(old, new, first, last):
@@ -152,7 +198,12 @@ def _changed_span(old, new, first, last):
     a, b = _key_rows(old), _key_rows(new)
     if a == b and not len(old.modifiers) and not len(new.modifiers) and old.extrapolation == new.extrapolation:
         return None
-    if len(old.modifiers) or len(new.modifiers) or old.extrapolation != new.extrapolation or 'LINEAR' in (old.extrapolation, new.extrapolation):
+    if (
+        len(old.modifiers)
+        or len(new.modifiers)
+        or old.extrapolation != new.extrapolation
+        or 'LINEAR' in (old.extrapolation, new.extrapolation)
+    ):
         return first, last
     gone, came = set(a) - set(b), set(b) - set(a)
     moved = [row[0][0] for row in gone | came]
@@ -175,6 +226,7 @@ def _as_before(owner, old, changed):
         if (key, f) not in was:
             was[key, f] = old[key].evaluate(f)
         return was[key, f]
+
     for _ in range(6):
         bent = False
         mine = curves(owner)
@@ -188,11 +240,18 @@ def _as_before(owner, old, changed):
                 continue
             frames = range(span[0], span[1] + 1)
             sign = {}
-            if c.data_path.endswith('rotation_quaternion'):      # v and -v are the same turn
+            if c.data_path.endswith('rotation_quaternion'):  # v and -v are the same turn
                 parts = [n for (path, n) in old if path == c.data_path and (path, n) in by_key]
                 for f in frames:
-                    sign[f] = 1 if sum(before((c.data_path, n), f) * by_key[c.data_path, n].evaluate(f) for n in parts) >= 0 else -1
-            value = lambda f: before(key, f) * sign.get(f, 1)
+                    sign[f] = (
+                        1
+                        if sum(before((c.data_path, n), f) * by_key[c.data_path, n].evaluate(f) for n in parts) >= 0
+                        else -1
+                    )
+
+            def value(f):
+                return before(key, f) * sign.get(f, 1)
+
             wrong = {f for f in frames if f not in changed and abs(value(f) - c.evaluate(f)) > 2e-4}
             if not wrong:
                 continue
@@ -230,7 +289,13 @@ def _thin(points, off):
     while todo:
         a, b = todo.pop()
         fa, fb = frames[a], frames[b]
-        far, at = max(((abs(points[frames[i]] - points[fa] - (points[fb] - points[fa]) * (frames[i] - fa) / (fb - fa)), i) for i in range(a + 1, b)), default=(0, 0))
+        far, at = max(
+            (
+                (abs(points[frames[i]] - points[fa] - (points[fb] - points[fa]) * (frames[i] - fa) / (fb - fa)), i)
+                for i in range(a + 1, b)
+            ),
+            default=(0, 0),
+        )
         if far > off:
             need.add(frames[at])
             todo += [(a, at), (at, b)]
@@ -238,6 +303,7 @@ def _thin(points, off):
 
 
 # ---------- Feet ----------
+
 
 def floor_batch(actors):
     def work(preview):
@@ -254,11 +320,13 @@ def floor_batch(actors):
             changes[rig.name] = set(facts['frames'])
             maximum = max(maximum, facts['cm'])
         return {'frames': sorted(set.union(*changes.values())), 'per_actor': changes, 'cm': maximum}
+
     return work
 
 
 def feet_on_floor(root, rig, first=None, last=None):
     """Put the person on the surface under them: in the given frames, or wherever they are off it"""
+
     def work(preview):
         scene = bpy.context.scene
         here = scene.frame_current
@@ -270,7 +338,11 @@ def feet_on_floor(root, rig, first=None, last=None):
             scene.frame_set(f)
             off[f] = P.gap(scene, root, skip)
             yield f - around[0], len(around)
-        bad = {f for f, g in off.items() if a <= f <= b and g is not None and abs(g) > (CLOSE if first is not None else OFF_FLOOR)}
+        bad = {
+            f
+            for f, g in off.items()
+            if a <= f <= b and g is not None and abs(g) > (CLOSE if first is not None else OFF_FLOOR)
+        }
         runs = [r for r in _runs(bad) if first is not None or max(abs(off[f]) for f in range(r[0], r[1] + 1)) > WORTH]
         if not runs:
             scene.frame_set(here)
@@ -279,7 +351,10 @@ def feet_on_floor(root, rig, first=None, last=None):
         for r in runs:
             for f in range(r[0], r[1] + 1):
                 change[f] = -off[f]
-            for edge, way in ((r[0], -1), (r[1], 1)):      # a change that ends suddenly would be a jump: the next frames go part of their own way
+            for edge, way in (
+                (r[0], -1),
+                (r[1], 1),
+            ):  # a change that ends suddenly would be a jump: the next frames go part of their own way
                 for k in (1, 2, 3):
                     f = edge + way * k
                     if (first is None or a <= f <= b) and off.get(f) is not None and f not in bad and f not in change:
@@ -288,6 +363,7 @@ def feet_on_floor(root, rig, first=None, last=None):
         scene.frame_set(here)
         frames = sorted(change)
         return {'frames': frames, 'cm': max(abs(v) for v in change.values()) * 100}
+
     return work
 
 
@@ -299,7 +375,7 @@ def _raise(root, rig, change):
         for f in (a - 1, b + 1):
             if scene.frame_start <= f <= scene.frame_end:
                 change.setdefault(f, 0.0)
-    move_person(root, rig, {f: Vector((0, 0, v)) for f, v in change.items()}, .002, any_location=True)
+    move_person(root, rig, {f: Vector((0, 0, v)) for f, v in change.items()}, 0.002, any_location=True)
 
 
 def move_person(root, rig, change, off, any_location=False):
@@ -375,6 +451,7 @@ def keep_still(rig, ik, first, last):
         bpy.context.scene.frame_set(here)
         yield 1, 1
         return {'frames': list(range(a, b + 1)), 'limb': ik}
+
     return work
 
 
@@ -399,7 +476,11 @@ def _steps(scene, rig, a, b, part):
     for f in range(a, b + 1):
         scene.frame_set(f)
         hips = rig.pose.bones['pelvis'].head if part in LIMBS else Vector()
-        now = [rig.matrix_world @ p - rig.matrix_world @ hips for b_ in bones for p in (rig.pose.bones[b_].head, rig.pose.bones[b_].tail)]
+        now = [
+            rig.matrix_world @ p - rig.matrix_world @ hips
+            for b_ in bones
+            for p in (rig.pose.bones[b_].head, rig.pose.bones[b_].tail)
+        ]
         if last:
             out[f] = max((p - q).length for p, q in zip(now, last))
         last = now
@@ -409,9 +490,13 @@ def _steps(scene, rig, a, b, part):
 
 def smooth(rig, frame, part=None):
     """Even out a jump between the frames just before and after it. preview.size: how many frames on each side; 0 finds it out"""
+
     def work(preview):
         scene = bpy.context.scene
-        inside = lambda f: min(max(f, scene.frame_start), scene.frame_end)
+
+        def inside(f):
+            return min(max(f, scene.frame_start), scene.frame_end)
+
         keys = _limb(part) or {k for k in P.channels(rig)}
         sizes = [preview.size] if preview.size else SIZES
         usual = _steps(scene, rig, inside(frame - 22), inside(frame + 22), part)
@@ -432,14 +517,28 @@ def smooth(rig, frame, part=None):
                 break
             _state_back(rig, held)
         return {'frames': list(range(a + 1, b))}
+
     return work
 
 
 def _state_of(rig, keys, a, b):
     """The keys of some channels, to put them back"""
     paths = {f'pose.bones["{bone}"].{p}' for bone, p in keys}
-    return {(c.data_path, c.array_index): [(k.co.copy(), k.handle_left.copy(), k.handle_right.copy(), k.interpolation, k.handle_left_type, k.handle_right_type) for k in c.keyframe_points]
-            for c in curves(rig) if c.data_path in paths}
+    return {
+        (c.data_path, c.array_index): [
+            (
+                k.co.copy(),
+                k.handle_left.copy(),
+                k.handle_right.copy(),
+                k.interpolation,
+                k.handle_left_type,
+                k.handle_right_type,
+            )
+            for k in c.keyframe_points
+        ]
+        for c in curves(rig)
+        if c.data_path in paths
+    }
 
 
 def _state_back(rig, held):
@@ -460,7 +559,7 @@ def _between(rig, keys, a, b):
     paths = {f'pose.bones["{bone}"].{p}' for bone, p in keys}
     for c in curves(rig):
         if c.data_path in paths:
-            for k in reversed([k for k in c.keyframe_points if a + .4 < k.co.x < b - .4]):
+            for k in reversed([k for k in c.keyframe_points if a + 0.4 < k.co.x < b - 0.4]):
                 c.keyframe_points.remove(k, fast=True)
             for k in c.keyframe_points:
                 if round(k.co.x) == a:
@@ -470,6 +569,7 @@ def _between(rig, keys, a, b):
 
 def smooth_range(rig, first, last):
     """Between two frames the tasker chose, the person goes evenly from one pose to the other"""
+
     def work(preview):
         if last - first < 2:
             raise Stuck('range_short')
@@ -478,15 +578,17 @@ def smooth_range(rig, first, last):
         _between(rig, keys, first, last)
         yield 1, 1
         return {'frames': list(range(first + 1, last))}
+
     return work
 
 
-JITTER = 2          # frames on each side that are averaged first; "Smoother still" takes the next of SIZES
+JITTER = 2  # frames on each side that are averaged first; "Smoother still" takes the next of SIZES
 
 
 def smooth_jitter(rig, first, last):
     """Small shaking of a person flattened between two frames: every pose becomes the average of its neighbours, and the poses at first and last
     stay as they are. Big movements stay (they are slower than the shaking) but get a little softer. preview.size: frames on each side"""
+
     def work(preview):
         scene = bpy.context.scene
         if last - first < 2:
@@ -501,7 +603,7 @@ def smooth_jitter(rig, first, last):
                 yield i, len(wanted) * 2
         table, worst, turned = {}, 0.0, 0.0
         for f in range(first + 1, last):
-            ease = min(1.0, (f - first) / n, (last - f) / n)                  # no jump where the change begins and ends
+            ease = min(1.0, (f - first) / n, (last - f) / n)  # no jump where the change begins and ends
             near = [(g, n + 1 - abs(g - f)) for g in range(f - n, f + n + 1) if g in was]
             total = sum(w for _, w in near)
             pose = {}
@@ -511,7 +613,7 @@ def smooth_jitter(rig, first, last):
                     mean = sum((was[g][key] * w for g, w in near), Vector()) / total
                     pose[key] = here + (mean - here) * ease
                     worst = max(worst, (pose[key] - here).length)
-                else:                                                         # v and -v are the same turn: line them up with this frame first
+                else:  # v and -v are the same turn: line them up with this frame first
                     mean = Quaternion((0, 0, 0, 0))
                     for g, w in near:
                         q = was[g][key]
@@ -522,7 +624,7 @@ def smooth_jitter(rig, first, last):
             table[f] = pose
             if f % 8 == 0:
                 yield len(wanted) + (f - first) * len(wanted) // max(1, last - first), len(wanted) * 2
-        if worst < .0005 and turned < .002:
+        if worst < 0.0005 and turned < 0.002:
             raise Stuck('nothing_off')
         points = {f: {} for f in range(first, last + 1)}
         need = {first, last}
@@ -538,23 +640,27 @@ def smooth_jitter(rig, first, last):
         scene.frame_set(scene.frame_current)
         yield 1, 1
         return {'frames': list(range(first + 1, last)), 'cm': worst * 100}
+
     return work
 
 
 def hold(rig, frame, first, last):
     """The pose of a frame, unchanged from first to last"""
+
     def work(preview):
         here = bpy.context.scene.frame_current
         P.hold(rig, frame, first, last)
         bpy.context.scene.frame_set(here)
         yield 1, 1
         return {'frames': list(range(first, last + 1))}
+
     return work
 
 
 def walk(rig, first, last, place, skip):
     """The person walks from where they are on first to a place on the floor on last. The poses after last go on from there, so every frame
     to the end of the shot can change; 'shown' is the walk itself"""
+
     def work(preview):
         scene = bpy.context.scene
         here = scene.frame_current
@@ -563,13 +669,16 @@ def walk(rig, first, last, place, skip):
         scene.frame_set(here)
         yield 1, 1
         return {'frames': list(range(first, scene.frame_end + 1)), 'shown': list(range(first, last + 1))}
+
     return work
 
 
 # ---------- Camera ----------
 
+
 def smooth_camera(camera, frame):
     """Even out a jump of the camera's place, direction or zoom"""
+
     def work(preview):
         scene = bpy.context.scene
         n = preview.size = preview.size or 4
@@ -579,15 +688,15 @@ def smooth_camera(camera, frame):
             raise Stuck('camera_still')
         for c in found:
             va, vb = c.evaluate(a), c.evaluate(b)
-            if 'rotation_euler' in c.data_path and abs(vb - va) > math.pi:      # the same direction, counted a turn further
+            if 'rotation_euler' in c.data_path and abs(vb - va) > math.pi:  # the same direction, counted a turn further
                 turn = round((vb - va) / math.tau) * math.tau
                 for k in c.keyframe_points:
-                    if k.co.x > b - .4:
+                    if k.co.x > b - 0.4:
                         for p in ('co', 'handle_left', 'handle_right'):
                             v = getattr(k, p)
                             setattr(k, p, (v[0], v[1] - turn))
                 vb -= turn
-            for k in reversed([k for k in c.keyframe_points if a - .4 < k.co.x < b + .4]):
+            for k in reversed([k for k in c.keyframe_points if a - 0.4 < k.co.x < b + 0.4]):
                 c.keyframe_points.remove(k, fast=True)
             for f, v in ((a, va), (b, vb)):
                 c.keyframe_points.insert(f, v, options={'FAST'}).interpolation = 'LINEAR'
@@ -595,13 +704,16 @@ def smooth_camera(camera, frame):
         scene.frame_set(scene.frame_current)
         yield 1, 1
         return {'frames': list(range(a + 1, b))}
+
     return work
 
 
 # ---------- Floor ----------
 
+
 def add_floor(root):
     """A floor under everywhere this person goes, at the height they stand on"""
+
     def work(preview):
         scene = bpy.context.scene
         here = scene.frame_current
@@ -620,10 +732,15 @@ def add_floor(root):
                 heights.append(under)
             yield f - frames[0], len(frames)
         scene.frame_set(here)
-        z = median(heights) - .002 if heights else min(p.z for p in spots)
+        z = median(heights) - 0.002 if heights else min(p.z for p in spots)
         xs, ys = [p.x for p in spots], [p.y for p in spots]
-        for o in scene.objects:                          # things that stand at this height stand on the same floor
-            if o.type == 'MESH' and o.name not in skip and o.visible_get() and abs(scene_tools.bottom(o) - z) < FLOOR_SAME:
+        for o in scene.objects:  # things that stand at this height stand on the same floor
+            if (
+                o.type == 'MESH'
+                and o.name not in skip
+                and o.visible_get()
+                and abs(scene_tools.bottom(o) - z) < FLOOR_SAME
+            ):
                 lo, hi = scene_tools.box_of(o)
                 for x in (lo.x, hi.x):
                     for y in (lo.y, hi.y):
@@ -631,7 +748,10 @@ def add_floor(root):
                         if math.dist(p.xy, spots[0].xy) < FLOOR_REACH:
                             xs.append(p.x)
                             ys.append(p.y)
-        size = (max(xs) - min(xs) + 3, max(ys) - min(ys) + 3, .1)
-        preview.made.append(scene_tools.make('floor', size, ((max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, z - .1)))
+        size = (max(xs) - min(xs) + 3, max(ys) - min(ys) + 3, 0.1)
+        preview.made.append(
+            scene_tools.make('floor', size, ((max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, z - 0.1))
+        )
         return {'frames': list(frames), 'wide': size[0], 'deep': size[1]}
+
     return work

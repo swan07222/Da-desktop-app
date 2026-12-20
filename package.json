@@ -11,6 +11,11 @@
     "typecheck": "tsc -p src/renderer --noEmit && tsc -p tsconfig.main.json",
     "start": "node scripts/build-renderer.js --dev && electron .",
     "test": "node --test test/*.test.js",
+    "benchmark": "node scripts/benchmark.js",
+    "lint:python": "ruff check .",
+    "format:check": "ruff format --check .",
+    "check": "npm run typecheck && npm run build:renderer && npm test && npm run lint:python && npm run format:check",
+    "studio:test:source": "python studio/tests/run.py --source",
     "dist": "node scripts/build.js",
     "studio:build": "python studio/build.py",
     "studio:test": "python studio/tests/run.py",
@@ -23,15 +28,20 @@
     "ws": "^8.23.3"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "electron": "^45.8.1",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.25.12",
+    "js-yaml": "^4.3.3",
     "livekit-client": "^2.26.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "semver@7.7.4": "7.8.6"
   },
   "build": {
     "appId": "cn.model3d.desktop",

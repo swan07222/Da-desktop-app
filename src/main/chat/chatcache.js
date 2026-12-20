@@ -175,12 +175,10 @@ function sortConversations(list, pins = []) {
         return typeof v === 'number' ? v : Date.parse(v) || 0;
     };
     const pinned = new Map(pins.map((id, i) => [id, i]));
-    return [...list].sort((a, b) => {
-        const pa = pinned.has(a.id) ? pinned.get(a.id) : Infinity;
-        const pb = pinned.has(b.id) ? pinned.get(b.id) : Infinity;
-        if (pa !== pb) return pa - pb;
-        return at(b) - at(a);
-    }).map((c) => ({ ...c, pinned: pinned.has(c.id) }));
+    // Parse each ISO timestamp once. Stable sorting preserves the server order for equal dates.
+    return list.map(c => ({ conversation: c, rank: pinned.get(c.id) ?? Infinity, time: at(c) }))
+        .sort((a, b) => a.rank === b.rank ? b.time - a.time : a.rank - b.rank)
+        .map(({ conversation, rank }) => ({ ...conversation, pinned: rank !== Infinity }));
 }
 
 module.exports = { createChatCache, sortConversations, PER_CONV };

@@ -14,9 +14,12 @@ import numpy as np
 
 from model3d_studio import contact_fixes as CF, fixes, guard, model, pose_tools as P
 
-practice, folder = sys.argv[sys.argv.index('--') + 1:][:2]
+practice, folder = sys.argv[sys.argv.index('--') + 1 :][:2]
 folder = Path(folder)
-scene = lambda: bpy.context.scene
+
+
+def scene():
+    return bpy.context.scene
 
 
 def load(path):
@@ -50,7 +53,9 @@ def move(rig, frames):
     master = rig.data.bones['master'].matrix_local.to_3x3().inverted()
     ends = {f: (0, 0, 0) for f in (min(frames) - 1, max(frames) + 1) if scene().frame_start <= f <= scene().frame_end}
     was = {f: P._all_at(rig, f)['master', 'location'] for f in {**ends, **frames}}
-    P.write(rig, {f: {('master', 'location'): was[f] + master @ Vector(v)} for f, v in {**ends, **frames}.items()}, 'LINEAR')
+    P.write(
+        rig, {f: {('master', 'location'): was[f] + master @ Vector(v)} for f, v in {**ends, **frames}.items()}, 'LINEAR'
+    )
 
 
 def eased(by, a, b, ease):
@@ -89,29 +94,40 @@ def places(objects):
 
 
 def report(case, p, **more):
-    print('CASE ' + json.dumps({'case': case, 'frames': [min(p.facts['frames']), max(p.facts['frames'])], 'cm': round(p.facts.get('cm', 0), 1),
-                                'issue': p.facts.get('issue'), **more}))
+    print(
+        'CASE '
+        + json.dumps(
+            {
+                'case': case,
+                'frames': [min(p.facts['frames']), max(p.facts['frames'])],
+                'cm': round(p.facts.get('cm', 0), 1),
+                'issue': p.facts.get('issue'),
+                **more,
+            }
+        )
+    )
 
 
 # ---------- Faults ----------
 
+
 def into_cabinet():
     root, rig = load(practice)
-    block('cabinet', (.45, -.3, 0), (1.05, .3, .9))
-    move(rig, eased((.6, 0, 0), 18, 30, 6))
+    block('cabinet', (0.45, -0.3, 0), (1.05, 0.3, 0.9))
+    move(rig, eased((0.6, 0, 0), 18, 30, 6))
     return root, rig
 
 
 def over_step():
     root, rig = load(practice)
-    block('step', (-1.2, -1.2, 0), (1.2, 1.2, .25))
-    move(rig, {f: (0, 0, .37) for f in range(scene().frame_start, scene().frame_end + 1)})
+    block('step', (-1.2, -1.2, 0), (1.2, 1.2, 0.25))
+    move(rig, {f: (0, 0, 0.37) for f in range(scene().frame_start, scene().frame_end + 1)})
     return root, rig
 
 
 def box_in_air():
     root, rig = load(practice)
-    block('crate', (-2.0, .6, .4), (-1.5, 1.1, .9))
+    block('crate', (-2.0, 0.6, 0.4), (-1.5, 1.1, 0.9))
     return root, rig
 
 
@@ -127,6 +143,7 @@ def build():
 
 # ---------- Fixes, the way the buttons do them ----------
 
+
 def fix_all():
     # a body inside a cabinet: the person moves out on those frames only
     root, rig = load(folder / 'clip.blend')
@@ -134,13 +151,21 @@ def fix_all():
     info = CF.describe(root, cabinet)
     before = places([rig, cabinet])
     p = run('clip_person', [rig], CF.person_out(root, rig, [cabinet]))
-    p.finish(False)                                       # thrown away: as it was
+    p.finish(False)  # thrown away: as it was
     dropped = float(np.abs(places([rig, cabinet]) - before).max())
     p = run('clip_person', [rig], CF.person_out(root, rig, [cabinet]))
     p.finish(True)
     left = CF.measure(P.body_meshes(root), [cabinet])
     save('clip-person-fixed')
-    report('clip_person', p, worst=info['worst'], depth=round(info['cm'], 1), found=info['frames'], left=len(left), dropped=dropped)
+    report(
+        'clip_person',
+        p,
+        worst=info['worst'],
+        depth=round(info['cm'], 1),
+        found=info['frames'],
+        left=len(left),
+        dropped=dropped,
+    )
 
     # the same, but the cabinet moves out of the way
     root, rig = load(folder / 'clip.blend')
@@ -169,7 +194,7 @@ def fix_all():
     report('air', p, bottom=round(min((crate.matrix_world @ v.co).z for v in crate.data.vertices) * 100, 1))
 
     # a person in another place: the whole shot, then from a frame on
-    for case, by, start in (('place_whole', Vector((.8, .4, 0)), None), ('place_from', Vector((.6, -.3, 0)), 24)):
+    for case, by, start in (('place_whole', Vector((0.8, 0.4, 0)), None), ('place_from', Vector((0.6, -0.3, 0)), 24)):
         root, rig = load(folder / 'place.blend')
         at = {f: (scene().frame_set(f), feet(rig))[1] for f in (1, 12, 24, 48)}
         p = run('place_person', [rig], CF.person_to(root, rig, by, start))

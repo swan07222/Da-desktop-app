@@ -13,6 +13,7 @@ seconds. Pure Python (no bpy): flow.py feeds it, checks.py tells it when a check
 Intervals (the beat, the two minutes of input) are measured with a clock that never jumps (time.monotonic): a PC clock set back or
 forward does not stop or flood the writes. Only the "at" stamps are wall-clock time.
 """
+
 from __future__ import annotations
 
 import datetime
@@ -27,12 +28,12 @@ import uuid
 from . import fsutil
 
 FILE = 'now.json'
-OPEN = 'open.json'             # the app asks Studio to open a shot: {"package": ..., "at": ..., "card": ..., "frame": ...} (card, frame: optional)
-CARD = re.compile(r'[a-z0-9_]{1,60}')    # a finding id of the checker
+OPEN = 'open.json'  # the app asks Studio to open a shot: {"package": ..., "at": ..., "card": ..., "frame": ...} (card, frame: optional)
+CARD = re.compile(r'[a-z0-9_]{1,60}')  # a finding id of the checker
 MOST_FRAMES = 1_000_000
 STEPS = {1: 'choose', 2: 'prepare', 3: 'work', 4: 'check'}
-BEAT = 60                      # seconds between writes while active
-ACTIVE = 120                   # input in the last two minutes counts as working
+BEAT = 60  # seconds between writes while active
+ACTIVE = 120  # input in the last two minutes counts as working
 KEYS = ('package', 'step', 'checking', 'check', 'active', 'at')
 LEVELS = ('fail', 'warn')
 
@@ -46,9 +47,16 @@ def check_of(result):
     if not isinstance(result, dict) or not result.get('outcome'):
         return None
     score = result.get('score')
-    parts = {level: sum(1 for f in result.get('findings') or [] if isinstance(f, dict) and f.get('level') == level) for level in LEVELS}
-    return {'outcome': str(result['outcome']), 'score': score if isinstance(score, (int, float)) and not isinstance(score, bool) else None,
-            'parts': parts, 'at': str(result.get('at') or result.get('started') or stamp())}
+    parts = {
+        level: sum(1 for f in result.get('findings') or [] if isinstance(f, dict) and f.get('level') == level)
+        for level in LEVELS
+    }
+    return {
+        'outcome': str(result['outcome']),
+        'score': score if isinstance(score, (int, float)) and not isinstance(score, bool) else None,
+        'parts': parts,
+        'at': str(result.get('at') or result.get('started') or stamp()),
+    }
 
 
 def write(folder, value):
@@ -87,9 +95,13 @@ def read_request(folder):
     if not (isinstance(package, str) and 0 < len(package) <= 120):
         return None
     card, frame = value.get('card'), value.get('frame')
-    return {'package': package,
-            'card': card if isinstance(card, str) and CARD.fullmatch(card) else None,
-            'frame': frame if isinstance(frame, int) and not isinstance(frame, bool) and 0 <= frame <= MOST_FRAMES else None}
+    return {
+        'package': package,
+        'card': card if isinstance(card, str) and CARD.fullmatch(card) else None,
+        'frame': frame
+        if isinstance(frame, int) and not isinstance(frame, bool) and 0 <= frame <= MOST_FRAMES
+        else None,
+    }
 
 
 def read_open(folder):
@@ -125,7 +137,9 @@ class Now:
         with self.lock:
             if 'step' in changes:
                 step = changes['step']
-                changes['step'] = STEPS.get(step, step) if step in STEPS or step in STEPS.values() else self.state['step']
+                changes['step'] = (
+                    STEPS.get(step, step) if step in STEPS or step in STEPS.values() else self.state['step']
+                )
             if 'package' in changes and changes['package'] != self.state['package'] and 'check' not in changes:
                 changes['check'] = None
             self.state.update({k: v for k, v in changes.items() if k in ('package', 'step', 'checking', 'check')})
@@ -188,7 +202,7 @@ def input_seen():
     return pid.value == os.getpid()
 
 
-tracker = None                  # the one in Blender (flow.py starts it); None in studio.py and the tests of other modules
+tracker = None  # the one in Blender (flow.py starts it); None in studio.py and the tests of other modules
 
 
 def start(folder, clock=None):

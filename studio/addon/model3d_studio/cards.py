@@ -2,6 +2,7 @@
 
 The checker's rules and limits are not repeated here. Numbers, frames and names come from the fields of its raw report; a finding this
 file does not know still becomes a card, with the checker's own message."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -9,27 +10,27 @@ import json
 from pathlib import Path
 
 DATA = json.loads((Path(__file__).parent / 'cards.json').read_text('utf-8'))
-GROUPS = ('you', 'tool', 'eyes', 'video')     # the order on screen
-SECTIONS = ('fix', 'look', 'other')           # see section()
+GROUPS = ('you', 'tool', 'eyes', 'video')  # the order on screen
+SECTIONS = ('fix', 'look', 'other')  # see section()
 PARTS_OF_SCORE = ('D1', 'D2', 'D3', 'D4')
 
 
 @dataclass
 class Card:
     id: str
-    level: str                    # fail, warn
-    group: str                    # you, tool, eyes, video
+    level: str  # fail, warn
+    group: str  # you, tool, eyes, video
     title: list
     text: list
     why: list
     do: list
-    message: str                  # the checker's own words, under Details
+    message: str  # the checker's own words, under Details
     fix: str | None = None
-    who: str | None = None        # the character's object
+    who: str | None = None  # the character's object
     part: str | None = None
     object: str | None = None
     frames: list = field(default_factory=list)
-    frame: int | None = None      # where Show me goes
+    frame: int | None = None  # where Show me goes
     score_part: str | None = None
 
 
@@ -58,16 +59,39 @@ def _spot(kind, person, geometry, manifest):
     if kind == 'contact':
         c = person['contact']
         up, down = _cm(c['max_float_m']), _cm(c['max_sink_m'])
-        return {'kind': 'up' if down == '0' else 'down' if up == '0' else '', 'up': up, 'down': down, 'percent': f"{c['frac_violation'] * 100:.0f}"}, c['worst_frames'], None, None
+        return (
+            {
+                'kind': 'up' if down == '0' else 'down' if up == '0' else '',
+                'up': up,
+                'down': down,
+                'percent': f"{c['frac_violation'] * 100:.0f}",
+            },
+            c['worst_frames'],
+            None,
+            None,
+        )
     if kind == 'floating':
         c = person['floating']
         return {'cm': _cm(c['max_gap_m'])}, c['worst_frames'], None, None
     if kind == 'person':
-        return {'count': (person.get('contact') or {}).get('void_frames', 0), 'part': list(person.get('missing_parts') or [])}, [], None, None
+        return (
+            {
+                'count': (person.get('contact') or {}).get('void_frames', 0),
+                'part': list(person.get('missing_parts') or []),
+            },
+            [],
+            None,
+            None,
+        )
     if kind in ('jump', 'snap', 'turn'):
         spots = motion[kind + 's']
         s = spots[0]
-        return {'cm': _cm(s.get('step_m', 0)), 'deg': f"{s.get('deg', 0):.0f}"}, [x['frame'] for x in spots if x.get('part') == s.get('part')], s.get('part'), None
+        return (
+            {'cm': _cm(s.get('step_m', 0)), 'deg': f"{s.get('deg', 0):.0f}"},
+            [x['frame'] for x in spots if x.get('part') == s.get('part')],
+            s.get('part'),
+            None,
+        )
     if kind == 'teleport':
         s = person['teleport']['offenders'][0]
         return {'cm': _cm(s['step_m'])}, [s['frame']], s['part'], None
@@ -128,15 +152,39 @@ def card(finding, raw, names=None):
             label = (names or {}).get(who) or who
             parts = values.pop('part', None) or ([part] if part else [])
             shown = _part_names(parts)
-            text = [w.format(**values, who=label, part=p, object=thing, frames=frames_text(frames)) for w, p in zip(what, shown)]
+            text = [
+                w.format(**values, who=label, part=p, object=thing, frames=frames_text(frames))
+                for w, p in zip(what, shown)
+            ]
     except (KeyError, IndexError, TypeError, ValueError):
         pass  # another report layout: the checker's own message is shown instead
-    score_part = next((d for d in PARTS_OF_SCORE if finding['id'] in ((raw.get('dimensions') or {}).get(d) or {}).get('findings', [])), None)
+    score_part = next(
+        (
+            d
+            for d in PARTS_OF_SCORE
+            if finding['id'] in ((raw.get('dimensions') or {}).get(d) or {}).get('findings', [])
+        ),
+        None,
+    )
     if text is None and not words.get('what') and finding['id'] in DATA['cards']:
-        text = words['why']      # the checker's own words stay under Details
-    return Card(id=finding['id'], level=finding['level'], group=words['group'], title=words['title'], text=text or [message, message],
-                why=words['why'], do=words['do'], message=message, fix=words.get('fix'), who=who, part=part, object=thing,
-                frames=sorted(frames), frame=frames[0] if frames else None, score_part=score_part)
+        text = words['why']  # the checker's own words stay under Details
+    return Card(
+        id=finding['id'],
+        level=finding['level'],
+        group=words['group'],
+        title=words['title'],
+        text=text or [message, message],
+        why=words['why'],
+        do=words['do'],
+        message=message,
+        fix=words.get('fix'),
+        who=who,
+        part=part,
+        object=thing,
+        frames=sorted(frames),
+        frame=frames[0] if frames else None,
+        score_part=score_part,
+    )
 
 
 def section(card):
@@ -158,7 +206,15 @@ def cards(raw, names=None, notes=False):
     notes: the checker's remarks as well"""
     levels = ('fail', 'warn', 'info') if notes else ('fail', 'warn')
     made = [card(f, raw, names) for f in raw.get('findings', []) if f.get('level') not in ('info',) or notes]
-    order = lambda c: (levels.index(c.level) if c.level in levels else 0, SECTIONS.index(section(c)), -points_lost(c, raw), GROUPS.index(c.group))
+
+    def order(c):
+        return (
+            levels.index(c.level) if c.level in levels else 0,
+            SECTIONS.index(section(c)),
+            -points_lost(c, raw),
+            GROUPS.index(c.group),
+        )
+
     return sorted(made, key=order)
 
 
@@ -169,6 +225,7 @@ def identity(card):
 def new_findings(before, after):
     """A warning becoming a failure counts as new, even when the count stays flat."""
     from collections import Counter
+
     counts = Counter((identity(c), c.level) for c in before)
     added = []
     for c in after:

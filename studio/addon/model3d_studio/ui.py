@@ -1,4 +1,5 @@
 """The four screens. One panel per strip of the window; only the current step is shown. No rules here: everything comes from model.now."""
+
 from __future__ import annotations
 
 import time
@@ -7,18 +8,18 @@ import blf
 import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, StringProperty
 
-from . import flow, look, model, texts as texts       # texts: also reached as ui.texts
+from . import flow, look, model, texts as texts  # texts: also reached as ui.texts
 from .flow import redraw
 from .icons import sign
 from .texts import t
 
-BIG, MAIN = 1.7, 1.4                     # rows of 24 px: 41 px; the one main button of a step 34 px, the other buttons one row (24 px)
+BIG, MAIN = 1.7, 1.4  # rows of 24 px: 41 px; the one main button of a step 34 px, the other buttons one row (24 px)
 STATUS_SIGN = {'new': 'none', 'working': 'none', 'problems': 'bad', 'ready': 'good', 'broken': 'bad'}
 
 
 # ---------- Text that fits ----------
 
-_wrapped = {}           # (text, width, size in px) -> lines: the same words are measured once, not on every redraw
+_wrapped = {}  # (text, width, size in px) -> lines: the same words are measured once, not on every redraw
 
 
 def wrap(text, width, size=None):
@@ -34,7 +35,10 @@ def wrap(text, width, size=None):
 
 def _wrap(text, width, px):
     blf.size(0, px)
-    wide = lambda s: blf.dimensions(0, s)[0]
+
+    def wide(s):
+        return blf.dimensions(0, s)[0]
+
     lines, line = [], ''
     for word in _pieces(text):
         if line and wide((line + word).rstrip()) > width and word not in '，。、：；！？”）,.:;!?)':
@@ -48,11 +52,11 @@ def _wrap(text, width, px):
 def _pieces(text):
     word = ''
     for ch in text:
-        if ch == '“':       # an opening mark stays with the word after it: a line never ends on a lone “
+        if ch == '“':  # an opening mark stays with the word after it: a line never ends on a lone “
             if word:
                 yield word
             word = ch
-        elif ord(ch) > 0x2e7f or ch == '”':
+        elif ord(ch) > 0x2E7F or ch == '”':
             if word:
                 yield word
             word = ''
@@ -68,7 +72,7 @@ def _pieces(text):
 
 def paragraph(layout, context, text, inset=0):
     col = layout.column(align=True)
-    col.scale_y = .85
+    col.scale_y = 0.85
     for line in wrap(text, context.region.width - look.px(40 + inset)):
         col.label(text=line, translate=False)
 
@@ -85,7 +89,9 @@ def button(layout, key, action, *, main=False, text=None, icon='NONE', **props):
     if key and key == target:
         main, icon = True, 'HAND'
     elif target:
-        row.active = False      # in the guided practice every other button is dimmed (still pressable): the one to press stands out
+        row.active = (
+            False  # in the guided practice every other button is dimmed (still pressable): the one to press stands out
+        )
     op = row.operator(action, text=text or t(key), depress=main, icon=icon, translate=False)
     for k, v in props.items():
         setattr(op, k, v)
@@ -116,6 +122,7 @@ def _checks_opened(wm, context):
     """Identify's Advanced tools: the shot checks are measured again when it is opened"""
     if wm.m3ds_id_advanced:
         from . import desk
+
         desk.audit()
 
 
@@ -145,20 +152,28 @@ class M3DS_PT_bar(Strip, bpy.types.Panel):
         m, wm = model.now, context.window_manager
         row = self.layout.row()
         row.scale_y = BIG
-        big = look.px(1) > 1.2          # large text: the bar is too narrow for every word, so only the step you are on keeps its name
+        big = (
+            look.px(1) > 1.2
+        )  # large text: the bar is too narrow for every word, so only the step you are on keeps its name
         steps = row.row(align=True)
         steps.enabled = not (m.progress or m.preview or m.peek or m.inspecting)
         for n in (1, 2, 3, 4):
             part = steps.row(align=True)
             part.enabled = n <= m.reached
             words = f"{n} {t(f'step_{n}')}" if n == m.step or not big else str(n)
-            part.operator('m3ds.step', text=words, icon_value=sign('good') if n < m.step else 0, emboss=n == m.step, translate=False).n = n
+            part.operator(
+                'm3ds.step',
+                text=words,
+                icon_value=sign('good') if n < m.step else 0,
+                emboss=n == m.step,
+                translate=False,
+            ).n = n
         row.separator()
         if m.step > 1 and m.progress is None:
             tools = row.row(align=True)
             tools.prop(wm, 'm3ds_view', expand=True, translate=False)
             slider = row.row()
-            slider.scale_x = 1.0 if big else 1.6       # the words "Video overlay" and the number both fit
+            slider.scale_x = 1.0 if big else 1.6  # the words "Video overlay" and the number both fit
             slider.enabled = wm.m3ds_view == 'camera'
             slider.prop(wm, 'm3ds_video', text=t('video'), slider=True, translate=False)
             row.prop(wm, 'm3ds_side', text=t('side_by_side'), toggle=True, translate=False)
@@ -166,13 +181,19 @@ class M3DS_PT_bar(Strip, bpy.types.Panel):
             row.label(text='')
         row.separator()
         end = row.row()
-        if m.step > 1 and m.progress is None and not big:      # with large text there is no room; Ctrl+Z still works
-            history = end.row(align=True)          # the same undo and redo as Ctrl+Z and Ctrl+Shift+Z, where a new person can see them
+        if m.step > 1 and m.progress is None and not big:  # with large text there is no room; Ctrl+Z still works
+            history = end.row(
+                align=True
+            )  # the same undo and redo as Ctrl+Z and Ctrl+Shift+Z, where a new person can see them
             history.enabled = not (m.preview or m.peek or m.inspecting)
             history.operator('ed.undo', text='', icon='LOOP_BACK')
             history.operator('ed.redo', text='', icon='LOOP_FORWARDS')
-        end.operator('m3ds.language', text='', icon='WORLD', translate=False)      # a sign only: the tip says what a press does; also in Help, Settings
-        end.operator('m3ds.do', text=t('help'), icon='QUESTION', depress=m.help, translate=False).what = 'close_help' if m.help else 'help'
+        end.operator(
+            'm3ds.language', text='', icon='WORLD', translate=False
+        )  # a sign only: the tip says what a press does; also in Help, Settings
+        end.operator('m3ds.do', text=t('help'), icon='QUESTION', depress=m.help, translate=False).what = (
+            'close_help' if m.help else 'help'
+        )
 
 
 class M3DS_PT_side(Strip, bpy.types.Panel):
@@ -189,12 +210,13 @@ class M3DS_PT_side(Strip, bpy.types.Panel):
             row.operator('m3ds.do', text=t('skip_practice'), emboss=False, translate=False).what = 'end_practice'
         if m.trouble:
             trouble_box(self.layout, context, m)
-        if m.restart:                                    # an update is in place: nothing else until Studio starts again
+        if m.restart:  # an update is in place: nothing else until Studio starts again
             return restart_box(self.layout, context, m)
         if m.help:
             return help_page(self.layout, context, m)
         from . import ui_work
         from . import desk
+
         if m.inspecting:
             return desk.op(self.layout, 'return', 'return_to_work', main=True)
         if m.peek:
@@ -207,21 +229,100 @@ class M3DS_PT_side(Strip, bpy.types.Panel):
             return check(self.layout, context, m)
         (choose, prepare, ui_work.step, check)[m.step - 1](self.layout, context, m)
 
+
 # Parts kept in modules of their own; their names are also reached here (other modules and the tests use them)
 from .ui_ops import (  # noqa: E402, F401
-    DO, FLASH, M3DS_OT_advanced, M3DS_OT_ask, M3DS_OT_blocked, M3DS_OT_card, M3DS_OT_do, M3DS_OT_hand_in, M3DS_OT_language,
-    M3DS_OT_play, M3DS_OT_pose, M3DS_OT_shot, M3DS_OT_show, M3DS_OT_simple, M3DS_OT_size, M3DS_OT_step, M3DS_OT_upload,
-    M3DS_OT_whole, Told, _flashing, begin_work, mark, mark_person, needs_eyes, open_at, pose_frames, problem_point, save_work,
-    set_video, show_card, show_issues, side_changed, step_tip, through_camera, unblock_text, use_language, zoom_to)
+    DO,
+    FLASH,
+    M3DS_OT_advanced,
+    M3DS_OT_ask,
+    M3DS_OT_blocked,
+    M3DS_OT_card,
+    M3DS_OT_do,
+    M3DS_OT_hand_in,
+    M3DS_OT_language,
+    M3DS_OT_play,
+    M3DS_OT_pose,
+    M3DS_OT_shot,
+    M3DS_OT_show,
+    M3DS_OT_simple,
+    M3DS_OT_size,
+    M3DS_OT_step,
+    M3DS_OT_upload,
+    M3DS_OT_whole,
+    Told,
+    _flashing,
+    begin_work,
+    mark,
+    mark_person,
+    needs_eyes,
+    open_at,
+    pose_frames,
+    problem_point,
+    save_work,
+    set_video,
+    show_card,
+    show_issues,
+    side_changed,
+    step_tip,
+    through_camera,
+    unblock_text,
+    use_language,
+    zoom_to,
+)
 from .ui_now import (  # noqa: E402, F401
-    COACH_STEPS, NOW_SIZE, _coaching, coach_done, coach_step, coach_target, details, do, end_practice, now_lines, now_text,
-    people_row, room_for_now, status_row)
+    COACH_STEPS,
+    NOW_SIZE,
+    _coaching,
+    coach_done,
+    coach_step,
+    coach_target,
+    details,
+    do,
+    end_practice,
+    now_lines,
+    now_text,
+    people_row,
+    room_for_now,
+    status_row,
+)
 from .ui_choose import (  # noqa: E402, F401
-    about_studio, choose, choose_more, copying_line, default_shot, handed_in, m_active, notes_box, people_tools, ready_box,
-    remove_here, shot_detail, shot_rows, uploads_box, usb_buttons)
+    about_studio,
+    choose,
+    choose_more,
+    copying_line,
+    default_shot,
+    handed_in,
+    m_active,
+    notes_box,
+    people_tools,
+    ready_box,
+    remove_here,
+    shot_detail,
+    shot_rows,
+    uploads_box,
+    usb_buttons,
+)
 from .ui_check import (  # noqa: E402, F401
-    LABEL, _cached, _history_line, _seen, card_list, check, checking, coordinator_text, draw_card, finish_details,
-    hand_in_buttons, help_page, marks, passed_block, prepare, related, restart_box, trouble_box)
+    LABEL,
+    _cached,
+    _history_line,
+    _seen,
+    card_list,
+    check,
+    checking,
+    coordinator_text,
+    draw_card,
+    finish_details,
+    hand_in_buttons,
+    help_page,
+    marks,
+    passed_block,
+    prepare,
+    related,
+    restart_box,
+    trouble_box,
+)
 
 
 class M3DS_PT_buttons(Strip, bpy.types.Panel):
@@ -234,7 +335,9 @@ class M3DS_PT_buttons(Strip, bpy.types.Panel):
         row.enabled = model.now.progress is None and flow.job is not None
         row.operator('m3ds.pose', text=t('prev_pose'), icon='PREV_KEYFRAME', translate=False).next = False
         playing = context.screen.is_animation_playing
-        row.operator('m3ds.play', text=t('stop' if playing else 'play'), icon='PAUSE' if playing else 'PLAY', translate=False)
+        row.operator(
+            'm3ds.play', text=t('stop' if playing else 'play'), icon='PAUSE' if playing else 'PLAY', translate=False
+        )
         row.operator('m3ds.pose', text=t('next_pose'), icon='NEXT_KEYFRAME', translate=False).next = True
         scene = context.scene
         sec = (scene.frame_current - scene.frame_start) * scene.render.fps_base / scene.render.fps
@@ -250,7 +353,15 @@ def draw_top(self, context):
             layout.operator('m3ds.simple', text=t('simple'), icon='BACK', translate=False)
         _blender_top(self, context)
     elif not right:
-        name = t('practice_shot') if m.practice else flow.job.package if flow.job else f"{m.peek} ({t('read_only_tag')})" if m.peek else ''
+        name = (
+            t('practice_shot')
+            if m.practice
+            else flow.job.package
+            if flow.job
+            else f"{m.peek} ({t('read_only_tag')})"
+            if m.peek
+            else ''
+        )
         layout.label(text='  ' + t('product') + (f'   ·   {name}' if name else ''), translate=False)
     else:
         if m.unsaved:
@@ -269,7 +380,7 @@ def saved_text():
     m = model.now
     job = flow.job
     if job is None:
-        return t('saved', time=m.saved) if m.saved and m.step > 1 else ''      # sample screens: only the time
+        return t('saved', time=m.saved) if m.saved and m.step > 1 else ''  # sample screens: only the time
     if bpy.data.is_dirty and not (m.peek or m.inspecting):
         return t('unsaved_changes')
     try:
@@ -279,7 +390,11 @@ def saved_text():
     minutes = int((time.time() - written) // 60)
     if minutes < 1:
         return t('saved_now')
-    return t('saved_ago', n=minutes) if minutes < 60 else t('saved', time=m.saved or time.strftime('%H:%M', time.localtime(written)))
+    return (
+        t('saved_ago', n=minutes)
+        if minutes < 60
+        else t('saved', time=m.saved or time.strftime('%H:%M', time.localtime(written)))
+    )
 
 
 _label = ['']
@@ -292,13 +407,13 @@ def _clock():
         if text != _label[0]:
             _label[0] = text
             redraw()
-    except Exception:      # noqa: BLE001 - a timer that raises is dropped by Blender, and the note would stand still
+    except Exception:  # noqa: BLE001 - a timer that raises is dropped by Blender, and the note would stand still
         pass
     return 5.0
 
 
 _blender_top = None
-_items = {}      # Blender needs the strings of a changing list to stay alive
+_items = {}  # Blender needs the strings of a changing list to stay alive
 
 
 def view_items(self, context):
@@ -315,8 +430,27 @@ def named(self, context):
     flow.name_typed(self.m3ds_who.strip())
 
 
-classes = (M3DS_OT_step, M3DS_OT_language, M3DS_OT_size, M3DS_OT_whole, M3DS_OT_upload, M3DS_OT_hand_in, M3DS_OT_advanced, M3DS_OT_simple, M3DS_OT_shot, M3DS_OT_card, M3DS_OT_show, M3DS_OT_do, M3DS_OT_ask, M3DS_OT_pose, M3DS_OT_play,
-           M3DS_OT_blocked, M3DS_PT_bar, M3DS_PT_side, M3DS_PT_buttons)
+classes = (
+    M3DS_OT_step,
+    M3DS_OT_language,
+    M3DS_OT_size,
+    M3DS_OT_whole,
+    M3DS_OT_upload,
+    M3DS_OT_hand_in,
+    M3DS_OT_advanced,
+    M3DS_OT_simple,
+    M3DS_OT_shot,
+    M3DS_OT_card,
+    M3DS_OT_show,
+    M3DS_OT_do,
+    M3DS_OT_ask,
+    M3DS_OT_pose,
+    M3DS_OT_play,
+    M3DS_OT_blocked,
+    M3DS_PT_bar,
+    M3DS_PT_side,
+    M3DS_PT_buttons,
+)
 
 
 _keymaps = []
@@ -333,12 +467,19 @@ def _keys():
             _keymaps.append((keymap, item))
 
 
-FOLDS = ('m3ds_marks', 'm3ds_fold_helpfile', 'm3ds_fold_settings', 'm3ds_fold_updates', 'm3ds_fold_about')     # closed until opened
+FOLDS = (
+    'm3ds_marks',
+    'm3ds_fold_helpfile',
+    'm3ds_fold_settings',
+    'm3ds_fold_updates',
+    'm3ds_fold_about',
+)  # closed until opened
 
 
 def register():
     global _blender_top
     from . import desk
+
     desk.register()
     for c in classes:
         bpy.utils.register_class(c)
@@ -346,7 +487,9 @@ def register():
     # SKIP_SAVE: what the tasker typed is kept with the job, not in the .blend
     wm.m3ds_who = StringProperty(maxlen=60, options={'SKIP_SAVE', 'TEXTEDIT_UPDATE'}, update=named)
     wm.m3ds_tab = EnumProperty(items=tab_items, options={'SKIP_SAVE'})
-    wm.m3ds_view = EnumProperty(items=view_items, options={'SKIP_SAVE'}, update=lambda self, context: through_camera(self.m3ds_view == 'camera'))
+    wm.m3ds_view = EnumProperty(
+        items=view_items, options={'SKIP_SAVE'}, update=lambda self, context: through_camera(self.m3ds_view == 'camera')
+    )
     wm.m3ds_help_video = BoolProperty(default=False, options={'SKIP_SAVE'})
     wm.m3ds_help_blend = BoolProperty(default=False, options={'SKIP_SAVE'})
     wm.m3ds_side = BoolProperty(default=False, options={'SKIP_SAVE'}, update=side_changed)
@@ -358,9 +501,11 @@ def register():
     wm.m3ds_notes_more = BoolProperty(default=False, options={'SKIP_SAVE'})
     for key in FOLDS:
         setattr(wm, key, BoolProperty(default=False, options={'SKIP_SAVE'}))
-    wm.m3ds_video = FloatProperty(default=40, min=0, max=100, precision=0, subtype='PERCENTAGE', options={'SKIP_SAVE'}, update=set_video)
+    wm.m3ds_video = FloatProperty(
+        default=40, min=0, max=100, precision=0, subtype='PERCENTAGE', options={'SKIP_SAVE'}, update=set_video
+    )
     _keys()
-    if bpy.types.TOPBAR_HT_upper_bar.draw is not draw_top:      # registered twice: draw_top must not end up calling itself
+    if bpy.types.TOPBAR_HT_upper_bar.draw is not draw_top:  # registered twice: draw_top must not end up calling itself
         _blender_top = bpy.types.TOPBAR_HT_upper_bar.draw
     bpy.types.TOPBAR_HT_upper_bar.draw = draw_top
     if not bpy.app.timers.is_registered(_clock):
@@ -369,6 +514,7 @@ def register():
 
 def unregister():
     from . import desk
+
     desk.unregister()
     while _keymaps:
         keymap, item = _keymaps.pop()
@@ -377,8 +523,21 @@ def unregister():
         bpy.app.timers.unregister(_clock)
     if _blender_top is not None:
         bpy.types.TOPBAR_HT_upper_bar.draw = _blender_top
-    for key in ('m3ds_who', 'm3ds_tab', 'm3ds_view', 'm3ds_video', 'm3ds_side', 'm3ds_all_tools', 'm3ds_help_video', 'm3ds_help_blend',
-                'm3ds_advanced', 'm3ds_id_advanced', 'm3ds_more', 'm3ds_notes_more', *FOLDS):
+    for key in (
+        'm3ds_who',
+        'm3ds_tab',
+        'm3ds_view',
+        'm3ds_video',
+        'm3ds_side',
+        'm3ds_all_tools',
+        'm3ds_help_video',
+        'm3ds_help_blend',
+        'm3ds_advanced',
+        'm3ds_id_advanced',
+        'm3ds_more',
+        'm3ds_notes_more',
+        *FOLDS,
+    ):
         delattr(bpy.types.WindowManager, key)
     for c in reversed(classes):
         bpy.utils.unregister_class(c)

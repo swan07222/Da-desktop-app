@@ -104,7 +104,7 @@ function multipart(parts) {
  * The stream of a blob that tells how much of it was read (onProgress(sent, total), at most every 200 ms and once at the end).
  * A fresh stream each call: a request sent again (a sign-in refreshed on the way) reads it from the start
  */
-function counted(blob, onProgress = () => {}, { every = 200 } = {}) {
+function counted(blob, onProgress = (_sent, _total) => {}, { every = 200 } = {}) {
     const reader = blob.stream().getReader();
     let sent = 0;
     let last = 0;

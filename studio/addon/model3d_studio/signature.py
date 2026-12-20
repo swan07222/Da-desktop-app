@@ -1,14 +1,15 @@
 """Ed25519 signatures (RFC 8032) in plain Python: the tool's Python has no crypto library, and an update must be checked
 without the internet. verify() is what the tool uses; sign() and public_key() are for build.py, which signs updates with a
 secret key that never goes into the tool."""
+
 from __future__ import annotations
 
 import hashlib
 
-P = 2 ** 255 - 19
-L = 2 ** 252 + 27742317777372353535851937790883648493
+P = 2**255 - 19
+L = 2**252 + 27742317777372353535851937790883648493
 D = -121665 * pow(121666, P - 2, P) % P
-I = pow(2, (P - 1) // 4, P)
+SQRT_MINUS_ONE = pow(2, (P - 1) // 4, P)
 
 
 def _h(data):
@@ -23,7 +24,7 @@ def _recover_x(y, sign):
         return None if sign else 0
     x = pow(x2, (P + 3) // 8, P)
     if (x * x - x2) % P:
-        x = x * I % P
+        x = x * SQRT_MINUS_ONE % P
     if (x * x - x2) % P:
         return None
     if (x & 1) != sign:

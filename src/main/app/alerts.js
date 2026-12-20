@@ -16,7 +16,7 @@ const CHAT_SETTLE_MS = 300;
 function createAlerts(ctx) {
     const { api, settings, teamNow, chatCache, send, T, icon, notifyOn } = ctx;
     let unread = 0;
-    let lastUnread = 0;
+    let generation = 0;
 
     // ---------- Live hints → the window, the unread count, notifications ----------
     let unreadTimer = null;
@@ -47,14 +47,15 @@ function createAlerts(ctx) {
     async function checkUnread({ tell = '' } = {}) {
         const a = api.account();
         if (!a || a.status !== 'active') return;
+        const started = generation;
         let n;
         try {
             n = Number((await api.get('/chat/api/unread')).total) || 0;
         } catch (_) {
             return;
         }
-        const grew = n > lastUnread;
-        lastUnread = n;
+        if (started !== generation) return;
+        const grew = n > unread;
         setUnread(n);
         if (tell && grew && notifyOn() && !lookingAt('chats', tell)) tellMessage(tell).catch(() => {});
     }
@@ -81,13 +82,14 @@ function createAlerts(ctx) {
         const a = api.account();
         if (!a || a.status !== 'active') return;
         // still the same person signed in (an answer coming after a sign-out is not written back to the copy)
-        const same = () => { const now = api.account(); return Boolean(now && now.id === a.id); };
+        const started = generation;
+        const same = () => generation === started && api.account()?.id === a.id;
         if (!chatBusy) {
             chatBusy = api.get('/chat/api/conversations').then((out) => {
                 if (!same()) return;
                 chatCache.putList(a.id, out);
                 send('chat-list', { conversations: sortConversations(out.conversations || [], pins()) });
-            }).catch(() => { /* the window loads the list itself */ }).finally(() => { chatBusy = null; });
+            }).catch(() => { /* the window loads the list itself */ }).finally(() => { if (same()) chatBusy = null; });
         }
         const have = chatCache.messages(a.id, id);
         const after = have.length ? Number(have[have.length - 1].seq) || 0 : 0;
@@ -100,24 +102,28 @@ function createAlerts(ctx) {
     const pins = () => { const a = api.account(); const v = a ? settings.get(`pins:${a.id}`, []) : []; return Array.isArray(v) ? v.filter((x) => validId(String(x))).slice(0, 50) : []; };
 
     async function tellMessage(id) {
+        const started = generation;
         const list = (await api.get('/chat/api/conversations')).conversations || [];
+        if (started !== generation) return;
         const c = list.find((x) => x.id === id);
         if (!c || !c.unread || !Notification.isSupported()) return;
         const last = c.last || {};
         const text = last.text || (last.file ? `[${T().file}] ${typeof last.file === 'string' ? last.file : last.file.name || ''}` : T().newMessage);
         const n = keepNote(new Notification({ title: c.title || T().newMessage, body: `${last.fromName && c.type === 'project' ? `${last.fromName}: ` : ''}${text}`.slice(0, 200), icon: icon() }));
-        n.on('click', () => { ctx.show(); send('open', { screen: 'chats', id }); });
+        n.on('click', () => { if (started !== generation) return; ctx.show(); send('open', { screen: 'chats', id }); });
         n.show();
     }
 
     async function tellNotice() {
         if (!notifyOn() || (ctx.win && ctx.win.isVisible() && ctx.win.isFocused()) || !Notification.isSupported()) return;
         try {
+            const started = generation;
             const out = await api.get('/notices/api?limit=1');
+            if (started !== generation) return;
             const item = (out.items || [])[0];
             if (!item || item.read) return;
             const n = keepNote(new Notification({ title: T().newNotice, body: [item.text, item.projectTitle].filter(Boolean).join(' · ').slice(0, 200), icon: icon() }));
-            n.on('click', () => { ctx.show(); send('open', { screen: 'notices' }); });
+            n.on('click', () => { if (started !== generation) return; ctx.show(); send('open', { screen: 'notices' }); });
             n.show();
         } catch (_) { /* the window shows it anyway */ }
     }
@@ -126,8 +132,6 @@ function createAlerts(ctx) {
     function setUnread(n, again = false) {
         const before = shownUnread;
         unread = n;
-        // what a new message is counted from (0 at sign-out: the next account's first message is told)
-        lastUnread = n;
         send('unread', { total: n });
         if (!ctx.win || ctx.win.isDestroyed()) return;
         if (n === before && !again) return;
@@ -150,7 +154,18 @@ function createAlerts(ctx) {
     /** What the window shows now (app.setLast; signed out: nothing) */
     const setViewing = (v) => { viewing = v; };
 
-    return { liveEvent, checkUnread, setUnread, pins, setViewing, unreadNow: () => unread };
+    function resetAlerts() {
+        generation++;
+        clearTimeout(unreadTimer);
+        clearTimeout(noticeTimer);
+        for (const timer of chatTimers.values()) clearTimeout(timer);
+        chatTimers.clear();
+        chatBusy = null;
+        setViewing({ screen: '', id: '' });
+        setUnread(0);
+    }
+
+    return { liveEvent, checkUnread, setUnread, resetAlerts, pins, setViewing, unreadNow: () => unread };
 }
 
 // 3×5 digits (and +) for the badge: each row is 3 bits, the left one first

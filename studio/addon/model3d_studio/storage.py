@@ -1,4 +1,5 @@
 """One writer per shot, input protection and recoverable delivery."""
+
 from __future__ import annotations
 
 import contextlib
@@ -15,7 +16,7 @@ import uuid
 from . import fsutil, jobs
 from .packcheck import Stop
 
-ARCHIVE_KEPT = 2                     # archived ZIPs of a shot kept besides the one its last check made: the newest ones
+ARCHIVE_KEPT = 2  # archived ZIPs of a shot kept besides the one its last check made: the newest ones
 
 
 def installation(bundle):
@@ -44,6 +45,7 @@ def protect(hold, *paths):
         return
     import ctypes
     from ctypes import wintypes as w
+
     api = ctypes.WinDLL('kernel32', use_last_error=True)
     op = api.CreateFileW
     op.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE]
@@ -59,6 +61,7 @@ def protect(hold, *paths):
 
 class Lease:
     """The OS releases the byte lock and read handles even on process death."""
+
     def __init__(self):
         self.stack = None
 
@@ -72,12 +75,17 @@ class Lease:
             try:
                 if os.name == 'nt':
                     import msvcrt
+
                     msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
                 else:
                     import fcntl
+
                     fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
-                raise Stop('此镜头已打开。可以在“更多”里只读查看。', 'This shot is open in another window. Use Read-only view under More.') from None
+                raise Stop(
+                    '此镜头已打开。可以在“更多”里只读查看。',
+                    'This shot is open in another window. Use Read-only view under More.',
+                ) from None
             protect(hold, j.start, j.video)
             self.stack = hold.pop_all()
 
@@ -116,24 +124,25 @@ def archive(bundle, job, restore=False, *, synchronous=False):
         if digest and len(digest) == 64 and digest.isalnum() and not active.exists():
             old = folder / (digest + '.zip')
             if not old.is_file():
-                _name_all(folder)                   # it may still be waiting for its name
+                _name_all(folder)  # it may still be waiting for its name
             if old.is_file() and jobs.sha256(old) == digest:
                 bundle.finished.mkdir(exist_ok=True, parents=True)
                 old.rename(active)
                 from . import upload
+
                 upload.remember(active, digest)
         return
     if active.is_file():
         folder.mkdir(exist_ok=True, parents=True)
         held = folder / f'{uuid.uuid4().hex}{UNNAMED}'
-        fsutil.replace(active, held)                # out of finished at once; reading it for its name can take a while
+        fsutil.replace(active, held)  # out of finished at once; reading it for its name can take a while
         if synchronous:
             _name_all(folder)
         else:
             threading.Thread(target=_name_all, args=(folder,), daemon=True).start()
 
 
-UNNAMED = '.unnamed'                                # an archived ZIP whose digest is still being read: it gets <sha256>.zip then
+UNNAMED = '.unnamed'  # an archived ZIP whose digest is still being read: it gets <sha256>.zip then
 _naming = threading.Lock()
 
 
@@ -202,8 +211,14 @@ def prune(job, limit=100 * 1024**2, days=30):
     root = job.work_dir / 'checks'
     latest = (job.state.get('last') or {}).get('check')
     size = 0
-    files = [p for p in root.glob('*/**/*') if p.is_file() and p.suffix in ('.log', '.json', '.md')
-             and p.relative_to(root).parts[0] != latest and jobs.inside(root, p)]
+    files = [
+        p
+        for p in root.glob('*/**/*')
+        if p.is_file()
+        and p.suffix in ('.log', '.json', '.md')
+        and p.relative_to(root).parts[0] != latest
+        and jobs.inside(root, p)
+    ]
     for p in sorted(files, key=lambda p: p.stat().st_mtime, reverse=True):
         info = p.stat()
         if size + info.st_size > limit or time.time() - info.st_mtime > days * 86400:
@@ -214,6 +229,7 @@ def prune(job, limit=100 * 1024**2, days=30):
 
 def handoff(bundle, shots):
     from .upload import finished_zip
+
     folder = bundle.root / 'handoff'
     folder.mkdir(exist_ok=True)
     file = folder / 'verified.csv'
@@ -224,8 +240,17 @@ def handoff(bundle, shots):
         state = j.state
         last = state.get('last') or {}
         if not state.get('running') and finished_zip(bundle, j, verify=True) and last == j.state.get('last'):
-            out.writerow((j.package, int(j.fix), revision(last['stamp']), last['zip'], last['zip_bytes'],
-                          last['zip_sha256'], datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
-                          (state.get('uploaded') or {}).get('at', '')))
+            out.writerow(
+                (
+                    j.package,
+                    int(j.fix),
+                    revision(last['stamp']),
+                    last['zip'],
+                    last['zip_bytes'],
+                    last['zip_sha256'],
+                    datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
+                    (state.get('uploaded') or {}).get('at', ''),
+                )
+            )
     fsutil.atomic_write(file, text.getvalue(), encoding='utf-8-sig')
     return file

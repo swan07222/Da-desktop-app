@@ -42,7 +42,7 @@ window.addEventListener('drop', (e) => { if (e.isTrusted) grant(e.dataTransfer &
 window.addEventListener('paste', (e) => { if (e.isTrusted) grant(e.clipboardData && e.clipboardData.files); }, true);
 window.addEventListener('change', (e) => {
     const t = e.target;
-    if (e.isTrusted && t && t.tagName === 'INPUT' && t.type === 'file') grant(t.files);
+    if (e.isTrusted && t instanceof HTMLInputElement && t.type === 'file') grant(t.files);
 }, true);
 
 contextBridge.exposeInMainWorld('m3d', {

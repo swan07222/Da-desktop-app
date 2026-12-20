@@ -163,3 +163,44 @@ test('the api sends a streamed body afresh on each try and stops it with the cal
     stop.abort();
     await assert.rejects(api.raw('/x', { method: 'POST', body: out.body, signal: stop.signal, anyway: true }), (e) => e.status === 0 && e.code === 'aborted');
 });
+
+test('site.cancel stays registered until the response body finishes', async () => {
+    const calls = createCalls();
+    const reading = Promise.withResolvers();
+    const result = Promise.withResolvers();
+    const h = require('../src/main/handlers/site')({
+        calls, need: assert.ok, str: String,
+        api: { sessionSignal: () => new AbortController().signal, authed: async (_url, { signal }) => ({
+            status: 200, headers: new Headers(),
+            text() {
+                reading.resolve();
+                signal.addEventListener('abort', () => result.reject(signal.reason));
+                return result.promise;
+            }
+        }) }
+    });
+    const request = h['site.call']('GET', '/chat/api/people', { id: 'reading' });
+    await reading.promise;
+    assert.equal(h['site.cancel']('reading'), true);
+    await assert.rejects(request, { code: 'aborted' });
+    assert.equal(calls.size(), 0);
+});
+
+test('site.call can be cancelled during multipart preparation before sending anything', async () => {
+    const calls = createCalls();
+    let sent = false;
+    const h = require('../src/main/handlers/site')({
+        calls, need: assert.ok, str: String, send() {},
+        api: {
+            sessionSignal: () => new AbortController().signal,
+            authed: async () => { sent = true; return new Response(''); }
+        }
+    });
+    const request = h['site.call']('POST', '/chat/api/c/chat1/messages', {
+        id: 'encoding', multipart: [{ name: 'file', file: { name: 'foo.txt', bytes: Uint8Array.of(1, 2) } }]
+    });
+    assert.equal(h['site.cancel']('encoding'), true);
+    await assert.rejects(request, { code: 'aborted' });
+    assert.equal(sent, false);
+    assert.equal(calls.size(), 0);
+});

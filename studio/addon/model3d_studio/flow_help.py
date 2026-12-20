@@ -1,4 +1,5 @@
 """flow.py's Help screen: the help file, the guide, updates and starting Studio again."""
+
 from __future__ import annotations
 
 import contextlib
@@ -13,11 +14,12 @@ from . import flow
 
 # ---------- Help ----------
 
+
 def open_help():
     m = model.now
     m.help, m.helped = True, ''
     try:
-        m.help_contents = list(helpfile.contents(flow.bundle, flow.job, {'step':m.step})) + ['READ-ME.txt']
+        m.help_contents = list(helpfile.contents(flow.bundle, flow.job, {'step': m.step})) + ['READ-ME.txt']
     except OSError:
         m.help_contents = []
     look_for_updates()
@@ -30,8 +32,15 @@ def close_help():
 def look_for_updates():
     m = model.now
     mine = update.numbers(flow.bundle.version.get('tool'))
-    m.updates = [{'name': f.file.name, 'version': f.version, 'text': [f.problem.zh, f.problem.en] if f.problem else None,
-                  'new': f.usable and update.numbers(f.version) > mine} for f in update.look(flow.bundle)]
+    m.updates = [
+        {
+            'name': f.file.name,
+            'version': f.version,
+            'text': [f.problem.zh, f.problem.en] if f.problem else None,
+            'new': f.usable and update.numbers(f.version) > mine,
+        }
+        for f in update.look(flow.bundle)
+    ]
     m.previous = update.previous(flow.bundle)
 
 
@@ -40,7 +49,13 @@ def open_guide():
     if page.is_file():
         flow.open_file(page)
     else:
-        flow.say(Stop('找不到使用指南，工具文件夹不完整。请重新复制整个文件夹。', 'The guide is missing; the tool folder is not complete. Copy the whole folder again.', str(page)))
+        flow.say(
+            Stop(
+                '找不到使用指南，工具文件夹不完整。请重新复制整个文件夹。',
+                'The guide is missing; the tool folder is not complete. Copy the whole folder again.',
+                str(page),
+            )
+        )
 
 
 def make_help_file(video=False, blend=False):
@@ -48,10 +63,18 @@ def make_help_file(video=False, blend=False):
     m = model.now
     if flow.job and not flow.save():
         return
-    extra = {'step': m.step, 'trouble': m.trouble, 'unfit': m.unfit, 'result': m.result, 'report': m.report, 'zips': m.zips}
+    extra = {
+        'step': m.step,
+        'trouble': m.trouble,
+        'unfit': m.unfit,
+        'result': m.result,
+        'report': m.report,
+        'zips': m.zips,
+    }
 
     def then(file):
         m.helped = file.name
+
     flow._begin('help', lambda tell, cancelled: helpfile.make(flow.bundle, flow.job, video, blend, extra), then)
 
 
@@ -97,8 +120,12 @@ def restart_now():
     if start:
         with contextlib.suppress(OSError):
             # a little later, so that this Blender has let go of the shot and its files before the new one starts
-            subprocess.Popen(f'cmd /d /c "ping -n 4 127.0.0.1 >nul & call "{start}""', cwd=str(flow.bundle.root), close_fds=True,
-                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'DETACHED_PROCESS', 0))
+            subprocess.Popen(
+                f'cmd /d /c "ping -n 4 127.0.0.1 >nul & call "{start}""',
+                cwd=str(flow.bundle.root),
+                close_fds=True,
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(subprocess, 'DETACHED_PROCESS', 0),
+            )
     bpy.ops.wm.quit_blender()
 
 

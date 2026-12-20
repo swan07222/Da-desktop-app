@@ -15,7 +15,7 @@ const FAILED = new Set(['failed', 'error']);
 /**
  * send(info): tell the window; onBusy(busy): something runs (keep the PC awake) or nothing does; clock: for tests
  */
-function createTransfers({ send = () => {}, onBusy = () => {}, onChange = () => {}, clock = Date.now, max = MAX_RUNNING } = {}) {
+function createTransfers({ send = (_transfer) => {}, onBusy = (_busy) => {}, onChange = () => {}, clock = Date.now, max = MAX_RUNNING } = {}) {
     const all = new Map(); // id → { info, ctrl, rate }
     const waiting = []; // { kind, go } of transfers waiting for a turn, in the order they came
     let running = 0;
@@ -64,7 +64,7 @@ function createTransfers({ send = () => {}, onBusy = () => {}, onChange = () => 
      * again(): starts the same transfer afresh (the way it was started, its checks included) and answers { id } of the new
      * one; kept here only, never sent to the window (the window sees canRetry)
      */
-    function start(kind, name, extra = {}, { again = null } = {}) {
+    function start(kind, name, /** @type {{ paused?: boolean } & Record<string, unknown>} */ extra = {}, { again = null } = {}) {
         const id = crypto.randomBytes(6).toString('hex');
         const info = { id, kind, name, pct: 0, received: 0, total: 0, speed: 0, secondsLeft: null, state: 'queued', text: '', at: clock(), ...extra, canRetry: typeof again === 'function' };
         const ctrl = new AbortController();

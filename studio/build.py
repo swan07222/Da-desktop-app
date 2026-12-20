@@ -12,6 +12,7 @@ Every build records the git commit it was made from in version.json ("commit", "
 written with the commit's time on every entry and in a fixed order, so the same commit gives the same bytes. Key rotation:
 docs/update-key-rotation.md.
 """
+
 import argparse
 import datetime
 import hashlib
@@ -35,27 +36,31 @@ _spec.loader.exec_module(fsutil)
 PACKAGE = json.loads((HERE / 'package.json').read_text('utf-8'))
 OUT = HERE / 'dist' / PACKAGE['version'] / 'Ybtianke-Offline-Studio'
 SKILLS = ('white-model-reference-pack', 'white-model-script-qc')
-SKIP = re.compile(r'(^|/)__pycache__(/|$)|\.(pdb|lib)$')   # caches, and what only developers of Blender need
+SKIP = re.compile(r'(^|/)__pycache__(/|$)|\.(pdb|lib)$')  # caches, and what only developers of Blender need
 # Parts of Blender Studio never uses, left out of app/blender (pins.json still hashes the whole input). Each with its reason; paths are
 # relative to the Blender folder. About 195 MB less to copy to every PC.
-LEAVE_OUT = re.compile('|'.join((
-    # Cycles' GPU kernels for NVIDIA (CUDA, OptiX) and AMD (HIP). Studio renders with Eevee and Workbench (selftest.py, models.py, the
-    # checker's masks); a starter scene set to Cycles is rendered by `blender -b --factory-startup` (the packer), which never turns a GPU
-    # on, so Cycles renders it on the CPU as before. Cycles itself stays. (Not cycles_kernel_oneapi_aot.dll, Intel's: blender.exe
-    # links it, and does not start without it)
-    r'^\d+\.\d+/scripts/addons_core/cycles/lib/',
-    # Open Image Denoise on GPUs (only Cycles' denoiser uses it, and only with a GPU turned on); its CPU device stays
-    r'^blender\.shared/OpenImageDenoise_device_(cuda|hip|sycl)\.dll$',
-    # Blender's own words in other languages: Studio sets its interface to Simplified Chinese or English only (ui_ops.use_language;
-    # English needs no file). The list of languages and zh_HANS stay
-    r'^\d+\.\d+/datafiles/locale/(?!languages$|zh_HANS/)',
-    # Python's installers and build tools: Studio installs and compiles nothing (no network, no compiler on a tasker's PC); numpy,
-    # zstandard and the rest of what the checker imports stay, and setuptools too (distutils-precedence.pth imports it at start)
-    r'^\d+\.\d+/python/lib/ensurepip/',
-    r'^\d+\.\d+/python/lib/site-packages/(pip|Cython|pyximport|mesonbuild|mesonpy)/',
-    r'^\d+\.\d+/python/lib/site-packages/(pip-[^/]+\.dist-info|Cython-[^/]+\.egg-info|meson-[^/]+\.dist-info|meson_python-[^/]+\.dist-info)/',
-    r'^\d+\.\d+/python/lib/site-packages/cython\.py$',
-)))
+LEAVE_OUT = re.compile(
+    '|'.join(
+        (
+            # Cycles' GPU kernels for NVIDIA (CUDA, OptiX) and AMD (HIP). Studio renders with Eevee and Workbench (selftest.py, models.py, the
+            # checker's masks); a starter scene set to Cycles is rendered by `blender -b --factory-startup` (the packer), which never turns a GPU
+            # on, so Cycles renders it on the CPU as before. Cycles itself stays. (Not cycles_kernel_oneapi_aot.dll, Intel's: blender.exe
+            # links it, and does not start without it)
+            r'^\d+\.\d+/scripts/addons_core/cycles/lib/',
+            # Open Image Denoise on GPUs (only Cycles' denoiser uses it, and only with a GPU turned on); its CPU device stays
+            r'^blender\.shared/OpenImageDenoise_device_(cuda|hip|sycl)\.dll$',
+            # Blender's own words in other languages: Studio sets its interface to Simplified Chinese or English only (ui_ops.use_language;
+            # English needs no file). The list of languages and zh_HANS stay
+            r'^\d+\.\d+/datafiles/locale/(?!languages$|zh_HANS/)',
+            # Python's installers and build tools: Studio installs and compiles nothing (no network, no compiler on a tasker's PC); numpy,
+            # zstandard and the rest of what the checker imports stay, and setuptools too (distutils-precedence.pth imports it at start)
+            r'^\d+\.\d+/python/lib/ensurepip/',
+            r'^\d+\.\d+/python/lib/site-packages/(pip|Cython|pyximport|mesonbuild|mesonpy)/',
+            r'^\d+\.\d+/python/lib/site-packages/(pip-[^/]+\.dist-info|Cython-[^/]+\.egg-info|meson-[^/]+\.dist-info|meson_python-[^/]+\.dist-info)/',
+            r'^\d+\.\d+/python/lib/site-packages/cython\.py$',
+        )
+    )
+)
 # hashed at every start; of Blender's other files only the size is looked at, or starting from a USB stick would take minutes
 KEY = re.compile(r'^(?!blender/)|^blender/(blender\.exe|python313\.dll|\d+\.\d+/python/bin/[^/]+|license/[^/]+)$')
 
@@ -170,7 +175,9 @@ def tree_hash(folder):
 def git(*args):
     """A read-only git command in studio/: its output, or None when git or the repository is not there"""
     try:
-        done = subprocess.run(['git', '-C', str(HERE), *args], capture_output=True, text=True, encoding='utf-8', check=False, timeout=60)
+        done = subprocess.run(
+            ['git', '-C', str(HERE), *args], capture_output=True, text=True, encoding='utf-8', check=False, timeout=60
+        )
     except (OSError, subprocess.TimeoutExpired):
         return None
     return done.stdout.strip() if done.returncode == 0 else None
@@ -186,7 +193,11 @@ def source_state():
 def zip_time(commit):
     """The time written on every ZIP entry: the commit's (the same commit gives the same bytes), else a fixed one"""
     stamp = git('log', '-1', '--format=%ct', commit) if commit else None
-    when = datetime.datetime.fromtimestamp(int(stamp), datetime.timezone.utc) if stamp and stamp.isdigit() else datetime.datetime(2026, 1, 1)
+    when = (
+        datetime.datetime.fromtimestamp(int(stamp), datetime.timezone.utc)
+        if stamp and stamp.isdigit()
+        else datetime.datetime(2026, 1, 1)
+    )
     return max(when.timetuple()[:6], (1980, 1, 1, 0, 0, 0))
 
 
@@ -199,7 +210,7 @@ def add(z, arcname, path=None, data=None, when=(1980, 1, 1, 0, 0, 0)):
         z.writestr(info, b'')
         return
     info.compress_type = zipfile.ZIP_DEFLATED
-    info.external_attr = 0x20                          # FILE_ATTRIBUTE_ARCHIVE, as Windows' own ZIPs have
+    info.external_attr = 0x20  # FILE_ATTRIBUTE_ARCHIVE, as Windows' own ZIPs have
     if data is not None:
         z.writestr(info, data)
         return
@@ -219,9 +230,13 @@ def copy_tree(source, target, leave_out=None):
     for rel, p in tree(target).items() if target.exists() else ():
         if rel not in want:
             p.unlink()
-    for folder in sorted((d for d in target.rglob('*') if d.is_dir()), key=lambda d: len(d.parts), reverse=True) if target.exists() else ():
+    for folder in (
+        sorted((d for d in target.rglob('*') if d.is_dir()), key=lambda d: len(d.parts), reverse=True)
+        if target.exists()
+        else ()
+    ):
         if not any(folder.iterdir()):
-            folder.rmdir()                     # emptied by a file left out now
+            folder.rmdir()  # emptied by a file left out now
     for rel, p in want.items():
         out = target / rel
         if out.is_file() and out.stat().st_size == p.stat().st_size and sha256(out) == sha256(p):
@@ -252,11 +267,20 @@ def main():
     commit, changes = source_state()
     if ns.update and (commit is None or changes):
         listed = ''.join(f'\n  {line}' for line in changes[:20])
-        sys.exit(('git is not there, or studio/ is not a git repository' if commit is None else
-                  f'studio/ has changes that are not committed:{listed}') + '\nCommit them first: a signed update must be a known commit. Nothing was built.')
+        sys.exit(
+            (
+                'git is not there, or studio/ is not a git repository'
+                if commit is None
+                else f'studio/ has changes that are not committed:{listed}'
+            )
+            + '\nCommit them first: a signed update must be a known commit. Nothing was built.'
+        )
     check_library()
     pins = json.loads(PINS.read_text('utf-8'))
-    place = lambda key: (HERE / pins[key]['path']).resolve()
+
+    def place(key):
+        return (HERE / pins[key]['path']).resolve()
+
     blender, ffzip, skills, shared = place('blender'), place('ffmpeg'), place('skills'), place('packcheck')
     for p in (blender, ffzip, skills, shared):
         if not p.exists():
@@ -279,8 +303,20 @@ def main():
         return
 
     if ns.zip or ns.update:
-        subprocess.run([blender / 'blender.exe', '-b', '--factory-startup', '--disable-autoexec', '--offline-mode',
-                        '--python-exit-code', '2', '--python', HERE / 'library-src/validate.py'], check=True)
+        subprocess.run(
+            [
+                blender / 'blender.exe',
+                '-b',
+                '--factory-startup',
+                '--disable-autoexec',
+                '--offline-mode',
+                '--python-exit-code',
+                '2',
+                '--python',
+                HERE / 'library-src/validate.py',
+            ],
+            check=True,
+        )
     app = OUT / 'app'
     copy_tree(blender, app / 'blender', LEAVE_OUT)
     (app / 'ffmpeg').mkdir(exist_ok=True)
@@ -296,8 +332,10 @@ def main():
     copy_tree(HERE / 'template', app / 'scripts/startup/bl_app_templates_system')
     copy_tree(HERE / 'tests/sample', app / 'sample')
     copy_tree(HERE / 'guide', app / 'guide')
-    copy_tree(HERE / 'library', addon.parent / 'library')     # inside addon/, so an update can bring new models (update.FOLDERS)
-    shutil.rmtree(app / 'library', ignore_errors=True)        # where earlier builds put it
+    copy_tree(
+        HERE / 'library', addon.parent / 'library'
+    )  # inside addon/, so an update can bring new models (update.FOLDERS)
+    shutil.rmtree(app / 'library', ignore_errors=True)  # where earlier builds put it
     # the pack-and-check logic (first written for the website's packing kit; kept here since the website copy was dropped)
     shutil.copyfile(shared, addon / 'packcheck.py')
     shutil.copyfile(addon / 'recovery.py', app / 'recover.py')
@@ -305,7 +343,12 @@ def main():
     package = PACKAGE
     tool = package['version']
     qc = json.loads((skills / 'RELEASE.json').read_text('utf-8'))
-    values = {'tool': tool, 'blender': pins['blender']['version'], 'ffmpeg': pins['ffmpeg']['version'], 'ffmpeg_build': pins['ffmpeg']['build']}
+    values = {
+        'tool': tool,
+        'blender': pins['blender']['version'],
+        'ffmpeg': pins['ffmpeg']['version'],
+        'ffmpeg_build': pins['ffmpeg']['build'],
+    }
     when = zip_time(commit)
     (OUT / 'READ-ME-FIRST.txt').write_text(READ_ME.format(**values), 'utf-8-sig', newline='\r\n')
     (app / 'SOURCES.txt').write_text(SOURCES.format(**values), 'utf-8', newline='\r\n')
@@ -313,13 +356,23 @@ def main():
     (OUT / 'Start Ybtianke.bat').write_text(START, 'ascii', newline='\r\n')
     for d in ('jobs', 'finished'):
         (OUT / d).mkdir(exist_ok=True)
-    held = {rel: p for rel, p in tree(app).items() if rel != 'version.json' and not rel.startswith(('settings/', 'previous/', '.update-'))}
+    held = {
+        rel: p
+        for rel, p in tree(app).items()
+        if rel != 'version.json' and not rel.startswith(('settings/', 'previous/', '.update-'))
+    }
     # recover.py stays outside the parts an update replaces (it must run when a swap was cut off), so no update can bring it:
     # listed here, the start-up file test of a tool updated from an older one would fail for good
     listed = {rel: p for rel, p in held.items() if rel != 'recover.py'}
-    version = {**values, 'bundleRevision': package['bundleRevision'], 'kit': qc['version'], 'qc': qc['qc_version'], 'commit': (commit or 'unknown') + ('+changes' if changes else ''),
-               'sha256': {rel: sha256(p) for rel, p in listed.items() if KEY.search(rel)},
-               'sizes': {rel: p.stat().st_size for rel, p in listed.items() if not KEY.search(rel)}}
+    version = {
+        **values,
+        'bundleRevision': package['bundleRevision'],
+        'kit': qc['version'],
+        'qc': qc['qc_version'],
+        'commit': (commit or 'unknown') + ('+changes' if changes else ''),
+        'sha256': {rel: sha256(p) for rel, p in listed.items() if KEY.search(rel)},
+        'sizes': {rel: p.stat().st_size for rel, p in listed.items() if not KEY.search(rel)},
+    }
     fsutil.atomic_write(app / 'version.json', json.dumps(version, ensure_ascii=False, indent=1))
     print(f"Built {OUT} ({sum(p.stat().st_size for p in held.values()) / 1e9:.2f} GB, {len(held)} files)")
     if ns.zip:
@@ -344,10 +397,13 @@ def main():
 def write_update(app, held, version, tool, commit, when):
     """studio-update-<tool>.zip: what an update may replace (update.py FOLDERS and FILES), listed with hashes and signed with a key
     update.TRUSTED lists; then read back with the tool's own update.read(), as a tool would, before it counts as written"""
-    sys.path.insert(0, str(app / 'addon'))      # the built add-on: it holds packcheck.py
+    sys.path.insert(0, str(app / 'addon'))  # the built add-on: it holds packcheck.py
     from model3d_studio import signature, update
+
     # Never inside the app's repository: E:\Developing\Model3D\private\studio-signing (or MODEL3D_UPDATE_KEY)
-    secret_file = Path(os.environ.get('MODEL3D_UPDATE_KEY') or HERE.parent.parent / 'private' / 'studio-signing' / 'update-key.secret')
+    secret_file = Path(
+        os.environ.get('MODEL3D_UPDATE_KEY') or HERE.parent.parent / 'private' / 'studio-signing' / 'update-key.secret'
+    )
     if not secret_file.is_file():
         sys.exit(f'No signing key at {secret_file}: no update was written.')
     secret = bytes.fromhex(secret_file.read_text('ascii').strip())
@@ -355,9 +411,22 @@ def write_update(app, held, version, tool, commit, when):
     key_id = next((k for k, v in update.TRUSTED.items() if v == public), None)
     if key_id is None:
         sys.exit('The signing key is not one of the trusted keys in update.py (TRUSTED): no update was written.')
-    files = {rel: p for rel, p in sorted([*held.items(), ('version.json', app / 'version.json')]) if update.allowed(rel)}
-    listed = json.dumps({'schema': 1, 'version': tool, 'blender': version['blender'], 'ffmpeg': version['ffmpeg'], 'key': key_id,
-                         'commit': commit, 'files': {rel: sha256(p) for rel, p in files.items()}}, ensure_ascii=False, indent=1).encode('utf-8')
+    files = {
+        rel: p for rel, p in sorted([*held.items(), ('version.json', app / 'version.json')]) if update.allowed(rel)
+    }
+    listed = json.dumps(
+        {
+            'schema': 1,
+            'version': tool,
+            'blender': version['blender'],
+            'ffmpeg': version['ffmpeg'],
+            'key': key_id,
+            'commit': commit,
+            'files': {rel: sha256(p) for rel, p in files.items()},
+        },
+        ensure_ascii=False,
+        indent=1,
+    ).encode('utf-8')
     file = OUT.parent / f'studio-update-{tool}.zip'
     part = fsutil.part_name(file)
     try:
@@ -370,13 +439,17 @@ def write_update(app, held, version, tool, commit, when):
         try:
             got, _ = update.read(SimpleNamespace(version=version), part)
         except update.Stop as stop:
-            sys.exit(f'The update just written fails the tool\'s own check: {stop.en} {stop.details}\nNo update was written.')
+            sys.exit(
+                f'The update just written fails the tool\'s own check: {stop.en} {stop.details}\nNo update was written.'
+            )
         if got != tool:
             sys.exit(f'The update just written says version {got}, not {tool}: no update was written.')
         fsutil.replace(part, file)
     finally:
         part.unlink(missing_ok=True)
-    print(f'Wrote {file} ({file.stat().st_size / 1e6:.0f} MB, {len(files)} files, key {key_id}, commit {commit}) sha256 {sha256(file)}')
+    print(
+        f'Wrote {file} ({file.stat().st_size / 1e6:.0f} MB, {len(files)} files, key {key_id}, commit {commit}) sha256 {sha256(file)}'
+    )
 
 
 if __name__ == '__main__':

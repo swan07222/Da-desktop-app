@@ -1,28 +1,29 @@
 """Colours, text size and the simple window: steps bar, 3D view, side panel, buttons and timeline."""
+
 from __future__ import annotations
 
 import traceback
 
 import bpy
 
-SCALE = 1.2              # on top of Windows' own scale: text 14.4 px, one row 24 px, at 100%
-EXTRA = 1                # only for tests: stands in for Windows' scale
-SIZE = 1                 # the tasker's text size: 1, 1.25 or 1.5 (Help page)
+SCALE = 1.2  # on top of Windows' own scale: text 14.4 px, one row 24 px, at 100%
+EXTRA = 1  # only for tests: stands in for Windows' scale
+SIZE = 1  # the tasker's text size: 1, 1.25 or 1.5 (Help page)
 SIZES = (100, 125, 150)
 TEXT = 12
-BAR, SIDE, BOTTOM, BUTTONS = 58, 352, 92, 330   # px at 100%
-GOOD, WARN, BAD = (.349, .702, .467), (.878, .659, .239), (1, .58, .533)
-RING = (.549, .769, 1)
-ACCENT = (.949, .839, .294)   # the desktop app's one yellow: the part in use, the camera
+BAR, SIDE, BOTTOM, BUTTONS = 58, 352, 92, 330  # px at 100%
+GOOD, WARN, BAD = (0.349, 0.702, 0.467), (0.878, 0.659, 0.239), (1, 0.58, 0.533)
+RING = (0.549, 0.769, 1)
+ACCENT = (0.949, 0.839, 0.294)  # the desktop app's one yellow: the part in use, the camera
 # The strips are Properties editors on their Tool page, the only page without Blender's own line at the top. That page shows the Tool panels
 # of the 3D view, so Blender's own ones are put away in the simple window; each of ours knows its strip by its place (role).
 
 _put_away = []
 _size = None
 _watch = False
-_side = False       # the original video beside the camera view
-_light = False      # Light mode: a lighter picture for a slow PC
-_originals = {}     # (preferences struct, setting) -> (the struct, its value before Studio changed it); put back by restore_look()
+_side = False  # the original video beside the camera view
+_light = False  # Light mode: a lighter picture for a slow PC
+_originals = {}  # (preferences struct, setting) -> (the struct, its value before Studio changed it); put back by restore_look()
 
 
 def main_window():
@@ -35,7 +36,7 @@ def change(owner, key, value):
     """Set a preference or theme value, keeping what it was the first time, so that restore_look() can put it back"""
     old = getattr(owner, key)
     try:
-        hash(owner)                 # Blender's structs: the same one, whatever Python object stands for it now
+        hash(owner)  # Blender's structs: the same one, whatever Python object stands for it now
         name = owner, key
     except TypeError:
         name = id(owner), key
@@ -57,11 +58,11 @@ def restore_look():
 def set_look():
     """The tool's own colours and text size, for this run only"""
     prefs = bpy.context.preferences
-    prefs.use_preferences_save = False      # nothing of this is kept in Blender's own preferences file
+    prefs.use_preferences_save = False  # nothing of this is kept in Blender's own preferences file
     view = prefs.view
     change(view, 'ui_scale', SCALE * EXTRA * SIZE)
     change(view, 'show_splash', False)
-    change(view, 'use_save_prompt', False)         # flow.py saves by itself, also on leaving
+    change(view, 'use_save_prompt', False)  # flow.py saves by itself, also on leaving
     for key in ('show_developer_ui', 'show_area_handle', 'show_navigate_ui'):
         change(view, key, False)
     change(prefs.system, 'use_region_overlap', False)
@@ -70,14 +71,38 @@ def set_look():
     for s in (style.panel_title, style.widget):
         change(s, 'points', TEXT)
     ui = theme.user_interface
-    dark, panel, field, line, blue, text = (29, 31, 33), (40, 43, 46), (62, 67, 72), (84, 90, 96), (40, 112, 190), (255, 255, 255)   # white on dark: the dimmed words of a step not yet open stay readable
-    for name in ('wcol_regular', 'wcol_tool', 'wcol_toolbar_item', 'wcol_radio', 'wcol_toggle', 'wcol_option', 'wcol_menu', 'wcol_pulldown', 'wcol_num',
-                 'wcol_numslider', 'wcol_text', 'wcol_box', 'wcol_list_item', 'wcol_tooltip', 'wcol_menu_back', 'wcol_menu_item', 'wcol_progress'):
+    dark, panel, field, line, blue, text = (
+        (29, 31, 33),
+        (40, 43, 46),
+        (62, 67, 72),
+        (84, 90, 96),
+        (40, 112, 190),
+        (255, 255, 255),
+    )  # white on dark: the dimmed words of a step not yet open stay readable
+    for name in (
+        'wcol_regular',
+        'wcol_tool',
+        'wcol_toolbar_item',
+        'wcol_radio',
+        'wcol_toggle',
+        'wcol_option',
+        'wcol_menu',
+        'wcol_pulldown',
+        'wcol_num',
+        'wcol_numslider',
+        'wcol_text',
+        'wcol_box',
+        'wcol_list_item',
+        'wcol_tooltip',
+        'wcol_menu_back',
+        'wcol_menu_item',
+        'wcol_progress',
+    ):
         w = getattr(ui, name)
-        change(w, 'roundness', .14)                # nearly square corners, like the desktop app
+        change(w, 'roundness', 0.14)  # nearly square corners, like the desktop app
         change(w, 'show_shaded', False)
         _paint(w, text=text, text_sel=(255, 255, 255), outline=line, inner=field, inner_sel=blue)
-    for w in (ui.wcol_radio, ui.wcol_toggle):        # chosen, but not the next thing to do
+    for w in (ui.wcol_radio, ui.wcol_toggle):  # chosen, but not the next thing to do
         _paint(w, inner_sel=(52, 73, 93), outline_sel=(140, 196, 255))
     _paint(ui.wcol_text, inner=dark, inner_sel=dark)
     _paint(ui.wcol_numslider, item=blue)
@@ -85,7 +110,15 @@ def set_look():
     _paint(ui.wcol_box, inner=(56, 60, 64))
     _paint(ui.wcol_tooltip, inner=dark)
     _paint(ui.wcol_menu_back, inner=dark)
-    _paint(ui, panel_back=panel, panel_sub_back=panel, panel_header=panel, panel_outline=panel, panel_text=text, panel_title=text)
+    _paint(
+        ui,
+        panel_back=panel,
+        panel_sub_back=panel,
+        panel_header=panel,
+        panel_outline=panel,
+        panel_text=text,
+        panel_title=text,
+    )
     for space in (theme.properties.space, theme.topbar.space, theme.statusbar.space):
         _paint(space, back=panel, header=(35, 37, 40), text=text, text_hi=(255, 255, 255))
     _paint(theme.dopesheet_editor.space, back=dark)
@@ -103,7 +136,7 @@ def _paint(theme, **colours):
     for key, rgb in colours.items():
         old = getattr(theme, key, None)
         if old is not None:
-            change(theme, key, (*(c / 255 for c in rgb), 1)[:len(old)])
+            change(theme, key, (*(c / 255 for c in rgb), 1)[: len(old)])
 
 
 def px(n):
@@ -113,8 +146,14 @@ def px(n):
 def put_panels_away():
     if _put_away:
         return
-    todo = [c for c in bpy.types.Panel.__subclasses__() if getattr(c, 'bl_space_type', '') == 'VIEW_3D' and getattr(c, 'bl_category', '') == 'Tool'
-            and c.is_registered and not c.__module__.startswith('model3d_studio')]
+    todo = [
+        c
+        for c in bpy.types.Panel.__subclasses__()
+        if getattr(c, 'bl_space_type', '') == 'VIEW_3D'
+        and getattr(c, 'bl_category', '') == 'Tool'
+        and c.is_registered
+        and not c.__module__.startswith('model3d_studio')
+    ]
     # children first, as they need their parent; last to first, so that they come back in their old order
     for cls in sorted(reversed(todo), key=lambda c: not getattr(c, 'bl_parent_id', '')):
         bpy.utils.unregister_class(cls)
@@ -155,7 +194,7 @@ def _split(window, area, direction, factor):
     screen = window.screen
     old = {a.as_pointer() for a in screen.areas}
     with bpy.context.temp_override(window=window, screen=screen, area=area, region=area.regions[-1]):
-        bpy.ops.screen.area_split(direction=direction, factor=min(.95, max(.05, factor)))
+        bpy.ops.screen.area_split(direction=direction, factor=min(0.95, max(0.05, factor)))
     return next(a for a in screen.areas if a.as_pointer() not in old)
 
 
@@ -171,9 +210,9 @@ def _strip(area):
 
 def _drawn(screen):
     """Wait until Blender has drawn the window and given every area its size"""
-    yield .05
+    yield 0.05
     while any(a.width < 2 or a.height < 2 for a in screen.areas):
-        yield .05
+        yield 0.05
 
 
 def _build():
@@ -250,7 +289,7 @@ def is_side_by_side():
 def _beside(window, view):
     """Cut the view in two: the original video on the left, the camera view on the right, both on the same frame"""
     screen = window.screen
-    _split(window, view, 'VERTICAL', .5)
+    _split(window, view, 'VERTICAL', 0.5)
     yield from _drawn(screen)
     left, right = sorted((a for a in screen.areas if a.type == 'VIEW_3D'), key=lambda a: a.x)
     left.type = 'IMAGE_EDITOR'
@@ -267,14 +306,22 @@ def link_video():
     """The video beside the camera view is the one behind the camera (it is loaded again after every save)"""
     window = main_window()
     camera = bpy.context.scene.camera
-    back = next((b for b in camera.data.background_images if b.image), None) if camera and camera.type == 'CAMERA' else None
+    back = (
+        next((b for b in camera.data.background_images if b.image), None)
+        if camera and camera.type == 'CAMERA'
+        else None
+    )
     for area in window.screen.areas if window else ():
         if area.type == 'IMAGE_EDITOR':
             space = area.spaces.active
             space.image = back.image if back else None
             if back:
                 user = space.image_user
-                user.frame_duration, user.frame_start, user.frame_offset = back.image_user.frame_duration, back.image_user.frame_start, back.image_user.frame_offset
+                user.frame_duration, user.frame_start, user.frame_offset = (
+                    back.image_user.frame_duration,
+                    back.image_user.frame_start,
+                    back.image_user.frame_offset,
+                )
                 user.use_auto_refresh = True
             area.tag_redraw()
 
@@ -308,8 +355,12 @@ def _view(space):
     space.shading.type, space.shading.color_type, space.shading.light = 'SOLID', 'MATERIAL', 'STUDIO'
     space.shading.show_cavity = not _light
     o = space.overlay
-    o.show_cursor = o.show_relationship_lines = o.show_object_origins = o.show_text = o.show_extras = o.show_bones = False
-    o.show_floor = o.show_axis_x = o.show_axis_y = True        # Blender's floor grid and its red X and green Y lines, to move things by
+    o.show_cursor = o.show_relationship_lines = o.show_object_origins = o.show_text = o.show_extras = o.show_bones = (
+        False
+    )
+    o.show_floor = o.show_axis_x = o.show_axis_y = (
+        True  # Blender's floor grid and its red X and green Y lines, to move things by
+    )
     o.show_outline_selected = True
 
 
@@ -329,22 +380,29 @@ def show_frames(first, last):
     region = next((r for r in time.regions if r.type == 'WINDOW'), None)
     if region is None or region.width < 10 or last < first:
         return False
-    room = max(20, (last - first) * .5)
+    room = max(20, (last - first) * 0.5)
     left, right = first - room, last + room
     scene = bpy.context.scene
     if right - left >= scene.frame_end - scene.frame_start:
-        show_all_frames()                 # as wide as the whole shot: nothing to zoom in on
+        show_all_frames()  # as wide as the whole shot: nothing to zoom in on
         return True
     window = main_window()
     try:
         with bpy.context.temp_override(window=window, screen=window.screen, area=time, region=region):
-            bpy.ops.action.view_all()      # first the whole shot, so that the frames have known places
+            bpy.ops.action.view_all()  # first the whole shot, so that the frames have known places
             low, high = region.view2d.region_to_view(0, 0)[0], region.view2d.region_to_view(region.width, 0)[0]
             if high <= low:
                 return False
             x0 = (left - low) / (high - low) * region.width
             x1 = (right - low) / (high - low) * region.width
-            bpy.ops.view2d.zoom_border(xmin=int(max(0, x0)), xmax=int(min(region.width, x1)), ymin=0, ymax=region.height, wait_for_input=False, zoom_out=False)
+            bpy.ops.view2d.zoom_border(
+                xmin=int(max(0, x0)),
+                xmax=int(min(region.width, x1)),
+                ymin=0,
+                ymax=region.height,
+                wait_for_input=False,
+                zoom_out=False,
+            )
     except (RuntimeError, TypeError):
         return False
     time.tag_redraw()
@@ -369,7 +427,7 @@ def is_light():
 _job = None
 
 
-_failed = [None]    # the size at which building the window went wrong, so that it is not tried again and again
+_failed = [None]  # the size at which building the window went wrong, so that it is not tried again and again
 
 
 def _tick():
@@ -380,20 +438,20 @@ def _tick():
         return None
     try:
         return _tick_once()
-    except Exception as exc:                # noqa: BLE001 - the window stays as far as it was built; the work goes on
+    except Exception as exc:  # noqa: BLE001 - the window stays as far as it was built; the work goes on
         _job = None
-        if _failed[0] != _size:             # said once per size; a new size tries again
+        if _failed[0] != _size:  # said once per size; a new size tries again
             _failed[0] = _size
             traceback.print_exc()
             _say(exc)
-        return .5
+        return 0.5
 
 
 def _tick_once():
     global _job, _size
     window = main_window()
     if window is None:
-        return .5
+        return 0.5
     if _job is None and _size != (window.width, window.height, px(100)):
         _size = (window.width, window.height, px(100))
         _job = _build()
@@ -403,7 +461,7 @@ def _tick_once():
         except StopIteration:
             _job = None
     _keep_simple(window)
-    return .5
+    return 0.5
 
 
 def _say(exc):
@@ -411,8 +469,9 @@ def _say(exc):
     try:
         from . import flow, texts
         from .packcheck import Stop
+
         flow.say(Stop(*texts.TEXTS['window_failed'], f'{type(exc).__name__}: {exc}{flow.where(exc)}'))
-    except Exception:                       # noqa: BLE001 - only the message
+    except Exception:  # noqa: BLE001 - only the message
         traceback.print_exc()
 
 
@@ -420,16 +479,38 @@ def _keep_simple(window):
     """Blender shows a small arrow wherever a toolbar is hidden; a wrong click on one must not bring the toolbar out for good"""
     for area in window.screen.areas:
         space = area.spaces.active
-        for key in ('show_region_header', 'show_region_tool_header', 'show_region_toolbar', 'show_region_ui', 'show_region_channels', 'show_region_footer'):
-            if area.type in ('VIEW_3D', 'PROPERTIES', 'DOPESHEET_EDITOR', 'IMAGE_EDITOR') and getattr(space, key, False):
+        for key in (
+            'show_region_header',
+            'show_region_tool_header',
+            'show_region_toolbar',
+            'show_region_ui',
+            'show_region_channels',
+            'show_region_footer',
+        ):
+            if area.type in ('VIEW_3D', 'PROPERTIES', 'DOPESHEET_EDITOR', 'IMAGE_EDITOR') and getattr(
+                space, key, False
+            ):
                 setattr(space, key, False)
 
 
 # Blender's own keys that stay in the simple window; any other key of these lists could change the work by a wrong press
-KEYS = {'Frames': ('screen.frame_offset', 'screen.frame_jump', 'screen.animation_play', 'screen.animation_cancel'), 'Window': ('wm.quit_blender',), 'Screen': ('ed.undo', 'ed.redo'), 'Animation': ('anim.change_frame',), 'Dopesheet': (), 'Dopesheet Generic': (), 'Markers': (),
-        'Object Mode': (), 'Object Non-modal': (), 'Pose': (), '3D View Generic': (), '3D View': ('view3d.rotate', 'view3d.move', 'view3d.zoom', 'view3d.dolly', 'view3d.view_all'),
-        # the borders, corners and arrows of the strips: a stray drag must not squeeze or close a strip (this window builds its own strips by itself)
-        'Screen Editing': (), 'Region Context Menu': ()}
+KEYS = {
+    'Frames': ('screen.frame_offset', 'screen.frame_jump', 'screen.animation_play', 'screen.animation_cancel'),
+    'Window': ('wm.quit_blender',),
+    'Screen': ('ed.undo', 'ed.redo'),
+    'Animation': ('anim.change_frame',),
+    'Dopesheet': (),
+    'Dopesheet Generic': (),
+    'Markers': (),
+    'Object Mode': (),
+    'Object Non-modal': (),
+    'Pose': (),
+    '3D View Generic': (),
+    '3D View': ('view3d.rotate', 'view3d.move', 'view3d.zoom', 'view3d.dolly', 'view3d.view_all'),
+    # the borders, corners and arrows of the strips: a stray drag must not squeeze or close a strip (this window builds its own strips by itself)
+    'Screen Editing': (),
+    'Region Context Menu': (),
+}
 _locked = []
 
 
@@ -463,7 +544,7 @@ def simple():
     _size, _job, _watch = None, None, True
     _failed[0] = None
     if not bpy.app.timers.is_registered(_tick):
-        bpy.app.timers.register(_tick, first_interval=.1, persistent=True)
+        bpy.app.timers.register(_tick, first_interval=0.1, persistent=True)
 
 
 def stop():
@@ -492,7 +573,9 @@ def full(window):
             space.show_region_header = space.show_region_toolbar = space.show_region_ui = True
             space.show_gizmo_navigate = space.show_gizmo_context = space.show_gizmo_tool = True
             o = space.overlay
-            o.show_bones = o.show_extras = o.show_cursor = o.show_text = o.show_floor = o.show_axis_x = o.show_axis_y = True
+            o.show_bones = o.show_extras = o.show_cursor = o.show_text = o.show_floor = o.show_axis_x = (
+                o.show_axis_y
+            ) = True
         elif area.type == 'PROPERTIES':
             for p in space.bl_rna.properties:
                 if p.identifier.startswith('show_properties_'):

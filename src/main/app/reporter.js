@@ -18,6 +18,7 @@ function scrub(text, { home = '' } = {}) {
         s = s.replace(new RegExp(esc.replace(/\\\\/g, '[\\\\/]'), 'gi'), '~');
     }
     return s
+        .replace(/\b(?:password|passphrase|(?:api|private)[_-]?key|secret|(?:access|refresh|pending|verify|id)?[_-]?token)["']?\s*[:=]\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;&}]+)/gi, '<token>')
         .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>)]+/gi, '<address>')
         .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '<token>')
         .replace(/\b(?:access|refresh|id)?_?token["'=:\s]+[A-Za-z0-9._~+/=-]{8,}/gi, '<token>')
@@ -37,7 +38,8 @@ function createReporter({ on, signedIn, post, version, os, home = '', clock = Da
             if (!on() || !signedIn()) return false;
             const message = scrub(err && (err.message || err), { home }).slice(0, 500);
             const stack = scrub(err && err.stack ? String(err.stack) : '', { home }).slice(0, 3000);
-            const key = `${where}|${message}`;
+            const kind = scrub(where, { home }).slice(0, 40);
+            const key = kind + '|' + message;
             if (seen.has(key)) return false;
             const now = clock();
             while (sent.length && now - sent[0] > HOUR) sent.shift();
@@ -46,7 +48,7 @@ function createReporter({ on, signedIn, post, version, os, home = '', clock = Da
             seen.add(key);
             try {
                 // kind: what failed (the place: main, window, studio …), as the site's route names it
-                await post({ version, os, kind: String(where).slice(0, 40), where: String(where).slice(0, 40), message, stack });
+                await post({ version, os, kind, where: kind, message, stack });
                 return true;
             } catch (_) {
                 return false;

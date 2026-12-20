@@ -26,9 +26,9 @@ sys.path.insert(0, os.environ.get('MODEL3D_HELPER_ADDON') or str(root / 'app' / 
 for stream in (sys.stdout, sys.stderr):
     stream.reconfigure(encoding='utf-8', errors='replace')
 
-from model3d_studio import jobs, storage, upload          # noqa: E402
-from model3d_studio.bundle import Bundle                  # noqa: E402
-from model3d_studio.packcheck import Stop                 # noqa: E402
+from model3d_studio import jobs, storage, upload  # noqa: E402
+from model3d_studio.bundle import Bundle  # noqa: E402
+from model3d_studio.packcheck import Stop  # noqa: E402
 
 
 def answer(value):
@@ -36,7 +36,12 @@ def answer(value):
 
 
 def stopped(stop):
-    return {'ok': False, 'zh': getattr(stop, 'zh', str(stop)), 'en': getattr(stop, 'en', str(stop)), 'details': str(getattr(stop, 'details', '') or '')[:2000]}
+    return {
+        'ok': False,
+        'zh': getattr(stop, 'zh', str(stop)),
+        'en': getattr(stop, 'en', str(stop)),
+        'details': str(getattr(stop, 'details', '') or '')[:2000],
+    }
 
 
 MARK_REQUEST = 'mark-request.json'
@@ -53,17 +58,34 @@ def write_whole(path, value):
 
 def swap(bundle, staging):
     from model3d_studio import recovery, update
+
     new = Path(staging).resolve()
     if new.parent != bundle.app.resolve() or not new.name.startswith('.update-') or not new.is_dir():
-        return {'ok': False, 'code': 'bad-folder', 'zh': '更新文件夹不对。', 'en': 'Not an update folder of this Studio.', 'details': str(new)}
+        return {
+            'ok': False,
+            'code': 'bad-folder',
+            'zh': '更新文件夹不对。',
+            'en': 'Not an update folder of this Studio.',
+            'details': str(new),
+        }
     if not hasattr(update, '_replace') or not hasattr(recovery, 'exclusive'):
-        return {'ok': False, 'code': 'no-swap', 'zh': '这个 Studio 不能这样更新。', 'en': 'This Studio cannot swap its parts this way.'}
+        return {
+            'ok': False,
+            'code': 'no-swap',
+            'zh': '这个 Studio 不能这样更新。',
+            'en': 'This Studio cannot swap its parts this way.',
+        }
     bundle.settings.mkdir(parents=True, exist_ok=True)
     try:
         lock = recovery.exclusive(bundle.app)
         lock.__enter__()
     except OSError:
-        return {'ok': False, 'code': 'busy', 'zh': 'Ybtianke Studio 正在更新，请关闭它后再试。', 'en': 'Ybtianke Studio is updating itself. Close it and try again.'}
+        return {
+            'ok': False,
+            'code': 'busy',
+            'zh': 'Ybtianke Studio 正在更新，请关闭它后再试。',
+            'en': 'Ybtianke Studio is updating itself. Close it and try again.',
+        }
     try:
         update._replace(bundle.app, new)
     finally:
@@ -83,9 +105,19 @@ def mark(bundle, job, to, only_request, expected=None):
         return changed
     if only_request:
         # a request left while Studio held the shot: only for the ZIP it was asked for
-        if not (path and isinstance(asked, dict) and asked.get('zip') == path.name and asked.get('stamp') == upload._stamp(path)):
+        if not (
+            path
+            and isinstance(asked, dict)
+            and asked.get('zip') == path.name
+            and asked.get('stamp') == upload._stamp(path)
+        ):
             request.unlink(missing_ok=True)
-            return {'ok': False, 'zh': 'ZIP 已经重新生成，标记作废。', 'en': 'The ZIP was made again since; the mark is dropped.', 'details': job.package}
+            return {
+                'ok': False,
+                'zh': 'ZIP 已经重新生成，标记作废。',
+                'en': 'The ZIP was made again since; the mark is dropped.',
+                'details': job.package,
+            }
         to = asked.get('to') or to
     try:
         hold = storage.writer(job)
@@ -117,7 +149,12 @@ def main(command, args):
         dest = Path(args[1]).resolve()
         allowed = [Path(bundle.jobs).resolve(), (root / 'tmp').resolve()]
         if not any(dest == top or top in dest.parents for top in allowed):
-            return {'ok': False, 'zh': '目标文件夹不在 Studio 的文件夹里。', 'en': 'The folder is not inside Studio\'s jobs or tmp.', 'details': str(dest)}
+            return {
+                'ok': False,
+                'zh': '目标文件夹不在 Studio 的文件夹里。',
+                'en': 'The folder is not inside Studio\'s jobs or tmp.',
+                'details': str(dest),
+            }
         dest.mkdir(parents=True, exist_ok=True)
         made, there = jobs.import_zip(Path(args[0]), dest)
         return {'ok': True, 'made': made, 'there': there}
@@ -125,22 +162,41 @@ def main(command, args):
     found, errors = jobs.load_all(bundle.jobs, unpacked)
     if command == 'unpack':
         # 'unpacked': which shots each ZIP made, so the app never has to guess which new shot came from its download
-        return {'ok': True, 'jobs': [j.package for j in found], 'unpacked': unpacked,
-                'errors': [{'zip': name, **stopped(stop)} for name, stop in errors]}
+        return {
+            'ok': True,
+            'jobs': [j.package for j in found],
+            'unpacked': unpacked,
+            'errors': [{'zip': name, **stopped(stop)} for name, stop in errors],
+        }
     if command == 'hand-in':
         drive = args[0].rstrip('\\/') + '\\'
         only = args[1] if len(args) > 1 else ''
-        waiting = [j for j in found if j.status == jobs.READY and upload.finished_zip(bundle, j) and not upload.uploaded(bundle, j)
-                   and (not only or j.package == only)]
+        waiting = [
+            j
+            for j in found
+            if j.status == jobs.READY
+            and upload.finished_zip(bundle, j)
+            and not upload.uploaded(bundle, j)
+            and (not only or j.package == only)
+        ]
         done = upload.to_usb(bundle, waiting, drive)
-        return {'ok': True, 'done': [{'package': p, 'what': what} for p, what in done], 'folder': str(Path(drive) / upload.HAND_IN)}
+        return {
+            'ok': True,
+            'done': [{'package': p, 'what': what} for p, what in done],
+            'folder': str(Path(drive) / upload.HAND_IN),
+        }
     if command == 'mark':
         package, to = args[0], (args[1] if len(args) > 1 else 'website')
         job = next((j for j in found if j.package == package), None)
         if job is None or not upload.finished_zip(bundle, job, verify=True):
             if job is not None and len(args) > 2 and args[2] == 'request':
                 (job.work_dir / MARK_REQUEST).unlink(missing_ok=True)
-            return {'ok': False, 'zh': '找不到这个镜头已通过的 ZIP。', 'en': 'No passed ZIP of this shot was found.', 'details': package}
+            return {
+                'ok': False,
+                'zh': '找不到这个镜头已通过的 ZIP。',
+                'en': 'No passed ZIP of this shot was found.',
+                'details': package,
+            }
         mode = args[2] if len(args) > 2 else ''
         return mark(bundle, job, to, mode == 'request', None if mode == 'request' else mode)
     return {'ok': False, 'zh': '未知命令', 'en': 'unknown command', 'details': command}
@@ -150,5 +206,7 @@ try:
     answer(main(sys.argv[2], sys.argv[3:]))
 except Stop as stop:
     answer(stopped(stop))
-except Exception as exc:                    # noqa: BLE001 - the app shows it
-    answer({'ok': False, 'zh': '出错了。', 'en': 'Something went wrong.', 'details': f'{type(exc).__name__}: {exc}'[:2000]})
+except Exception as exc:  # noqa: BLE001 - the app shows it
+    answer(
+        {'ok': False, 'zh': '出错了。', 'en': 'Something went wrong.', 'details': f'{type(exc).__name__}: {exc}'[:2000]}
+    )

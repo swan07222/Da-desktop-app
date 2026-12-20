@@ -2,6 +2,7 @@
 test, settings, the shot's facts, state, check results and logs. In those texts, names that could tell who the person is (the tool
 folder, the home folder, the Windows user and the computer's name, also as short 8.3 paths and as file:// addresses) are replaced.
 The original video and the work .blend go in only when the tasker ticks them, and they go in as they are."""
+
 from __future__ import annotations
 
 import contextlib
@@ -19,7 +20,7 @@ from pathlib import Path
 from . import fsutil
 from .jobs import read_json
 
-LOG_LIMIT = 1024 * 1024          # the end of each log is kept
+LOG_LIMIT = 1024 * 1024  # the end of each log is kept
 LOGS_KEPT = 40
 TEXT = ('.log', '.json', '.txt', '.crash.txt')
 
@@ -30,6 +31,7 @@ def short_path(path):
         return ''
     try:
         import ctypes
+
         buffer = ctypes.create_unicode_buffer(1024)
         size = ctypes.windll.kernel32.GetShortPathNameW(str(path), buffer, 1024)
         return buffer.value if 0 < size < 1024 else ''
@@ -40,8 +42,14 @@ def short_path(path):
 def _forms(path):
     """The ways a folder's name is written in logs and JSON: with \\ or /, \\\\ escaped, and %-encoded as in file:// addresses"""
     slash = path.replace('\\', '/')
-    return {path, slash, path.replace('\\', '\\\\'), slash.replace(' ', '%20'), urllib.parse.quote(slash, safe=':/'),
-            urllib.parse.quote(slash, safe='/')}
+    return {
+        path,
+        slash,
+        path.replace('\\', '\\\\'),
+        slash.replace(' ', '%20'),
+        urllib.parse.quote(slash, safe=':/'),
+        urllib.parse.quote(slash, safe='/'),
+    }
 
 
 def _word(name):
@@ -60,19 +68,23 @@ class Scrub:
         pairs += [(short_path(old), new) for old, new in list(pairs)]
         try:
             user = getpass.getuser()
-        except Exception:          # noqa: BLE001 - any trouble: there is no name to hide
+        except Exception:  # noqa: BLE001 - any trouble: there is no name to hide
             user = ''
         self.pairs = []
         for old, new in pairs:
             if old and len(old) > 3:
                 for form in _forms(old):
                     self.pairs.append((re.compile(re.escape(form), re.I), new))
-        self.pairs.sort(key=lambda pair: -len(pair[0].pattern))      # the tool folder before the home folder it may be in
+        self.pairs.sort(key=lambda pair: -len(pair[0].pattern))  # the tool folder before the home folder it may be in
         names = [(user, '<user>')]
         names += [(n, '<computer>') for n in {os.environ.get('COMPUTERNAME', ''), platform.node()}]
         for name, new in names:
             # two letters of a Latin name match too much; two characters are a whole Chinese name
-            if name and len(name) > (2 if name.isascii() else 1) and name.casefold() not in ('user', 'admin', 'administrator', 'localhost'):
+            if (
+                name
+                and len(name) > (2 if name.isascii() else 1)
+                and name.casefold() not in ('user', 'admin', 'administrator', 'localhost')
+            ):
                 self.pairs.append((_word(name), new))
                 quoted = urllib.parse.quote(name)
                 if quoted != name:
@@ -99,7 +111,13 @@ def _system():
         free = shutil.disk_usage(Path.cwd()).free
     except OSError:
         pass
-    return {'windows': platform.platform(), 'machine': platform.machine(), 'processors': os.cpu_count(), 'python': platform.python_version(), 'free_bytes': free}
+    return {
+        'windows': platform.platform(),
+        'machine': platform.machine(),
+        'processors': os.cpu_count(),
+        'python': platform.python_version(),
+        'free_bytes': free,
+    }
 
 
 def _mtime(path):
@@ -127,7 +145,11 @@ def contents(bundle, job=None, extra=None):
     """What goes in, as {name in the ZIP: Path or text}; the video and the .blend are not in it (see make)"""
     out = {}
     version = {k: v for k, v in bundle.version.items() if k not in ('sha256', 'sizes')}
-    out['versions.json'] = json.dumps({'tool': version, 'system': _system(), 'made': datetime.datetime.now().isoformat(timespec='seconds')}, ensure_ascii=False, indent=2)
+    out['versions.json'] = json.dumps(
+        {'tool': version, 'system': _system(), 'made': datetime.datetime.now().isoformat(timespec='seconds')},
+        ensure_ascii=False,
+        indent=2,
+    )
     if extra:
         out['now.json'] = json.dumps(extra, ensure_ascii=False, indent=2, default=str)
     for name in ('studio.json', 'update.json'):
@@ -161,7 +183,13 @@ def contents(bundle, job=None, extra=None):
     timed = [(when, p) for p in set(logs) if (when := _mtime(p)) is not None]
     logs = [p for _, p in sorted(timed)][-LOGS_KEPT:]
     for index, log in enumerate(logs):
-        suffix = 'blender.crash.txt' if log.name.endswith('.crash.txt') else 'render.log' if log.name == 'render.log' else 'diagnostic.log'
+        suffix = (
+            'blender.crash.txt'
+            if log.name.endswith('.crash.txt')
+            else 'render.log'
+            if log.name == 'render.log'
+            else 'diagnostic.log'
+        )
         out[f'logs/{index:03}-{suffix}'] = log
     for i, key in enumerate(list(out)):
         if key.startswith('shot/work/'):
@@ -183,7 +211,15 @@ def make(bundle, job=None, video=False, blend=False, extra=None):
         with zipfile.ZipFile(part, 'w', zipfile.ZIP_DEFLATED) as z:
             for name, value in contents(bundle, job, extra).items():
                 try:
-                    text = value if isinstance(value, str) else (_tail(value) if value.suffix == '.log' or value.name.endswith('.crash.txt') else value.read_text('utf-8', 'replace'))
+                    text = (
+                        value
+                        if isinstance(value, str)
+                        else (
+                            _tail(value)
+                            if value.suffix == '.log' or value.name.endswith('.crash.txt')
+                            else value.read_text('utf-8', 'replace')
+                        )
+                    )
                 except OSError:
                     left_out.append(name)
                     continue
@@ -192,20 +228,29 @@ def make(bundle, job=None, video=False, blend=False, extra=None):
                     with contextlib.suppress(ValueError):
                         text = json.dumps(json.loads(text), ensure_ascii=False, indent=2)
                 z.writestr(name, scrub(text))
-            for wanted, path, name in ((video, job.video if job is not None else None, 'shot/target/original'),
-                                       (blend, job.blend if job is not None else None, f'shot/work/{Path(job.folder).name if job is not None else ""}')):
+            for wanted, path, name in (
+                (video, job.video if job is not None else None, 'shot/target/original'),
+                (
+                    blend,
+                    job.blend if job is not None else None,
+                    f'shot/work/{Path(job.folder).name if job is not None else ""}',
+                ),
+            ):
                 if wanted and path is not None and Path(path).is_file():
                     try:
                         z.write(path, name + Path(path).suffix.lower())
                     except OSError:
                         left_out.append(name + Path(path).suffix.lower())
-            z.writestr('READ-ME.txt', 'Ybtianke Studio 求助文件。文字文件（日志、设置、检查结果）里可能说明你是谁的名字已换成 <tool folder>、<home>、<user> 和 <computer>。\n'
-                       + '附带的原片和 .blend 文件没有改动，里面可能还有电脑上的文件夹名。\n'
-                       + 'Ybtianke Studio help file. In the text files (logs, settings, check results), names that could tell who you are were replaced with '
-                       + '<tool folder>, <home>, <user> and <computer>.\n'
-                       + 'An attached original video or .blend file is unchanged and can still hold folder names of this computer.\n'
-                       + f"Original video included: {'yes' if video else 'no'}. Work .blend included: {'yes' if blend else 'no'}.\n"
-                       + (f"Could not be read: {', '.join(left_out)}\n" if left_out else ''))
+            z.writestr(
+                'READ-ME.txt',
+                'Ybtianke Studio 求助文件。文字文件（日志、设置、检查结果）里可能说明你是谁的名字已换成 <tool folder>、<home>、<user> 和 <computer>。\n'
+                + '附带的原片和 .blend 文件没有改动，里面可能还有电脑上的文件夹名。\n'
+                + 'Ybtianke Studio help file. In the text files (logs, settings, check results), names that could tell who you are were replaced with '
+                + '<tool folder>, <home>, <user> and <computer>.\n'
+                + 'An attached original video or .blend file is unchanged and can still hold folder names of this computer.\n'
+                + f"Original video included: {'yes' if video else 'no'}. Work .blend included: {'yes' if blend else 'no'}.\n"
+                + (f"Could not be read: {', '.join(left_out)}\n" if left_out else ''),
+            )
         fsutil.replace(part, file)
     finally:
         part.unlink(missing_ok=True)

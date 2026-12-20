@@ -1,4 +1,5 @@
 """Render one local review still in a disposable background process."""
+
 import sys
 import bpy
 

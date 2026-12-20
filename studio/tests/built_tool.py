@@ -1,4 +1,5 @@
 """Location shared by tests of the current Studio version."""
+
 import json
 from pathlib import Path
 

@@ -27,8 +27,9 @@ const safeParse = (t) => { try { return JSON.parse(t); } catch (_) { return null
 
 /** Python's == for JSON values (dicts by keys, lists in order; 5 == 5n) */
 function same(a, b) {
-    if (typeof a === 'bigint' || typeof b === 'bigint') return (typeof a === 'bigint' || typeof a === 'number') && (typeof b === 'bigint' || typeof b === 'number') && BigInt(a) === BigInt(b);
     if (a === b) return true;
+    if (typeof a === 'bigint') return Number.isInteger(b) && a === BigInt(b);
+    if (typeof b === 'bigint') return Number.isInteger(a) && BigInt(a) === b;
     if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
     if (Array.isArray(a) !== Array.isArray(b)) return false;
     if (Array.isArray(a)) return a.length === b.length && a.every((x, i) => same(x, b[i]));

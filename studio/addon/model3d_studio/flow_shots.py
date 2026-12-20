@@ -1,4 +1,5 @@
 """flow.py's step 1, Choose: the start-up test, the list of shots, handing ZIPs in, the practice and opening a shot."""
+
 from __future__ import annotations
 
 import contextlib
@@ -19,6 +20,7 @@ from . import flow
 
 # ---------- 1 Choose ----------
 
+
 def this_pc():
     """A short sign of this PC (a digest of its name): the settings and help files never hold the name itself"""
     return hashlib.sha256(os.environ.get('COMPUTERNAME', '').encode('utf-8')).hexdigest()[:12]
@@ -35,20 +37,21 @@ def alive(pid):
         except OSError:
             return False
     import ctypes
+
     kernel = ctypes.windll.kernel32
-    handle = kernel.OpenProcess(0x1000, False, pid)        # PROCESS_QUERY_LIMITED_INFORMATION
+    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
     if not handle:
-        return ctypes.GetLastError() == 5                  # access denied: it is there
+        return ctypes.GetLastError() == 5  # access denied: it is there
     try:
         code = ctypes.c_ulong()
-        return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259     # STILL_ACTIVE
+        return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
     finally:
         kernel.CloseHandle(handle)
 
 
 def clear_practice(folder):
     """Practice copies of Studios that are no longer running (settings/practice/<process>): each is a whole shot"""
-    for p in (folder.iterdir() if folder.is_dir() else ()):
+    for p in folder.iterdir() if folder.is_dir() else ():
         if p.is_dir() and p.name.isdigit() and not alive(int(p.name)):
             shutil.rmtree(p, ignore_errors=True)
 
@@ -66,7 +69,11 @@ def start(full=False):
         # the graphics card is slow to test: once for each PC and version of the tool. Every full check renders anyway
         here = f"{this_pc()} {flow.bundle.version.get('tool')} {flow.bundle.version.get('blender')}"
         done = flow.settings().get('rendered') == here
-        bad = [r for r in selftest.run(flow.bundle, [k for k in selftest.CHECKS if not (done and k == 'render')], full=full) if not r['ok']]
+        bad = [
+            r
+            for r in selftest.run(flow.bundle, [k for k in selftest.CHECKS if not (done and k == 'render')], full=full)
+            if not r['ok']
+        ]
         if not bad and not done:
             flow.keep(rendered=here)
         return bad, [] if bad else checks.recover(flow.bundle), ([], []) if bad else jobs.load_all(flow.bundle.jobs)
@@ -76,8 +83,9 @@ def start(full=False):
         m.unfit = [{'text': [r['zh'], r['en']], 'do': [r['do_zh'], r['do_en']], 'details': r['details']} for r in bad]
         _list(found)
         m.resume = flow.settings().get('last_shot', '')
-        if m.first and not m.unfit:             # a new PC: the guided practice starts by itself, once this task has ended
-            bpy.app.timers.register(_first_practice, first_interval=.3)
+        if m.first and not m.unfit:  # a new PC: the guided practice starts by itself, once this task has ended
+            bpy.app.timers.register(_first_practice, first_interval=0.3)
+
     flow._begin('start', todo, then)
 
 
@@ -88,7 +96,15 @@ def look_again():
 
 
 def _shot(j):
-    return model.Shot(j.package, _status(j), j.fix, [j.notes, j.notes], len(j.marks), [j.problem.zh, j.problem.en] if j.problem else None, j)
+    return model.Shot(
+        j.package,
+        _status(j),
+        j.fix,
+        [j.notes, j.notes],
+        len(j.marks),
+        [j.problem.zh, j.problem.en] if j.problem else None,
+        j,
+    )
 
 
 def _status(j):
@@ -116,7 +132,11 @@ def _list(found):
             with contextlib.suppress(OSError):
                 m.backups.append((p.parent.stat().st_mtime, p))
     m.backups.sort(reverse=True)
-    m.incoming = [jobs.Job(p) for p in flow.bundle.jobs.glob('.incoming/*/*') if p.is_dir() and jobs.NAME_RE.fullmatch(p.name) and jobs.inside(flow.bundle.jobs, p)]
+    m.incoming = [
+        jobs.Job(p)
+        for p in flow.bundle.jobs.glob('.incoming/*/*')
+        if p.is_dir() and jobs.NAME_RE.fullmatch(p.name) and jobs.inside(flow.bundle.jobs, p)
+    ]
 
 
 def refresh():
@@ -158,7 +178,6 @@ def _owns(shot):
     return flow.job is not None and flow.job.folder == shot.folder and flow._lease.stack is not None
 
 
-
 def handing():
     """(bytes copied, of all) while ZIPs are being copied to a USB stick, else None"""
     h = flow._handing
@@ -177,7 +196,7 @@ def hand_in(root, package=''):
         found = [j for j in [_upload_job(package)] if j and not _pending_edit(j)]
     else:
         found = [x for x in (_upload_job(u['package']) for u in m.uploads) if x and not _pending_edit(x)]
-    owned = {j.folder for j in found if _owns(j)}       # decided here: _owns() reads what Blender has open
+    owned = {j.folder for j in found if _owns(j)}  # decided here: _owns() reads what Blender has open
     bundle = flow.bundle
     messages = queue.SimpleQueue()
     h = {'root': root, 'package': package, 'progress': (0, 0), 'messages': messages}
@@ -195,12 +214,15 @@ def hand_in(root, package=''):
             messages.put(('result', upload.to_usb(bundle, found, root, hold=hold, tell=tell)))
         except Stop as exc:
             messages.put(('error', exc))
-        except Exception as exc:                        # noqa: BLE001 - shown, not lost in the thread
+        except Exception as exc:  # noqa: BLE001 - shown, not lost in the thread
             messages.put(('error', Stop(*flow.WRONG, f'{type(exc).__name__}: {exc}{flow.where(exc)}')))
+
     h['thread'] = threading.Thread(target=run, daemon=True)
     flow._handing = h
     h['thread'].start()
-    bpy.app.timers.register(_handed, first_interval=.2, persistent=True)     # a file opened meanwhile must not leave the buttons off
+    bpy.app.timers.register(
+        _handed, first_interval=0.2, persistent=True
+    )  # a file opened meanwhile must not leave the buttons off
     flow.redraw()
 
 
@@ -215,7 +237,7 @@ def _handed():
         h[key] = value
     if alive:
         flow.redraw()
-        return .2
+        return 0.2
     flow._handing = None
     m = model.now
     try:
@@ -224,7 +246,9 @@ def _handed():
         else:
             name = next((d['name'] for d in m.drives if d['root'] == h['root']), h['root'][:2])
             m.handed = texts.t('handed', n=len(h['result']), drive=name)
-        m.hand_failed = (h['package'] or '*') if m.trouble and not m.handed else None     # the button then says "Try again"
+        m.hand_failed = (
+            (h['package'] or '*') if m.trouble and not m.handed else None
+        )  # the button then says "Try again"
         refresh()
     finally:
         flow.redraw()
@@ -238,7 +262,9 @@ def upload_action(what, package):
     path = upload.finished_zip(flow.bundle, shot, verify=True) if shot and not _pending_edit(shot) else None
     if what in ('show', 'copy', 'done') and not path:
         m.copied_zip = ''
-        flow.say(Stop('文件已更改或不存在，请重新检查。', 'The shot or ZIP changed or is missing. Run the full check again.'))
+        flow.say(
+            Stop('文件已更改或不存在，请重新检查。', 'The shot or ZIP changed or is missing. Run the full check again.')
+        )
         return refresh()
     if what == 'show':
         upload.show(path)
@@ -261,7 +287,7 @@ def upload_action(what, package):
 def show_marks():
     """The reviewer's marked pictures, in Windows' own viewer"""
     shot = model.now.current
-    for p in (shot.job.marks[:6] if shot and shot.job else ()):
+    for p in shot.job.marks[:6] if shot and shot.job else ():
         if not flow.open_file(p):
             break
 
@@ -284,16 +310,17 @@ def practise():
         shutil.copyfile(sample / 'start.blend', folder / 'start.blend')
         shutil.copyfile(sample / 'original.mp4', folder / 'target/original.mp4')
         return jobs.Job(folder)
+
     flow._open(find_job)
 
 
 def _first_practice():
     try:
         if flow._task is not None:
-            return .3
+            return 0.3
         if model.now.first and not flow.job and not flow._open_wanted[0]:
             practise()
-    except Exception as exc:                # noqa: BLE001 - a one-time timer that raises would leave nothing said
+    except Exception as exc:  # noqa: BLE001 - a one-time timer that raises would leave nothing said
         traceback.print_exc()
         flow.say(Stop(*flow.WRONG, f'{type(exc).__name__}: {exc}{flow.where(exc)}'))
     return None
@@ -306,7 +333,7 @@ def skip_practice():
 
 def open_shot():
     m, shot = model.now, model.now.current
-    if flow.job and shot.job and shot.job.folder == flow.job.folder:      # it is open already
+    if flow.job and shot.job and shot.job.folder == flow.job.folder:  # it is open already
         m.step = min(3, m.reached)
     elif shot.job and not shot.job.problem:
         flow._open(lambda: shot.job)

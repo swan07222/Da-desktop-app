@@ -1,13 +1,14 @@
 """Draw the installer pictures from the app icon: python scripts/installer-art.py
 build/installerSidebar.bmp and build/uninstallerSidebar.bmp (164x314, the welcome and finish pages) and
 build/installerHeader.bmp (150x57, the top right of the other pages). electron-builder finds them in build/ by name."""
+
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / 'build'
 FONTS = Path('C:/Windows/Fonts')
-S = 4                                   # draw large, then shrink: smooth edges
+S = 4  # draw large, then shrink: smooth edges
 NAME, LINE1, LINE2 = 'Ybtianke', '桌面客户端', 'Desktop'
 TOP, BOTTOM = (14, 30, 72), (28, 64, 148)
 

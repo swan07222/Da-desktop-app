@@ -1,4 +1,5 @@
 """Writing files whole, the shot's progress file and its backup, and which reparse points count as links"""
+
 import json
 from pathlib import Path
 import tempfile
@@ -68,7 +69,10 @@ class State(unittest.TestCase):
         job = jobs.Job(self.folder)
         self.assertIsNone(job.problem)
         self.assertEqual(job.state['a'], 1, 'the backup')
-        self.assertTrue(any(p.name.startswith('state.json.bad-') for p in job.state_file.parent.iterdir()), 'the damaged one is kept')
+        self.assertTrue(
+            any(p.name.startswith('state.json.bad-') for p in job.state_file.parent.iterdir()),
+            'the damaged one is kept',
+        )
 
     def test_damaged_state_without_backup_stops_and_is_not_overwritten(self):
         job = jobs.Job(self.folder)
@@ -85,6 +89,7 @@ class Links(unittest.TestCase):
     def test_onedrive_placeholder_is_not_a_link_but_a_junction_is(self):
         def info(tag):
             return SimpleNamespace(st_mode=0o100644, st_file_attributes=0x400, st_reparse_tag=tag)
+
         for tag, link in ((0x9000601A, False), (0x80000013, False), (0xA0000003, True), (0xA000000C, True)):
             with self.subTest(tag=hex(tag)), mock.patch('os.lstat', return_value=info(tag)):
                 self.assertEqual(jobs.is_link('x'), link)

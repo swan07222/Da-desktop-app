@@ -8,7 +8,7 @@ import { visit } from '../../app/router';
 import { Avatar, cx, Ic } from '../../shared/ui/bits';
 import { showDesktop } from './desktopNotify';
 import { confirm, Modal, toast } from '../../shared/ui/overlay';
-import { usePeopleList } from '../chat/dialogs';
+import { usePeopleList } from '../chat/people';
 import { loadFailed } from '../chat/store';
 import { CAPTIONS_GRACE_MS, calls, canAdd, captionsNote, newKnocks, useCalls, type Caption, type CallPerson, type CallView, type Lang } from './callStore';
 

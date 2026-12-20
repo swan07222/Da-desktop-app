@@ -9,10 +9,34 @@ import bpy
 from mathutils import Matrix, Vector
 import numpy as np
 
-from . import contact_fixes as CF, flow, fixes, frames as F, look, model, models, pose_tools as P, scene_tools as S, work
+from . import (
+    contact_fixes as CF,
+    flow,
+    fixes,
+    frames as F,
+    look,
+    model,
+    models,
+    pose_tools as P,
+    scene_tools as S,
+    work,
+)
 from .geometry import inverse
 from .people import rig_of
 from .desk import local
+from .editing_ui import (
+    advanced as advanced,
+    contacts as contacts,
+    framing as framing,
+    issue_link as issue_link,
+    options as options,
+    precision as precision,
+    speed_controls as speed_controls,
+    target_field as target_field,
+    timing as timing,
+    tools as tools,
+    trail_info as trail_info,
+)
 from .packcheck import Stop
 from .texts import pick
 
@@ -29,7 +53,9 @@ def handle_name(key):
         'shin': ('膝', 'knee'),
     }
     part, _, side = key.partition('.')
-    return (pick(('左', 'Left ')) if side == 'L' else pick(('右', 'Right ')) if side else '') + pick(names.get(part, (key, key)))
+    return (pick(('左', 'Left ')) if side == 'L' else pick(('右', 'Right ')) if side else '') + pick(
+        names.get(part, (key, key))
+    )
 
 
 def error(zh, en):
@@ -56,8 +82,8 @@ def keep_pins(rig, before):
     for key, pos in getattr(model.now, 'pins', {}).get(rig.name, {}).items():
         bpy.context.view_layer.update()
         upper, lower, _ = next(t for t in P.CHAINS if t[-1] == key)
-        u, l = (rig.pose.bones[P.LIMBS[k]] for k in (upper, lower))
-        if (inverse(rig.matrix_world) @ pos - u.head).length > u.length + l.length + 0.003:
+        u, lower_bone = (rig.pose.bones[P.LIMBS[k]] for k in (upper, lower))
+        if (inverse(rig.matrix_world) @ pos - u.head).length > u.length + lower_bone.length + 0.003:
             P.put(rig, before)
             return False
         place(rig, key, pos)
@@ -176,7 +202,10 @@ def shift_work(rig, keys, by):
         check_span(low, high)
         return dict(
             frames=list(range(low, high + 1)),
-            label=', '.join(f'{f}→{f + by}' for f in keys[:8]) + f' · {len(keys)} ' + pick(('个关键姿势', 'key poses')) + f'  {by:+d}',
+            label=', '.join(f'{f}→{f + by}' for f in keys[:8])
+            + f' · {len(keys)} '
+            + pick(('个关键姿势', 'key poses'))
+            + f'  {by:+d}',
         )
 
     return run
@@ -190,7 +219,10 @@ def shift_range(rig, keys, by):
     occupied = set(P.pose_frames(rig)) - set(keys)
     while any(f + by in occupied for f in keys):
         if not bpy.context.window_manager.studio_skip_keys:
-            error('目标帧已占用，请改变偏移量或勾选跳过。', 'A pose occupies the target. Change the offset or enable Skip collisions.')
+            error(
+                '目标帧已占用，请改变偏移量或勾选跳过。',
+                'A pose occupies the target. Change the offset or enable Skip collisions.',
+            )
         skipped = {f for f in keys if f + by in occupied}
         keys = [f for f in keys if f not in skipped]
         occupied.update(skipped)
@@ -297,13 +329,15 @@ def align(o, target):
     inv = inverse(target.matrix_world)
     corners = [inv @ o.matrix_world @ Vector(c) for c in o.bound_box]
     lo, hi = S.box_of(target)
-    delta = min((abs(d), i, d) for i in (0, 1) for d in (hi[i] - min(c[i] for c in corners), lo[i] - max(c[i] for c in corners)))
+    delta = min(
+        (abs(d), i, d) for i in (0, 1) for d in (hi[i] - min(c[i] for c in corners), lo[i] - max(c[i] for c in corners))
+    )
     o.location += target.matrix_world.col[delta[1]].xyz * delta[2]
     work.step('Align to neighbor')
 
 
-ON_TOP = .035          # metres: a thing whose foot is this close to the top of another stands on it (and a foot on a support)
-ON_TOP_EDGE = .01      # metres: and may stand out this far over its edge
+ON_TOP = 0.035  # metres: a thing whose foot is this close to the top of another stands on it (and a foot on a support)
+ON_TOP_EDGE = 0.01  # metres: and may stand out this far over its edge
 
 
 def dependents(o, people=None):
@@ -351,7 +385,14 @@ def move_support(o, carry, amount):
             if contact_frames[rig]:
                 # the person rises with the support where they stand on it, and comes and goes smoothly around those frames: a rise in
                 # one frame would be a jump for the checker
-                eased = CF._eased(CF._runs(contact_frames[rig]), 0, CF._ease_for(abs(amount)), s.frame_start, s.frame_end, CF._bounds())
+                eased = CF._eased(
+                    CF._runs(contact_frames[rig]),
+                    0,
+                    CF._ease_for(abs(amount)),
+                    s.frame_start,
+                    s.frame_end,
+                    CF._bounds(),
+                )
                 fixes._raise(root, rig, {f: amount * w for f, w in eased.items()})
                 names.append(root.name)
         for item in props:
@@ -411,7 +452,7 @@ def suspect_point(camera, pairs):
     """Suggest a point only when removing exactly one makes the remaining fit consistent."""
     if not camera or not 5 <= len(pairs) <= 32 or not isinstance(landmark_fit(camera, pairs), str):
         return None
-    suspects = [i for i in range(len(pairs)) if not isinstance(landmark_fit(camera, pairs[:i] + pairs[i + 1:]), str)]
+    suspects = [i for i in range(len(pairs)) if not isinstance(landmark_fit(camera, pairs[:i] + pairs[i + 1 :]), str)]
     return suspects[0] if len(suspects) == 1 else None
 
 
@@ -448,7 +489,9 @@ def dispatch(action, arg, context):
     elif action == 'side':
         wm.m3ds_view = 'free'
         view = look.areas()['view'].spaces.active.region_3d
-        view.view_rotation = Matrix.Rotation(math.pi / 2, 4, 'Z').to_quaternion() @ Matrix.Rotation(math.pi / 2, 4, 'X').to_quaternion()
+        view.view_rotation = (
+            Matrix.Rotation(math.pi / 2, 4, 'Z').to_quaternion() @ Matrix.Rotation(math.pi / 2, 4, 'X').to_quaternion()
+        )
         if rig:
             view.view_location = point(rig, 'pelvis')
             view.view_distance = 3
@@ -502,7 +545,9 @@ def dispatch(action, arg, context):
         if arg == 'lines' and m.looking == 'lines':
             # through look.change, so that Blender's own colour comes back when Studio closes (work.looking puts it back on
             # leaving the lines view)
-            look.change(bpy.context.preferences.themes[0].view_3d, 'wire', (wm.studio_contrast, 1 - wm.studio_contrast, 1))
+            look.change(
+                bpy.context.preferences.themes[0].view_3d, 'wire', (wm.studio_contrast, 1 - wm.studio_contrast, 1)
+            )
     elif action == 'wipe':
         if m.wipe:
             m.wipe = False
@@ -612,8 +657,3 @@ def dispatch(action, arg, context):
         if bone not in P.ENDS:
             error('请选择手或脚。', 'Choose a hand or foot.')
         work.preview('contact', [rig], offset_work(rig, bone, a, b, action, target, value))
-
-
-# the drawers (kept in editing_ui.py), reached from here as before
-from .editing_ui import (advanced, contacts, framing, issue_link, options, precision, speed_controls, target_field, timing,  # noqa: E402,F401
-                         tools, trail_info)

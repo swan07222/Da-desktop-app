@@ -261,3 +261,139 @@ test('word keys built from parts are there in English and in Chinese', () => {
         assert.deepEqual(keys.filter((k) => typeof find(tree, k) !== 'string'), [], `missing in ${l}`);
     }
 });
+
+async function chatHarness(t, call, getJson) {
+    const events = {};
+    stand.set('shared/lib/bridge.ts', { call, on: (event, fn) => { events[event] = fn; } });
+    stand.set('shared/lib/api.ts', { getJson });
+    t.after(() => {
+        stand.delete('shared/lib/bridge.ts');
+        stand.delete('shared/lib/api.ts');
+    });
+    const chat = await load('features/chat/store.ts', ['shared/lib/store.ts', 'features/chat/submitMessage.ts']);
+    chat.start('first');
+    return { chat, events };
+}
+
+test('chat keeps a live message when a slower refresh of the same thread finishes', async t => {
+    const late = Promise.withResolvers();
+    let first = true;
+    const { chat, events } = await chatHarness(t, () => {
+        if (!first) return late.promise;
+        first = false;
+        return Promise.resolve({ messages: [{ seq: 1 }] });
+    });
+    await chat.openConv('thread');
+    const refresh = chat.openConv('thread');
+    events['chat-messages']({ id: 'thread', messages: [{ seq: 2 }] });
+    late.resolve({ messages: [{ seq: 1, edited: true }] });
+    await refresh;
+    assert.deepEqual(chat.chatState().msgs.thread, [{ seq: 1, edited: true }, { seq: 2 }]);
+});
+
+test('chat ignores previous account responses and reloads quick replies after sign-out', async t => {
+    const late = Promise.withResolvers();
+    const replies = Promise.withResolvers();
+    let requests = 0;
+    const { chat, events } = await chatHarness(t, () => late.promise,
+        () => ++requests === 1 ? replies.promise : Promise.resolve({ replies: ['new'] }));
+    const list = chat.loadList();
+    const thread = chat.openConv('thread');
+    chat.loadReplies();
+    events['signed-out']();
+    assert.equal(chat.chatState().current, '');
+    chat.start('second');
+    chat.loadReplies();
+    late.resolve({ conversations: [{ id: 'old' }], messages: [{ seq: 1 }] });
+    replies.resolve({ replies: ['old'] });
+    await Promise.all([list, thread]);
+    assert.deepEqual(chat.chatState().convs, []);
+    assert.deepEqual(chat.chatState().msgs, {});
+    assert.deepEqual(chat.chatState().replies, ['new']);
+});
+
+test('an old team request cannot restore access or displace the next account request', async t => {
+    const first = Promise.withResolvers(), second = Promise.withResolvers();
+    let requests = 0;
+    stand.set('shared/lib/bridge.ts', { on() {}, call: () => ++requests === 1 ? first.promise : second.promise });
+    t.after(() => stand.delete('shared/lib/bridge.ts'));
+    const team = await load('features/team/teamNow.ts', ['shared/lib/store.ts']);
+    const previous = team.canWatch();
+    team.forgetTeamNow();
+    const current = team.canWatch();
+    first.resolve({ allowed: true, taskers: [{ name: 'old' }] });
+    await previous;
+    assert.equal(team.teamNow.get().allowed, null);
+    assert.equal(team.canWatch(), current);
+    second.resolve({ allowed: false });
+    assert.equal(await current, false);
+    assert.deepEqual(team.teamNow.get().list, []);
+});
+
+test('chat sends text and replies through the correct channels and keeps newer live edits', async t => {
+    const calls = [];
+    const { chat, events } = await chatHarness(t, async (channel, ...args) => {
+        calls.push([channel, ...args]);
+        if (channel === 'chat.messages') return { messages: [{ seq: 1 }] };
+        if (channel === 'chat.send') return { message: { seq: 2, text: 'hello' } };
+        if (channel === 'site.call') return { status: 201, data: { message: { seq: 3, text: 'reply' } } };
+        return { conversations: [] };
+    });
+    await chat.openConv('c1');
+    chat.send('c1', 'hello', null, [], 'id1');
+    events['chat-messages']({ id: 'c1', messages: [{ seq: 2, text: 'edited' }] });
+    await new Promise(resolve => setImmediate(resolve));
+    chat.send('c1', 'reply', null, [{ id: 's1' }], 'id2', ['user'], { reply: { seq: 2 } });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls.find(([channel]) => channel === 'chat.send'), ['chat.send', 'c1', 'hello', 'id1']);
+    assert.deepEqual(calls.find(([channel]) => channel === 'site.call').at(-1),
+        { json: { text: 'reply', cid: 'id2', replyTo: 2, shots: ['s1'], mentions: ['user'] } });
+    assert.deepEqual(chat.chatState().msgs.c1, [{ seq: 1 }, { seq: 2, text: 'edited' }, { seq: 3, text: 'reply' }]);
+    assert.deepEqual(chat.chatState().pending, []);
+});
+
+test('a contact lookup is shared and a late result cannot replace the new directory', async t => {
+    const old = Promise.withResolvers(), next = Promise.withResolvers();
+    let requests = 0, reset;
+    stand.set('shared/lib/bridge.ts', { on(event, fn) { if (event === 'signed-out') reset = fn; } });
+    stand.set('shared/lib/api.ts', { getJson: () => ++requests === 1 ? old.promise : next.promise });
+    t.after(() => {
+        stand.delete('shared/lib/bridge.ts');
+        stand.delete('shared/lib/api.ts');
+    });
+    const directory = await load('features/chat/people.ts', ['shared/lib/store.ts']);
+    const before = directory.loadPeople();
+    assert.equal(directory.loadPeople(), before);
+    reset();
+    const after = directory.loadPeople();
+    old.resolve({ people: [] });
+    await before;
+    assert.equal(directory.loadPeople(), after);
+    next.resolve({ people: [] });
+    await after;
+    await directory.loadPeople();
+    assert.equal(requests, 2);
+});
+
+test('an upload cancelled while the window reads a blob never reaches IPC', async t => {
+    const original = globalThis.window;
+    globalThis.window = { XMLHttpRequest: class {} };
+    globalThis.location ??= new URL('app://m3d/chat');
+    const calls = [];
+    stand.set('shared/lib/bridge.ts', { call: async (...args) => { calls.push(args); return {}; } });
+    t.after(() => {
+        stand.delete('shared/lib/bridge.ts');
+        if (original === undefined) delete globalThis.window;
+        else globalThis.window = original;
+    });
+    const { siteRequest } = await load('app/net.ts');
+    const bytes = Promise.withResolvers();
+    const file = new Blob(['data']);
+    file.arrayBuffer = () => bytes.promise;
+    const controller = new AbortController();
+    const request = siteRequest('POST', new URL('app://m3d/chat/api/c/c1/messages'), new Headers(), file, 'id', controller.signal);
+    controller.abort();
+    bytes.resolve(new ArrayBuffer(4));
+    await assert.rejects(request, { name: 'AbortError' });
+    assert.deepEqual(calls, []);
+});

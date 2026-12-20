@@ -1,4 +1,5 @@
 """open.json is claimed before it is read; the heartbeat follows the monotonic clock, not the wall clock"""
+
 import json
 from pathlib import Path
 import tempfile
@@ -30,6 +31,7 @@ class More(unittest.TestCase):
             if path.name.endswith('.taken'):
                 (self.folder / nowfile.OPEN).write_text(json.dumps({'package': 'p2_t001-1'}))
             return text
+
         with mock.patch.object(Path, 'read_text', and_a_new_one):
             self.assertEqual(nowfile.read_request(self.folder)['package'], 'p1_t001-1')
         self.assertEqual(nowfile.read_request(self.folder)['package'], 'p2_t001-1')

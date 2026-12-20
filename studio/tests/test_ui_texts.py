@@ -1,4 +1,5 @@
 """Each text key is written once: a key in two tables, or twice in one dict literal, silently drops one of the wordings"""
+
 import ast
 from pathlib import Path
 import unittest
@@ -33,7 +34,11 @@ class OneWording(unittest.TestCase):
         for file in sorted(ADDON.glob('texts*.py')):
             tree = ast.parse(file.read_text(encoding='utf-8'))
             for node in tree.body:
-                if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'TEXTS' for t in node.targets) and isinstance(node.value, ast.Dict):
+                if (
+                    isinstance(node, ast.Assign)
+                    and any(isinstance(t, ast.Name) and t.id == 'TEXTS' for t in node.targets)
+                    and isinstance(node.value, ast.Dict)
+                ):
                     for k in node.value.keys:
                         if isinstance(k, ast.Constant):
                             tables.setdefault(k.value, []).append(file.name)

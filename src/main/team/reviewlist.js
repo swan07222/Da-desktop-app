@@ -10,6 +10,7 @@ const { ApiError } = require('../net/api');
 const { validId } = require('../shared/rules');
 
 const STATUSES = ['pending', 'approved', 'rejected', 'all'];
+/** @type {Array<[string, string, (id: string) => string]>} */
 const DESKS = [
     ['reviewer', '/reviewer', (t) => `/reviewer/tasks/${t}/package`],
     ['team', '/team/review', (t) => `/team/review/tasks/${t}/package`]

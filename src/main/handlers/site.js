@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const { sitePath } = require('../shared/rules');
-const { ApiError, errorOf, bodyOf, redirectPath } = require('../net/api');
+const { ApiError, errorOf, bodyOf, redirectPath, discard } = require('../net/response');
 const { safeName } = require('../transfers/files');
 const { CALL_JOIN } = require('../app/protocol');
 const { bytesOf } = require('../chat/chatform');
@@ -29,7 +29,13 @@ module.exports = (ctx) => {
         let bytes = 0;
         for (const p of list) {
             need(p && typeof p === 'object' && typeof p.name === 'string' && p.name.length <= 200, 'bad form');
-            if (!p.file) { parts.push({ name: p.name, value: str(p.value, 200_000) }); bytes += String(p.value || '').length; continue; }
+            if (!p.file) {
+                const value = str(p.value, 200_000);
+                bytes += Buffer.byteLength(value);
+                need(bytes <= SITE_BYTES_MAX, 'too long');
+                parts.push({ name: p.name, value });
+                continue;
+            }
             const f = p.file;
             need(typeof f === 'object', 'bad form');
             const type = typeOf(f.type);
@@ -41,12 +47,42 @@ module.exports = (ctx) => {
                 const buf = bytesOf(f.bytes);
                 need(buf, 'bad form');
                 bytes += buf.length;
+                need(bytes <= SITE_BYTES_MAX, 'too long');
                 parts.push({ name: p.name, filename, type, blob: new Blob([buf], { type }) });
             }
         }
-        need(bytes <= SITE_BYTES_MAX, 'too long');
         return parts;
     }
+    async function requestParts(method, data, id) {
+        let body;
+        const headers = {};
+        if (data && typeof data === 'object' && data.headers && typeof data.headers === 'object') {
+            for (const [k, v] of Object.entries(data.headers)) if (/^(x-piece-sha256|x-requested-with|if-match|x-m3d-[\w-]+)$/i.test(k) && !/^x-m3d-(page|from)$/i.test(k)) headers[k] = str(v, 500);
+        }
+        if (method !== 'GET' && data && typeof data === 'object') {
+            if (data.json !== undefined) {
+                body = JSON.stringify(data.json);
+                headers['Content-Type'] = 'application/json';
+            } else if (data.form && typeof data.form === 'object') {
+                body = new URLSearchParams(Object.entries(data.form).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)]));
+            } else if (typeof data.text === 'string') {
+                body = data.text;
+                headers['Content-Type'] = typeOf(data.type, 'text/plain');
+            } else if (data.multipart) {
+                const out = streamed(multipart(await partsOf(data.multipart)), (loaded, total) => { if (id) send('upload', { id, loaded, total }); });
+                body = out.body;
+                Object.assign(headers, out.headers);
+            } else if (data.raw !== undefined) {
+                const buf = bytesOf(data.raw);
+                need(buf && buf.length <= SITE_BYTES_MAX, 'too long');
+                body = buf;
+                headers['Content-Type'] = typeOf(data.type);
+            }
+            need(!body || typeof body === 'function' || Buffer.isBuffer(body) || String(body).length <= 200_000, 'too long');
+        }
+        return { headers, body };
+    }
+
     return {
         // ---------- The site's own pages, shown in the window (only the addresses src/main/shared/rules.js sitePath lists) ----------
         /**
@@ -54,25 +90,31 @@ module.exports = (ctx) => {
          * followed while they stay on app pages; one elsewhere answers { external: path } (the window opens it in the browser)
          */
         'site.visit': async (url, o) => {
+            const session = api.sessionSignal();
             const post = Boolean(o && o.method === 'POST');
             const first = sitePath(post ? 'form' : 'page', url);
             need(first, 'not an app page');
             const from = o && sitePath('page', o.from);
             const headers = { 'X-M3D-Page': '1', ...(from ? { 'X-M3D-From': from } : {}) };
-            let at = first;
-            let r = await api.authed(first, post ? { method: 'POST', headers, body: new URLSearchParams(str(o.body, 200_000)) } : { headers });
-            for (let i = 0; r.status >= 300 && r.status < 400; i++) {
-                const to = redirectPath(r, settings.site());
-                try { await r.arrayBuffer(); } catch (_) { /* gone */ }
-                const next = sitePath('page', to);
-                if (!next || i > 4) return { external: to || '/' };
-                at = next;
-                r = await api.authed(next, { headers: { 'X-M3D-Page': '1' } });
-            }
-            const body = await bodyOf(r);
-            if (!body || typeof body !== 'object' || !body.page) throw errorOf(r.status, body);
-            if (body.page === 'no-access') throw new ApiError(403, 'no-access');
-            return { page: body, url: at, redirected: at !== first, status: r.status };
+            const run = calls.start(typeof o?.id === 'string' ? o.id : '');
+            try {
+                let at = first;
+                let r = await api.authed(first, post ? { method: 'POST', signal: run.signal, headers, body: new URLSearchParams(str(o.body, 200_000)) } : { headers, signal: run.signal });
+                for (let i = 0; r.status >= 300 && r.status < 400; i++) {
+                    const to = redirectPath(r, settings.site());
+                    await discard(r);
+                    const next = sitePath('page', to);
+                    if (!next || i > 4) return { external: to || '/' };
+                    session.throwIfAborted();
+                    at = next;
+                    r = await api.authed(next, { signal: run.signal, headers: { 'X-M3D-Page': '1' } });
+                }
+                const body = await bodyOf(r);
+                session.throwIfAborted();
+                if (!body || typeof body !== 'object' || !body.page) throw errorOf(r.status, body);
+                if (body.page === 'no-access') throw new ApiError(403, 'no-access');
+                return { page: body, url: at, redirected: at !== first, status: r.status };
+            } finally { run.end(); }
         },
         /**
          * A JSON call a page makes: { status, data } as the site answered it (the window reads errors the site's way). data:
@@ -84,51 +126,28 @@ module.exports = (ctx) => {
             need(['GET', 'POST', 'PUT'].includes(method), 'bad method');
             const p = sitePath(method, url);
             need(p, 'not an app address');
-            let body;
-            const headers = {};
+            const session = api.sessionSignal();
             const id = data && typeof data === 'object' && typeof data.id === 'string' ? data.id : '';
-            if (data && typeof data === 'object' && data.headers && typeof data.headers === 'object') {
-                for (const [k, v] of Object.entries(data.headers)) if (/^(x-piece-sha256|x-requested-with|if-match|x-m3d-[\w-]+)$/i.test(k) && !/^x-m3d-(page|from)$/i.test(k)) headers[k] = str(v, 500);
-            }
-            if (method !== 'GET' && data && typeof data === 'object') {
-                if (data.json !== undefined) {
-                    body = JSON.stringify(data.json);
-                    headers['Content-Type'] = 'application/json';
-                } else if (data.form && typeof data.form === 'object') {
-                    body = new URLSearchParams(Object.entries(data.form).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)]));
-                } else if (typeof data.text === 'string') {
-                    body = data.text;
-                    headers['Content-Type'] = typeOf(data.type, 'text/plain');
-                } else if (data.multipart) {
-                    const out = streamed(multipart(await partsOf(data.multipart)), (loaded, total) => { if (id) send('upload', { id, loaded, total }); });
-                    body = out.body;
-                    Object.assign(headers, out.headers);
-                } else if (data.raw !== undefined) {
-                    const buf = bytesOf(data.raw);
-                    need(buf && buf.length <= SITE_BYTES_MAX, 'too long');
-                    body = buf;
-                    headers['Content-Type'] = typeOf(data.type);
-                }
-                need(!body || typeof body === 'function' || Buffer.isBuffer(body) || String(body).length <= 200_000, 'too long');
-            }
             const run = calls.start(id);
-            let r;
             try {
-                r = await api.authed(p, { method, headers, body, signal: run.signal, ...(typeof body === 'function' ? { timeoutMs: 60 * 60e3 } : {}) });
+                const { headers, body } = await requestParts(method, data, id);
+                if (session.aborted || run.signal?.aborted) throw new ApiError(0, 'aborted');
+                const r = await api.authed(p, { method, headers, body, signal: run.signal, ...(typeof body === 'function' ? { timeoutMs: 60 * 60e3 } : {}) });
+                // a redirect to the sign-in page is a sign-out; any other (a form's POST → 303 to its page) is the call done:
+                // answered as a success with no body and where it leads (not followed: that page is HTML, not this call's JSON)
+                if (r.status >= 300 && r.status < 400) {
+                    const to = redirectPath(r, settings.site());
+                    await discard(r);
+                    if (!to || /^\/(login|signin)(\/|\?|$)/.test(to)) return { status: 401, data: null };
+                    return { status: 200, data: null, redirect: to };
+                }
+                if (/^\/chat\/api\/c\/[^/]+\/(read|messages)$/.test(p.split('?')[0]) && method === 'POST') checkUnread();
+                const answer = await bodyOf(r);
+                session.throwIfAborted();
+                // a call's join answer names its media server (LiveKit): the window may reach that one, nothing else
+                if (method === 'POST' && CALL_JOIN.test(p.split('?')[0]) && answer && typeof answer.url === 'string' && answer.token) allowMedia(answer.url);
+                return { status: r.status, data: answer };
             } finally { run.end(); }
-            // a redirect to the sign-in page is a sign-out; any other (a form's POST → 303 to its page) is the call done:
-            // answered as a success with no body and where it leads (not followed: that page is HTML, not this call's JSON)
-            if (r.status >= 300 && r.status < 400) {
-                const to = redirectPath(r, settings.site());
-                try { await r.arrayBuffer(); } catch (_) { /* gone */ }
-                if (!to || /^\/(login|signin)(\/|\?|$)/.test(to)) return { status: 401, data: null };
-                return { status: 200, data: null, redirect: to };
-            }
-            if (/^\/chat\/api\/c\/[^/]+\/(read|messages)$/.test(p.split('?')[0]) && method === 'POST') checkUnread();
-            const answer = await bodyOf(r);
-            // a call's join answer names its media server (LiveKit): the window may reach that one, nothing else
-            if (method === 'POST' && CALL_JOIN.test(p.split('?')[0]) && answer && typeof answer.url === 'string' && answer.token) allowMedia(answer.url);
-            return { status: r.status, data: answer };
         },
         /** Stop a call under way (site.call or a chat file) by the id it was given: true when one was */
         'site.cancel': (id) => calls.cancel(str(id, 80)),

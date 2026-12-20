@@ -9,6 +9,7 @@ stopped answering (the "at" stamp gets old).
 Pure Python (no bpy): flow_app.py feeds it from model.now, the tests use it directly. The file is replaced whole (written beside it,
 then renamed), so a reader never sees half of it. A write or a removal that fails is let go: it never stops Studio.
 """
+
 from __future__ import annotations
 
 import datetime
@@ -19,14 +20,18 @@ from pathlib import Path
 from . import fsutil
 
 FILE = 'studio-status.json'
-EVERY = 3.0                    # seconds between writes
+EVERY = 3.0  # seconds between writes
 STEPS = {1: 'choose', 2: 'prepare', 3: 'work', 4: 'check'}
 KEYS = ('pid', 'at', 'version', 'shot', 'step', 'busy', 'progress', 'error')
 
 
 def stamp(when=None):
     """UTC, ISO 8601 with Z: 2026-12-18T10:00:00Z"""
-    when = datetime.datetime.now(datetime.timezone.utc) if when is None else datetime.datetime.fromtimestamp(when, datetime.timezone.utc)
+    when = (
+        datetime.datetime.now(datetime.timezone.utc)
+        if when is None
+        else datetime.datetime.fromtimestamp(when, datetime.timezone.utc)
+    )
     return when.strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
@@ -66,8 +71,16 @@ def value(m, shot=None, version=None, handing=None, pid=None, when=None):
     error = words(getattr(m, 'trouble', None))
     if error is None:
         error = next((w for w in map(words, getattr(m, 'unfit', None) or []) if w), None)
-    return {'pid': os.getpid() if pid is None else pid, 'at': stamp(when), 'version': str(version) if version else None,
-            'shot': shot or None, 'step': STEPS.get(getattr(m, 'step', None)), 'busy': busy, 'progress': far, 'error': error}
+    return {
+        'pid': os.getpid() if pid is None else pid,
+        'at': stamp(when),
+        'version': str(version) if version else None,
+        'shot': shot or None,
+        'step': STEPS.get(getattr(m, 'step', None)),
+        'busy': busy,
+        'progress': far,
+        'error': error,
+    }
 
 
 def write(folder, data):
@@ -78,7 +91,7 @@ def write(folder, data):
         # no fsync: it is written again in a few seconds, and an old one after a power cut does no harm
         fsutil.atomic_write(folder / FILE, json.dumps({k: data.get(k) for k in KEYS}, ensure_ascii=False), sync=False)
         return True
-    except Exception:                       # noqa: BLE001 - a heartbeat must never stop Studio
+    except Exception:  # noqa: BLE001 - a heartbeat must never stop Studio
         return False
 
 
@@ -89,9 +102,9 @@ def remove(folder, pid=None):
         try:
             mine = json.loads(file.read_text('utf-8')).get('pid') == (os.getpid() if pid is None else pid)
         except ValueError:
-            mine = True                     # half a file is nobody's
+            mine = True  # half a file is nobody's
         if mine:
             file.unlink()
         return mine
-    except Exception:                       # noqa: BLE001 - nothing to remove, or it cannot be: never a reason to fail on closing
+    except Exception:  # noqa: BLE001 - nothing to remove, or it cannot be: never a reason to fail on closing
         return False

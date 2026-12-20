@@ -508,3 +508,15 @@ test('while Studio is open the app never unpacks jobs/: added ZIPs wait for Stud
     await studio.listFresh();
     assert.equal(calls, 0);
 });
+
+test('the pending ZIP list skips unpacked copies and tolerates damaged timestamps', t => {
+    const root = fakeRoot();
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const jobs = path.join(root, 'jobs');
+    for (const file of ['done.zip', 'b.ZIP', 'a.zip']) fs.writeFileSync(path.join(jobs, file), 'x');
+    fs.mkdirSync(path.join(jobs, 'folder.zip'));
+    fs.writeFileSync(path.join(jobs, '.unpacked.json'), pyJson({
+        'done.zip': stampOf(path.join(jobs, 'done.zip')).slice(1), 'a.zip': [1, 1.25]
+    }));
+    assert.deepEqual(createStudio({ root }).list().zips, ['a.zip', 'b.ZIP']);
+});

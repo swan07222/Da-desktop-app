@@ -1,4 +1,5 @@
 """The upload list on Choose: offline, by hand; what was marked stays marked only for the same ZIP"""
+
 import ctypes
 import contextlib
 import os
@@ -8,7 +9,6 @@ import tempfile
 import time
 import unittest
 from unittest import mock
-import shutil
 
 from model3d_studio import jobs, upload
 from model3d_studio.packcheck import Stop
@@ -38,8 +38,15 @@ class Upload(unittest.TestCase):
     def passed(self, data=b'zip'):
         z = self.bundle.finished / 'p0a1b2c3d_t001-1.zip'
         z.write_bytes(data)
-        self.job.save_state(last={'outcome': 'passed', 'stamp': self.job.stamp(), 'zip': z.name,
-                                  'zip_sha256': jobs.sha256(z), 'zip_bytes': z.stat().st_size})
+        self.job.save_state(
+            last={
+                'outcome': 'passed',
+                'stamp': self.job.stamp(),
+                'zip': z.name,
+                'zip_sha256': jobs.sha256(z),
+                'zip_bytes': z.stat().st_size,
+            }
+        )
         return z
 
     def test_only_passed_shots_with_their_zip(self):
@@ -81,7 +88,9 @@ class Upload(unittest.TestCase):
         self.assertEqual(upload.to_usb(self.bundle, [self.job], stick), [(self.job.package, 'copied')])
         copy = stick / upload.HAND_IN / z.name
         self.assertEqual(copy.read_bytes(), z.read_bytes())
-        self.assertEqual([p.name for p in (stick / upload.HAND_IN).iterdir()], sorted([z.name, upload.LIST]), 'no .part left')
+        self.assertEqual(
+            [p.name for p in (stick / upload.HAND_IN).iterdir()], sorted([z.name, upload.LIST]), 'no .part left'
+        )
         self.assertTrue(upload.uploaded(self.bundle, self.job))
         self.assertEqual(upload.waiting(self.bundle, [self.job]), [])
         lines = (stick / upload.HAND_IN / upload.LIST).read_text('utf-8-sig').splitlines()
@@ -102,7 +111,7 @@ class Upload(unittest.TestCase):
         self.assertTrue(upload.uploaded(self.bundle, self.job))
         self.assertFalse((stick / upload.HAND_IN / z.name).exists(), 'not copied twice')
         # a different ZIP in the old folder does not count: the new one is copied into the new folder and listed there
-        time.sleep(.05)
+        time.sleep(0.05)
         z = self.passed(b'made again')
         self.assertEqual(upload.to_usb(self.bundle, [self.job], stick), [(self.job.package, 'copied')])
         self.assertEqual((stick / upload.HAND_IN / z.name).read_bytes(), b'made again')
@@ -113,7 +122,7 @@ class Upload(unittest.TestCase):
         self.passed(b'first')
         stick = self.stick()
         upload.to_usb(self.bundle, [self.job], stick)
-        time.sleep(.05)
+        time.sleep(0.05)
         z = self.passed(b'second, after another check')
         self.assertIsNone(upload.uploaded(self.bundle, self.job))
         self.assertEqual(upload.to_usb(self.bundle, [self.job], stick), [(self.job.package, 'copied')])
@@ -222,14 +231,14 @@ class Upload(unittest.TestCase):
         self.assertEqual(found['at'], upload.uploaded(self.bundle, self.job))
         upload.mark(self.bundle, self.job)
         self.assertEqual(upload.handed_record(self.bundle, self.job)['to'], '', 'copied by hand: no stick')
-        time.sleep(.05)
+        time.sleep(0.05)
         self.passed(b'a new zip after another check')
         self.assertIsNone(upload.handed_record(self.bundle, self.job), 'a ZIP made again was not handed in')
 
     def test_a_zip_made_again_is_not_uploaded(self):
         self.passed()
         upload.mark(self.bundle, self.job)
-        time.sleep(.05)
+        time.sleep(0.05)
         self.passed(b'a new zip after another check')
         self.assertIsNone(upload.uploaded(self.bundle, self.job))
         self.assertEqual(len(upload.waiting(self.bundle, [self.job])), 1)

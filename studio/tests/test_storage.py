@@ -1,6 +1,5 @@
 import csv
 import os
-from pathlib import Path
 from built_tool import TOOL as BUILT_TOOL
 import shutil
 import tempfile
@@ -31,7 +30,16 @@ class Storage(unittest.TestCase):
         j = self.j
         file = self.b.finished / (j.package + '.zip')
         file.write_bytes(b'zip')
-        j.save_state(last=dict(outcome='passed', stamp=j.stamp(), zip=file.name, zip_sha256=jobs.sha256(file), zip_bytes=3, check='latest'))
+        j.save_state(
+            last=dict(
+                outcome='passed',
+                stamp=j.stamp(),
+                zip=file.name,
+                zip_sha256=jobs.sha256(file),
+                zip_bytes=3,
+                check='latest',
+            )
+        )
         return file
 
     def test_single_writer_and_read_handles(self):

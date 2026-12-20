@@ -102,3 +102,45 @@ test('app:// serves only the window\'s own files: no way out of its folder, site
     assert.equal(p.mayLoad('wss://media.test/rtc'), false);
     assert.equal(p.isAppWindow({}), false);
 });
+
+test('a stopped socket cannot publish messages or close the next session', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { FakeSocket, made } = fakeSockets();
+    const events = [];
+    const live = createLive({
+        site: () => 'https://site.test', WebSocket: FakeSocket,
+        api: { accessToken: () => 'access', clientHeaders: () => ({}) },
+        onEvent: event => events.push(event)
+    });
+    live.start();
+    live.stop();
+    live.start();
+    made[1].open();
+    made[0].open();
+    made[0].emit('message', JSON.stringify({ event: 'old' }), false);
+    made[0].emit('unexpected-response', { destroy() {} }, { statusCode: 401, destroy() {} });
+    assert.deepEqual(events, ['open']);
+    assert.equal(live.online(), true);
+    live.stop();
+});
+
+test('a delayed refused refresh cannot stop a later live connection', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { FakeSocket, made } = fakeSockets();
+    const previous = Promise.withResolvers();
+    let token = '';
+    const live = createLive({
+        site: () => 'https://site.test', WebSocket: FakeSocket, onEvent() {},
+        api: { accessToken: () => token, refresh: () => previous.promise, clientHeaders: () => ({}) }
+    });
+    live.start();
+    live.stop();
+    token = 'new';
+    live.start();
+    previous.resolve(false);
+    await tick();
+    made[0].close();
+    t.mock.timers.tick(2000);
+    assert.equal(made.length, 2);
+    live.stop();
+});

@@ -2,7 +2,7 @@
 // rejected and average score for one day (team.day: the site's /api/v1/app/day; leaders their teams, admins all), and
 // "Export CSV" (team.dayCsv: the site's own day.csv, saved by the main process).
 import { useEffect, useMemo, useState } from 'react';
-import { usePeopleList } from '../chat/dialogs';
+import { usePeopleList } from '../chat/people';
 import { call, isUnknownChannel } from '../../shared/lib/bridge';
 import { toast } from '../../shared/ui/overlay';
 import { said, w } from '../../shared/i18n/words';

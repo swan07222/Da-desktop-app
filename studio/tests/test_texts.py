@@ -1,5 +1,6 @@
 """Every text the add-on asks for by its key is there, in Chinese and in English: a missing one raises KeyError while
 Blender draws the panel, so the whole panel goes blank"""
+
 import ast
 from pathlib import Path
 import unittest
@@ -20,7 +21,12 @@ def used_keys():
 def _walk(node, name, params):
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
         params = params | {a.arg for a in node.args.args + node.args.kwonlyargs}
-    if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+    if (
+        isinstance(node, ast.Call)
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str)
+    ):
         f = node.func
         called = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else ''
         owner = f.value.id if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) else ''
@@ -37,5 +43,9 @@ class Texts(unittest.TestCase):
         self.assertEqual(missing, [])
 
     def test_every_text_has_both_languages(self):
-        broken = sorted(k for k, v in texts.TEXTS.items() if not (isinstance(v, tuple) and len(v) == 2 and all(isinstance(x, str) and x for x in v)))
+        broken = sorted(
+            k
+            for k, v in texts.TEXTS.items()
+            if not (isinstance(v, tuple) and len(v) == 2 and all(isinstance(x, str) and x for x in v))
+        )
         self.assertEqual(broken, [])

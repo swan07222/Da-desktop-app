@@ -1,4 +1,5 @@
 """Run inside Blender by screens.py"""
+
 import os
 import traceback
 
@@ -30,9 +31,10 @@ def screens():
         yield f'{lang}-1-choose'
         # Help: the page, a help file made from it, an update waiting, after installing
         from model3d_studio import flow
+
         bpy.ops.m3ds.do(what='help')
         yield f'{lang}-6-help'
-        if lang == 'en':        # the biggest text size, then back
+        if lang == 'en':  # the biggest text size, then back
             bpy.ops.m3ds.size(n=150)
             yield 'en-6-help-150'
             bpy.ops.m3ds.size(n=100)
@@ -42,7 +44,11 @@ def screens():
                 break
             yield ''
         yield f'{lang}-6-help-made'
-        m.updates, m.previous, m.helped = [{'name': 'studio-update-0.5.1.zip', 'version': '0.5.1', 'text': None, 'new': True}], '0.4.0', ''
+        m.updates, m.previous, m.helped = (
+            [{'name': 'studio-update-0.5.1.zip', 'version': '0.5.1', 'text': None, 'new': True}],
+            '0.4.0',
+            '',
+        )
         yield f'{lang}-6-update'
         m.restart = '0.5.1'
         yield f'{lang}-6-restart'
@@ -52,8 +58,11 @@ def screens():
         yield f'{lang}-2-question'
         wm.m3ds_who = 'Man in the red coat' if lang == 'en' else '穿红大衣的男人'
         yield f'{lang}-2-answered'
-        wm.m3ds_who = ('Person in the long red winter coat beside the service entrance' if lang == 'en'
-                       else '站在服务入口旁边穿红色长款冬季外套的人物')
+        wm.m3ds_who = (
+            'Person in the long red winter coat beside the service entrance'
+            if lang == 'en'
+            else '站在服务入口旁边穿红色长款冬季外套的人物'
+        )
         yield f'{lang}-2-long-label'
         wm.m3ds_who = 'Man in the red coat' if lang == 'en' else '穿红大衣的男人'
         bpy.ops.m3ds.step(n=3)
@@ -65,14 +74,25 @@ def screens():
         wm.m3ds_tab = 'camera'
         yield f'{lang}-3-camera'
         from model3d_studio import ui_work
+
         for page in ui_work.PAGES:
-            wm.m3ds_tab = {'lines': 'camera', 'move_camera': 'camera', 'camera_move': 'camera', 'make_room': 'room', 'more_things': 'room'}.get(page, 'people')
+            wm.m3ds_tab = {
+                'lines': 'camera',
+                'move_camera': 'camera',
+                'camera_move': 'camera',
+                'make_room': 'room',
+                'more_things': 'room',
+            }.get(page, 'people')
             m.page = page
-            if page == 'clip':      # a cabinet the person stands in, so that the page has something to show
+            if page == 'clip':  # a cabinet the person stands in, so that the page has something to show
                 from model3d_studio import work
+
                 me = bpy.data.meshes.new('cabinet')
-                me.from_pydata([(x, y, z) for x in (.05, .65) for y in (-.3, .3) for z in (0, .9)], [],
-                               [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
+                me.from_pydata(
+                    [(x, y, z) for x in (0.05, 0.65) for y in (-0.3, 0.3) for z in (0, 0.9)],
+                    [],
+                    [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)],
+                )
                 cabinet = bpy.data.objects.new('cabinet', me)
                 bpy.context.scene.collection.objects.link(cabinet)
                 bpy.context.view_layer.update()
@@ -117,7 +137,7 @@ def go():
     global steps, waiting
     try:
         if look.building():
-            return .3
+            return 0.3
         if steps is None:
             steps = screens()
             return 1
@@ -125,7 +145,7 @@ def go():
             shot(waiting)
         waiting = next(steps)
         ui.redraw()
-        return .35
+        return 0.35
     except StopIteration:
         print('SCREENS done', [(a.type, a.width, a.height) for a in bpy.context.window_manager.windows[0].screen.areas])
     except Exception:

@@ -4,6 +4,7 @@ One copy of this logic, used by the command line (make_package.py) and by Ybtian
 It holds no rule of the checker: it starts the two skills as they are, in processes of their own, and reads what they answer.
 Standard library only.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -28,7 +29,7 @@ WINDOWS = os.name == 'nt'
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 # A program that writes nothing to its log and makes no files for this long is taken as hung and ended (seconds)
 QUIET = 30 * 60
-LOOK_EVERY = 5                       # seconds between looks at the log's and the output's size
+LOOK_EVERY = 5  # seconds between looks at the log's and the output's size
 # The packer and the checker never take longer than this: a base, and some seconds per frame of the shot
 CEILING, PER_FRAME = 60 * 60, 30
 
@@ -48,14 +49,15 @@ class Cancelled(Exception):
 @dataclasses.dataclass
 class Tools:
     """The programs to use; blender, ffmpeg and ffprobe left out are found by the skills themselves"""
+
     skills: Path
     python: str = sys.executable
     blender: str | None = None
     ffmpeg: str | None = None
     ffprobe: str | None = None
     env: dict | None = None
-    cancelled: object = None            # () -> bool, asked several times a second
-    progress: object = None             # (stage, done, total) -> None
+    cancelled: object = None  # () -> bool, asked several times a second
+    progress: object = None  # (stage, done, total) -> None
 
     def script(self, skill, name):
         return Path(self.skills) / skill / 'scripts' / name
@@ -77,12 +79,14 @@ def split_name(text):
 
 # ---------- Processes ----------
 
+
 class _Job:
     """A Windows job object: closing it ends every process inside, also when this program itself is killed"""
 
     def __init__(self, proc):
         import ctypes
         from ctypes import wintypes
+
         k = ctypes.WinDLL('kernel32', use_last_error=True)
         k.CreateJobObjectW.restype = wintypes.HANDLE
         k.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
@@ -91,8 +95,17 @@ class _Job:
         k.CloseHandle.argtypes = [wintypes.HANDLE]
 
         class Basic(ctypes.Structure):
-            _fields_ = [('a', ctypes.c_int64), ('b', ctypes.c_int64), ('flags', wintypes.DWORD), ('c', ctypes.c_size_t), ('d', ctypes.c_size_t),
-                        ('e', wintypes.DWORD), ('f', ctypes.c_size_t), ('g', wintypes.DWORD), ('h', wintypes.DWORD)]
+            _fields_ = [
+                ('a', ctypes.c_int64),
+                ('b', ctypes.c_int64),
+                ('flags', wintypes.DWORD),
+                ('c', ctypes.c_size_t),
+                ('d', ctypes.c_size_t),
+                ('e', wintypes.DWORD),
+                ('f', ctypes.c_size_t),
+                ('g', wintypes.DWORD),
+                ('h', wintypes.DWORD),
+            ]
 
         class Extended(ctypes.Structure):
             _fields_ = [('basic', Basic), ('io', ctypes.c_uint64 * 6), ('m', ctypes.c_size_t * 4)]
@@ -101,7 +114,9 @@ class _Job:
         info = Extended()
         info.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         if self.handle:
-            if not k.SetInformationJobObject(self.handle, 9, ctypes.byref(info), ctypes.sizeof(info)) or not k.AssignProcessToJobObject(self.handle, int(proc._handle)):
+            if not k.SetInformationJobObject(
+                self.handle, 9, ctypes.byref(info), ctypes.sizeof(info)
+            ) or not k.AssignProcessToJobObject(self.handle, int(proc._handle)):
                 self.close()
 
     def close(self):
@@ -112,8 +127,14 @@ class _Job:
 
 def _end_tree(proc):
     if WINDOWS:
-        subprocess.run(['taskkill', '/PID', str(proc.pid), '/T', '/F'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, creationflags=NO_WINDOW, check=False)
+        subprocess.run(
+            ['taskkill', '/PID', str(proc.pid), '/T', '/F'],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=NO_WINDOW,
+            check=False,
+        )
     else:
         with contextlib.suppress(ProcessLookupError):
             os.killpg(proc.pid, signal.SIGKILL)
@@ -146,8 +167,14 @@ def run(tools, args, log, watch=None, *, out=None, quiet=QUIET, ceiling=None, gr
         stream = files.enter_context(log.open('wb'))
         answer = files.enter_context(Path(out).open('wb')) if out else None
         # stdin closed: Blender and ffmpeg would otherwise eat the start of the next answer typed
-        proc = subprocess.Popen([str(a) for a in args], stdin=subprocess.DEVNULL, stdout=answer or stream,
-                                stderr=stream if answer else subprocess.STDOUT, env=env, **how)
+        proc = subprocess.Popen(
+            [str(a) for a in args],
+            stdin=subprocess.DEVNULL,
+            stdout=answer or stream,
+            stderr=stream if answer else subprocess.STDOUT,
+            env=env,
+            **how,
+        )
         job = _Job(proc) if WINDOWS else None
         began = last = time.monotonic()
         seen, look = None, began
@@ -163,18 +190,22 @@ def run(tools, args, log, watch=None, *, out=None, quiet=QUIET, ceiling=None, gr
                         watch()
                     now = time.monotonic()
                     if ceiling and now - began > ceiling:
-                        raise Stop(f'这一步用的时间太长（超过 {ceiling // 60:.0f} 分钟），已经停止。请再试一次；仍然这样，请在“帮助”里生成求助文件。',
-                                   f'This step took too long (over {ceiling // 60:.0f} minutes) and was stopped. Try again; if it happens again, make a help file under Help.',
-                                   f'{args}') from None
+                        raise Stop(
+                            f'这一步用的时间太长（超过 {ceiling // 60:.0f} 分钟），已经停止。请再试一次；仍然这样，请在“帮助”里生成求助文件。',
+                            f'This step took too long (over {ceiling // 60:.0f} minutes) and was stopped. Try again; if it happens again, make a help file under Help.',
+                            f'{args}',
+                        ) from None
                     if quiet and now >= look:
                         look = now + LOOK_EVERY
                         size = _grown(log, (*grows, *([out] if out else [])))
                         if size != seen:
                             seen, last = size, now
                         elif now - last > quiet:
-                            raise Stop(f'这一步已经 {quiet // 60:.0f} 分钟没有任何进展，已经停止。请再试一次；仍然这样，请在“帮助”里生成求助文件。',
-                                       f'This step made no progress for {quiet // 60:.0f} minutes and was stopped. Try again; if it happens again, make a help file under Help.',
-                                       f'{args}') from None
+                            raise Stop(
+                                f'这一步已经 {quiet // 60:.0f} 分钟没有任何进展，已经停止。请再试一次；仍然这样，请在“帮助”里生成求助文件。',
+                                f'This step made no progress for {quiet // 60:.0f} minutes and was stopped. Try again; if it happens again, make a help file under Help.',
+                                f'{args}',
+                            ) from None
         finally:
             # Close our kill-on-close job first. taskkill may not be available on
             # restricted desktops, and waiting for it used to delay Cancel by 20s.
@@ -189,10 +220,20 @@ def run(tools, args, log, watch=None, *, out=None, quiet=QUIET, ceiling=None, gr
 
 # ---------- Packing ----------
 
+
 def pack(tools, work, name, out, options=None, frames=0):
     """Run the pack skill; the ZIP it made"""
-    args = [tools.python, tools.script('white-model-reference-pack', 'run.py'), 'pack', work, '--id', name, '--out', out,
-            *tools.options('blender', 'ffmpeg', 'ffprobe')]
+    args = [
+        tools.python,
+        tools.script('white-model-reference-pack', 'run.py'),
+        'pack',
+        work,
+        '--id',
+        name,
+        '--out',
+        out,
+        *tools.options('blender', 'ffmpeg', 'ffprobe'),
+    ]
     for key, value in (options or {}).items():
         if value:
             args += [f'--{key}', value]
@@ -202,7 +243,9 @@ def pack(tools, work, name, out, options=None, frames=0):
         tools.tell('render' if done else 'pack', done, frames)
 
     tools.tell('pack')
-    code, said = run(tools, args, out.parent / f'{out.name}.log', watch, grows=(out,), ceiling=CEILING + PER_FRAME * max(0, frames))
+    code, said = run(
+        tools, args, out.parent / f'{out.name}.log', watch, grows=(out,), ceiling=CEILING + PER_FRAME * max(0, frames)
+    )
     result = {}
     for line in reversed(said.splitlines()):
         if line.startswith('{'):
@@ -226,11 +269,11 @@ def rewrite(source, target, links=None):
             meta = next((n for n in old.namelist() if n == META or n.endswith('/' + META)), None)
             if meta is None:
                 raise Stop('包里没有 meta/meta.json。', 'The package has no meta/meta.json.')
-            prefix = meta[:-len(META)]
+            prefix = meta[: -len(META)]
             for item in old.infolist():
                 if item.is_dir() or not item.filename.startswith(prefix):
                     continue
-                name = item.filename[len(prefix):]
+                name = item.filename[len(prefix) :]
                 if name == META and links:
                     data = json.loads(old.read(item).decode('utf-8-sig'))
                     data['actor_links'] = links
@@ -257,17 +300,21 @@ def rebuild_hash(made):
     with zipfile.ZipFile(made) as archive:
         name = next((n for n in archive.namelist() if n == REBUILD_SCRIPT or n.endswith('/' + REBUILD_SCRIPT)), None)
         if name is None:
-            raise Stop('打包结果里没有重建脚本，无法检查。请再检查一次；仍然这样，请在“帮助”里生成求助文件。',
-                       'The package has no rebuild script, so it cannot be checked. Check again; if it happens again, make a help file under Help.',
-                       f'{REBUILD_SCRIPT} not in {Path(made).name}')
+            raise Stop(
+                '打包结果里没有重建脚本，无法检查。请再检查一次；仍然这样，请在“帮助”里生成求助文件。',
+                'The package has no rebuild script, so it cannot be checked. Check again; if it happens again, make a help file under Help.',
+                f'{REBUILD_SCRIPT} not in {Path(made).name}',
+            )
         return hashlib.sha256(archive.read(name)).hexdigest()
 
 
 # ---------- Checking ----------
 
+
 @dataclasses.dataclass
 class Answer:
     """What the QC skill said of one package"""
+
     item: dict
     raw: dict
     report_dir: Path
@@ -306,12 +353,23 @@ class Answer:
 
 def check(tools, package, out, script_sha256=None, frames=0):
     """Run the QC skill on a package"""
-    args = [tools.python, tools.script('white-model-script-qc', 'run_qc.py'), package, '--mode', 'machine', '--native', '--out', out,
-            *tools.options('blender', 'ffmpeg', 'ffprobe')]
+    args = [
+        tools.python,
+        tools.script('white-model-script-qc', 'run_qc.py'),
+        package,
+        '--mode',
+        'machine',
+        '--native',
+        '--out',
+        out,
+        *tools.options('blender', 'ffmpeg', 'ffprobe'),
+    ]
     if script_sha256:
         args += ['--approved-script-sha256', script_sha256]
     tools.tell('check')
-    code, said = run(tools, args, out.parent / f'{out.name}.log', grows=(out,), ceiling=CEILING + PER_FRAME * max(0, frames))
+    code, said = run(
+        tools, args, out.parent / f'{out.name}.log', grows=(out,), ceiling=CEILING + PER_FRAME * max(0, frames)
+    )
     try:
         items = json.loads((out / 'summary.json').read_text(encoding='utf-8'))['items']
         if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict):
@@ -324,8 +382,11 @@ def check(tools, package, out, script_sha256=None, frames=0):
         raw = json.loads((report / 'raw.qc.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         raw = {}
-    if not isinstance(raw, dict) or not isinstance(raw.get('findings'), list) or not all(
-            isinstance(f, dict) and 'id' in f and 'level' in f for f in raw['findings']):
+    if (
+        not isinstance(raw, dict)
+        or not isinstance(raw.get('findings'), list)
+        or not all(isinstance(f, dict) and 'id' in f and 'level' in f for f in raw['findings'])
+    ):
         raise Stop('检查报告不完整，请重试。', 'Incomplete checker report. Retry.', said[-4000:])
     if code and item.get('machine_status') == 'passed':
         raise Stop('检查没有正常结束，请重试。', 'The checker stopped unexpectedly. Check again.', said[-4000:])

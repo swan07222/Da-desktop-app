@@ -3,6 +3,7 @@ library-src/make_library.py) and the tasker's own models (models/ beside jobs/),
 
 An added file is treated as untrusted: it is read in a scene of its own (scripts never run), and only one plain grey mesh
 is kept of it, so that the packer can carry it like any thing the tool makes. Nothing of the file stays in the work."""
+
 from __future__ import annotations
 
 import json
@@ -14,12 +15,12 @@ import bmesh
 from mathutils import Matrix, Vector
 import numpy as np
 
-MODEL = 'm3ds_model'                 # on a placed object: the model's id, for its name on the screen
+MODEL = 'm3ds_model'  # on a placed object: the model's id, for its name on the screen
 KINDS = ('.blend', '.obj', '.fbx', '.glb', '.gltf', '.stl')
-MOST_BYTES = 300 * 1024 ** 2
+MOST_BYTES = 300 * 1024**2
 MOST_FACES = 150_000
 THUMB = 128
-OLD_GROUPS = {'room': 'furniture', 'outside': 'outdoor'}      # the groups of libraries made before 0.8
+OLD_GROUPS = {'room': 'furniture', 'outside': 'outdoor'}  # the groups of libraries made before 0.8
 
 
 class Unusable(Exception):
@@ -31,6 +32,7 @@ class Unusable(Exception):
 
 
 # ---------- What there is ----------
+
 
 def _read(folder):
     try:
@@ -66,8 +68,18 @@ def _scan(bundle):
         for key, m in _read(folder).items():
             file, thumb = folder / m.get('file', ''), folder / m.get('thumb', '')
             if file.is_file() and file.parent == folder:
-                out.append({'id': f'{where}/{key}', 'where': where, 'name': m.get('name') or [key, key], 'file': file, 'mesh': m.get('mesh', key),
-                            'thumb': thumb if thumb.is_file() else None, 'size': m.get('size'), 'group': OLD_GROUPS.get(m.get('group'), m.get('group') or 'furniture')})
+                out.append(
+                    {
+                        'id': f'{where}/{key}',
+                        'where': where,
+                        'name': m.get('name') or [key, key],
+                        'file': file,
+                        'mesh': m.get('mesh', key),
+                        'thumb': thumb if thumb.is_file() else None,
+                        'size': m.get('size'),
+                        'group': OLD_GROUPS.get(m.get('group'), m.get('group') or 'furniture'),
+                    }
+                )
     return out
 
 
@@ -76,6 +88,7 @@ def by_id(bundle, model_id):
 
 
 # ---------- Putting one in the scene ----------
+
 
 def make(bundle, model_id, at=(0, 0, 0), turn=0):
     """A copy of the model as a plain grey object standing on at"""
@@ -89,7 +102,9 @@ def make(bundle, model_id, at=(0, 0, 0), turn=0):
         if not here.meshes and model_id.startswith('own/') and len(there.meshes) == 1:
             here.meshes = list(there.meshes)  # Older imports could have an automatic .001 suffix.
     mesh = here.meshes[0] if here.meshes and here.meshes[0] else None
-    for x in [x for x in bpy.data.libraries if x.name not in libraries]:        # a file that still names its source cannot be packed
+    for x in [
+        x for x in bpy.data.libraries if x.name not in libraries
+    ]:  # a file that still names its source cannot be packed
         bpy.data.libraries.remove(x)
     if mesh is None:
         return None
@@ -111,6 +126,7 @@ def make(bundle, model_id, at=(0, 0, 0), turn=0):
 
 def _plain(mesh):
     from . import scene_tools
+
     mesh.materials.clear()
     mesh.materials.append(scene_tools._grey())
     for p in mesh.polygons:
@@ -125,11 +141,15 @@ def name_of(bundle, o):
 
 # ---------- Adding a model file ----------
 
+
 def add_file(bundle, path, units=None):
     """Make one of the tasker's models of a model file. Returns its id"""
     path = Path(path)
     if path.suffix.lower() not in KINDS:
-        raise Unusable('只能添加 .blend、.obj、.fbx、.glb、.gltf 或 .stl 文件。', 'Only .blend, .obj, .fbx, .glb, .gltf or .stl files can be added.')
+        raise Unusable(
+            '只能添加 .blend、.obj、.fbx、.glb、.gltf 或 .stl 文件。',
+            'Only .blend, .obj, .fbx, .glb, .gltf or .stl files can be added.',
+        )
     try:
         size = path.stat().st_size
     except OSError as exc:
@@ -146,8 +166,12 @@ def add_file(bundle, path, units=None):
         mesh = _one_mesh(scene, path.stem, units)
     except Unusable:
         raise
-    except Exception as exc:                  # an importer may fail in any way on a broken file
-        raise Unusable('这个文件读不出来，可能已损坏，或不是三维模型。', 'This file cannot be read. It may be damaged, or not a 3D model.', f'{type(exc).__name__}: {exc}') from None
+    except Exception as exc:  # an importer may fail in any way on a broken file
+        raise Unusable(
+            '这个文件读不出来，可能已损坏，或不是三维模型。',
+            'This file cannot be read. It may be damaged, or not a 3D model.',
+            f'{type(exc).__name__}: {exc}',
+        ) from None
     finally:
         window.scene = here
         bpy.data.scenes.remove(scene)
@@ -161,13 +185,21 @@ def add_file(bundle, path, units=None):
     bpy.data.libraries.write(str(file), {mesh}, fake_user=True, compress=True)
     try:
         thumbnail(mesh, folder / f'{key}.png')
-    except Exception:              # no picture is no reason to lose the model
+    except Exception:  # no picture is no reason to lose the model
         pass
     dims = _dims(mesh)
     bpy.data.meshes.remove(mesh)
     known = _read(folder)
-    known[key] = {'name': [path.stem, path.stem], 'file': file.name, 'mesh': mesh_name, 'thumb': f'{key}.png', 'size': dims, 'from': path.name}
+    known[key] = {
+        'name': [path.stem, path.stem],
+        'file': file.name,
+        'mesh': mesh_name,
+        'thumb': f'{key}.png',
+        'size': dims,
+        'from': path.name,
+    }
     from .jobs import write_json
+
     write_json(folder / 'models.json', known)
     if bundle.root in _catalog:
         refresh(bundle)
@@ -184,6 +216,7 @@ def remove_own(bundle, model_id):
     if m is None:
         return
     from .jobs import write_json
+
     write_json(folder / 'models.json', known)
     for name in (m.get('file'), m.get('thumb')):
         if name and (folder / name).parent == folder:
@@ -191,7 +224,21 @@ def remove_own(bundle, model_id):
     refresh(bundle)
 
 
-_KINDS_OF_DATA = ('objects', 'meshes', 'materials', 'images', 'textures', 'armatures', 'actions', 'cameras', 'lights', 'collections', 'node_groups', 'curves', 'libraries')
+_KINDS_OF_DATA = (
+    'objects',
+    'meshes',
+    'materials',
+    'images',
+    'textures',
+    'armatures',
+    'actions',
+    'cameras',
+    'lights',
+    'collections',
+    'node_groups',
+    'curves',
+    'libraries',
+)
 
 
 def _bring(path, scene):
@@ -229,8 +276,10 @@ def _one_mesh(scene, name, units=None):
         e.to_mesh_clear()
         if len(whole.faces) > MOST_FACES:
             whole.free()
-            raise Unusable(f'这个模型太精细了（超过 {MOST_FACES:,} 个面），检查会很慢。请用简单一些的模型。',
-                           f'This model is too detailed (over {MOST_FACES:,} faces), which would make checks slow. Use a simpler model.')
+            raise Unusable(
+                f'这个模型太精细了（超过 {MOST_FACES:,} 个面），检查会很慢。请用简单一些的模型。',
+                f'This model is too detailed (over {MOST_FACES:,} faces), which would make checks slow. Use a simpler model.',
+            )
     if not whole.faces:
         whole.free()
         raise Unusable('这个文件里没有模型。', 'There is no model in this file.')
@@ -239,7 +288,7 @@ def _one_mesh(scene, name, units=None):
     whole.free()
     lo, hi = _box(mesh)
     tall = max(hi - lo)
-    scale = {'m': 1, 'cm': .01, 'mm': .001}.get(units, .01 if tall > 40 else 1)
+    scale = {'m': 1, 'cm': 0.01, 'mm': 0.001}.get(units, 0.01 if tall > 40 else 1)
     mesh.transform(Matrix.Scale(scale, 4) @ Matrix.Translation((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z)))
     mesh.materials.clear()
     return mesh
@@ -294,6 +343,7 @@ def _dims(mesh):
 
 # ---------- A small picture of a model ----------
 
+
 def thumbnail(mesh, target, size=THUMB):
     """A grey picture of the mesh from the front and a little above, made in a scene of its own"""
     scene = bpy.data.scenes.new('m3ds thumb')
@@ -305,7 +355,7 @@ def thumbnail(mesh, target, size=THUMB):
         scene.render.image_settings.color_mode = 'RGBA'
         shading = scene.display.shading
         shading.light, shading.color_type, shading.show_cavity = 'STUDIO', 'SINGLE', True
-        shading.single_color = (.78, .8, .82)
+        shading.single_color = (0.78, 0.8, 0.82)
         o = bpy.data.objects.new('m3ds thumb', mesh)
         scene.collection.objects.link(o)
         lo, hi = _box(mesh)
@@ -313,7 +363,7 @@ def thumbnail(mesh, target, size=THUMB):
         cam = bpy.data.objects.new('m3ds thumb cam', bpy.data.cameras.new('m3ds thumb cam'))
         cam.data.type = 'ORTHO'
         cam.data.ortho_scale = dims.length * 1.05 or 1
-        way = Vector((.62, -1, .55)).normalized()
+        way = Vector((0.62, -1, 0.55)).normalized()
         cam.location = middle + way * (max(dims) * 3 + 1)
         cam.rotation_euler = (-way).to_track_quat('-Z', 'Y').to_euler()
         cam.data.clip_end = max(dims) * 10 + 10
@@ -346,6 +396,7 @@ def _load_icon(m):
     if not m.get('thumb'):
         return 0
     import bpy.utils.previews
+
     if _previews is None:
         _previews = bpy.utils.previews.new()
     key = f"{m['id']}|{m['thumb'].stat().st_mtime_ns}"
@@ -366,16 +417,38 @@ def isolated(bundle, path, unit, cancelled):
     """The child alone opens the foreign file. Return a staged, plain mesh for approval."""
     import tempfile
     from .packcheck import Tools, Stop, run
+
     tmp = tempfile.TemporaryDirectory(dir=bundle.temp, prefix='import-')
     folder = Path(tmp.name)
     tools = Tools(skills=bundle.skills, env=bundle.env(folder), cancelled=cancelled)
     file = Path(__file__).parent / 'in_blender/import_model.py'
     try:
-        code, log = run(tools, [bundle.blender, '-b', '--factory-startup', '--offline-mode', '--disable-autoexec',
-                                '--python-exit-code', '1', '--python', file, '--', folder, path, unit], folder / 'import.log')
+        code, log = run(
+            tools,
+            [
+                bundle.blender,
+                '-b',
+                '--factory-startup',
+                '--offline-mode',
+                '--disable-autoexec',
+                '--python-exit-code',
+                '1',
+                '--python',
+                file,
+                '--',
+                folder,
+                path,
+                unit,
+            ],
+            folder / 'import.log',
+        )
         data = _read(folder / 'models')
         if code or len(data) != 1:
-            raise Stop('无法导入，请检查文件格式或面数。', 'Import failed. Check the file type and mesh complexity.', log[-800:])
+            raise Stop(
+                '无法导入，请检查文件格式或面数。',
+                'Import failed. Check the file type and mesh complexity.',
+                log[-800:],
+            )
         return tmp, next(iter(data.values()))
     except BaseException:
         tmp.cleanup()
@@ -385,6 +458,7 @@ def isolated(bundle, path, unit, cancelled):
 def accept(bundle, staged):
     import shutil
     from .jobs import write_json
+
     tmp, entry = staged
     folder = bundle.root / 'models'
     folder.mkdir(exist_ok=True)

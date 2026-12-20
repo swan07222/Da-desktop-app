@@ -1,4 +1,5 @@
 """Where things are in the portable folder, and the clean surroundings its programs are started in."""
+
 from __future__ import annotations
 
 import json
@@ -57,10 +58,32 @@ class Bundle:
     def env(self, temp=None):
         """Nothing of this PC's own Blender, Python or FFmpeg, and nothing written outside the folder"""
         temp = Path(temp or self.temp)
-        keep = ('SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'OS', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'PROCESSOR_IDENTIFIER')
+        keep = (
+            'SYSTEMROOT',
+            'SYSTEMDRIVE',
+            'WINDIR',
+            'COMSPEC',
+            'PATHEXT',
+            'OS',
+            'NUMBER_OF_PROCESSORS',
+            'PROCESSOR_ARCHITECTURE',
+            'PROCESSOR_IDENTIFIER',
+        )
         env = {k: v for k, v in os.environ.items() if k.upper() in keep}
         root = os.environ.get('SystemRoot', r'C:\Windows')
-        env.update({'PATH': f'{root}\\System32;{root}', 'TEMP': str(temp), 'TMP': str(temp), 'USERPROFILE': str(self.settings),
-                    'APPDATA': str(self.settings), 'LOCALAPPDATA': str(self.settings), 'BLENDER_USER_RESOURCES': str(self.settings / 'blender'),
-                    'PYTHONNOUSERSITE': '1', 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8'})
+        env.update(
+            {
+                'PATH': f'{root}\\System32;{root}',
+                'TEMP': str(temp),
+                'TMP': str(temp),
+                'USERPROFILE': str(self.settings),
+                'APPDATA': str(self.settings),
+                'LOCALAPPDATA': str(self.settings),
+                'BLENDER_USER_RESOURCES': str(self.settings / 'blender'),
+                'PYTHONNOUSERSITE': '1',
+                'PYTHONDONTWRITEBYTECODE': '1',
+                'PYTHONUTF8': '1',
+                'PYTHONIOENCODING': 'utf-8',
+            }
+        )
         return env

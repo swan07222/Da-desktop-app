@@ -1,4 +1,5 @@
 """The ten latest versions of the work file. Plain copies in work/versions/, so that a beginner can always go back."""
+
 from __future__ import annotations
 
 import contextlib
@@ -13,11 +14,11 @@ import threading
 from . import fsutil
 
 KEEP = 10
-EVERY = 5 * 60                 # seconds between two versions while working; saving itself is more frequent
+EVERY = 5 * 60  # seconds between two versions while working; saving itself is more frequent
 NAME = re.compile(r'\d{8}-\d{6}(-\d+)?\.blend')
-LABELS = 'labels.json'         # in the versions folder: {file name: key of a text in texts_more.py}, for the saves the tool made for a reason
-_lock = threading.RLock()      # one copy at a time, whichever thread makes it
-_worker = None                 # the copy keep_soon() is making beside the window
+LABELS = 'labels.json'  # in the versions folder: {file name: key of a text in texts_more.py}, for the saves the tool made for a reason
+_lock = threading.RLock()  # one copy at a time, whichever thread makes it
+_worker = None  # the copy keep_soon() is making beside the window
 
 
 def _folder(job):
@@ -27,9 +28,15 @@ def _folder(job):
 def all_of(job):
     """Newest first"""
     folder = _folder(job)
+
     def order(path):
         return path.name[:15], int(path.stem[16:] or 0)
-    return sorted((p for p in folder.iterdir() if NAME.fullmatch(p.name)), key=order, reverse=True) if folder.is_dir() else []
+
+    return (
+        sorted((p for p in folder.iterdir() if NAME.fullmatch(p.name)), key=order, reverse=True)
+        if folder.is_dir()
+        else []
+    )
 
 
 def when(path):
@@ -40,7 +47,7 @@ def keep(job, always=False, now=None, label=''):
     """Copy the saved work file. always: also when the last version is only minutes old. A version like the last one is not made.
     label: why the tool made it (a key of labels(); the last version, when it is the same, gets it unless it has one already)"""
     if threading.current_thread() is not _worker:
-        wait()                                       # the copy beside the window first: versions keep their order
+        wait()  # the copy beside the window first: versions keep their order
     with _lock:
         return _keep(job, always, now or datetime.datetime.now(), label)
 
@@ -60,6 +67,7 @@ def keep_soon(job, **options):
             keep(job, **options)
         except OSError as exc:
             failures.put((job.blend.name, str(exc)))
+
     _worker = threading.Thread(target=run, daemon=True)
     _worker.start()
 
@@ -169,6 +177,7 @@ def _bring_back(job, version, part):
 
 # ---------- Why a version was made ----------
 
+
 def labels(job):
     """{file name: key} of the versions the tool made for a reason ('check': before the final check, 'going_back': before an earlier version
     was brought back). The others are plain saves."""
@@ -176,7 +185,9 @@ def labels(job):
         data = json.loads((_folder(job) / LABELS).read_text('utf-8'))
     except (OSError, ValueError):
         return {}
-    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(data, dict) else {}
+    return (
+        {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(data, dict) else {}
+    )
 
 
 def _label(job, path, key, free=False):
@@ -189,7 +200,9 @@ def _label(job, path, key, free=False):
         if free and path.name in found:
             return
         found[path.name] = key
-        found = {name: why for name, why in found.items() if (_folder(job) / name).is_file()}      # the oldest versions are thrown away
+        found = {
+            name: why for name, why in found.items() if (_folder(job) / name).is_file()
+        }  # the oldest versions are thrown away
         fsutil.write_json(_folder(job) / LABELS, found, indent=1, sync=False)
 
 
@@ -217,6 +230,7 @@ def label_newest(job, key):
 def title(job, path):
     """What the list of earlier saves shows: the day and time, and why the tool made it when it did ('Saved before a check')"""
     from . import texts
+
     key = {'check': 'save_check', 'going_back': 'save_going_back'}.get(labels(job).get(path.name))
     text = when(path).strftime('%Y-%m-%d   %H:%M')
     return f'{text}  ·  {texts.t(key)}' if key and key in texts.TEXTS else text

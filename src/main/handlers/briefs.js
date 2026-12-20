@@ -20,11 +20,12 @@ module.exports = (ctx) => {
         },
         'briefs.sample': async (id, note) => {
             need(validId(id));
+            const session = api.sessionSignal();
             const file = await pickFile();
-            if (!file) return { cancelled: true };
+            if (!file || session.aborted) return { cancelled: true };
             send('brief-sample', { id, name: path.basename(file), size: fs.statSync(file).size });
             const form = await fileForm({ note: str(note, 1000) }, 'sample', file);
-            return api.form(`/briefs/${encodeURIComponent(id)}/sample`, form, { timeoutMs: 60 * 60e3 });
+            return api.form(`/briefs/${encodeURIComponent(id)}/sample`, form, { timeoutMs: 60 * 60e3, signal: session });
         },
         'briefs.file': (id, kind, idx, name) => {
             need(validId(id) && ['docs', 'demoVideos', 'demoResults', 'samples'].includes(kind) && Number.isSafeInteger(idx) && idx >= 0);

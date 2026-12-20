@@ -85,20 +85,25 @@ export async function encode(body: unknown, contentType: string): Promise<Data |
 const json = (v: unknown) => JSON.stringify(v ?? null);
 const errorBody = (message: string) => json({ error: message });
 
+let sessionGeneration = 0;
+
 /**
  * One request of the site's code, through the main process. Throws TypeError('Failed to fetch') when the site is out of reach
  * (as fetch does), so the site's own "no network" handling applies.
  */
-export async function siteRequest(method: string, url: URL, headers: Headers, body: unknown, id = ''): Promise<Answer> {
+export async function siteRequest(method: string, url: URL, headers: Headers, body: unknown, id = '', signal?: AbortSignal | null): Promise<Answer> {
+    const started = sessionGeneration;
+    if (signal?.aborted) throw abortError();
     const path = url.pathname + url.search;
     const m = method.toUpperCase();
     const data = m === 'GET' || m === 'HEAD' ? undefined : await encode(body, headers.get('content-type') || '');
+    if (signal?.aborted || started !== sessionGeneration) throw abortError();
     const extra: Record<string, string> = {};
     headers.forEach((v, k) => { if (PASS_HEADERS.test(k) && k.toLowerCase() !== 'x-m3d-page' && k.toLowerCase() !== 'x-m3d-from') extra[k] = v; });
     try {
         if (headers.get('x-m3d-page') === '1') {
             const from = headers.get('x-m3d-from') || undefined;
-            const o: Record<string, unknown> = { method: m === 'GET' ? 'GET' : 'POST', ...(from ? { from } : {}) };
+            const o: Record<string, unknown> = { method: m === 'GET' ? 'GET' : 'POST', ...(from ? { from } : {}), ...(id ? { id } : {}) };
             if (data?.multipart) o.multipart = data.multipart;
             else if (data?.form) o.body = new URLSearchParams(data.form).toString();
             else if (data?.text !== undefined) o.body = data.text;
@@ -166,6 +171,13 @@ class SiteXHR extends EventTarget {
     }
 
     open(method: string, url: string | URL) {
+        this.controller?.abort();
+        if (!this.done && this.id) cancel(this.id);
+        this.stopListening();
+        this.id = '';
+        this.native?.abort();
+        this.native = null;
+        this.headers = new Headers();
         this.method = method.toUpperCase();
         this.url = new URL(String(url), location.href);
         this.readyState = 1;
@@ -207,6 +219,7 @@ class SiteXHR extends EventTarget {
     }
 
     private id = '';
+    private controller?: AbortController;
     private off: (() => void) | null = null;
 
     send(body?: Document | XMLHttpRequestBodyInit | null) {
@@ -216,6 +229,7 @@ class SiteXHR extends EventTarget {
             ? [...body.values()].reduce((n, v) => n + (typeof v === 'string' ? v.length : v.size), 0) : 0;
         const id = newId();
         this.id = id;
+        this.controller = new AbortController();
         // the real progress, as the main process reads the file out ('upload' { id, loaded, total }: total is the whole body)
         this.off = on('upload', (u) => {
             if (u.id !== id || this.done) return;
@@ -223,11 +237,12 @@ class SiteXHR extends EventTarget {
             this.fire('progress', this.upload, { lengthComputable: true, loaded: Math.min(u.loaded, size), total: size });
         });
         let timer: ReturnType<typeof setTimeout> | undefined;
-        if (this.timeout > 0) timer = setTimeout(() => this.end('timeout'), this.timeout);
+        if (this.timeout > 0) timer = setTimeout(() => { if (this.id === id) this.end('timeout'); }, this.timeout);
         this.fire('loadstart', this);
         this.fire('loadstart', this.upload, { lengthComputable: true, loaded: 0, total: size });
-        siteRequest(this.method, url, this.headers, body ?? undefined, id).then((a) => {
+        siteRequest(this.method, url, this.headers, body ?? undefined, id, this.controller.signal).then((a) => {
             clearTimeout(timer);
+            if (this.id !== id) return;
             this.stopListening();
             if (this.done) return;
             this.fire('progress', this.upload, { lengthComputable: true, loaded: size, total: size });
@@ -244,14 +259,14 @@ class SiteXHR extends EventTarget {
             this.readyState = 4; this.fire('readystatechange');
             this.fire('load', this, { lengthComputable: true, loaded: this.responseText.length, total: this.responseText.length });
             this.fire('loadend', this);
-        }, () => { clearTimeout(timer); this.end('error'); });
+        }, () => { clearTimeout(timer); if (this.id === id) this.end('error'); });
     }
     private stopListening() { this.off?.(); this.off = null; }
     private end(how: 'error' | 'abort' | 'timeout') {
         this.stopListening();
         if (this.done) return;
         // stopped here (abort, timeout): stopped in the main process too
-        if (how !== 'error' && this.id) cancel(this.id);
+        if (how !== 'error' && this.id) { this.controller?.abort(); cancel(this.id); }
         this.done = true;
         this.status = 0;
         this.readyState = 4;
@@ -273,6 +288,7 @@ let installed = false;
 export function installNet() {
     if (installed) return;
     installed = true;
+    on('signed-out', () => { sessionGeneration++; });
     const nativeFetch = window.fetch.bind(window);
     window.fetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
         const req = input instanceof Request ? input : null;
@@ -281,9 +297,11 @@ export function installNet() {
         const signal = init.signal ?? req?.signal ?? null;
         if (signal?.aborted) throw abortError();
         const headers = new Headers(init.headers ?? req?.headers);
+        const started = sessionGeneration;
         const body = init.body ?? (req && req.method !== 'GET' && req.method !== 'HEAD' ? await req.blob() : undefined);
+        if (signal?.aborted || started !== sessionGeneration) throw abortError();
         const id = signal ? newId() : '';
-        const asked = siteRequest(init.method || req?.method || 'GET', url, headers, body, id).then(toResponse);
+        const asked = siteRequest(init.method || req?.method || 'GET', url, headers, body, id, signal).then(toResponse);
         if (!signal) return asked;
         return new Promise<Response>((ok, fail) => {
             // aborted: the main process stops the request too (it may be sending a big file)

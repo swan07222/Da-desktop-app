@@ -33,7 +33,6 @@ const NO_HEAD = new Set([405, 501]);
 
 
 const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch (_) { return false; } };
-const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch (_) { return false; } };
 const hasVideo = (folder) => { try { return fs.readdirSync(path.join(folder, 'target')).some((n) => VIDEO_TYPES.includes(path.extname(n).toLowerCase())); } catch (_) { return false; } };
 const blendIn = (folder) => {
     if (isFile(path.join(folder, 'start.blend'))) return true;
@@ -171,7 +170,7 @@ function createReview({ api, studio, root, download, lang = () => 'zh', track = 
      * { org, taskId, url?, mode? } → { ok: true, package, mode, kept?, fresh, started } (package: the shot, or for a review its
      * key review-…/<shot>, which studio.open accepts). Rejects with an ApiError that carries { zh, en }
      */
-    async function run(input = {}, { signal } = {}) {
+    async function run(input = {}, { signal = undefined } = {}) {
         const org = String(input.org || '');
         const taskId = String(input.taskId || '');
         const mode = input.mode === undefined ? 'review' : input.mode;

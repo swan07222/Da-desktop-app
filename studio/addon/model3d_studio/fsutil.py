@@ -5,6 +5,7 @@ atomic_write() writes beside the target (a .part name no other writer shares), f
 target. Windows refuses that rename for a moment while another process (the desktop app's helper, a virus scanner, Explorer's
 preview) has the target open, so the rename is tried again for a few seconds before it counts as a failure.
 recovery.py keeps a small copy of this for the one case where it runs alone (app/recover.py, before the add-on can be imported)."""
+
 from __future__ import annotations
 
 import contextlib
@@ -19,7 +20,7 @@ import uuid
 
 # seconds to wait before each new try of a rename Windows refused because the target was open: about 3 s in all
 RETRY = (0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.5)
-BUSY = {5, 32, 33}                 # ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+BUSY = {5, 32, 33}  # ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
 
 
 def busy(exc):
@@ -113,14 +114,17 @@ def lock(file):
         f.seek(0)
         if os.name == 'nt':
             import msvcrt
+
             msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
+
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
 
 
 # ---------- Version numbers ----------
+
 
 def version_key(text):
     """'0.8.10' -> (0, 8, 10): the numbers in a version, for comparing. '' or None -> ()"""

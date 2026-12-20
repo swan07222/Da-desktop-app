@@ -1,5 +1,6 @@
 """Bootstrap-safe recovery. This module is also copied outside the replaceable add-on (app/recover.py), where it runs alone with
 `python -I`: it may import nothing of the add-on, so it keeps its own small copy of fsutil's write-and-replace."""
+
 import contextlib
 import datetime
 import json
@@ -11,11 +12,20 @@ import uuid
 from pathlib import Path
 
 JOURNAL = '.update-journal'
-NAMES = ('addon', 'skills', 'scripts', 'sample', 'guide', 'studio.py', 'version.json', 'SOURCES.txt')    # update.FOLDERS and FILES
+NAMES = (
+    'addon',
+    'skills',
+    'scripts',
+    'sample',
+    'guide',
+    'studio.py',
+    'version.json',
+    'SOURCES.txt',
+)  # update.FOLDERS and FILES
 SPARE = '.update-spare'
-LEFTOVER = '.update-leftover-'      # a spare that could not be deleted at once: deleted at a later start, never in the way of an update
-LOG = 'recover.log'                 # in app/settings: what recover.py did when it ran alone and failed
-RETRY = (0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.5)      # as fsutil.RETRY
+LEFTOVER = '.update-leftover-'  # a spare that could not be deleted at once: deleted at a later start, never in the way of an update
+LOG = 'recover.log'  # in app/settings: what recover.py did when it ran alone and failed
+RETRY = (0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.5)  # as fsutil.RETRY
 
 
 @contextlib.contextmanager
@@ -24,9 +34,11 @@ def exclusive(app):
         f.seek(0)
         if os.name == 'nt':
             import msvcrt
+
             msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
+
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
 
@@ -59,7 +71,7 @@ def record(app, moves, committed=False):
 def tidy(app):
     """Delete what earlier swaps could not delete at once. Never an error: it is only disk space"""
     if not (app / JOURNAL).exists():
-        _drop_spare(app)                # a spare a committed swap could not delete then
+        _drop_spare(app)  # a spare a committed swap could not delete then
     for old in app.glob(LEFTOVER + '*'):
         shutil.rmtree(old, ignore_errors=True)
 
@@ -86,7 +98,9 @@ def recover(app):
         raise ValueError('The update journal is damaged')
     moves = data['moves']
     if data.get('committed'):
-        _drop_spare(app)          # best effort: the swap itself is done, and a spare left behind is dropped before the next swap
+        _drop_spare(
+            app
+        )  # best effort: the swap itself is done, and a spare left behind is dropped before the next swap
     else:
         legal = {('previous', SPARE), ('.update-old', 'previous')}
         for name in NAMES:
@@ -119,15 +133,17 @@ def main(app):
         with exclusive(app):
             recover(app)
         return 0
-    except Exception as exc:        # noqa: BLE001 - whatever stops it, the person must be told, and the details kept
+    except Exception as exc:  # noqa: BLE001 - whatever stops it, the person must be told, and the details kept
         log = app / 'settings' / LOG
         with contextlib.suppress(OSError):
             with log.open('a', encoding='utf-8') as f:
                 f.write(f'{datetime.datetime.now().isoformat(timespec="seconds")}  {type(exc).__name__}: {exc}\n')
-        print('上次的更新没有完成，工具现在不能启动。请关闭所有 Ybtianke Studio 窗口后再试一次；\n'
-              f'仍然不行，请把 {log} 发给分发人员，并保留工具文件夹里的所有文件。\n'
-              'The last update did not finish, so the tool cannot start now. Close every Ybtianke Studio window and try again;\n'
-              f'if it still fails, send {log} to your coordinator and keep every file in the tool folder.')
+        print(
+            '上次的更新没有完成，工具现在不能启动。请关闭所有 Ybtianke Studio 窗口后再试一次；\n'
+            f'仍然不行，请把 {log} 发给分发人员，并保留工具文件夹里的所有文件。\n'
+            'The last update did not finish, so the tool cannot start now. Close every Ybtianke Studio window and try again;\n'
+            f'if it still fails, send {log} to your coordinator and keep every file in the tool folder.'
+        )
         return 1
 
 

@@ -1,4 +1,5 @@
 """ui.py's step 2, Prepare, and the check: its result, the problem cards, Help and the progress of a check."""
+
 from __future__ import annotations
 
 from . import cards, flow, look, model, texts, upload
@@ -12,21 +13,33 @@ def prepare(layout, context, m):
     unnamed = [i for i, p in enumerate(m.people) if not p.name]
     ui.heading(layout, t('prepare'))
     from . import desk
+
     box = layout.box()
-    for key, state in m.ready.items():           # what is wrong; all of them in Advanced tools
+    for key, state in m.ready.items():  # what is wrong; all of them in Advanced tools
         if state == 'good' and not wm.m3ds_id_advanced:
             continue
         ui.status_row(box, t(key), t({'good': 'ok', 'warn': 'look', 'bad': 'missing'}[state]), state)
     if m.people:
         good = m.all_named()
-        ui.status_row(box, t('names'), t('ok') if good else t('to_answer', n=len(unnamed)) if unnamed else t('look'), 'good' if good else 'warn')
+        ui.status_row(
+            box,
+            t('names'),
+            t('ok') if good else t('to_answer', n=len(unnamed)) if unnamed else t('look'),
+            'good' if good else 'warn',
+        )
     for key in m.lacks:
         ui.paragraph(layout, context, t(key, **({'a': m.length[0], 'b': m.length[1]} if key == 'other_length' else {})))
     unknown = m.unknown_people
-    for found in unknown:       # what a person needs and what was found, not only that the tool cannot read it
-        ui.paragraph(layout, context, t('unknown_person', name=found['name'], n=found['found'], missing=desk.part_words(found['missing'])))
+    for found in unknown:  # what a person needs and what was found, not only that the tool cannot read it
+        ui.paragraph(
+            layout,
+            context,
+            t('unknown_person', name=found['name'], n=found['found'], missing=desk.part_words(found['missing'])),
+        )
     if unknown or any(key in m.lacks for key in ('kept', 'no_people')):
-        ui.do(layout, 'help_for_coordinator', 'help_file_blend', icon='HELP')      # one action when the tool cannot go on by itself
+        ui.do(
+            layout, 'help_for_coordinator', 'help_file_blend', icon='HELP'
+        )  # one action when the tool cannot go on by itself
         if m.helped:
             ui.paragraph(layout, context, t('help_made', file=m.helped))
             ui.do(layout, 'show_folder', 'help_folder')
@@ -42,9 +55,11 @@ def prepare(layout, context, m):
         row.prop(wm, 'm3ds_who', text='', icon='HAND' if ui.coach_target() == 'name' else 'NONE', translate=False)
     desk.identify(layout, context)
     ui.button(layout, 'play_video', 'm3ds.play', icon='PLAY')
-    if not ui._coaching():         # the first practice shows only what it needs. Side by side is in the top bar
+    if not ui._coaching():  # the first practice shows only what it needs. Side by side is in the top bar
         ui.people_tools(layout, context, m)
-        checks = ui.folded(layout, wm, 'm3ds_id_advanced', t('adv'))      # the shot checks: camera, floor, people, the original rigs
+        checks = ui.folded(
+            layout, wm, 'm3ds_id_advanced', t('adv')
+        )  # the shot checks: camera, floor, people, the original rigs
         if checks is not None:
             desk.inventory(checks, context)
     layout.separator()
@@ -78,7 +93,13 @@ def _history_line(m):
     if not (job and m.result):
         return ''
     from . import checks
-    scores = _cached('history', (str(job.folder), m.result.get('started'), m.result.get('score')), lambda: checks.history(job)) or []
+
+    scores = (
+        _cached(
+            'history', (str(job.folder), m.result.get('started'), m.result.get('score')), lambda: checks.history(job)
+        )
+        or []
+    )
     if len(scores) < 2:
         return ''
     line = ' → '.join(f'{s:g}' for s in scores)
@@ -103,7 +124,16 @@ def hand_in_buttons(layout, context, m, package, main):
     if m.hand_failed not in (package, '*') or not m.drives or flow.handing() is not None:
         return ui.usb_buttons(layout, context, m, package=package, main=main)
     for i, d in enumerate(m.drives):
-        ui.button(layout, None, 'm3ds.hand_in', main=main and i == 0, icon='DISK_DRIVE', text=t('usb_retry', drive=d['name']), root=d['root'], package=package)
+        ui.button(
+            layout,
+            None,
+            'm3ds.hand_in',
+            main=main and i == 0,
+            icon='DISK_DRIVE',
+            text=t('usb_retry', drive=d['name']),
+            root=d['root'],
+            package=package,
+        )
 
 
 def passed_block(layout, context, m, result):
@@ -116,17 +146,35 @@ def passed_block(layout, context, m, result):
     job = flow.job
     ui.heading(layout, t('zip_ready'), sign('good'))
     score = result.get('score')
-    line = t('zip_line', zip=result.get('zip') or (job.package + '.zip' if job else ''), size=f"{result.get('zip_bytes', 0) / 1e6:.1f}")
-    ui.paragraph(layout, context, line + (f"  ·  {t('score_of', n=f'{score:g}')}" if isinstance(score, (int, float)) else ''), inset=12)
+    line = t(
+        'zip_line',
+        zip=result.get('zip') or (job.package + '.zip' if job else ''),
+        size=f"{result.get('zip_bytes', 0) / 1e6:.1f}",
+    )
+    ui.paragraph(
+        layout,
+        context,
+        line + (f"  ·  {t('score_of', n=f'{score:g}')}" if isinstance(score, (int, float)) else ''),
+        inset=12,
+    )
     if not job:
         return
-    record = _cached('handed', (str(job.folder), m.handed, len(m.uploads), m.stale, result.get('started')),
-                     lambda: upload.handed_record(flow.bundle, job, soon=True))
+    record = _cached(
+        'handed',
+        (str(job.folder), m.handed, len(m.uploads), m.stale, result.get('started')),
+        lambda: upload.handed_record(flow.bundle, job, soon=True),
+    )
     if m.handed:
         ui.paragraph(layout, context, m.handed)
         ui.paragraph(layout, context, t('handed_about'))
     elif record:
-        ui.heading(layout, t('handed_to', drive=record['to'], time=record['at']) if record['to'] else t('handed_by_hand', time=record['at']), sign('good'))
+        ui.heading(
+            layout,
+            t('handed_to', drive=record['to'], time=record['at'])
+            if record['to']
+            else t('handed_by_hand', time=record['at']),
+            sign('good'),
+        )
     else:
         ui.paragraph(layout, context, t('zip_where'))
     done = bool(m.handed or record)
@@ -139,10 +187,13 @@ def passed_block(layout, context, m, result):
 def finish_details(layout, context, m, result):
     """The checker's own words about this check and the version of the work that was checked, folded away"""
     from . import storage
+
     shown = m.open == 'zipdetails'
     row = layout.row()
     row.alignment = 'LEFT'
-    op = row.operator('m3ds.card', text=t('details'), icon='TRIA_DOWN' if shown else 'TRIA_RIGHT', emboss=False, translate=False)
+    op = row.operator(
+        'm3ds.card', text=t('details'), icon='TRIA_DOWN' if shown else 'TRIA_RIGHT', emboss=False, translate=False
+    )
     op.n, op.open = m.card, 'zipdetails'
     if shown:
         text = f"{flow.job.package} · {result.get('outcome')} · {storage.revision(m.checked_stamp)}"
@@ -151,6 +202,7 @@ def finish_details(layout, context, m, result):
 
 def check(layout, context, m):
     from . import ui_work
+
     ui.notes_box(layout, context, next((s for s in m.shots if flow.job and s.name == flow.job.package), None))
     if m.quick:
         if m.step == 4:
@@ -188,7 +240,11 @@ def check(layout, context, m):
     if old or outcome == 'unfinished':
         ui.do(layout, 'check_again', 'check', main=True)
     if n or outcome != 'unfinished':
-        ui.heading(layout, t('count_0') if not n else t('count_1') if n == 1 else t('count_n', n=n), sign('bad' if n else 'good'))
+        ui.heading(
+            layout,
+            t('count_0') if not n else t('count_1') if n == 1 else t('count_n', n=n),
+            sign('bad' if n else 'good'),
+        )
     card_list(layout, context, m)
     points, total = cards.score(m.report or {})
     if total is not None:
@@ -209,7 +265,7 @@ def check(layout, context, m):
     if not (old or outcome == 'unfinished'):
         ui.do(layout, 'check_again', 'check')
     if outcome == 'problems':
-        ui.paragraph(layout, context, t('zip_blocked'))      # a plain line, not a button: it has nothing to press
+        ui.paragraph(layout, context, t('zip_blocked'))  # a plain line, not a button: it has nothing to press
     if flow.job and outcome != 'unfinished' and not m.practice:
         finish_details(layout, context, m, result)
 
@@ -217,6 +273,7 @@ def check(layout, context, m):
 def marks(layout, context, m):
     """The tasker's own notes on frames, and looking at every pose again: one fold, closed until opened"""
     from . import desk
+
     n = sum(1 for x in m.local.get('bookmarks', []) if not x.get('done'))
     box = ui.folded(layout, context.window_manager, 'm3ds_marks', t('marks_fold', n=n) if n else t('marks_fold_0'))
     if box is None:
@@ -231,8 +288,18 @@ def related(cards_):
     for j, c in enumerate(cards_):
         if c.level != 'warn' or not c.fix or not c.who:
             continue
-        i = next((i for i, f in enumerate(cards_) if f.level == 'fail' and f.who == c.who and f.fix == c.fix
-                  and f.part == c.part and set(f.frames).intersection(c.frames)), None)
+        i = next(
+            (
+                i
+                for i, f in enumerate(cards_)
+                if f.level == 'fail'
+                and f.who == c.who
+                and f.fix == c.fix
+                and f.part == c.part
+                and set(f.frames).intersection(c.frames)
+            ),
+            None,
+        )
         if i is not None:
             found.setdefault(i, []).append(j)
     return found
@@ -257,6 +324,7 @@ def card_list(layout, context, m):
     """The problems in three groups: to fix (everything that stops the ZIP is here), to look at yourself, and what the work did not cause
     (closed: one line, until it is opened). One card is open; the arrows go through the groups that are shown"""
     from . import review_tools
+
     review_tools.draw_timeline(layout, context, m)
     inside = related(m.cards)
     folded = {j for js in inside.values() for j in js}
@@ -283,8 +351,13 @@ def card_list(layout, context, m):
         elif name == 'other':
             row = layout.row()
             row.alignment = 'LEFT'
-            row.operator('m3ds.card', text=t('group_other', n=len(shown)), icon='TRIA_DOWN' if opened else 'TRIA_RIGHT', emboss=False,
-                         translate=False).open = 'others'
+            row.operator(
+                'm3ds.card',
+                text=t('group_other', n=len(shown)),
+                icon='TRIA_DOWN' if opened else 'TRIA_RIGHT',
+                emboss=False,
+                translate=False,
+            ).open = 'others'
             if not opened:
                 continue
             ui.paragraph(layout, context, t('group_other_about'), inset=20)
@@ -296,7 +369,16 @@ def card_list(layout, context, m):
                 row = layout.row()
                 row.scale_y = ui.BIG
                 look = cards.section(card) == 'look'
-                row.operator('m3ds.card', text=pick(card.title), translate=False, **({'icon': 'HIDE_OFF'} if look else {'icon_value': sign('bad' if card.level == 'fail' else 'warn')})).n = i
+                row.operator(
+                    'm3ds.card',
+                    text=pick(card.title),
+                    translate=False,
+                    **(
+                        {'icon': 'HIDE_OFF'}
+                        if look
+                        else {'icon_value': sign('bad' if card.level == 'fail' else 'warn')}
+                    ),
+                ).n = i
 
 
 LABEL = {'you': 'improve', 'tool': 'by_tool', 'eyes': 'by_eye', 'video': 'from_video'}
@@ -311,11 +393,19 @@ def draw_card(layout, context, m, i, card):
         ui.heading(box, pick(card.title), sign('bad' if card.level == 'fail' else 'warn'))
     ui.paragraph(box, context, pick(card.text), inset=20)
     cost = ((m.report or {}).get('dimensions') or {}).get(card.score_part) if card.score_part else None
-    cost = cost if cost and cost.get('score') is not None and cost['score'] < 5 else None      # nothing is lost at 5: no cost to show
+    cost = (
+        cost if cost and cost.get('score') is not None and cost['score'] < 5 else None
+    )  # nothing is lost at 5: no cost to show
     note = t('must_fix' if must else LABEL[card.group]) + ('。' if texts.language == 'zh' else '. ')
-    ui.paragraph(box, context, note + (t('costs', part=t(card.score_part), n=f"{cost['score']:g}") if cost else ''), inset=20)
+    ui.paragraph(
+        box, context, note + (t('costs', part=t(card.score_part), n=f"{cost['score']:g}") if cost else ''), inset=20
+    )
     # floating, clipping and a person out of place have a fix of one click: it is the blue button even on a warning
-    first = (must or card.fix in ('feet_on_floor', 'object_down', 'clip', 'place')) and not flow.changed() and ui.coach_target() != 'show_me'
+    first = (
+        (must or card.fix in ('feet_on_floor', 'object_down', 'clip', 'place'))
+        and not flow.changed()
+        and ui.coach_target() != 'show_me'
+    )
     if card.fix in ('name_people', 'prepare'):
         ui.button(box, 'fix_' + card.fix, 'm3ds.step', main=first, n=2)
     elif card.fix == 'check_again':
@@ -328,7 +418,7 @@ def draw_card(layout, context, m, i, card):
     if also:
         box.label(text=t('related_notes', n=len(also)), icon='INFO', translate=False)
     row = box.row()
-    if card.frame is not None:              # one button: Show me, or the whole picture again once zoomed in
+    if card.frame is not None:  # one button: Show me, or the whole picture again once zoomed in
         if model.now.zoomed and ui.coach_target() != 'show_me':
             ui.button(row, 'whole_picture', 'm3ds.whole')
         else:
@@ -345,8 +435,12 @@ def draw_card(layout, context, m, i, card):
     ui.details(box, context, m, i, '\n'.join(f'{c.id}: {c.message}' for c in (card, *also)))
     if m.open == 'details':
         copied = m.copied_card == card.id
-        op = box.operator('m3ds.card', text=t('copied_for_coordinator' if copied else 'copy_for_coordinator'), icon='CHECKMARK' if copied else 'COPYDOWN',
-                          translate=False)
+        op = box.operator(
+            'm3ds.card',
+            text=t('copied_for_coordinator' if copied else 'copy_for_coordinator'),
+            icon='CHECKMARK' if copied else 'COPYDOWN',
+            translate=False,
+        )
         op.n, op.open = i, 'copy'
 
 
@@ -392,7 +486,9 @@ def help_page(layout, context, m):
         box.label(text=t('qc_keys'), translate=False)
         row = box.row(align=True)
         for mode, label in [('off', t('qc_off')), ('arrows', 'Alt Shift ← →'), ('letters', 'Alt Shift J K')]:
-            item = row.operator('m3ds.desk', text=label, depress=flow.settings().get('issue_keys', 'off') == mode, translate=False)
+            item = row.operator(
+                'm3ds.desk', text=label, depress=flow.settings().get('issue_keys', 'off') == mode, translate=False
+            )
             item.action, item.arg = 'shortcuts', mode
         box.label(text=t('text_size'), icon='SMALL_CAPS', translate=False)
         row = box.row(align=True)
@@ -425,19 +521,41 @@ def help_page(layout, context, m):
     box = ui.folded(layout, wm, 'm3ds_fold_about', t('about_fold'))
     if box is not None:
         v = flow.bundle.version
-        ui.paragraph(box, context, t('versions', tool=v.get('tool'), qc=v.get('qc'), blender=v.get('blender'), ffmpeg=v.get('ffmpeg')), inset=20)
+        ui.paragraph(
+            box,
+            context,
+            t('versions', tool=v.get('tool'), qc=v.get('qc'), blender=v.get('blender'), ffmpeg=v.get('ffmpeg')),
+            inset=20,
+        )
         ui.paragraph(box, context, t('keys_about'), inset=20)
         ui.paragraph(box, context, t('locked_inputs'), inset=20)
         box.separator()
         ui.paragraph(box, context, t('advanced_about'), inset=20)
         ui.do(box, 'advanced', 'advanced')
         from . import desk
+
         desk.effort_panel(box)
 
 
 def checking(layout, context, m):
     p = m.progress
-    ui.heading(layout, t({'help': 'making_help', 'update': 'updating', 'start': 'starting', 'list': 'listing', 'open': 'opening', 'quick': 'quick_running', 'fix': 'fixing', 'frame':'reading_still', 'import':'reading_model', 'look': 'getting_poses'}.get(p['kind'], 'checking')))
+    ui.heading(
+        layout,
+        t(
+            {
+                'help': 'making_help',
+                'update': 'updating',
+                'start': 'starting',
+                'list': 'listing',
+                'open': 'opening',
+                'quick': 'quick_running',
+                'fix': 'fixing',
+                'frame': 'reading_still',
+                'import': 'reading_model',
+                'look': 'getting_poses',
+            }.get(p['kind'], 'checking')
+        ),
+    )
     box = layout.box()
     if p['stage']:
         name = t('stage_' + p['stage'], **({'a': p['done'], 'b': p['total']} if p['stage'] == 'render' else {}))

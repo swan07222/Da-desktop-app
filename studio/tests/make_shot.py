@@ -1,12 +1,13 @@
 """Test shot, made in background Blender: one person on the decided IK rig, a floor, a box and a camera.
 blender -b --factory-startup --python this -- OUT.blend VARIANT FRAMES"""
+
 import math
 import sys
 
 import bpy
 from mathutils import Vector
 
-out, variant, frames = sys.argv[sys.argv.index('--') + 1:]
+out, variant, frames = sys.argv[sys.argv.index('--') + 1 :]
 frames = int(frames)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -33,13 +34,29 @@ if variant != 'no_floor':
 box('wall', (10, 0.1, 3), (0, 4, 1.5))
 
 SEG = {  # bone: head, tail, thickness, part
-    'pelvis': ((0, 0, .92), (0, 0, 1.08), .26, '骨盆'), 'chest': ((0, 0, 1.08), (0, 0, 1.48), .3, '躯干'), 'head': ((0, 0, 1.5), (0, 0, 1.75), .18, '头')}
+    'pelvis': ((0, 0, 0.92), (0, 0, 1.08), 0.26, '骨盆'),
+    'chest': ((0, 0, 1.08), (0, 0, 1.48), 0.3, '躯干'),
+    'head': ((0, 0, 1.5), (0, 0, 1.75), 0.18, '头'),
+}
 for s, x in (('L', 1), ('R', -1)):
     side = '左' if s == 'L' else '右'
-    SEG.update({f'upper_arm.{s}': ((x * .2, 0, 1.44), (x * .24, .02, 1.16), .09, side + '大臂'), f'forearm.{s}': ((x * .24, .02, 1.16), (x * .24, -.04, .9), .08, side + '小臂'),
-                f'thigh.{s}': ((x * .1, 0, .92), (x * .1, -.03, .48), .14, side + '大腿'), f'shin.{s}': ((x * .1, -.03, .48), (x * .1, 0, .04), .11, side + '小腿')})
-PARENT = {'chest': 'pelvis', 'head': 'chest', 'pelvis': 'master', **{f'upper_arm.{s}': 'chest' for s in 'LR'}, **{f'forearm.{s}': f'upper_arm.{s}' for s in 'LR'},
-          **{f'thigh.{s}': 'pelvis' for s in 'LR'}, **{f'shin.{s}': f'thigh.{s}' for s in 'LR'}}
+    SEG.update(
+        {
+            f'upper_arm.{s}': ((x * 0.2, 0, 1.44), (x * 0.24, 0.02, 1.16), 0.09, side + '大臂'),
+            f'forearm.{s}': ((x * 0.24, 0.02, 1.16), (x * 0.24, -0.04, 0.9), 0.08, side + '小臂'),
+            f'thigh.{s}': ((x * 0.1, 0, 0.92), (x * 0.1, -0.03, 0.48), 0.14, side + '大腿'),
+            f'shin.{s}': ((x * 0.1, -0.03, 0.48), (x * 0.1, 0, 0.04), 0.11, side + '小腿'),
+        }
+    )
+PARENT = {
+    'chest': 'pelvis',
+    'head': 'chest',
+    'pelvis': 'master',
+    **{f'upper_arm.{s}': 'chest' for s in 'LR'},
+    **{f'forearm.{s}': f'upper_arm.{s}' for s in 'LR'},
+    **{f'thigh.{s}': 'pelvis' for s in 'LR'},
+    **{f'shin.{s}': f'thigh.{s}' for s in 'LR'},
+}
 arm = bpy.data.armatures.new('rig')
 rig = bpy.data.objects.new('rig_A', arm)
 scene.collection.objects.link(rig)
@@ -50,8 +67,12 @@ if variant != 'no_root':
     rig.parent = root
 bpy.context.view_layer.objects.active = rig
 bpy.ops.object.mode_set(mode='EDIT')
-for name, (h, t, *_x) in {**SEG, 'master': ((0, 0, 0), (0, .3, 0)), **{f'hand_ik.{s}': (SEG[f'forearm.{s}'][1], Vector(SEG[f'forearm.{s}'][1]) + Vector((0, -.1, 0))) for s in 'LR'},
-                         **{f'foot_ik.{s}': (SEG[f'shin.{s}'][1], Vector(SEG[f'shin.{s}'][1]) + Vector((0, -.1, 0))) for s in 'LR'}}.items():
+for name, (h, t, *_x) in {
+    **SEG,
+    'master': ((0, 0, 0), (0, 0.3, 0)),
+    **{f'hand_ik.{s}': (SEG[f'forearm.{s}'][1], Vector(SEG[f'forearm.{s}'][1]) + Vector((0, -0.1, 0))) for s in 'LR'},
+    **{f'foot_ik.{s}': (SEG[f'shin.{s}'][1], Vector(SEG[f'shin.{s}'][1]) + Vector((0, -0.1, 0))) for s in 'LR'},
+}.items():
     b = arm.edit_bones.new(name)
     b.head, b.tail = h, t
     b.use_deform = name in SEG
@@ -66,20 +87,25 @@ for limb, target in (('forearm', 'hand_ik'), ('shin', 'foot_ik')):
 bpy.ops.object.mode_set(mode='OBJECT')
 for bone, (h, t, w, part) in SEG.items():
     h, t = Vector(h), Vector(t)
-    low = Vector((0, 0, -.04)) if bone.startswith('shin') else Vector()
-    o = box(('人物_A_' if root else 'mesh_') + (part if root else bone.replace('.', '_')), (w, w, (t - h).length + (.04 if low.length else 0)), (h + t + low) / 2, root)
+    low = Vector((0, 0, -0.04)) if bone.startswith('shin') else Vector()
+    o = box(
+        ('人物_A_' if root else 'mesh_') + (part if root else bone.replace('.', '_')),
+        (w, w, (t - h).length + (0.04 if low.length else 0)),
+        (h + t + low) / 2,
+        root,
+    )
     o.vertex_groups.new(name=bone).add(range(8), 1, 'REPLACE')
     m = o.modifiers.new('rig', 'ARMATURE')
     m.object = rig
 pb = rig.pose.bones
 for f in range(1, frames + 1, 8):
-    pb['pelvis'].location = (.03 * math.sin(f / 9), -.02, 0)
+    pb['pelvis'].location = (0.03 * math.sin(f / 9), -0.02, 0)
     pb['pelvis'].keyframe_insert('location', frame=f)
-    pb['hand_ik.L'].location = (0, .1 * math.sin(f / 12), .12 * math.sin(f / 10))
+    pb['hand_ik.L'].location = (0, 0.1 * math.sin(f / 12), 0.12 * math.sin(f / 10))
     pb['hand_ik.L'].keyframe_insert('location', frame=f)
 mover = root or rig
 if variant == 'float':
-    mover.location.z = .3
+    mover.location.z = 0.3
     mover.keyframe_insert('location', frame=1)
 if variant == 'jump':
     for f, x in ((1, 0), (frames // 2, 0), (frames // 2 + 1, 1.2), (frames // 2 + 2, 0), (frames, 0)):
@@ -97,6 +123,6 @@ cam.location, cam.rotation_euler = (0, -5, 1.3), (math.radians(88), 0, 0)
 scene.collection.objects.link(cam)
 scene.camera = cam
 sun = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN'))
-sun.rotation_euler = (.6, .3, 0)
+sun.rotation_euler = (0.6, 0.3, 0)
 scene.collection.objects.link(sun)
 bpy.ops.wm.save_as_mainfile(filepath=out, compress=True)
