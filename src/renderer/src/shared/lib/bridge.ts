@@ -15,7 +15,7 @@ export type Channel =
     | 'studio.goBack' | 'studio.guide' | 'studio.folder' | 'studio.now' | 'studio.review'
     | 'team.now'
     | 'briefs.list' | 'briefs.get' | 'briefs.feedback' | 'briefs.sample' | 'briefs.file'
-    | 'transfer.list' | 'transfer.cancel' | 'transfer.clear' | 'transfer.retry'
+    | 'transfer.history' | 'transfer.recover' | 'transfer.pause' | 'transfer.limit' | 'transfer.list' | 'transfer.cancel' | 'transfer.clear' | 'transfer.retry'
     | 'site.visit' | 'site.call' | 'site.download'
     | 'work.toStudioAll' | 'work.size' | 'studio.matchTasks' | 'studio.link' | 'studio.askedUpload' | 'studio.updateCheck' | 'studio.updateFromSite' | 'chat.pin'
     | 'chat.studioShot' | 'meet.available' | 'auth.logoutCheck' | 'app.setLast' | 'app.setPcName' | 'app.setReportErrors' | 'app.reportError' | 'app.goBack'
@@ -85,12 +85,14 @@ export type UpdateStatus = {
 };
 
 export type AppInfo = {
+    transferLimit: number;
     version: string; site: string; builtIn: boolean; lang: 'zh' | 'en'; notify: boolean; startAtLogin: boolean; packaged: boolean;
     online: boolean; unread: number; live?: boolean; update: UpdateStatus | null; signedIn?: boolean; kept?: boolean;
     last?: { screen: string; id: string }; pcName?: string; reportErrors?: boolean;
 };
 
 export type Transfer = {
+    paused?: boolean; canPause?: boolean;
     id: string; kind: 'up' | 'down'; name: string; pct: number; received: number; total: number;
     state: 'queued' | 'running' | 'retry' | 'done' | 'failed' | 'stopped'; text: string; at: number; path?: string; taskId?: string; status?: number;
     resumed?: boolean; resumes?: boolean; speed?: number; secondsLeft?: number; hint?: { zh?: string; en?: string } | null;

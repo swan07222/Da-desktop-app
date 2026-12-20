@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-import shutil
 import threading
 from . import guard
 import math
@@ -41,6 +40,7 @@ def step(name):
     with bpy.context.temp_override(window=window()):
         bpy.ops.ed.undo_push(message=name)
     model.now.neighbors = None
+    model.now.motion_review = None
     flow.redraw()
 
 
@@ -665,6 +665,27 @@ def use_lines():
 
 # ---------- Fixes with a preview ----------
 
+def batch_feet():
+    """One guarded preview, one backup and one Undo for several independent people."""
+    from .review_tools import floor_actors
+    m = model.now
+    if not flow.job or not flow.can_change() or flow.changed() or not m.showing_cards:
+        return
+    if guard.cuts():
+        return tell('protected_motion')
+    actors = []
+    for name in floor_actors(m):
+        root = bpy.data.objects.get(name)
+        rig = people.rig_of(root)
+        if not root or not P.is_standard(rig) or (rig.animation_data and rig.animation_data.action and rig.animation_data.action.users > 1):
+            return tell('protected_motion')
+        actors.append((root, rig))
+    if len(actors) < 2:
+        return
+    card = next(c for c in m.cards if c.fix == 'feet_on_floor' and c.who == actors[0][0].name)
+    preview('batch_feet', [rig for _, rig in actors], fixes.floor_batch(actors), card)
+
+
 def preview(key, owners, work, card=None, size=0):
     """Make a change and show it; the tasker decides"""
     m = model.now
@@ -672,6 +693,8 @@ def preview(key, owners, work, card=None, size=0):
         return
     m.said = None
     before = _before_fix() if card else None        # the work as it is now, before anything of the fix: "Undo fix" goes back to it
+    if card and flow.job and before is None:
+        return flow.say(Stop('无法备份，请检查空间。', 'Cannot back up this fix. Check disk space.'))
     p = fixes.Preview(key, [o for o in owners if o], work, size)
     p.card, p.before = card, before
 

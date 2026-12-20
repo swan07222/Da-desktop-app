@@ -84,7 +84,10 @@ def deciding(layout, context, m):
     facts = p.facts
     heading(layout, t('preview'))
     box = layout.box()
-    if p.card and p.card.who:
+    if facts.get('per_actor'):
+        for rig, frames in facts['per_actor'].items():
+            paragraph(box, context, f'{rig} · {cards.frames_text(sorted(frames))}', inset=20)
+    elif p.card and p.card.who:
         box.label(text=m.names().get(p.card.who, p.card.who), icon='USER', translate=False)
     paragraph(box, context, t('did_' + p.key, frames=cards.frames_text(facts.get('shown') or facts.get('frames') or []), cm=f"{facts.get('cm', 0):.1f}", wide=f"{facts.get('wide', 0):.1f}",
                               deep=f"{facts.get('deep', 0):.1f}"), inset=20)
@@ -207,6 +210,8 @@ def advanced(layout, context, m, wm):
     paragraph(box, context, t('adv_about'), inset=20)
     editing.advanced(box, context, m)
     if wm.m3ds_tab == 'people':
+        from . import review_tools
+        review_tools.draw_motion(box, context, m)
         tick(box, wm, 'm3ds_ghosts', 'ghosts')
         pages(box, ('add_remove',))
     act(box, 'earlier_short', 'page', 'earlier')
@@ -622,6 +627,7 @@ def page_cameras(layout, context, m, wm):
 
 def page_earlier(layout, context, m, wm):
     paragraph(layout, context, t('earlier_about'))
+    desk.op(layout, 'snapshot', *desk.pair('backup_now'))
     # the folder of versions is listed every two seconds at most (a version is made beside the window after a save)
     found = _cached('earlier', (str(flow.job and flow.job.folder), m.saved, int(time.monotonic() / 2)),
                     lambda: [(p.name, versions.title(flow.job, p)) for p in versions.all_of(flow.job)] if flow.job else []) or []

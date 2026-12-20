@@ -3,8 +3,6 @@ full check with what it found."""
 from __future__ import annotations
 
 import contextlib
-import array
-import hashlib
 import os
 import time
 import traceback
@@ -92,53 +90,6 @@ def _is_work_file():
         return False
 
 
-def _content():
-    """One digest of what the delivered package is made of: the objects, where they are, their poses, keys, shapes, modifiers and the
-    scene's frames. Not the view, the frame shown, the selection or the video behind the camera. None when it cannot be made"""
-    try:
-        digest = hashlib.sha256()
-
-        def add(*values):
-            digest.update(repr(values).encode())
-
-        def floats(items, name, size):
-            values = array.array('f', bytes(4 * len(items) * size))
-            items.foreach_get(name, values)
-            digest.update(values.tobytes())
-        scene = bpy.context.scene
-        r = scene.render
-        add(scene.name, scene.frame_start, scene.frame_end, r.fps, r.fps_base, r.resolution_x, r.resolution_y, scene.camera and scene.camera.name)
-        add(*(len(getattr(bpy.data, k)) for k in ('objects', 'meshes', 'armatures', 'actions', 'materials', 'collections', 'shape_keys', 'cameras', 'lights')))
-        for o in sorted(bpy.data.objects, key=lambda o: o.name):
-            ad = o.animation_data
-            add(o.name, o.type, o.parent and o.parent.name, o.parent_bone, o.data and o.data.name, o.hide_render, o.hide_viewport,
-                sorted(c.name for c in o.users_collection), [tuple(v) for v in o.matrix_world],
-                [(x.name, x.type, x.show_render, x.show_viewport) for x in o.modifiers], [(c.name, c.type, c.mute, c.influence) for c in o.constraints],
-                ad and ad.action and ad.action.name, ad and len(ad.nla_tracks))
-            if o.pose:
-                add([(b.name, [tuple(v) for v in b.matrix_basis]) for b in o.pose.bones])
-            if o.type == 'CAMERA':
-                add(o.data.lens, o.data.sensor_width, o.data.shift_x, o.data.shift_y, o.data.clip_start, o.data.clip_end)
-        for mesh in sorted(bpy.data.meshes, key=lambda m: m.name):
-            add(mesh.name, len(mesh.vertices), len(mesh.polygons))
-            floats(mesh.vertices, 'co', 3)
-        for key in sorted(bpy.data.shape_keys, key=lambda k: k.name):
-            add(key.name, [(b.name, b.value, b.mute) for b in key.key_blocks])
-        for action in sorted(bpy.data.actions, key=lambda a: a.name):
-            add(action.name)
-            for layer in action.layers:
-                for strip in layer.strips:
-                    for bag in getattr(strip, 'channelbags', ()):
-                        for c in bag.fcurves:
-                            add(bag.slot_handle, c.data_path, c.array_index, c.mute, len(c.keyframe_points))
-                            for name in ('co', 'handle_left', 'handle_right'):
-                                floats(c.keyframe_points, name, 2)
-        return digest.hexdigest()
-    except Exception:                       # noqa: BLE001 - without a digest a save simply withdraws the ZIP, as it always did
-        traceback.print_exc()
-        return None
-
-
 _copying = [False]             # save_copy() runs: the handlers leave the work file's records alone
 
 
@@ -162,14 +113,6 @@ def _before_save(*_):
         return
     versions.wait()                         # a version still being copied holds the file open, and Windows would refuse to replace it
     hide_video(keep=True)
-    flow._same = None
-    if flow.job and not model.now.practice and _is_work_file():
-        with contextlib.suppress(Exception):
-            digest = _content()
-            state = flow.job.state
-            kept, last = state.get('content') or {}, state.get('last') or {}
-            flow._same = digest, bool(digest and flow.job.status == jobs.READY and kept.get('digest') == digest and
-                                 kept.get('scene') == (last.get('stamp') or {}).get('scene'))
 
 
 @persistent
@@ -182,8 +125,18 @@ def _after_save(*_):
         show_video()
         return
     if flow.job:
+        model.now.motion_review = None
         flow._saved_at, model.now.saved, model.now.unsaved = time.monotonic(), time.strftime('%H:%M'), False
-        _keep_content()
+        # Never transfer approval to a rewritten scene. A partial digest cannot
+        # represent interpolation, drivers, constraints or all modifier inputs.
+        if _is_work_file() and not model.now.practice:
+            try:
+                last = flow.job.state.get('last') or {}
+                if last.get('stamp') == flow.job.stamp():
+                    # A same-size save on a coarse timestamp filesystem.
+                    flow.job.save_state(last={**last, 'stamp': None}, uploaded=None)
+            except (OSError, Stop) as exc:
+                flow.say(Stop('请重新检查。', 'Could not update the check record. Check again.', str(exc)))
         _update_stale()
         if not model.now.practice:
             try:
@@ -193,24 +146,9 @@ def _after_save(*_):
         show_video()
 
 
-def _keep_content():
-    """Remember what the file just written holds. When it holds what the passed check saw, only the file's date changed: the check
-    still fits it, so its ZIP stays in finished (the desktop app may be sending it)"""
-    same, flow._same = flow._same, None
-    if same is None or not _is_work_file():
-        return
-    digest, fits = same
-    with contextlib.suppress(OSError), jobs.STATE_LOCK:
-        scene = flow.job.stamp()['scene']
-        changes = {'content': {'scene': scene, 'digest': digest}}
-        last = flow.job.state.get('last') or {}
-        if fits and isinstance(last.get('stamp'), dict):
-            changes['last'] = {**last, 'stamp': {**last['stamp'], 'scene': scene}}
-        flow.job.save_state(**changes)
-
-
 @persistent
 def _after_undo(*_):
+    model.now.motion_review = None
     from . import work
     p = model.now.preview
     if p is not None:                       # undone or redone past a shown fix (Ctrl+Z and Ctrl+Shift+Z drop it first): finished as not kept
@@ -271,8 +209,10 @@ def full_check():
     flow.tell_now()
 
     def todo(tell, cancelled):
-        with contextlib.suppress(OSError):
-            versions.keep(j, always=True)             # in the check's thread: a big work file is copied without stopping Blender
+        try:
+            versions.keep(j, always=True)
+        except OSError as exc:
+            versions.failures.put((j.blend.name, str(exc)))
         return checks.full_check(flow.bundle, j, leased=True, links=links, progress=tell, cancelled=cancelled, finished=finished)
     flow._begin('check', todo, _checked)
 
@@ -314,7 +254,7 @@ def _stale_inputs(m):
             return info.st_size, info.st_mtime_ns
         except (OSError, TypeError):
             return None
-    return (str(flow.job.folder), stat(flow.job.blend), stat(flow.job.state_file), stat(flow.job.folder / 'target'), stat(flow.bundle.finished),
+    return (str(flow.job.folder), stat(flow.job.blend), stat(flow.job.state_file), stat(flow.job.folder / 'target'), stat(flow.job.video), stat(flow.bundle.finished),
             id(m.quick), id(m.result), repr(m.quick_stamp if m.quick else m.checked_stamp), m.practice, m.stale)
 
 

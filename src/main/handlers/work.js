@@ -40,6 +40,7 @@ module.exports = (ctx) => {
          */
         'work.upload': async (taskId, o) => {
             need(validId(taskId));
+            const session = api.sessionSignal();
             const group = org();
             if (o && typeof o === 'object' && typeof o.confirm === 'string') {
                 const file = uncheckedFiles.get(o.confirm);
@@ -48,9 +49,11 @@ module.exports = (ctx) => {
                 return uploadPicked(group, taskId, file, { unchecked: true });
             }
             const file = await pickFile({ zip: true });
+            session.throwIfAborted();
             if (!file) return { cancelled: true };
             // one reading of Studio's shots for every check of this pick, every finished ZIP read first
             const { shots, pkg, passed } = await pickedZip(file);
+            session.throwIfAborted();
             otherTask(pkg, taskId, shots);
             if (!passed) {
                 const token = crypto.randomBytes(12).toString('hex');
@@ -81,7 +84,11 @@ module.exports = (ctx) => {
         'work.toStudioAll': async (list) => {
             need(Array.isArray(list) && list.length && list.length <= 50 && list.every((x) => x && validId(String(x.taskId || ''))));
             const ids = [];
-            for (const x of list) ids.push((await toStudio(String(x.taskId), x.name, x.code, { open: false })).id);
+            const session = api.sessionSignal();
+            for (const x of list) {
+                session.throwIfAborted();
+                ids.push((await toStudio(String(x.taskId), x.name, x.code, { open: false })).id);
+            }
             return { ids };
         },
         /** A task's download size in bytes before downloading: { size (null when the site does not say), exact (false: about) } */

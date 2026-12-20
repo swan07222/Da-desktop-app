@@ -10,19 +10,20 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const { canSeal, seal, unseal } = require('../net/sealed');
+const { withDatabase, transaction } = require('../app/database');
 
 const PER_CONV = 100;
 const MAX_CONVS = 200;
 /** One write when the chats settle (a busy conversation changes many times a second) */
 const SAVE_MS = 3000;
 
-function createChatCache(dir, safeStorage, { saveMs = SAVE_MS } = {}) {
+function createChatCache(dir, safeStorage, { saveMs = SAVE_MS, site = () => '', onError = (_err) => {} } = {}) {
     const file = path.join(dir, 'chat-cache.bin');
-    let account = '';
-    let data = null; // { account, conversations, messages: { id: [..] } }
+    let data = null;
     let timer = null;
-    let reading = null;    // the async read of the file for this account
-    let generation = 0;    // bumped by clear(): a read or a write from before is dropped
+    let clearRetry = null;
+    let reading = Promise.resolve();
+    let writing = Promise.resolve();
     const seqOf = (m) => Number(m && m.seq) || 0;
     const mergeMessages = (a = [], b = []) => {
         const by = new Map(a.map((m) => [seqOf(m), m]));
@@ -30,46 +31,113 @@ function createChatCache(dir, safeStorage, { saveMs = SAVE_MS } = {}) {
         return [...by.values()].sort((x, y) => seqOf(x) - seqOf(y)).slice(-PER_CONV);
     };
 
-    /** The copy for this account; its file is read async (decrypting never blocks the app) and merged under what came since */
+    // A new object invalidates all pending work, even when the same person signs in again.
     function load(accountId) {
-        if (data && account === accountId) return data;
-        account = accountId;
-        data = { account: accountId, conversations: [], messages: {} };
-        reading = canSeal(safeStorage) ? read(accountId) : Promise.resolve();
+        if (data && data.account === accountId && data.site === site()) return data;
+        clearTimeout(timer);
+        timer = null;
+        data = { account: accountId, site: site(), conversations: null, messages: Object.create(null), saved: [] };
+        reading = !clearRetry && canSeal(safeStorage) ? read(data).catch(onError) : Promise.resolve();
         return data;
     }
-    async function read(accountId) {
-        const started = generation;
-        try {
-            const { text, again } = await unseal(safeStorage, await fsp.readFile(file));
+    function trim(d) {
+        const ids = Object.keys(d.messages);
+        for (const id of ids.slice(0, Math.max(0, ids.length - MAX_CONVS))) delete d.messages[id];
+    }
+    async function read(d) {
+        const rows = withDatabase(dir, db => db.prepare('SELECT slot, payload FROM chat_cache ORDER BY slot').all());
+        const messages = Object.create(null);
+        let rewrite = false;
+        if (!rows.length) {
+            let bytes;
+            try { bytes = await fsp.readFile(file); } catch (e) {
+                if (e.code === 'ENOENT') return;
+                throw e;
+            }
+            const { text } = await unseal(safeStorage, bytes);
             const v = JSON.parse(text);
-            if (started !== generation || account !== accountId || !data || !v || v.account !== accountId) return;
-            if (!data.conversations.length) data.conversations = Array.isArray(v.conversations) ? v.conversations : [];
-            for (const [id, list] of Object.entries(v.messages || {})) data.messages[id] = mergeMessages(list, data.messages[id]);
-            if (again) save();
-        } catch (_) { /* none yet, or another account's */ }
+            if (d !== data || v.account !== d.account) return;
+            if (!d.conversations && Array.isArray(v.conversations)) d.conversations = v.conversations.slice(0, MAX_CONVS);
+            for (const [id, list] of Object.entries(v.messages || {})) {
+                if (Array.isArray(list)) messages[id] = mergeMessages([], list);
+            }
+            rewrite = true;
+        }
+        for (const { slot, payload } of rows) {
+            if (d !== data) return;
+            const { text, again } = await unseal(safeStorage, Buffer.from(payload));
+            const v = JSON.parse(text);
+            if (d !== data || v.account !== d.account || v.site !== d.site) return;
+            if (slot === 0) d.conversations ??= v.items;
+            else messages[v.id] = v.items;
+            if (again) rewrite = true;
+            else d.saved[slot] = v.items;
+        }
+        // A network response can arrive while decrypting. Keep those messages and any explicit empty list.
+        for (const [id, list] of Object.entries(d.messages)) messages[id] = mergeMessages(messages[id], list);
+        d.messages = messages;
+        trim(d);
+        if (rewrite) save();
+    }
+
+    // Slot zero is the conversation list. Each other slot is one encrypted thread, including its ID.
+    // Lists are replaced on update, so unchanged slots can be skipped without decrypting them again.
+    async function write(d, ready) {
+        await ready;
+        if (d !== data || clearRetry || !canSeal(safeStorage)) return;
+        d.conversations ??= [];
+        const entries = [['', d.conversations], ...Object.entries(d.messages)];
+        const changes = new Map();
+        for (const [slot, [id, items]] of entries.entries()) {
+            if (d !== data) return;
+            if (d.saved[slot] === items) continue;
+            changes.set(slot, await seal(safeStorage, JSON.stringify({ site: d.site, account: d.account, id, items })));
+        }
+        if (d !== data) return;
+        withDatabase(dir, db => transaction(db, () => {
+            db.prepare('DELETE FROM chat_cache WHERE slot >= ?').run(entries.length);
+            const put = db.prepare('INSERT OR REPLACE INTO chat_cache (slot, payload) VALUES (?, ?)');
+            for (const [slot, bytes] of changes) put.run(slot, bytes);
+        }));
+        d.saved = entries.map(([, items]) => items);
+        fs.rmSync(file, { force: true }); // retire the legacy copy only after commit
+    }
+    function flush() {
+        if (timer) {
+            clearTimeout(timer);
+            timer = null;
+            const d = data;
+            const ready = reading;
+            writing = writing.then(() => write(d, ready)).catch(onError);
+        }
+        return writing;
     }
     function save() {
         clearTimeout(timer);
-        const mine = generation;
-        timer = setTimeout(async () => {
-            if (!data || mine !== generation || !canSeal(safeStorage)) return;
-            try {
-                const sealed = await seal(safeStorage, JSON.stringify(data));
-                if (mine !== generation) return;
-                await fsp.mkdir(dir, { recursive: true });
-                const tmp = `${file}.part`;
-                await fsp.writeFile(tmp, sealed);
-                if (mine !== generation) { await fsp.rm(tmp, { force: true }); return; }
-                await fsp.rename(tmp, file);
-            } catch (_) { /* the copy is a convenience */ }
-        }, saveMs);
+        timer = setTimeout(flush, saveMs);
         if (timer.unref) timer.unref();
     }
 
+    // If another process holds a lock during sign-out, keep the next session in memory
+    // until deletion succeeds. A delayed delete must never erase a new session's writes.
+    function removeCopy() {
+        clearTimeout(clearRetry);
+        try {
+            fs.rmSync(file, { force: true });
+            withDatabase(dir, db => db.exec('DELETE FROM chat_cache'));
+            clearRetry = null;
+            if (data) save();
+        } catch (err) {
+            onError(err);
+            clearRetry = setTimeout(removeCopy, 3000);
+            clearRetry.unref();
+        }
+    }
+
     return {
+        flush,
         /** The copy of this account read from disk (the window asks for it when the site cannot be reached) */
-        async ready(accountId) { load(accountId); await reading; return data; },
+        async ready(accountId) { const d = load(accountId); await reading; return d === data ? d : null; },
         /** The site's conversation list: keep it (the newest first), answer it */
         putList(accountId, out) {
             const d = load(accountId);
@@ -78,15 +146,14 @@ function createChatCache(dir, safeStorage, { saveMs = SAVE_MS } = {}) {
             save();
             return out;
         },
-        list(accountId) { return load(accountId).conversations; },
+        list(accountId) { return load(accountId).conversations || []; },
         /** Messages from the site (a page of them): merged into the copy by their number */
         putMessages(accountId, id, out) {
             const d = load(accountId);
             const got = Array.isArray(out && out.messages) ? out.messages : [];
             if (!got.length) return out;
             d.messages[id] = mergeMessages(d.messages[id], got);
-            const ids = Object.keys(d.messages);
-            if (ids.length > MAX_CONVS) for (const k of ids.slice(0, ids.length - MAX_CONVS)) delete d.messages[k];
+            trim(d);
             save();
             return out;
         },
@@ -94,10 +161,9 @@ function createChatCache(dir, safeStorage, { saveMs = SAVE_MS } = {}) {
         /** Signed out: the copy goes */
         clear() {
             clearTimeout(timer);
-            generation += 1;
+            timer = null;
             data = null;
-            account = '';
-            try { fs.rmSync(file, { force: true }); } catch (_) { /* gone */ }
+            removeCopy();
         }
     };
 }

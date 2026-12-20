@@ -5,6 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { stageReplacement } = require('../studio/repairs');
 const { validId } = require('../shared/rules');
 const { ApiError } = require('../net/api');
 const { download, Stopped, safeName } = require('../transfers/files');
@@ -72,28 +73,36 @@ function createWorkFlow(ctx) {
      * tasker said "upload it unchecked") passed in Studio. Retry runs this again, checks and all
      */
     async function uploadPicked(group, taskId, file, { unchecked = false } = {}) {
+        const session = api.sessionSignal();
         sameGroup(group);
         const { shots, pkg, passed } = await pickedZip(file);
         otherTask(pkg, taskId, shots);
         if (!unchecked && !passed) {
             throw said(409, 'unchecked', '这个 ZIP 已经不是通过 Studio 检查的那个了，请在任务里重新上传。', 'This ZIP is no longer the one that passed the check in Studio: upload it again from the task.');
         }
+        session.throwIfAborted();
         await mayUpload(group, taskId);
-        return startUpload(group, taskId, file, undefined, { ...studio.checkFields(pkg, shots), ...(unchecked ? { unchecked: true } : {}) },
+        session.throwIfAborted();
+        return startUpload(group, taskId, file, undefined, { ...studio.checkFields(pkg, shots), ...(unchecked ? { unchecked: true } : { expectedZip: shots.find((x) => x.package === pkg)?.zip?.sha256 }) },
             () => uploadPicked(group, taskId, file, { unchecked }));
     }
     /** Upload a shot's passed ZIP from Studio's finished folder, after the same checks; then Studio's upload mark. Retry runs this again */
     async function uploadFromStudio(group, taskId, pkg) {
+        const session = api.sessionSignal();
         sameGroup(group);
         const shots = (await studio.listVerified()).shots;
         otherTask(pkg, taskId, shots);
         const file = studio.finishedZip(pkg, shots);
         if (!file) throw said(409, 'no-zip', '这个镜头在 Studio 里还没有通过检查的 ZIP，请先在 Studio 里检查。', 'This shot has no passed ZIP in Studio yet: check it in Studio first.');
+        session.throwIfAborted();
         await mayUpload(group, taskId);
+        session.throwIfAborted();
+        const expectedZip = shots.find((x) => x.package === pkg)?.zip?.sha256;
         return startUpload(group, taskId, file, async () => {
-            try { await studio.helper('mark', pkg, 'website'); } catch (_) { /* Studio then still shows it as not handed in */ }
+            const marked = await studio.helper('mark', pkg, 'website', expectedZip);
+            if (!marked.ok) throw new Error(marked.en || 'Check the delivery status in Studio.');
             send('studio', { changed: true });
-        }, studio.checkFields(pkg, shots), () => uploadFromStudio(group, taskId, pkg));
+        }, { ...studio.checkFields(pkg, shots), expectedZip }, () => uploadFromStudio(group, taskId, pkg), pkg);
     }
 
     /** A shot of Studio that belongs to another task: never uploaded as this one */
@@ -110,9 +119,11 @@ function createWorkFlow(ctx) {
      * transfer's id at once
      */
     async function toStudio(taskId, name, code, { open = true } = {}) {
+        const session = api.sessionSignal();
         const group = org();
         const base = `/${encodeURIComponent(group)}/work/tasks/${encodeURIComponent(taskId)}`;
         await studio.setup().catch(() => {});
+        session.throwIfAborted();
         const there = studio.list().shots.find((x) => x.site && x.site.taskId === taskId && (!x.site.org || x.site.org === group));
         const quick = async (pkg, extra = {}) => {
             const t = transferStart('down', pkg, { taskId, studio: true });
@@ -125,10 +136,11 @@ function createWorkFlow(ctx) {
         if (going) return { id: going.info.id };
         let row = null;
         if (there && !there.fix) { try { row = await api.get(`${base}/row`); } catch (_) { row = null; } }
+        session.throwIfAborted();
         // a returned task whose copy here is the old one (no review notes, not a repair): that copy is kept aside in
         // previous-shots/ and the repair package is fetched, so the old, rejected ZIP is never what goes back
         if (there && !(row && row.state === 'fix' && !there.fix)) return quick(there.package);
-        if (there) {
+        function ensureClosed() {
             const now = studio.running() ? studio.readNow() : null;
             if (now && now.package === there.package) {
                 const e = new ApiError(409, 'studio-open', 'Close Ybtianke Studio first: this shot came back to fix and a new copy is needed.');
@@ -136,12 +148,10 @@ function createWorkFlow(ctx) {
                 e.en = e.message;
                 throw e;
             }
-            const aside = path.join(studioRoot, 'previous-shots');
-            fs.mkdirSync(aside, { recursive: true });
-            fs.renameSync(path.join(studioRoot, 'jobs', there.package), path.join(aside, `${there.package}-${new Date().toISOString().replace(/[:.]/g, '-')}`));
-            send('studio', { changed: true });
         }
+        if (there) ensureClosed();
         if (!row) { try { row = await api.get(`${base}/row`); } catch (_) { row = null; } }
+        session.throwIfAborted();
         // the same shot already in Studio from offline work (a USB stick, a ZIP): linked to the task, never downloaded twice
         const pkgName = row && typeof row.pkg === 'string' && NAME_RE.test(row.pkg) ? row.pkg : '';
         const offline = pkgName && studio.list().shots.find((x) => x.package === pkgName && !x.site);
@@ -151,8 +161,13 @@ function createWorkFlow(ctx) {
             return quick(pkgName, { linked: true });
         }
         await mayDownload(base);
+        session.throwIfAborted();
         const jobsDir = path.join(studioRoot, 'jobs');
-        fs.mkdirSync(jobsDir, { recursive: true });
+        // Blender watches jobs/. A returned shot must stay usable until a complete replacement exists.
+        const downloadDir = there ? path.join(studioRoot, 'incoming-repairs') : jobsDir;
+        fs.mkdirSync(downloadDir, { recursive: true });
+        const started = [...transfers.values()].find(x => x.info.taskId === taskId && x.info.studio && isActive(x.info.state));
+        if (started) return { id: started.info.id };
         const own = Boolean(row && (row.state === 'fix' || row.state === 'review'));
         // the name Studio expects: <shot>.zip, or <shot>-repair.zip for a fix (the site's row says which)
         const zipName = row && typeof row.zip === 'string' && SHOT_ZIP_RE.test(row.zip) ? row.zip : '';
@@ -160,16 +175,28 @@ function createWorkFlow(ctx) {
         const again = () => { sameGroup(group); return toStudio(taskId, name, code, { open }); };
         const t = transferStart('down', zipName || safeName(str(name, 200), `${taskId}.zip`), { taskId, studio: true }, again);
         let version = '';
-        const fetchTo = (p) => download(api, {
-            path: p, dir: jobsDir, name: zipName, fallbackName: safeName(str(name, 200), `${taskId}.zip`), signal: t.signal,
+        let backup = null;
+        let receivedName = zipName;
+        const fetchTo = (p, signal) => download(api, {
+            path: p, dir: downloadDir, name: receivedName, onName: n => { receivedName = n; t.update({ name: n }); }, fallbackName: safeName(str(name, 200), `${taskId}.zip`), signal,
             onVersion: (v) => { version = v; },
             onProgress: (received, total) => t.update({ received, total, pct: pct(received, total), state: 'running', text: '' }),
             onRetry: (seconds) => t.update({ state: 'retry', text: String(seconds), resumes: true })
         });
-        t.turn().then(() => (own ? fetchTo(`${base}/download`) : fetchTo(`${base}/package`).catch((e) => {
-            if (e instanceof ApiError && e.status === 404) return fetchTo(`${base}/download`);
+        t.run((signal) => (own ? fetchTo(`${base}/download`, signal) : fetchTo(`${base}/package`, signal).catch((e) => {
+            if (e instanceof ApiError && e.status === 404) return fetchTo(`${base}/download`, signal);
             throw e;
-        }))).then((file) => intoStudio(file, pkgName, t.signal)).then(async ({ file, before, unpacked }) => {
+        }))).then((file) => {
+            t.signal.throwIfAborted();
+            if (there) {
+                ensureClosed();
+                backup = stageReplacement(studioRoot, there.package, file);
+                file = backup.target;
+                send('studio', { changed: true });
+            }
+            return intoStudio(file, pkgName, t.signal);
+        }).then(async ({ file, before, unpacked }) => {
+            t.signal.throwIfAborted();
             const shots = studio.list().shots;
             const stem = zipStem(file);
             // what Studio says this very ZIP made (a helper of an older Studio does not say: then the shot that is new)
@@ -183,17 +210,24 @@ function createWorkFlow(ctx) {
                 const why = !unpacked.ok ? unpacked[lang()] || unpacked.en : (unpacked.errors || []).map((e) => e[lang()] || e.en).join(' ') || 'no shot in the ZIP';
                 throw new ApiError(422, 'not-a-shot', why);
             }
+            if (backup && pkg !== there.package) throw new ApiError(422, 'not-a-shot', pkg);
             // the upload's version number (X-M3D-Version), and whether it is a fix: review.js compares it with the site's latest
             studio.setSite(pkg, { taskId, org: group, code: str(code, 100), downloadedAt: new Date().toISOString(), ...(version ? { version } : {}), ...(row && row.state === 'fix' ? { mode: 'fix' } : {}) });
+            if (backup) backup.commit();
+            backup = null;
             // straight into Studio, editable; a shot Studio cannot use says why instead
             const shot = studio.list().shots.find((x) => x.package === pkg);
             const problem = shot && shot.problem ? shot.problem[lang()] || shot.problem.en : '';
             const out = problem || !open ? null : await openShot(pkg).catch(() => null);
             t.update({ state: 'done', pct: 100, path: file, name: pkg, package: pkg, opened: Boolean(out && !out.askSwitch), text: problem, ...(out && out.askSwitch ? { askSwitch: true, current: out.current } : {}) });
-            transferNote(true, T().toStudio, pkg);
+            if (!t.signal.aborted) transferNote(true, T().toStudio, pkg);
             send('studio', { changed: true });
         }).catch((err) => {
-            const stopped = err instanceof Stopped || (err && err.stopped);
+            if (backup) {
+                try { backup.restore(); } catch (restoreError) { err = restoreError; }
+                send('studio', { changed: true });
+            }
+            const stopped = t.signal.aborted || err instanceof Stopped || (err && err.stopped);
             t.update({ state: stopped ? 'stopped' : 'failed', ...(stopped ? { text: '' } : failed(err)) });
             if (!stopped) transferNote(false, T().toStudioFailed, `${t.info.name}: ${errorText(err)}`);
         }).finally(() => t.done());
@@ -234,4 +268,4 @@ function createWorkFlow(ctx) {
     return { org, mayDownload, uncheckedFiles, uploadPicked, uploadFromStudio, otherTask, packageOfFile, passedZip, pickedZip, toStudio, intoStudio };
 }
 
-module.exports = { createWorkFlow };
+module.exports = { createWorkFlow, stageReplacement };

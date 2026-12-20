@@ -138,6 +138,50 @@ class Jobs(unittest.TestCase):
         self.assertFalse(errors)
         self.assertEqual(found[0].start.read_bytes(), b'revised')
 
+    def revision(self):
+        data = {'target/original.mp4': b'v', 'model_3d/x.blend': b'b'}
+        jobs.import_zip(self.zip(data, P + '-repair.zip'), self.dir)
+        jobs.Job(self.dir / P).open_copy().write_bytes(b'local')
+        with self.assertRaises(Stop):
+            jobs.import_zip(self.zip(data, P + '.zip'), self.dir)
+        return next((self.dir / '.incoming').glob('*/' + P))
+
+    def test_normal_after_repair_needs_confirmation_and_preserves_local(self):
+        incoming = self.revision()
+        previous = jobs.apply_revision(self.dir, incoming)
+        self.assertTrue(jobs.Job(previous).fix)
+        self.assertEqual(jobs.Job(previous).blend.read_bytes(), b'local')
+        self.assertFalse(jobs.Job(self.dir / P).fix)
+        replaced = jobs.apply_revision(self.dir, previous)
+        self.assertFalse(jobs.Job(replaced).fix)
+        self.assertEqual(jobs.Job(self.dir / P).blend.read_bytes(), b'local')
+
+    def test_recover_interrupted_revision(self):
+        self.revision()
+        token = 'f' * 32
+        previous = self.dir / '.previous' / token / P
+        previous.parent.mkdir(parents=True)
+        jobs.write_json(self.dir / '.revision.json', {'id': token, 'package': P})
+        (self.dir / P).rename(previous)
+        jobs.recover_revision(self.dir)
+        self.assertEqual(jobs.Job(self.dir / P).blend.read_bytes(), b'local')
+        self.assertFalse((self.dir / '.revision.json').exists())
+
+    def test_revision_failure_rolls_back(self):
+        from unittest.mock import patch
+        incoming = self.revision()
+        rename = Path.rename
+
+        def fail(path, target):
+            if path == incoming:
+                raise PermissionError
+            return rename(path, target)
+
+        with patch.object(Path, 'rename', fail), self.assertRaises(PermissionError):
+            jobs.apply_revision(self.dir, incoming)
+        self.assertEqual(jobs.Job(self.dir / P).blend.read_bytes(), b'local')
+        self.assertTrue(incoming.exists())
+
     def test_standalone_repair(self):
         self.zip({'target/original.mp4': b'v', 'model_3d/x.blend': b'b'}, f'{P}-repair.zip')
         self.assertTrue(jobs.load_all(self.dir)[0][0].fix)

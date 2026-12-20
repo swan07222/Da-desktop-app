@@ -5,14 +5,16 @@ shots in Blender (about 15 minutes): --full adds it.
           still come from the built folder."""
 import os
 from pathlib import Path
+from built_tool import TOOL as BUILT_TOOL, check_version
 import subprocess
 import sys
 here = Path(__file__).resolve().parent
 studio = here.parent
-tool = studio / 'dist/Ybtianke-Offline-Studio'
+tool = BUILT_TOOL
 python = next(tool.glob('app/blender/*/python/bin/python.exe'), None)
 if not python:
     sys.exit('Build first: python build.py')
+check_version()
 SLOW = {'test_shots'}
 args = [a for a in sys.argv[1:] if a not in ('--full', '--source')]
 names = args or sorted(p.stem for p in here.glob('test_*.py') if '--full' in sys.argv or p.stem not in SLOW)

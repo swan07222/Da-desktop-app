@@ -465,14 +465,24 @@ def _low(meshes, depsgraph):
 
 def surface(scene, depsgraph, at, skip, above=.5):
     """Height of the surface nearest to a point, looking straight down from a little above it. None when there is nothing"""
-    best = None
-    top = at.z + above
-    for o in scene.objects:
+    return surface_hit(surface_bounds(scene.objects, depsgraph, skip), at, above)[0]
+
+
+def surface_bounds(objects, depsgraph, skip=()):
+    """Evaluate visible supports once per frame. Never retain evaluated objects across frame_set."""
+    for o in objects:
         if o.type != 'MESH' or o.name in skip or o.hide_render or not o.visible_get():
             continue
         e = o.evaluated_get(depsgraph)
         corners = transform(np.array([tuple(c) for c in e.bound_box]), e.matrix_world)
         lo, hi = corners.min(axis=0) - 1e-4, corners.max(axis=0) + 1e-4
+        yield e, lo, hi
+
+
+def surface_hit(bounds, at, above=.5):
+    best, support = None, None
+    top = at.z + above
+    for e, lo, hi in bounds:
         if not (lo[0] <= at.x <= hi[0] and lo[1] <= at.y <= hi[1] and lo[2] <= top):
             continue                                   # the line straight down from the point misses its box: nothing to meet
         back = e.matrix_world.inverted_safe()
@@ -484,11 +494,11 @@ def surface(scene, depsgraph, at, skip, above=.5):
             z = (e.matrix_world @ p).z
             flat = abs((back.transposed().to_3x3() @ normal).normalized().z) > FLAT
             if flat and (best is None or abs(z - at.z) < abs(best - at.z)):
-                best = z
+                best, support = z, e
             if z < at.z:
                 break
             start = p + way * .0005
-    return best
+    return best, support
 
 
 def gap(scene, root, skip):

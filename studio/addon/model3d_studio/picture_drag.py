@@ -280,6 +280,8 @@ class AxisDrag:
         """A moved path shows at once; a thing without keys has moved already. Worked out again at most 30 times a second while the
         mouse moves, and always when the drag ends"""
         if not self.keyed:
+            if force:
+                bpy.context.view_layer.update()
             return
         if force or time.monotonic() - self.shown_at > 1 / 30:
             self.shown_at = time.monotonic()

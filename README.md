@@ -14,6 +14,9 @@ What it does:
 - **Workbench** (taskers): the tabs To do / Needs fix / In review / Approved with counts, take or release a shot, download the
   ZIP to a folder you pick (resumes after a dropped connection), and upload the finished ZIP in resumable pieces (after a
   drop, choose the same file again and it carries on). The check's answer shows on the row.
+- **Transfers**: pause or resume task ZIPs and downloads in the panel. Settings shows the last week of transfer history for
+  the signed-in account. Advanced settings controls simultaneous transfers (1–4, default 2). After a restart, standard downloads
+  resume on the same site and account. Interrupted task uploads require confirmation or a fresh file selection.
 - **Briefs** (team leads): the list and each brief with its files, feedback and sample upload.
 - **Me**: account, language (中文 / English), notifications, start with Windows, server address, version and updates, sign out.
 - **Tray**: closing the window keeps the app running for notifications. Unread count on the taskbar and tray.
@@ -58,7 +61,23 @@ Only the screens the account's roles allow are shown.
 
 `DESIGN.md` has the design notes and the list of website routes the app uses.
 
+## Local storage
+
+The Electron main process uses the built-in `node:sqlite` module. The installed Windows app keeps
+`desktop.sqlite` in its user data folder, normally `%APPDATA%\Ybtianke`. The `settings` table holds one JSON
+value per key, including preferences, pins, pending downloads and transfer history. The website API still
+provides accounts, tasks and messages.
+
+On first start the app imports `settings.json` in a transaction and leaves the original as a backup. Once
+imported, edits to that file have no effect. When the matching account opens chats, the app migrates
+`chat-cache.bin` and removes it after the database commit. The `chat_cache` table holds the conversation list
+and up to 100 messages per thread for up to 200 threads. Electron safeStorage encrypts each row's contents.
+Without encryption the chat cache stays in memory. Signing out clears the cache. The encrypted sign-in stays
+in `session.bin`. Downloaded files and Studio projects stay in their existing folders.
+
 ## Develop
+
+Use Node.js 24 or newer for the development scripts and tests.
 
 ```
 npm install
@@ -67,23 +86,31 @@ npm test             # unit tests (API client, uploads, downloads, bridge) with 
 npm run typecheck    # TypeScript check of the window
 ```
 
-## Build and publish
+## Windows release
 
-```
-node scripts/build.js https://<site address>
-```
+The previous installer and feed stay in `dist`. The release script builds in `dist/candidate` and never publishes. It rebuilds Studio from the pinned inputs into `studio/dist/<version>`, then verifies the bundled version, revision and file contents against the portable ZIP.
 
-The address goes into `build/site.json` (not in git; never commit it). Without an address the existing `build/site.json`
-is kept; with none at all the app asks on first start. The build bundles the window, then writes
-`dist/Ybtianke-Setup-<version>.exe`, `latest.yml`, the `.blockmap` and `dist/win-unpacked/`. Copy the three files to the
-server and publish them there (the site's `backend/scripts/app-release.js`):
+Use a trusted Windows code-signing certificate. Set `MODEL3D_CERT_THUMBPRINT` for a certificate in the Windows store, or configure `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` for a PFX. Set `MODEL3D_PUBLISHER` to the certificate's publisher name. Keep credentials outside the repository. The separate Ed25519 update key is read from `../private/app-signing/release-key.secret.pem` or the path in `YBTIANKE_RELEASE_KEY`.
 
-```
-node backend/scripts/app-release.js windows Ybtianke-Setup-1.0.0.exe --version 1.0.0 --zh "..." --en "..." --also latest.yml --also Ybtianke-Setup-1.0.0.exe.blockmap
+```powershell
+npm.cmd run release -- -Site https://ybtianke.com -Percent 10
 ```
 
-Installed apps find it within 4 hours (or at once: Me → Check for updates). Raise `version` in package.json for every
-release. `--min x.y.z` makes older apps update before going on.
+The build checks Authenticode on the installer and desktop executable before creating the detached updater signature. A change to the installer, including a new Windows signature, requires regenerating the feed metadata, block map and detached signature. Keep the four matching files together. The release command stops if a Windows certificate is unavailable.
 
-Not signed yet: Windows SmartScreen warns on the first install ("More info" → "Run anyway"). A code-signing certificate
-removes the warning. Use an https address once the site has a domain: sign-in and updates come from it.
+## Candidate checks
+
+For an existing candidate with a detached updater signature, run the checks below. `-CheckCandidate` reports a missing publisher signature separately. The website trial requires the sibling checkout, Node 26 and PostgreSQL 16. It uses disposable local data. It does not contact a remote staging site.
+
+```powershell
+npm.cmd run release -- -CheckCandidate
+pwsh -NoProfile -File scripts/site-trial.ps1 -Suite release
+```
+
+For a Windows installation trial, close the desktop app and run the following from an elevated shell on a test PC. The script creates an expiring non-administrator account, verifies both releases, installs the old version, upgrades, rolls back, uninstalls and removes the account and its profile. The log goes to `dist/candidate/windows-install.log`. Use `-CleanCandidateOnly` to test a direct clean install and uninstall of the candidate in a fresh account. Its log goes to `dist/candidate/windows-clean-install.log`.
+
+```powershell
+powershell.exe -NoProfile -File scripts/windows-install-trial.ps1
+```
+
+Before public rollout, repeat the signed feed checks on the designated staging host and validate a clean install, upgrade and rollback of the final publisher-signed bytes. On the server, use `backend/scripts/app-release.js windows` with the installer and matching `--version`, `--sig`, `--also latest.yml`, `--also <installer>.blockmap`, `--percent` and release notes. The server supports `--set-percent` and `--pull <version>`. See [multi-user tests](docs/site-trials.md) for the other suites.

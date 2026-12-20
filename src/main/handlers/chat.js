@@ -53,13 +53,15 @@ module.exports = (ctx) => {
          */
         'chat.list': async () => {
             const a = api.account();
+            const session = api.sessionSignal();
             try {
                 const out = await api.get('/chat/api/conversations');
-                if (a) chatCache.putList(a.id, out);
+                if (a && !session.aborted) chatCache.putList(a.id, out);
                 return { ...out, conversations: sortConversations(out.conversations || [], pins()) };
             } catch (e) {
-                if (!(a && e instanceof ApiError && e.status === 0 && e.code === 'network')) throw e;
+                if (!(a && !session.aborted && e instanceof ApiError && e.status === 0 && e.code === 'network')) throw e;
                 await chatCache.ready(a.id);
+                if (session.aborted) throw e;
                 return { ok: true, cached: true, conversations: sortConversations(chatCache.list(a.id), pins()) };
             }
         },
@@ -67,13 +69,15 @@ module.exports = (ctx) => {
             need(validId(id));
             const query = q && typeof q === 'object' ? (Number(q.after) > 0 ? `?after=${Math.floor(q.after)}` : Number(q.before) > 0 ? `?before=${Math.floor(q.before)}` : '') : '';
             const a = api.account();
+            const session = api.sessionSignal();
             try {
                 const out = await api.get(`/chat/api/c/${encodeURIComponent(id)}/messages${query}`);
-                if (a) chatCache.putMessages(a.id, id, out);
+                if (a && !session.aborted) chatCache.putMessages(a.id, id, out);
                 return out;
             } catch (e) {
-                if (!(a && !query && e instanceof ApiError && e.status === 0 && e.code === 'network')) throw e;
+                if (!(a && !session.aborted && !query && e instanceof ApiError && e.status === 0 && e.code === 'network')) throw e;
                 await chatCache.ready(a.id);
+                if (session.aborted) throw e;
                 return { ok: true, cached: true, messages: chatCache.messages(a.id, id) };
             }
         },

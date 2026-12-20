@@ -47,6 +47,20 @@ class Fresh(unittest.TestCase):
         self.addCleanup(setattr, flow, '_task', None)
 
 
+class SavedScene(Fresh):
+    def test_rewrite_with_same_timestamp_invalidates_pass(self):
+        from model3d_studio import flow_save
+        job = mock.Mock()
+        stamp = {'scene': ['test.blend', 123, 123]}
+        job.state = {'last': {'outcome': 'passed', 'stamp': stamp}}
+        job.stamp.return_value = stamp
+        with mock.patch.object(flow, 'job', job), mock.patch.object(flow_save, '_is_work_file', return_value=True), \
+                mock.patch.object(flow_save, '_update_stale'), mock.patch.object(flow_save, 'show_video'), \
+                mock.patch.object(flow_save.storage, 'reconcile'):
+            flow_save._after_save()
+        job.save_state.assert_called_once_with(last={'outcome': 'passed', 'stamp': None}, uploaded=None)
+
+
 class Progress(Fresh):
     """Only _tick writes model.now.progress; the thread only tells the task (review 83)"""
 

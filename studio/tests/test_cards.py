@@ -1,12 +1,13 @@
 import json
 from pathlib import Path
+from built_tool import TOOL as BUILT_TOOL
 import re
 import unittest
 
 from model3d_studio import cards
 
 HERE = Path(__file__).resolve().parent
-QC = HERE.parent / 'dist/Ybtianke-Offline-Studio/app/skills/white-model-script-qc/scripts'
+QC = BUILT_TOOL / 'app/skills/white-model-script-qc/scripts'
 RAW = json.loads((HERE / 'sample/practice.qc.json').read_text('utf-8'))
 
 

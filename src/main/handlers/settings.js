@@ -50,12 +50,11 @@ module.exports = (ctx) => {
             } catch (_) { ok = false; }
             if (!ok) throw new ApiError(0, 'not-model3d', 'not a Ybtianke site');
             if (site !== settings.site()) {
-                ctx.transferList.cancelAll();
-                settings.set('pendingDownloads', {});
-                await api.logout();
+                const logout = api.logout();
                 signedOut();
+                settings.setSite(site);
+                await logout;
             }
-            settings.setSite(site);
             return { site };
         },
         /** light, dark or system: kept, so the next start paints the right colour before the page loads, and the native title bar follows */

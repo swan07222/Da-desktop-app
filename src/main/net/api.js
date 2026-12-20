@@ -102,8 +102,17 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
     let access = '';
     let account = null;
     let refreshing = null;
-    // bumped by every sign-out: a refresh that set out before it never saves its tokens after it
-    let generation = 0;
+    // A refresh keeps the current session. Logout and fresh sign-in invalidate all earlier work.
+    let lifetime = new AbortController();
+    function rotate() {
+        const previous = lifetime;
+        lifetime = new AbortController();
+        refreshing = null;
+        previous.abort();
+    }
+    function checkSession(started) {
+        if (started !== lifetime) throw new ApiError(401, 'signed-out');
+    }
 
     const clientHeaders = () => ({
         'X-M3D-Client': `desktop/${version}`,
@@ -124,7 +133,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         if (!base) throw new ApiError(0, 'no-site', 'No site address');
         if (signal && signal.aborted) throw new ApiError(0, 'aborted');
         // the caller's signal and the time limit stay on the answer's body too: a stop or a site that stalls mid-body ends the read
-        const parts = [signal, timeoutMs ? AbortSignal.timeout(timeoutMs) : null].filter(Boolean);
+        const parts = [lifetime.signal, signal, timeoutMs ? AbortSignal.timeout(timeoutMs) : null].filter(Boolean);
         const linked = parts.length ? AbortSignal.any(parts) : undefined;
         // a body given as a function (a streamed file): each try reads it afresh
         if (typeof body === 'function') body = body();
@@ -149,17 +158,17 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
 
     const signedOutAnswer = (r) => r.status === 401 || LOGIN.test(redirectPath(r, site()));
 
-    function keep(body) {
+    function keep(body, fresh = false) {
         access = body.accessToken || '';
         if (body.account) account = body.account;
-        const kept = store.load() || {};
+        const kept = fresh ? {} : store.load() || {};
         // a refresh within the site's grace time answers without a new refresh token: the one kept stays
         store.save({ refresh: body.refreshToken || kept.refresh || '', account: account || kept.account || null });
         return account;
     }
 
     function forget() {
-        generation += 1;
+        rotate();
         access = '';
         account = null;
         refreshing = null;
@@ -169,7 +178,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
     /** Swap the kept refresh token for new tokens. False when the sign-in is over; throws ApiError(0) when offline */
     function refresh() {
         if (refreshing) return refreshing;
-        const started = generation;
+        const started = lifetime;
         const run = (async () => {
             const token = store.load()?.refresh;
             if (!token) {
@@ -181,7 +190,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             });
             const body = await bodyOf(r);
             // signed out while it ran: its answer belongs to a session that is over
-            if (started !== generation) return false;
+            if (started !== lifetime) return false;
             if (r.status === 401 || r.status === 400) {
                 forget();
                 // every caller (a request, the live socket) learns the sign-in ended, once
@@ -191,24 +200,34 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             if (!r.ok || !body || !body.accessToken) throw errorOf(r.status, body);
             keep(body);
             return true;
-        })().finally(() => { if (refreshing === run) refreshing = null; });
+        })().catch((err) => {
+            if (started !== lifetime) return false;
+            throw err;
+        }).finally(() => { if (refreshing === run) refreshing = null; });
         refreshing = run;
         return run;
     }
 
     /** A signed-in request: refreshes once on 401 (or a redirect to the sign-in page) and sends it again */
     async function authed(path, opts = {}) {
+        const started = lifetime;
         if (!access && store.load()?.refresh) {
             const still = await refresh().catch((e) => { if (e.status === 0) throw e; return true; });
+            checkSession(started);
             if (!still) throw new ApiError(401, 'signed-out');      // refresh() told onSignedOut
         }
         let r = await raw(path, opts);
+        checkSession(started);
         if (signedOutAnswer(r)) {
             await drain(r);
-            if (await refresh()) r = await raw(path, opts);
-            else throw new ApiError(401, 'signed-out');      // refresh() told onSignedOut
+            checkSession(started);
+            if (!(await refresh())) throw new ApiError(401, 'signed-out');
+            checkSession(started);
+            r = await raw(path, opts);
+            checkSession(started);
             if (signedOutAnswer(r)) {
                 await drain(r);
+                checkSession(started);
                 forget();
                 onSignedOut();
                 throw new ApiError(401, 'signed-out');
@@ -228,6 +247,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
 
     /** JSON in (object, URLSearchParams or FormData) and JSON out */
     async function call(method, path, data, opts = {}) {
+        const started = lifetime;
         const json = data !== undefined && typeof data !== 'function' && !(data instanceof URLSearchParams) && !(typeof FormData !== 'undefined' && data instanceof FormData);
         const r = await authed(path, {
             ...opts, method,
@@ -237,6 +257,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         const gate = gateOf(r, site(), lang());
         if (gate) { await drain(r); throw gate; }
         const body = await bodyOf(r);
+        checkSession(started);
         if (!r.ok || (body && body.ok === false)) throw errorOf(r.status, body);
         return body;
     }
@@ -246,10 +267,12 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
      * (app/web/react-pages.js); a page the account may not open answers 403 (no-access)
      */
     async function page(path) {
+        const started = lifetime;
         const r = await authed(path, { headers: { 'X-M3D-Page': '1' } });
         const gate = gateOf(r, site(), lang());
         if (gate) { await drain(r); throw gate; }
         const body = await bodyOf(r);
+        checkSession(started);
         if (r.status >= 300 && r.status < 400) throw new ApiError(404, 'moved');
         if (!r.ok || !body || typeof body !== 'object') throw errorOf(r.status, body);
         if (body.page === 'no-access') throw new ApiError(403, 'no-access');
@@ -261,28 +284,35 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
      * feedback and samples. → { ok, message }
      */
     async function form(path, data, opts = {}) {
+        const started = lifetime;
         const r = await authed(path, { method: 'POST', body: data, timeoutMs: opts.timeoutMs ?? 30_000, signal: opts.signal });
         const gate = gateOf(r, site(), lang());
         if (gate) { await drain(r); throw gate; }
         const to = redirectPath(r, site());
         if (to) {
             await drain(r);
+            checkSession(started);
             const q = new URL(to, 'http://x').searchParams;
             const err = q.get('err');
             return { ok: !err, message: err ? err.split(' | ')[0] : q.get('msg') || '', done: q.get('ok') || '' };
         }
         const body = await bodyOf(r);
+        checkSession(started);
         if (!r.ok || (body && body.ok === false)) throw errorOf(r.status, body);
         return { ok: true, message: (body && typeof body === 'object' && body.message) || '' };
     }
 
     // ---------- Signing in ----------
     async function post(path, data) {
+        const started = lifetime;
         const r = await raw(path, { method: 'POST', auth: false, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-        return { r, body: await bodyOf(r) };
+        const body = await bodyOf(r);
+        checkSession(started);
+        return { r, body, started };
     }
     /** A sign-in answer: { account }, or { pendingToken } when the two-step code is needed next */
-    function signedIn({ r, body }) {
+    function signedIn({ r, body, started }) {
+        checkSession(started);
         if (body && body.error === 'two-factor-required' && body.pendingToken) return { pendingToken: body.pendingToken };
         if (!r.ok || !body || !body.accessToken) {
             const e = errorOf(r.status, body);
@@ -290,7 +320,12 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             if (wait > 0) e.retryAfter = wait;
             throw e;
         }
-        return { account: keep(body) };
+        if (isSignedIn()) {
+            forget();
+            onSignedOut();
+        } else rotate();
+        account = null;
+        return { account: keep(body, true) };
     }
     /** An email-code step: { verifyToken, sentTo } */
     function codeStep({ r, body }) {
@@ -303,6 +338,8 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         /** the gate a request was sent to (see gateOf), for callers reading answers themselves (downloads) */
         gate: (r) => gateOf(r, site(), lang()),
         signedIn: isSignedIn,
+        sessionSignal: () => lifetime.signal,
+        downloadScope: () => JSON.stringify([site(), account?.id || store.load()?.account?.id || '']),
         accessToken: () => access,
         account: () => account,
         raw,
@@ -321,7 +358,9 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         codeVerify: async (verifyToken, code) => signedIn(await post('/api/v1/auth/code/verify', { verifyToken, code })),
         /** Who is signed in now (also for a pending account: it turns 'active' when an admin approves it) */
         async me() {
+            const started = lifetime;
             const body = await call('GET', '/api/v1/auth/me');
+            checkSession(started);
             account = body.account;
             const kept = store.load();
             if (kept) store.save({ ...kept, account });
@@ -332,12 +371,17 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
          * ({ offline: true }); null when there is no sign-in
          */
         async resume() {
+            const started = lifetime;
             const kept = store.load();
             if (!kept || !kept.refresh) return null;
             try {
                 if (!(await refresh())) return null;
-                return { account: await this.me(), offline: false };
+                checkSession(started);
+                const current = await this.me();
+                checkSession(started);
+                return { account: current, offline: false };
             } catch (e) {
+                if (started !== lifetime) return null;
                 if (e instanceof ApiError && e.status === 0 && kept.account) {
                     account = kept.account;
                     return { account: kept.account, offline: true };

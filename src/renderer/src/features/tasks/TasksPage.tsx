@@ -1,7 +1,7 @@
 // Tasks: a work group's shots in four sections, one under the other: Returned (first, red), To do, Uploaded (waiting for
 // review) and Approved; the task picked shows on the right (the reviewer's note, pay, deadlines, files, the video, the history,
-// ask about it). The site's page answers for one tab (/g/work, /g/work/fix …); the other tabs are asked for alongside it, so the
-// whole picture is on one screen. Each row is one line (areas/workbench/Row.tsx): code, name, state, due time, ONE main button
+// ask about it). The site's page answers for one tab (/g/work, /g/work/fix …). Fetch the other tabs as needed.
+// Each row is one line (areas/workbench/Row.tsx): code, name, state, due time, ONE main button
 // (desk/StudioButtons.tsx NextStep: Download → Fix → Upload → waiting → Approved; a free shot: Take; someone else's: Review /
 // Fix in Studio) and a ⋯ menu for the rare actions; every list keeps itself fresh the site's way (useRows: changes, uploads,
 // moves between tabs). Rare actions for the whole list (download all my to-do tasks) are in the ⋯ at the top. The panel on the
@@ -14,7 +14,7 @@ import { fmtClock } from '../../shared/lib/format';
 import { useEvent, useMounted, useShared, useStable } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { t } from '../../shared/i18n/i18n';
-import { go } from '../../app/router';
+import { go, workPagePath } from '../../app/router';
 import type { Paged, PageObject } from '../../shared/lib/types';
 import { cx, Flash, Ic } from '../../shared/ui/bits';
 import { toast } from '../../shared/ui/overlay';
@@ -23,22 +23,23 @@ import { OverlayDialog, type Compare } from './Overlay';
 import { WorkError, type Head } from './parts';
 import { Row, type RowData } from './Row';
 import { useRows } from './useRows';
+import { tabRequests, type TaskTab as Tab } from './tabRequests';
 import { PreviewDialog, type Preview } from './WorkPanels';
 import { showError } from '../studio/StudioButtons';
 import { shotOfTask, useStudio } from '../studio/studio';
-import { putTasks, tasksDot } from './taskIndex';
+import { putTasks, tasksDot, type TaskHit } from './taskIndex';
 import { Detail } from './TaskDetail';
 import { LinkOffline } from './LinkOffline';
 import { Menu } from '../../shared/ui/Menu';
 import { w } from '../../shared/i18n/words';
 
-type Tab = 'todo' | 'fix' | 'review' | 'approved';
 type Props = Head & {
+    deskSearch?: TaskHit[];
     tab: Tab; mineOnly: boolean; production: string; member: boolean; rows: RowData[]; paged: Paged;
     qUnread: number; message: string; errorMsg: string; v: string;
     uploaded: { code: string; team: boolean } | null;
 };
-type Part = { rows: RowData[]; paged: Paged | null; failed: boolean };
+type Part = { rows: RowData[]; paged: Paged | null; failed: boolean; deskSearch?: TaskHit[] };
 
 const ORDER: Tab[] = ['fix', 'todo', 'review', 'approved'];
 /** The other tabs are asked for again with a new page (a form's answer) at most this often; Refresh always asks */
@@ -47,13 +48,13 @@ const OTHERS_AGAIN = 30_000;
 const FETCH_MAX = 50;
 const needSignIn = () => t('page.org-work.youAreNotSignedIn');
 
-/** One tab's rows, asked of the site as its own page would be (the same address the site's tab links to) */
+/** One tab's rows, with the same optional paging as the initial router request. */
 async function loadTab(href: string): Promise<Part> {
     try {
-        const r = await call<{ page?: PageObject }>('site.visit', href, { method: 'GET' });
-        const p = r.page?.props as { rows?: RowData[]; paged?: Paged } | undefined;
+        const r = await call<{ page?: PageObject }>('site.visit', workPagePath(new URL(href, location.href)), { method: 'GET' });
+        const p = r.page?.props as { rows?: RowData[]; paged?: Paged; deskSearch?: TaskHit[] } | undefined;
         if (!p?.rows) return { rows: [], paged: null, failed: true };
-        return { rows: p.rows, paged: p.paged ?? null, failed: false };
+        return { rows: p.rows, paged: p.paged ?? null, failed: false, deskSearch: p.deskSearch };
     } catch {
         return { rows: [], paged: null, failed: true };
     }
@@ -80,27 +81,32 @@ export default function Tasks(props: Props) {
     const [live, setLive] = useState<Partial<Record<Tab, number>>>({});
     const onTotal = useCallback((k: Tab, n: number) => setLive((x) => (x[k] === n ? x : { ...x, [k]: n })), []);
     const hrefOf = useCallback((k: Tab) => props.tabs.find((x) => x.key === k)?.href || `${path`/${org.id}`}/work${k === 'todo' ? '' : `/${k}`}`, [props.tabs, org.id]);
-    // the other tabs: asked for when the tab or group in the address changes, on Refresh, and with a new page (a form's
-    // answer) when they were last asked for a while ago; between those their rows stay fresh through the live feed (useRows)
-    const othersAsk = useRef(0);
+    // Bulk Studio actions need To do and Returned. Give the selected tab priority and
+    // warm the search index for history one tab at a time after the opening burst.
+    const requested = useRef<ReturnType<typeof tabRequests<Part>> | null>(null);
     const othersAt = useRef(0);
-    const loadOthers = useStable(() => {
-        const ask = ++othersAsk.current;
+    const [generation, reload] = useState(0);
+    const othersKey = JSON.stringify([org.id, props.production, tab, ...ORDER.map(hrefOf)]);
+    const hasRows = useStable((k: Tab) => (props.tabs.find((x) => x.key === k)?.n ?? 0) > 0);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: invalidate all pending requests on a new page scope or refresh
+    useEffect(() => {
         othersAt.current = Date.now();
-        for (const k of ORDER) {
-            if (k === tab) continue;
-            void loadTab(hrefOf(k)).then((part) => { if (ask === othersAsk.current) setParts((x) => ({ ...x, [k]: part })); });
-        }
-    });
-    const othersKey = ORDER.map((k) => (k === tab ? '' : hrefOf(k))).join('\n');
-    // biome-ignore lint/correctness/useExhaustiveDependencies: othersKey names the addresses asked for (trigger)
-    useEffect(() => { loadOthers(); return () => { othersAsk.current += 1; }; }, [othersKey]);
+        setParts({});
+        setLive({});
+        const batch = tabRequests(tab, hasRows, (k) => loadTab(hrefOf(k)),
+            (k, part) => setParts((x) => ({ ...x, [k]: part })));
+        requested.current = batch;
+        const timer = setTimeout(batch.warmHistory, 3000);
+        return () => { clearTimeout(timer); batch.dispose(); };
+    }, [othersKey, generation, tab, hasRows]);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: also load the selected tab after invalidation
+    useEffect(() => { void requested.current?.select(view); }, [view, othersKey, generation]);
     const rowsSeen = useRef(props.rows);
     useEffect(() => {
         if (rowsSeen.current === props.rows) return;
         rowsSeen.current = props.rows;
-        if (Date.now() - othersAt.current >= OTHERS_AGAIN) loadOthers();
-    }, [props.rows, loadOthers]);
+        if (Date.now() - othersAt.current >= OTHERS_AGAIN) reload((n) => n + 1);
+    }, [props.rows]);
     // a form's result is shown once: a refresh must not show it again
     // biome-ignore lint/correctness/useExhaustiveDependencies: runs when a form result arrives (triggers)
     useEffect(() => {
@@ -246,7 +252,7 @@ export default function Tasks(props: Props) {
                             <span className="sr-only">{t('desk.tasks.search')}</span>
                             <input type="search" placeholder={t('desk.tasks.search')} value={q} onChange={(e) => setQ(e.target.value)} />
                         </label>
-                        <button type="button" className="btn" onClick={() => { loadOthers(); void go(location.pathname + location.search, { keep: true }); }}><Ic name="undo" />{words.refresh}</button>
+                        <button type="button" className="btn" onClick={() => { reload((n) => n + 1); void go(location.pathname + location.search, { keep: true }); }}><Ic name="undo" />{words.refresh}</button>
                         {sending ? (
                             <>
                                 <span className="dk-note" role="status">{t('desk.tasks.sending', { done: sending.at, n: sending.n })}</span>
@@ -286,7 +292,7 @@ export default function Tasks(props: Props) {
                     {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: each row's name is its button for the keyboard (Row onPick); a click anywhere on a row also shows it on the right */}
                     <div className="dk-split-list" onClick={pick}>
                         {ORDER.map((k) => {
-                            const part: Part | undefined = k === tab ? { rows: props.rows, paged: props.paged, failed: false } : parts[k];
+                            const part: Part | undefined = k === tab ? { rows: props.rows, paged: props.paged, failed: false, deskSearch: props.deskSearch } : parts[k];
                             return (
                                 <Section key={k} tab={k} title={label[k]} n={count(k)} part={part} org={org.id} member={props.member} production={props.production}
                                     query={query} shown={view === k} more={hrefOf(k)} picked={picked} onPick={setPicked} onCompare={onCompare} onTotal={onTotal} />
@@ -304,8 +310,8 @@ export default function Tasks(props: Props) {
 
 const NO_ROWS: RowData[] = [];
 
-/** A tab's address for one of its pages (only Approved is in pages: 200 a page) */
-function pageOf(href: string, page: number) {
+/** A tab's address for one of its pages or for a search across the full active list. */
+function pageOf(href: string, page: number | 'all') {
     const u = new URL(href, 'http://x');
     u.searchParams.set('page', String(page));
     return u.pathname + u.search;
@@ -326,7 +332,12 @@ function Section({ tab, title, n, part, org, member, production, query, shown: v
         const first = part?.rows ?? NO_ROWS;
         if (!extra) return first;
         const have = new Set(first.map((r) => r.id));
-        return [...first, ...extra.rows.filter((r) => !have.has(r.id))];
+        const combined = [...first];
+        for (const row of extra.rows) if (!have.has(row.id)) {
+            have.add(row.id);
+            combined.push(row);
+        }
+        return combined;
     }, [part?.rows, extra]);
     const showMore = async () => {
         if (!part || !paged || loadingMore) return;
@@ -337,10 +348,34 @@ function Section({ tab, title, n, part, org, member, production, query, shown: v
         setLoadingMore(false);
         if (next.failed || !next.paged) { toast.error(words.loadFailed); return; }
         const got = next.paged;
-        setAdded((was) => ({ of, rows: [...(was && was.of === of ? was.rows : []), ...next.rows], paged: got }));
+        setAdded((was) => {
+            // A full search can finish while a previous page request is in flight.
+            if (was?.of === of && was.paged.page >= was.paged.pages) return was;
+            return { of, rows: [...(was && was.of === of ? was.rows : []), ...next.rows], paged: got };
+        });
     };
-    const list = useRows(org, tab, base, tab !== 'approved', production, visible);
-    useEffect(() => { putTasks(org, tab, list.rows); }, [org, tab, list.rows]);
+    const list = useRows(org, tab, base, tab !== 'approved' && (!paged || paged.page >= paged.pages), production, visible);
+    useEffect(() => {
+        const hits = part?.deskSearch;
+        if (!hits?.length || !paged || paged.page >= paged.pages) return putTasks(org, tab, list.rows);
+        const loaded = new Set(base.map((r) => r.id));
+        putTasks(org, tab, [...list.rows, ...hits.filter((r) => !loaded.has(r.id))]);
+    }, [org, tab, list.rows, part?.deskSearch, paged, base]);
+    // Local search also matches project and claimant names. Only fetch all details when a
+    // person searches a truncated active list. Ignore late answers after a group change.
+    const searchRows = part?.deskSearch?.length ? part.rows : null;
+    const searching = Boolean(visible && query && searchRows && paged && paged.page < paged.pages);
+    useEffect(() => {
+        if (!searching || !searchRows) return;
+        let cancelled = false;
+        const timer = setTimeout(async () => {
+            const full = await loadTab(pageOf(more, 'all'));
+            if (cancelled) return;
+            if (full.failed || !full.paged) { toast.error(w().loadFailed); return; }
+            setAdded({ of: searchRows, rows: full.rows, paged: full.paged });
+        }, 200);
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [searching, searchRows, more]);
     const downloading = useRef(new Set<string>());
     const onDownload = useStable(async (r: RowData, href: string, name: string, task: boolean) => {
         if (task && !member) { toast.error(needSignIn()); return; }

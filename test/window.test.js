@@ -11,6 +11,32 @@ const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
 
+test('tasks: bulk tabs first, history once on demand and no late results from a previous group', async () => {
+    const { tabRequests } = await load('features/tasks/tabRequests.ts');
+    const asked = [], shown = [];
+    let finish;
+    const requests = tabRequests('todo', () => true, async (k) => {
+        asked.push(k);
+        if (k === 'review') await new Promise((resolve) => { finish = resolve; });
+        return k;
+    }, (k) => shown.push(k));
+    await requests.select('fix');
+    assert.deepEqual(asked, ['fix']);
+    const pending = requests.select('review');
+    const warm = requests.warmHistory();
+    assert.deepEqual(asked, ['fix', 'review']);
+    requests.dispose();
+    finish();
+    await Promise.all([pending, warm]);
+    assert.deepEqual(shown, ['fix']);
+    assert.deepEqual(asked, ['fix', 'review']);
+    const empty = tabRequests('fix', () => false, async (k) => k, (k) => shown.push(k));
+    await empty.warmHistory();
+    assert.deepEqual(shown, ['fix']);
+    await empty.select('approved');
+    assert.deepEqual(shown, ['fix', 'approved']);
+});
+
 const SRC = path.join(__dirname, '..', 'src', 'renderer', 'src');
 const LOCALES = path.join(SRC, 'shared', 'i18n', 'locales');
 const read = (rel) => fs.readFileSync(path.join(SRC, rel), 'utf8');
@@ -85,6 +111,13 @@ test('router: the chat page\'s addresses, the app\'s own pages, and which pages 
     // the window's address when the module starts (the router keeps the one shown)
     globalThis.location ??= new URL('app://m3d/chat');
     const r = await load('app/router.ts');
+    const work = (path) => r.workPagePath(new URL('app://m3d' + path));
+    assert.equal(work('/g/work'), '/g/work?deskList=1');
+    assert.equal(work('/g/work/fix?production=p'), '/g/work/fix?production=p&deskList=1');
+    assert.equal(work('/g/work/review?page=2'), '/g/work/review?page=2&deskList=1');
+    for (const href of ['/g/work?open=id', '/g/work?page=all', '/g/work/approved', '/chat', '/g/work/tasks/42']) {
+        assert.equal(work(href), href);
+    }
     assert.equal(r.chatIdOf('/chat'), '');
     assert.equal(r.chatIdOf('/chat/c/dm:alice:bob'), 'dm:alice:bob');
     assert.equal(r.chatIdOf('/chat/c/a%2Fb'), null, 'an encoded slash is not an id');

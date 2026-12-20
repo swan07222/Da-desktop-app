@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+from built_tool import TOOL as BUILT_TOOL
 import shutil
 import subprocess
 import tempfile
@@ -13,7 +14,7 @@ import zipfile
 from model3d_studio import checks, jobs
 from model3d_studio.bundle import Bundle
 
-TOOL = Path(__file__).resolve().parents[1] / 'dist/Ybtianke-Offline-Studio'     # the built programs and skills, whether the add-on comes from source or the build
+TOOL = BUILT_TOOL     # the built programs and skills, whether the add-on comes from source or the build
 FRAMES = 36
 
 

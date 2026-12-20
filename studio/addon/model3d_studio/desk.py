@@ -109,12 +109,26 @@ def choose(layout, context, m):
     last = continuing(m)
     if last:
         op(layout, 'resume', *pair('continue_shot', shot=last.name), last.name, 'PLAY', True)
+    if m.cut or getattr(m, 'backups', False):
+        box = layout.box()
+        words(box, '恢复工作', 'Recover work')
+        for name in m.cut:
+            op(box, 'resume', '重新打开 ' + name, 'Reopen ' + name, name)
+        if getattr(m, 'backups', False):
+            op(box, 'backups', '查看以前的镜头', 'Open previous shot folders')
+            selected = [item for item in m.backups if m.current and item[1].name == m.current.name]
+            for stamp, path in selected[:3]:
+                when = time.strftime('%Y-%m-%d %H:%M', time.localtime(stamp))
+                op(box, 'restore_revision', f'恢复 {path.name} · {when}', f'Restore {path.name} · {when}', path.parent.name)
     for j in getattr(m, 'incoming', []):
         box = layout.box()
         words(box, *pair('incoming', name=j.package))
         words(box, j.notes, j.notes)
         if not j.problem:
-            op(box, 'incoming', *pair('incoming_look'), j.folder.parent.name + '/' + j.package)
+            key = j.folder.parent.name + '/' + j.package
+            op(box, 'incoming', *pair('incoming_look'), key)
+            if not (flow.bundle.jobs / j.package / 'work' / 'site.json').exists():
+                op(box, 'revision', '备份并换用新版本', 'Back up and use this revision', key)
 
 
 def search(layout, context, m):
@@ -266,6 +280,7 @@ def opened(known):
     m.last_offset, m.anchor, m.invalid_line, m.wipe_image = None, (None, None), None, None
     m.reference, m.mark, m.trail, m.support, m.pins = None, None, [], '', {}
     m.landmarks, m.measure, m.focus = [], {}, None
+    m.motion_review = None
     m.last_view, m.play_range, m.wipe = None, None, False
     wm = bpy.context.window_manager
     wm.studio_note, wm.studio_handle, wm.studio_proportion = '', 'hand_ik.L', 'all'
@@ -378,13 +393,16 @@ def review_status(layout, context, shot):
     m = model.now
     for i, line in enumerate(x for x in shot.job.notes.splitlines() if x.strip()):
         entry = m.local.get('notes', {}).get(str(i), {})
+        from .review_tools import note_range
+        words(layout, line, line)
         row = layout.row(align=True)
         zh, en = pair(('note_open', 'note_done', 'note_ask')[entry.get('status', 0)])
         op(row, 'note_status', f'{i + 1} {zh}', f'{i + 1} {en}', i)
         op(row, 'link_note', *pair('note_link'), i)
-        if entry.get('range'):
-            a, b = entry['range']
-            op(row, 'jump', f'{a}–{b}', f'{a}–{b}', a)
+        frames = entry.get('range') or note_range(line, context.scene.frame_start, context.scene.frame_end)
+        if frames:
+            a, b = frames
+            op(row, 'review_range', f'{a}–{b}', f'{a}–{b}', f'{a},{b}')
     if shot.notes[0]:
         from .ui_work import between
 
@@ -589,6 +607,23 @@ def dispatch(action, arg, context):
         resume(arg)
     elif action == 'peek':
         peek(m.current.job)
+    elif action == 'backups':
+        flow.open_file(flow.bundle.jobs / '.previous')
+    elif action in ('revision', 'restore_revision'):
+        if flow.job or flow._handing:
+            raise Stop('请先关闭镜头并完成交接。', 'Close the shot and finish handoff first.')
+        revision = next((item for item in m.incoming if item.folder.parent.name + '/' + item.package == arg), None)
+        path = revision.folder if revision else None
+        if action == 'restore_revision':
+            path = next((p for _, p in m.backups if p.parent.name == arg), None)
+        if path:
+            root = flow.bundle.jobs
+
+            def replace(tell, cancelled):
+                jobs.apply_revision(root, path)
+                return jobs.load_all(root)
+
+            flow._begin('list', replace, flow._list)
     elif action == 'incoming':
         peek(next(j for j in m.incoming if j.folder.parent.name + '/' + j.package == arg))
     elif action == 'back':
@@ -598,6 +633,31 @@ def dispatch(action, arg, context):
     elif action == 'handoff':
         path = storage.handoff(flow.bundle, [shot.job for shot in m.shots if shot.job and shot.status == 'ready'])
         flow.open_file(path.parent)
+    elif action in ('issue_step', 'issue_frame'):
+        from . import review_tools
+        if action == 'issue_step':
+            review_tools.jump_issue(context, step=int(arg))
+        else:
+            review_tools.jump_issue(context, frame=int(arg))
+    elif action == 'scan_motion':
+        from .review_tools import inspect_motion
+        inspect_motion()
+    elif action == 'batch_feet':
+        work.batch_feet()
+    elif action == 'snapshot' and j and flow.can_change():
+        from . import versions
+        if flow.save(snapshot=False):
+            versions.keep_soon(j, always=True)
+            m.trouble = None
+    elif action == 'shortcuts':
+        from . import work_buttons
+        work_buttons.issue_keys(arg)
+        flow.keep(issue_keys=arg)
+    elif action == 'review_range' and j:
+        a, b = map(int, arg.split(','))
+        if s.frame_start <= a <= b <= s.frame_end:
+            wm.m3ds_from, wm.m3ds_to = a, b
+            s.frame_set(a)
     elif action == 'jump':
         s.frame_set(int(arg))
     elif action == 'audit':
@@ -727,7 +787,7 @@ class M3DS_OT_desk(bpy.types.Operator):
     arg: StringProperty()
 
     def invoke(self, context, event):
-        if self.action == 'retain':
+        if self.action in ('retain', 'revision', 'restore_revision'):
             return context.window_manager.invoke_confirm(self, event)
         return self.execute(context)
 

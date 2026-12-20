@@ -16,6 +16,17 @@ class Colours(unittest.TestCase):
         for linear, word in (((.67, .05, .05), 'red'), ((.03, .15, .69), 'blue'), ((.03, .34, .1), 'green'), ((.69, .35, .01), 'yellow')):
             self.assertEqual(colours.name_of(colours.to_display(linear)), word, linear)
 
+    def test_hidden_materials_ties_and_shades(self):
+        from types import SimpleNamespace as Row
+        def mesh(rgb, count, hidden=False):
+            mat = Row(use_nodes=False, diffuse_color=rgb)
+            return Row(type='MESH', hide_render=hidden, material_slots=[Row(material=mat)],
+                       data=Row(polygons=[Row(material_index=0)] * count))
+        red, blue = mesh((1, 0, 0), 10), mesh((0, 0, 1), 10)
+        self.assertIsNone(colours.dominant([red, blue]))
+        self.assertEqual(colours.name_of(colours.dominant([red, blue, mesh((.9, 0, 0), 3),
+                                                          mesh((0, 0, 1), 500, True)])), 'red')
+
     def test_names_differ(self):
         self.assertEqual(colours.unique(['red', 'blue']), ['red person', 'blue person'])
         self.assertEqual(colours.unique(['red', 'red', 'blue']), ['red person 1', 'red person 2', 'blue person'])

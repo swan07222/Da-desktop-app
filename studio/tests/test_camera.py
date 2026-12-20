@@ -24,6 +24,9 @@ class Camera(unittest.TestCase):
         self.assertLess(c['moved'], 1e-4)
         self.assertEqual(c['playhead'], c['want'])
 
+    def test_shifted_camera_agrees_with_blender(self):
+        self.assertLess(self.case['shifted']['error'], 1e-5)
+
     def test_match_finds_the_camera_again(self):
         c = self.case['match']
         self.assertIs(c['said'], True)

@@ -15,7 +15,7 @@ import numpy as np
 from . import frames as F, pose_tools as P, scene_tools as S
 from .fixes import Stuck, _runs, move_person
 from .geometry import bottom, box_of, inverse, local_points, transform, world_box
-from .people import CHAINS, curves, rig_of, root_of        # rig_of, root_of: also asked for here by other modules
+from .people import CHAINS, curves, rig_of as rig_of, root_of        # rig_of, root_of: also asked for here by other modules
 
 MARGIN = .03            # metres left free after a fix
 TOL = .005              # deeper than this counts as inside
@@ -535,7 +535,6 @@ def thing_out(thing, people_roots):
 
 def _settle_things(group):
     """After a move along the floor: the group stands on the surface under it again"""
-    scene = bpy.context.scene
     depsgraph = bpy.context.evaluated_depsgraph_get()
     low = min(group, key=lambda o: bottom(o, depsgraph))
     z = bottom(low, depsgraph)

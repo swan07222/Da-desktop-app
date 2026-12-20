@@ -127,6 +127,16 @@ export const openOutside = (href: string) => {
 
 type Answer = { page?: PageObject; url?: string; redirected?: boolean; external?: string; status?: number };
 
+/** Request bounded active work lists without changing the user's navigation URL.
+ * Older servers ignore the flag. Deep links need the selected row even outside page one. */
+export function workPagePath(url: URL) {
+    const href = url.pathname + url.search;
+    if (!/^\/[^/]+\/work(?:\/(?:fix|review))?$/.test(url.pathname) || url.hash ||
+        url.searchParams.has('open') || url.searchParams.has('find') || url.searchParams.has('deskList') ||
+        url.searchParams.get('page') === 'all') return href;
+    return href + (url.search ? '&' : '?') + 'deskList=1';
+}
+
 export async function visit(href: string, o: VisitOptions = {}): Promise<PageObject | null> {
     const url = new URL(href, location.href);
     const method = (o.method || 'GET').toUpperCase();
@@ -151,7 +161,7 @@ export async function visit(href: string, o: VisitOptions = {}): Promise<PageObj
         try {
             const from = location.pathname + location.search;
             if (method === 'GET') {
-                res = await call<Answer>('site.visit', url.pathname + url.search, { method, ...(o.keep ? { from } : {}) });
+                res = await call<Answer>('site.visit', workPagePath(url), { method, ...(o.keep ? { from } : {}) });
             } else {
                 const data = await encode(o.body, typeof o.body === 'string' ? 'application/x-www-form-urlencoded' : '');
                 const body = data?.form ? new URLSearchParams(data.form).toString() : data?.text ?? '';

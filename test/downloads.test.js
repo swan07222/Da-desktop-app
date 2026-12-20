@@ -30,7 +30,7 @@ function fakeSite(t, { gate = '' } = {}) {
     };
     const server = http.createServer((req, res) => {
         const u = new URL(req.url, 'http://x');
-        seen.push({ path: u.pathname + u.search, auth: req.headers.authorization || '', origin: req.headers.origin, client: req.headers['x-m3d-client'] });
+        seen.push({ range: req.headers.range, ifRange: req.headers['if-range'], path: u.pathname + u.search, auth: req.headers.authorization || '', origin: req.headers.origin, client: req.headers['x-m3d-client'] });
         const send = (status, body, headers = {}) => { res.writeHead(status, headers); res.end(body); };
         if (req.method === 'POST' && u.pathname === '/api/v1/auth/login') return send(200, JSON.stringify({ ok: true, accessToken: 'T1', refreshToken: 'R1', account: ACCOUNT }), { 'content-type': 'application/json' });
         if (req.headers.authorization !== 'Bearer T1') return send(302, '', { location: `/login?next=${encodeURIComponent(u.pathname)}` });
@@ -45,7 +45,7 @@ function fakeSite(t, { gate = '' } = {}) {
         const range = /^bytes=(\d+)-$/.exec(req.headers.range || '');
         const at = range ? Number(range[1]) : 0;
         send(range ? 206 : 200, body.subarray(at), {
-            'content-type': 'application/octet-stream', 'content-length': String(body.length - at), 'accept-ranges': 'bytes',
+            'content-type': 'application/octet-stream', 'content-length': String(body.length - at), 'accept-ranges': 'bytes', etag: '"brief-1"',
             ...(range ? { 'content-range': `bytes ${at}-${body.length - 1}/${body.length}` } : {}),
             'content-disposition': `attachment; filename="${encodeURIComponent(f[0]).replace(/%/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f[0])}`
         });
@@ -93,9 +93,13 @@ test('a download resumes from the part on disk (Range)', async (t) => {
     const api = appFor(site);
     const dir = tmp(t);
     await api.login('a@x.test', 'pw');
-    fs.writeFileSync(partPath(dir, 'brief.pdf', '/briefs/b1/file/docs/0?dl=1'), 'brief');
+    const part = partPath(dir, 'brief.pdf', JSON.stringify([api.downloadScope(), '/briefs/b1/file/docs/0?dl=1']));
+    fs.writeFileSync(part, 'brief');
+    fs.writeFileSync(part + '.json', JSON.stringify({ etag: '"brief-1"', total: 11 }));
     const file = await download(api, { path: '/briefs/b1/file/docs/0?dl=1', dir, name: 'brief.pdf' });
     assert.equal(fs.readFileSync(file, 'utf8'), 'brief bytes');
+    assert.equal(site.seen.at(-1).range, 'bytes=5-');
+    assert.equal(site.seen.at(-1).ifRange, '"brief-1"');
     assert.equal(site.seen.at(-1).path, '/briefs/b1/file/docs/0?dl=1');
 });
 
@@ -153,4 +157,171 @@ test('site addresses: what the app\'s screens use (messages, tasks, Studio, meet
         ['DELETE', '/chat/api/quick-replies'], ['other', '/g/work'], ['page', null], ['page', 5]
     ];
     for (const [kind, url] of bad) assert.equal(sitePath(kind, url), '', `${kind} ${String(url).slice(0, 80)}`);
+});
+
+test('large transfer survives disconnection in both directions, then switches accounts', { timeout: 30000 }, async (t) => {
+    const crypto = require('crypto');
+    const { uploadResult } = require('../src/main/transfers/files');
+    const dir = tmp(t);
+    const total = 32 * 1024 * 1024;
+    const block = crypto.randomBytes(1024 * 1024);
+    const full = crypto.createHash('sha256');
+    for (let i = 0; i < 32; i++) full.update(block);
+    const digest = full.digest('hex');
+    const uploaded = crypto.createHash('sha256');
+    let received = 0, dropped = false, offset = 0, attempts = 0, account = '';
+    const server = http.createServer(async (req, res) => {
+        const url = new URL(req.url, 'http://localhost');
+        const json = (data) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+        const chunks = [];
+        for await (const c of req) chunks.push(c);
+        const body = Buffer.concat(chunks);
+        if (url.pathname.endsWith('/login')) {
+            account = JSON.parse(body).email;
+            return json({ account: { id: account }, accessToken: account, refreshToken: account });
+        }
+        if (req.headers.authorization !== 'Bearer ' + account) { res.writeHead(403); res.end(); return; }
+        if (url.pathname.endsWith('/logout')) return json({ ok: true });
+        if (url.pathname.endsWith('/me')) return json({ account: { id: account } });
+        if (url.pathname.endsWith('/uploads')) return json({ id: 'batch', chunk: block.length, received });
+        if (url.pathname.endsWith('/pack')) {
+            const start = Number(url.searchParams.get('offset'));
+            if (start !== received) { res.writeHead(409, { 'content-type': 'application/json' }); res.end(JSON.stringify({ received })); return; }
+            if (crypto.createHash('sha256').update(body).digest('hex') !== req.headers['x-piece-sha256']) {
+                res.writeHead(422); res.end(); return;
+            }
+            uploaded.update(body);
+            received += body.length;
+            if (!dropped && received >= 2 * block.length) { dropped = true; req.socket.destroy(); return; }
+            return json({ received });
+        }
+        if (url.pathname.endsWith('/finish')) return json({ ok: true, state: 'done' });
+        offset = Number(/bytes=(\d+)-/.exec(req.headers.range || '')?.[1] || 0);
+        res.writeHead(offset ? 206 : 200, {
+            'content-length': total - offset, 'x-content-sha256': digest,
+            ...(offset ? { 'content-range': `bytes ${offset}-${total - 1}/${total}` } : {})
+        });
+        if (!attempts++) {
+            res.write(block, () => setTimeout(() => res.destroy(), 30));
+            return;
+        }
+        for (let at = offset; at < total; at += block.length - at % block.length) res.write(block.subarray(at % block.length));
+        res.end();
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    const api = appFor({ base: 'http://127.0.0.1:' + server.address().port });
+    await api.login('first', 'local');
+    const wait = async () => {};
+    const file = await download(api, { dir, path: '/shot', name: 'large.zip', wait });
+    assert.ok(offset > 0);
+    assert.equal(fs.statSync(file).size, total);
+    const result = await uploadResult(api, { file, org: 'g', taskId: 't', wait });
+    assert.equal(result.ok, true);
+    assert.ok(dropped);
+    assert.equal(received, total);
+    assert.equal(uploaded.digest('hex'), digest);
+    const scope = api.downloadScope();
+    await api.logout();
+    await api.login('second', 'local');
+    assert.notEqual(api.downloadScope(), scope);
+    assert.equal((await api.me()).id, 'second');
+});
+
+test('a hard process exit leaves a resumable file for the same account and site', { timeout: 20000 }, async t => {
+    const { spawn } = require('child_process');
+    const dir = tmp(t);
+    const payload = Buffer.alloc(1024 * 1024, 17);
+    const headers = { etag: '"restart-1"', 'content-length': String(payload.length) };
+    const server = http.createServer((req, res) => {
+        res.writeHead(200, headers);
+        res.write(payload.subarray(0, 65536));
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    const site = 'http://127.0.0.1:' + server.address().port;
+    const code = `
+        const { download } = require('./src/main/transfers/files');
+        const api = { downloadScope: () => 'owner', authed: (url, opts) => fetch(process.argv[1] + url, opts) };
+        download(api, { dir: process.argv[2], name: 'shot.zip', path: '/shot' }).catch(() => process.exit(2));
+    `;
+    const child = spawn(process.execPath, ['-e', code, site, dir], { cwd: path.resolve(__dirname, '..'), windowsHide: true });
+    t.after(() => { if (child.exitCode === null && !child.killed) child.kill(); });
+    const exit = new Promise((resolve, reject) => { child.once('exit', resolve); child.once('error', reject); });
+    const part = partPath(dir, 'shot.zip', JSON.stringify(['owner', '/shot']));
+    const deadline = Date.now() + 12000;
+    while ((fs.statSync(part, { throwIfNoEntry: false })?.size || 0) < 65536 && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.equal(fs.statSync(part).size, 65536);
+    child.kill('SIGKILL');
+    await exit;
+    const api = {
+        downloadScope: () => 'owner',
+        authed: async (_, opts) => {
+            assert.equal(opts.headers.Range, 'bytes=65536-');
+            assert.equal(opts.headers['If-Range'], headers.etag);
+            return new Response(payload.subarray(65536), { status: 206, headers: {
+                etag: headers.etag, 'content-range': 'bytes 65536-1048575/1048576'
+            } });
+        }
+    };
+    const file = await download(api, { path: '/shot', dir, name: 'shot.zip' });
+    assert.deepEqual(fs.readFileSync(file), payload);
+});
+
+test('a paused download stays paused after a restart and can finish through the transfer controls', { timeout: 20000 }, async t => {
+    const { createTransferFlow } = require('../src/main/transfers/transferflow');
+    const handlers = require('../src/main/handlers/transfer');
+    const { need } = require('../src/main/shared/helpers');
+    const dir = tmp(t);
+    const data = {};
+    const settings = { site: () => 'https://example.test', get: (key, fallback) => data[key] ?? fallback,
+        set: (key, value) => { data[key] = structuredClone(value); } };
+    let requests = 0;
+    const urlPath = '/g/work/tasks/t1/download';
+    const api = {
+        account: () => ACCOUNT, downloadScope: () => 'scope',
+        authed: async (_, { signal, headers }) => {
+            requests++;
+            if (requests === 1) {
+                const body = new ReadableStream({
+                    start(c) {
+                        c.enqueue(Buffer.from('first'));
+                        signal.addEventListener('abort', () => c.error(signal.reason), { once: true });
+                    }
+                });
+                return new Response(body, { headers: { etag: '"one"', 'content-length': '11' } });
+            }
+            assert.equal(headers.Range, 'bytes=5-');
+            return new Response('second', { status: 206, headers: { etag: '"one"', 'content-range': 'bytes 5-10/11' } });
+        }
+    };
+    const until = async predicate => {
+        const deadline = Date.now() + 5000;
+        while (!predicate() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+        assert.ok(predicate());
+    };
+    const create = () => {
+        const ctx = { api, settings, need, T: () => ({}), send() {}, refreshTray() {} };
+        const flow = createTransferFlow(ctx, { powerSaveBlocker: { start: () => 1, stop() {} }, Notification: { isSupported: () => false } });
+        return { ...flow, ...handlers({ ...ctx, ...flow }) };
+    };
+    const first = create();
+    const { id } = first.runDownload({ urlPath, dir, name: 'shot.zip' });
+    const part = partPath(dir, 'shot.zip', JSON.stringify(['scope', urlPath]));
+    await until(() => fs.statSync(part, { throwIfNoEntry: false })?.size === 5);
+    assert.ok(first['transfer.pause'](id, true));
+    await until(() => first.transferList.running() === 0);
+    first.stopForSignOut();
+    const second = create();
+    second.resumePending();
+    const [restored] = second['transfer.list']();
+    assert.equal(restored.paused, true);
+    assert.equal(requests, 1);
+    assert.ok(second['transfer.pause'](restored.id, false));
+    await until(() => second['transfer.list']()[0].state === 'done');
+    assert.equal(fs.readFileSync(path.join(dir, 'shot.zip'), 'utf8'), 'firstsecond');
+    assert.deepEqual(data.pendingDownloads, {});
+    assert.equal(second['transfer.history']()[0].state, 'done');
 });

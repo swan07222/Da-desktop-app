@@ -87,7 +87,9 @@ test('the shot list reads Studio\'s status the way Studio does', async () => {
     assert.equal(by['p1_t001-1'].status, 'new');
     assert.equal(by['p1_t002-1'].status, 'working');
     assert.equal(by['p1_t003-1'].status, 'ready');
-    assert.deepEqual(by['p1_t003-1'].zip, { name: 'p1_t003-1.zip', size: 3 });
+    assert.match(by['p1_t003-1'].zip.sha256, /^[a-f0-9]{64}$/);
+    assert.equal(by['p1_t003-1'].zip.name, 'p1_t003-1.zip');
+    assert.equal(by['p1_t003-1'].zip.size, 3);
     assert.deepEqual(by['p1_t003-1'].check, { outcome: 'passed', score: 4.5 });
     assert.equal(by['p1_t004-1'].status, 'problems');
     assert.equal(by['p1_t005-1'].status, 'working', 'a passed shot whose ZIP is gone is still in work');
@@ -203,6 +205,19 @@ test('setting up: app/ from the installer when its version differs, settings kep
     assert.equal(fs.readFileSync(path.join(root, 'app', 'settings', 'installation'), 'utf8'), 'mine');
     for (const n of ['.update-new', '.update-old', '.update-spare', '.update-journal']) assert.ok(!fs.existsSync(path.join(root, 'app', n)), n);
     assert.equal(studio.state().version, '0.8.0');
+
+    make(source, '0.8.4');
+    await studio.setup();
+    const work = path.join(shot(root, 'p1_t001-1'), 'work', 'p1_t001-1.blend');
+    const version = path.join(source, 'version.json');
+    fs.writeFileSync(version, JSON.stringify({ ...JSON.parse(fs.readFileSync(version, 'utf8')), bundleRevision: 2 }));
+    fs.writeFileSync(path.join(source, 'studio.py'), '# refreshed');
+    assert.deepEqual(await studio.setup(), { changed: true, from: '0.8.4', to: '0.8.4' });
+    assert.equal(fs.readFileSync(path.join(root, 'app', 'studio.py'), 'utf8'), '# refreshed');
+    assert.equal(fs.readFileSync(path.join(root, 'app', 'previous', 'studio.py'), 'utf8'), '# 0.8.4');
+    assert.equal(fs.readFileSync(work, 'utf8'), 'work');
+    assert.equal(fs.readFileSync(path.join(root, 'app', 'settings', 'installation'), 'utf8'), 'mine');
+    assert.deepEqual(await studio.setup(), { changed: false });
 });
 
 test('Open in Studio: Blender with the add-on and the shot asked for; open.json when it runs already', async () => {
@@ -328,7 +343,7 @@ test('Open at the problem: open.json gets the problem to stand on, only in the s
     assert.deepEqual(Object.keys(asked()).sort(), ['at', 'package'], 'never for the practice shot');
 });
 
-test('the shot list follows Studio: when its process ends, and when now.json shows another shot, a finished check or the tasker leaving', async () => {
+test('the shot list follows Studio: when its process ends, and when now.json shows another shot, a finished check or the tasker leaving', async (t) => {
     const root = fakeRoot();
     shot(root, 'p1_t001-1');
     const changes = [];
@@ -344,23 +359,29 @@ test('the shot list follows Studio: when its process ends, and when now.json sho
     changes.length = 0;
     const seen = [];
     const now = (o) => fs.writeFileSync(path.join(root, 'app', 'settings', 'now.json'), JSON.stringify({ package: 'p1_t001-1', step: 'work', checking: false, check: null, active: true, at: 'a', ...o }));
-    const wait = async (ms = 900) => new Promise((r) => setTimeout(r, ms));
+    t.after(() => studio.stopWatching());
+    const until = async (ready) => {
+        const deadline = Date.now() + 8000;
+        while (!ready() && Date.now() < deadline) await new Promise(r => setTimeout(r, 50));
+        assert.ok(ready(), 'Studio watcher did not report the expected change');
+    };
     studio.watch((n) => seen.push(n));
-    await wait(400);
+    await until(() => seen.length > 0);
     assert.deepEqual(changes, [], 'the first look is no change');
     now({});
-    await wait();
+    await until(() => changes.length >= 1);
     assert.deepEqual(changes, ['shots'], 'Studio started on a shot');
     now({ at: 'b' });
-    await wait();
+    await until(() => seen.length >= 3);
+    await new Promise(r => setTimeout(r, 600));
     assert.deepEqual(changes, ['shots'], 'the heartbeat only changes the time');
     now({ checking: true });
-    await wait();
+    await until(() => changes.length >= 2);
     now({ checking: false, check: { outcome: 'problems', score: 3, parts: { fail: 1, warn: 0 }, at: 'c' } });
-    await wait();
+    await until(() => changes.length >= 3);
     assert.equal(changes.length, 3, 'a check began and ended');
     now({ active: false, check: { outcome: 'problems', score: 3, parts: { fail: 1, warn: 0 }, at: 'c' }, at: 'd' });
-    await wait();
+    await until(() => changes.length >= 4);
     studio.stopWatching();
     assert.equal(changes.length, 4, 'the tasker left');
     assert.ok(seen.length >= 5);
@@ -389,6 +410,11 @@ test('install plan: Studio\'s parts only when the installer\'s are newer; Blende
     const v = (tool, o = {}) => ({ tool, blender: '5.3.0', ffmpeg: '8.1.2', ffmpeg_build: 'x', ...o });
     assert.deepEqual(installPlan(null, v('0.7.0')), { parts: true, blender: true, ffmpeg: true }, 'nothing installed');
     assert.equal(installPlan(v('0.7.0'), v('0.7.0')), null, 'the same version');
+    const rebuilt = { ...v('0.8.4'), bundleRevision: 2 };
+    assert.deepEqual(installPlan(v('0.8.4'), rebuilt), { parts: true, blender: false, ffmpeg: false });
+    assert.equal(installPlan(rebuilt, rebuilt), null);
+    assert.equal(installPlan(rebuilt, v('0.8.4')), null);
+    assert.equal(installPlan(v('0.9.0'), rebuilt), null);
     assert.equal(installPlan({ ...v('0.7.0'), sha256: { a: '1' } }, v('0.7.0')), null, 'only other text in version.json');
     assert.equal(installPlan(v('0.9.0'), v('0.7.0')), null, 'an update Studio installed itself is never taken back');
     assert.deepEqual(installPlan(v('0.7.0'), v('0.7.1')), { parts: true, blender: false, ffmpeg: false });

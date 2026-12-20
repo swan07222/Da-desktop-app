@@ -150,10 +150,23 @@ def framing(layout, wm, m):
     row = layout.row(align=True)
     op(row, 'landmark', *pair('adv_add_point'))
     op(row, 'reset_points', *pair('adv_clear'))
+    suspect = None
+    if s.camera and 5 <= len(m.landmarks) <= 32:
+        from .editing import suspect_point
+        from .ui_check import _cached
+        cam = s.camera
+        signature = (tuple(m.landmarks), tuple(map(tuple, cam.matrix_world)), cam.data.type, cam.data.lens,
+                     S.rays(s, cam), cam.data.shift_x, cam.data.shift_y)
+        suspect = _cached('landmark_fit', signature, lambda: suspect_point(cam, m.landmarks))
+        if suspect is not None:
+            words(layout, *pair('adv_suspect_point', n=suspect + 1))
     for i, (pos, uv) in enumerate(m.landmarks):
         q = S.to_picture(s, s.camera, Vector(pos)) if s.camera else None
-        if q is not None:
-            layout.label(text=f'{i + 1}  Δ {(q.x - uv[0]) * s.render.resolution_x:.1f}, {(q.y - uv[1]) * s.render.resolution_y:.1f} px')
+        row = layout.row(align=True)
+        row.alert = i == suspect
+        delta = f'Δ {(q.x - uv[0]) * s.render.resolution_x:.1f}, {(q.y - uv[1]) * s.render.resolution_y:.1f} px' if q is not None else '—'
+        row.label(text=f'{i + 1}  {delta}', translate=False)
+        op(row, 'remove_point', *pair('adv_remove_point'), i)
     op(layout, 'solve', *pair('adv_solve'))
 
 
@@ -172,8 +185,6 @@ def tools(layout, context, m):
 
 def advanced(layout, context, m):
     """Inside Advanced tools (folded): the notes on the picture and the drawers of the tab (fine moves, contact, timing, camera and cuts)"""
-    from . import desk
-
     wm = context.window_manager
     if not flow.job:
         return

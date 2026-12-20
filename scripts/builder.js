@@ -18,9 +18,17 @@ const certOf = (env) => env.WIN_CSC_LINK || env.CSC_LINK || '';
 function builderConfig(base, env, extraResources = []) {
     const config = { ...base, extraResources };
     const cert = certOf(env);
-    config.forceCodeSigning = Boolean(cert);
+    const thumbprint = String(env.MODEL3D_CERT_THUMBPRINT || '').replace(/\s/g, '').toUpperCase();
+    if (thumbprint && !/^[A-F0-9]{40}$/.test(thumbprint)) throw new Error('Invalid Windows certificate thumbprint');
+    if (cert && thumbprint) throw new Error('Choose a Windows store certificate or a CSC_LINK file, not both');
+    config.forceCodeSigning = Boolean(cert || thumbprint);
     const publisher = String(env.MODEL3D_PUBLISHER || '').trim();
-    if (cert && publisher) config.win = { ...(base.win || {}), signtoolOptions: { ...((base.win || {}).signtoolOptions || {}), publisherName: [publisher] } };
+    if (config.forceCodeSigning && (thumbprint || publisher)) {
+        const options = { ...base.win?.signtoolOptions };
+        if (thumbprint) options.certificateSha1 = thumbprint;
+        if (publisher) options.publisherName = [publisher];
+        config.win = { ...base.win, signtoolOptions: options };
+    }
     return config;
 }
 

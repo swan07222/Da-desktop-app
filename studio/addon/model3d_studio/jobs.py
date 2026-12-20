@@ -17,7 +17,9 @@ import stat
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import zipfile
+import uuid
 
 from . import fsutil
 from .packcheck import NAME_RE, Stop, split_name
@@ -459,7 +461,6 @@ def import_zip(file, jobs_dir):
             if single and any('/' not in i.filename and NAME_RE.fullmatch(split_name(i.filename)[0]) for i in zips):
                 single = None
             plan = _plan(archive, single)
-            free = shutil.disk_usage(jobs_dir).free - 512 * 1024 ** 2
             if not single:
                 unpacked = None
                 for item in zips:
@@ -498,12 +499,14 @@ def import_zip(file, jobs_dir):
             for package, files in plan.items():
                 if len({'/'.join(rel).casefold() for _, _, rel in files}) != len(files):
                     raise Stop('这个 ZIP 里有重名文件，没有解压。', 'The ZIP contains duplicate files for one shot.', package)
+            free = shutil.disk_usage(jobs_dir).free - 512 * 1024 ** 2
             for package, files in plan.items():
                 target = jobs_dir / package
                 if is_link(target):
                     raise Stop('镜头文件夹不能是链接。', 'A shot folder cannot be a link.', package)
                 if target.exists():
-                    if (package in repairs and not (target / 'review').is_dir()) or not _same_files(target, files):
+                    review = package in repairs or any(rel[0].casefold() == 'review' for _, _, rel in files)
+                    if review != (target / 'review').is_dir() or not _same_files(target, files):
                         conflicts.append(package)
                         # Keep a separately inspectable revision, never overlay the working folder.
                         revision = jobs_dir / '.incoming' / batch_digest()[:16]
@@ -553,8 +556,8 @@ def import_zip(file, jobs_dir):
         raise Stop(f'{file.name} 无法解压，请检查文件。', f'Cannot unpack {file.name}. Check the file and try again.', str(exc)) from exc
     if conflicts:
         names = ', '.join(conflicts)
-        stop = Stop(f'{names} 已有不同版本。已保留原工作。请关闭工具，将原镜头移到 jobs 外备份后重试。',
-                    f'{names} already has different files. Local work was kept. Close Studio, move the old shot outside jobs as a backup, then reopen to import the revision.')
+        stop = Stop(f'{names} 已有不同版本。已保留原工作。请先查看新版本，再选择要使用的版本。',
+                    f'{names} already has different files. Local work was kept. Inspect the incoming shot before choosing a revision.')
         stop.conflicts = list(conflicts)
         raise stop
     return made, there
@@ -576,7 +579,74 @@ def _shots_mark(jobs_dir, packages):
     return out
 
 
+def recover_revision(root):
+    """The old folder is the rollback copy until the staged directory takes its place."""
+    journal = root / '.revision.json'
+    if not journal.exists():
+        return
+    record = read_json(journal)
+    if not isinstance(record, dict) or not NAME_RE.fullmatch(str(record.get('package'))) or not re.fullmatch('[a-f0-9]{32}', str(record.get('id'))):
+        raise OSError('Invalid revision record')
+    target = root / record['package']
+    previous = root / '.previous' / record['id'] / target.name
+    if not target.exists():
+        if not inside(root, previous):
+            raise OSError('Missing revision backup')
+        previous.rename(target)
+    journal.unlink()
+
+
+def apply_revision(root, incoming):
+    """Standalone imports only. Desktop-linked shots must retain the desktop task mapping."""
+    from . import storage
+    root = Path(root)
+    with fsutil.lock(root / '.import.lock'):
+        recover_revision(root)
+        restoring = incoming.parent.parent == root / '.previous' and re.fullmatch('[a-f0-9]{32}', incoming.parent.name)
+        if ((not restoring and incoming.parent.parent != root / '.incoming') or not NAME_RE.fullmatch(incoming.name)
+                or not inside(root, incoming) or not incoming.is_dir()):
+            raise OSError('Missing incoming shot')
+        target = root / incoming.name
+        if not inside(root, target) or not target.is_dir() or (not restoring and (incoming / 'work').exists()) or is_link(incoming / 'work') or is_link(target / 'work'):
+            raise OSError('Check the revision folders')
+        old, new = Job(target), Job(incoming)
+        if new.problem:
+            raise new.problem
+        new._verify('start', new.start)
+        new.verify_video()
+        if any((j.work_dir / 'site.json').exists() for j in (old, new)):
+            raise Stop('请在桌面应用中更新任务。', 'Update this linked task in the desktop app.')
+        if any(j.state.get('running') or (j.work_dir / 'publishing.json').exists() for j in (old, new)):
+            raise OSError('Check in progress')
+        token = uuid.uuid4().hex
+        previous = root / '.previous' / token / target.name
+        if is_link(root / '.previous'):
+            raise OSError('Invalid backup folder')
+        previous.parent.mkdir(parents=True)
+        bundle = SimpleNamespace(finished=root.parent / 'finished')
+        try:
+            with storage.writer(old):
+                write_json(root / '.revision.json', {'id': token, 'package': target.name})
+                storage.archive(bundle, old, synchronous=True)
+            # On Windows the writer's open handles must close before the folder moves.
+            target.rename(previous)
+            incoming.rename(target)
+        finally:
+            recover_revision(root)
+            active = Job(target)
+            with storage.writer(active):
+                storage.reconcile(bundle, active)
+        return previous
+
+
 def load_all(jobs_dir, unpacked=None):
+    root = Path(jobs_dir)
+    with fsutil.lock(root / '.import.lock'):
+        recover_revision(root)
+        return _load_all(root, unpacked)
+
+
+def _load_all(jobs_dir, unpacked=None):
     """Every job in the folder, its ZIPs unpacked first: ([Job], [(ZIP name, Stop)]).
     unpacked: a dict that gets, for each ZIP unpacked now, the shots it made or found there already ({ZIP name: [package]})"""
     jobs_dir = Path(jobs_dir)

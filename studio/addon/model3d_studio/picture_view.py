@@ -219,7 +219,6 @@ def toggle_loop(slow):
             stop_loop(True)
         return
     m, scene = model.now, bpy.context.scene
-    wm = bpy.context.window_manager
     if look.main_window() is not None and look.main_window().screen.is_animation_playing:
         bpy.ops.screen.animation_cancel(restore_frame=False)
     a, b = _range()
@@ -248,7 +247,7 @@ def _loop_tick():
     now = picture._loop
     if now is None:
         return None
-    m, scene, wm = model.now, bpy.context.scene, bpy.context.window_manager
+    m, scene = model.now, bpy.context.scene
     playing = look.main_window() is not None and look.main_window().screen.is_animation_playing
     if (scene.frame_current != now['frame'] or playing or m.holding or m.progress is not None or not look.is_simple()
             or now['here'] != (m.card if m.showing_cards else None, m.step)):

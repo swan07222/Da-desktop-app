@@ -111,12 +111,14 @@ test('download: a dropped connection carries on from the bytes on disk (Range) a
                 first = false;
                 // sends 2000 bytes, then the connection drops
                 const stream = new ReadableStream({
-                    start(c) { c.enqueue(bytes.subarray(0, 2000)); setTimeout(() => c.error(new Error('reset')), 5); }
-                });
-                return new Response(stream, { status: 200, headers: { 'content-length': '5000', 'content-disposition': "attachment; filename*=UTF-8''SH010%20%E9%95%9C%E5%A4%B4.zip" } });
+                    start(c) { c.enqueue(bytes.subarray(0, 2000)); },
+                    pull(c) { c.error(new Error('reset')); }
+                }, { highWaterMark: 0 });
+                return new Response(stream, { status: 200, headers: { 'content-length': '5000', etag: '"shot-1"', 'content-disposition': "attachment; filename*=UTF-8''SH010%20%E9%95%9C%E5%A4%B4.zip" } });
             }
+            assert.equal(opts.headers['If-Range'], '"shot-1"');
             const from = Number(/bytes=(\d+)-/.exec(range)[1]);
-            return new Response(bytes.subarray(from), { status: 206, headers: { 'content-length': String(5000 - from), 'content-range': `bytes ${from}-4999/5000` } });
+            return new Response(bytes.subarray(from), { status: 206, headers: { etag: '"shot-1"', 'content-length': String(5000 - from), 'content-range': `bytes ${from}-4999/5000` } });
         }
     };
     const waits = [];
@@ -141,6 +143,7 @@ test('download: a 206 that starts somewhere else than the part ends is not stitc
     const dir = tmp(t);
     const bytes = crypto.randomBytes(3000);
     const part = partPath(dir, 'a.zip', '/x/download');
+    fs.writeFileSync(part + '.json', JSON.stringify({ version: 'one', total: 3000 }));
     fs.writeFileSync(part, Buffer.alloc(1000, 7));   // 1000 wrong bytes left from somewhere
     const asked = [];
     const api = {
@@ -148,7 +151,7 @@ test('download: a 206 that starts somewhere else than the part ends is not stitc
             const range = opts.headers.Range || '';
             asked.push(range);
             // the site answers from 0 although 1000 was asked for
-            if (range) return new Response(bytes, { status: 206, headers: { 'content-length': '3000', 'content-range': 'bytes 0-2999/3000' } });
+            if (range) return new Response(bytes, { status: 206, headers: { 'x-m3d-version': 'one', 'content-length': '3000', 'content-range': 'bytes 0-2999/3000' } });
             return new Response(bytes, { status: 200, headers: { 'content-length': '3000' } });
         }
     };
@@ -192,4 +195,130 @@ test('download: stopped mid-body (the site still sending) ends at once as Stoppe
     await assert.rejects(download(api, { path: '/g1/work/tasks/t1/download', dir, name: 'a.zip', signal: ctrl.signal }), (e) => e instanceof Stopped);
     assert.ok(Date.now() - started < 5000);
     assert.ok(!fs.existsSync(path.join(dir, 'a.zip')));
+});
+
+test('resume rejects changed versions and restarts unverified partial files', async (t) => {
+    for (const known of [true, false]) {
+        const dir = tmp(t);
+        const part = partPath(dir, 'shot.zip', '/shot');
+        fs.writeFileSync(part, 'OLD');
+        if (known) fs.writeFileSync(part + '.json', JSON.stringify({ version: '1', total: 6 }));
+        const requests = [];
+        const api = { authed: async (_, { headers }) => {
+            requests.push(headers.Range);
+            if (headers.Range) return new Response('456', { status: 206, headers: { 'content-range': 'bytes 3-5/6', 'x-m3d-version': '2' } });
+            return new Response('123456', { headers: { 'x-m3d-version': '2' } });
+        } };
+        const file = await download(api, { dir, name: 'shot.zip', path: '/shot', wait: async () => {} });
+        assert.deepEqual(requests, known ? ['bytes=3-', undefined] : [undefined]);
+        assert.equal(fs.readFileSync(file, 'utf8'), '123456');
+        assert.deepEqual(fs.readdirSync(dir), ['shot.zip']);
+    }
+});
+
+test('malformed range responses back off and stop at the retry limit', async (t) => {
+    const { MAX_TRIES } = require('../src/main/transfers/pieces');
+    let requests = 0;
+    const waits = [];
+    const api = { authed: async () => {
+        assert.ok(++requests <= MAX_TRIES + 1);
+        return new Response('x', { status: 206, headers: { 'content-range': 'bytes 2-2/3' } });
+    } };
+    await assert.rejects(download(api, { path: '/x', dir: tmp(t), wait: async (ms) => waits.push(ms) }), { code: 'network' });
+    assert.equal(waits.length, MAX_TRIES);
+    assert.ok(waits.every(ms => ms > 0));
+});
+
+test('a header timeout retries without limiting the duration of a healthy download', async (t) => {
+    const { ApiError } = require('../src/main/net/api');
+    let calls = 0;
+    const api = { authed: async (_, { signal }) => {
+        if (++calls === 1) return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new ApiError(0, 'aborted'))));
+        return new Response('ok');
+    } };
+    const file = await download(api, { path: '/x', dir: tmp(t), headerTimeout: 10, wait: async () => {} });
+    assert.equal(fs.readFileSync(file, 'utf8'), 'ok');
+    assert.equal(calls, 2);
+});
+
+test('a 416 for a stale partial file restarts and verifies the expected checksum', async (t) => {
+    const dir = tmp(t);
+    fs.writeFileSync(partPath(dir, 'shot.zip', '/shot'), 'wrong bytes');
+    const requests = [];
+    const api = { authed: async (_, { headers }) => {
+        requests.push(headers.Range);
+        return headers.Range ? new Response(null, { status: 416 }) : new Response('new');
+    } };
+    const file = await download(api, { path: '/shot', dir, name: 'shot.zip', sha256: sha('new'), wait: async () => {} });
+    assert.equal(fs.readFileSync(file, 'utf8'), 'new');
+    assert.deepEqual(requests, ['bytes=11-', undefined]);
+});
+
+test('insufficient space stops before a partial file is truncated', async (t) => {
+    const dir = tmp(t);
+    const part = partPath(dir, 'shot.zip', '/shot');
+    fs.writeFileSync(part, 'old');
+    const api = { authed: async () => new Response('new data', { headers: { 'content-length': '8' } }) };
+    await assert.rejects(download(api, { path: '/shot', dir, name: 'shot.zip',
+        statfs: async () => ({ bsize: 1, bavail: 2 }) }), { code: 'disk-full' });
+    assert.equal(fs.readFileSync(part, 'utf8'), 'old');
+});
+
+test('resuming an upload refuses a replacement ZIP before contacting the site', async (t) => {
+    const file = path.join(tmp(t), 'shot.zip');
+    fs.writeFileSync(file, 'original');
+    const original = fs.statSync(file);
+    fs.writeFileSync(file, 'replacement');
+    await assert.rejects(uploadResult({}, { file, original, org: 'g', taskId: 't' }), { code: 'file-changed' });
+});
+
+test('a paused task upload reopens at the confirmed server offset and finishes only once', async t => {
+    const { createTransferFlow } = require('../src/main/transfers/transferflow');
+    const dir = tmp(t);
+    const file = path.join(dir, 'shot.zip');
+    fs.writeFileSync(file, crypto.randomBytes(3 * 1024 * 1024));
+    const server = uploadServer();
+    const put = server.api.authed;
+    const call = server.api.call;
+    let finishes = 0, starts = 0;
+    let pending;
+    const interrupted = new Promise(resolve => { pending = resolve; });
+    server.api.account = () => null;
+    server.api.call = async (...args) => {
+        if (args[1].endsWith('/finish')) finishes++;
+        else starts++;
+        return call(...args);
+    };
+    server.api.authed = async (url, opts) => {
+        const result = await put(url, opts);
+        if (server.pieces.length !== 1) return result;
+        pending();
+        return new Promise((_, reject) => opts.signal.addEventListener('abort', () => reject(opts.signal.reason), { once: true }));
+    };
+    const completed = Promise.withResolvers();
+    const flow = createTransferFlow({
+        api: server.api, settings: { get: (_, fallback) => fallback }, refreshTray() {}, T: () => ({}),
+        send: (_, x) => {
+            if (x.state === 'done') completed.resolve();
+            if (x.state === 'failed' || x.state === 'stopped') completed.reject(new Error(x.state));
+        }
+    }, { powerSaveBlocker: { start: () => 1, stop() {} }, Notification: { isSupported: () => false } });
+    const { id } = flow.startUpload('g', 't', file);
+    await interrupted;
+    assert.ok(flow.pauseTransfer(id, true));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(finishes, 0);
+    assert.ok(flow.pauseTransfer(id, false));
+    await completed.promise;
+    assert.equal(starts, 2);
+    assert.equal(finishes, 1);
+    assert.deepEqual(server.pieces.map(x => x.offset), [0, 1048576, 2097152]);
+});
+
+test('a changed Studio ZIP is rejected before the upload session starts', async (t) => {
+    const file = path.join(tmp(t), 'p1_t001-1.zip');
+    fs.writeFileSync(file, 'replaced');
+    await assert.rejects(uploadResult({}, {
+        file, original: fs.statSync(file), org: 'g', taskId: 't', fields: { expectedZip: sha('approved') }
+    }), { code: 'file-changed' });
 });

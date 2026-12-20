@@ -398,7 +398,33 @@ def _ready_pictures():
         icon.image_pixels_float = icon.icon_pixels_float = pose_tools.ready_picture(name, READY_SIZE)
 
 
-classes = (M3DS_OT_work, M3DS_OT_place, M3DS_OT_pick, M3DS_OT_save, M3DS_OT_undo, M3DS_OT_add_model, M3DS_OT_remove_model, M3DS_MT_more_tools,
+class M3DS_OT_issue_key(bpy.types.Operator):
+    bl_idname, bl_label, bl_options = 'm3ds.issue_key', 'Studio QC', {'INTERNAL'}
+    step: IntProperty(default=1)
+
+    def execute(self, context):
+        from .review_tools import jump_issue
+        return {'FINISHED'} if jump_issue(context, step=self.step) else {'PASS_THROUGH'}
+
+
+_issue_keys = []
+
+
+def issue_keys(mode):
+    while _issue_keys:
+        keymap, item = _issue_keys.pop()
+        keymap.keymap_items.remove(item)
+    config = bpy.context.window_manager.keyconfigs.addon
+    keys = {'arrows': ('LEFT_ARROW', 'RIGHT_ARROW'), 'letters': ('J', 'K')}.get(mode)
+    if config and keys:
+        view = config.keymaps.new(name='3D View', space_type='VIEW_3D')
+        for key, step in zip(keys, (-1, 1)):
+            item = view.keymap_items.new('m3ds.issue_key', key, 'PRESS', alt=True, shift=True)
+            item.properties.step = step
+            _issue_keys.append((view, item))
+
+
+classes = (M3DS_OT_issue_key, M3DS_OT_work, M3DS_OT_place, M3DS_OT_pick, M3DS_OT_save, M3DS_OT_undo, M3DS_OT_add_model, M3DS_OT_remove_model, M3DS_MT_more_tools,
            M3DS_MT_check, M3DS_MT_add_object, M3DS_MT_thing)
 _keymaps = []
 _made = []
@@ -408,6 +434,7 @@ def register():
     for c in classes:
         bpy.utils.register_class(c)
     _ready_pictures()
+    issue_keys(flow.settings().get("issue_keys"))
     for key, value in _props().items():
         setattr(bpy.types.WindowManager, 'm3ds_' + key, value)
         _made.append('m3ds_' + key)
@@ -431,6 +458,7 @@ def unregister():
         import bpy.utils.previews
         bpy.utils.previews.remove(_ready)
         _ready = None
+    issue_keys('off')
     while _keymaps:
         keymap, item = _keymaps.pop()
         keymap.keymap_items.remove(item)

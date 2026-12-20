@@ -81,6 +81,37 @@ def run(case, root, rig, key, make, size=0):
     tell(case, **out)
 
 
+def batch_group():
+    root, rig = short(1, 8)
+    import tempfile
+    import shutil
+    with tempfile.TemporaryDirectory() as tmp:
+        duplicate = shutil.copyfile(practice, tmp + '/second.blend')
+        with bpy.data.libraries.load(duplicate, link=False) as (source, dest):
+            dest.objects = [n for n in source.objects if n.startswith('人物_A')]
+    for o in dest.objects:
+        scene().collection.objects.link(o)
+        o.name = o.name.split('.')[0].replace('人物_A', '人物_B')
+    other = next(o for o in dest.objects if o.parent is None)
+    second = next(o for o in dest.objects if o.type == 'ARMATURE')
+    model.now.people.append(model.Person(other.name))
+    root.location.z += .2
+    other.location.x += .5
+    other.location.z += .15
+    actors = [(root, rig), (other, second)]
+    before = [places(r) for _, r in actors]
+    p = fixes.Preview('batch_feet', [rig, second], fixes.floor_batch(actors))
+    list(guard.run(p))
+    after = [places(r) for _, r in actors]
+    p.swap()
+    swapped = [places(r) for _, r in actors]
+    p.swap()
+    p.finish(False)
+    tell('batch', moved=[off(b, a) for b, a in zip(before, after)],
+         swapped=[off(b, a) for b, a in zip(before, swapped)],
+         dropped=[off(b, places(r)) for b, (_, r) in zip(before, actors)])
+
+
 def fixes_group():
     skip = lambda: S.people_names()
     far_away = lambda rig: rig.matrix_world @ Vector((1.5, 0, 0))
@@ -178,7 +209,11 @@ def camera_group():
     camera.data.lens = 35
     bpy.context.view_layer.update()
     known, lens = camera.matrix_world.copy(), camera.data.lens
+    from bpy_extras.object_utils import world_to_camera_view
+    camera.data.shift_x, camera.data.shift_y = .08, -.05
     pic = lambda p: tuple(S.to_picture(s, camera, Vector(p)))
+    ref = Vector((0, 0, 1.7))
+    tell('shifted', error=(S.to_picture(s, camera, ref) - world_to_camera_view(s, camera, ref).xy).length)
     lines = [(pic((-1, -1, 0)), pic((-1, 2, 0))), (pic((1, -1, 0)), pic((1, 2, 0))), (pic((-1, 0, 0)), pic((1, 0, 0))), (pic((-1, 1.5, 0)), pic((1, 1.5, 0)))]
     feet, head = pic((0, 0, 0)), pic((0, 0, 1.7))
     camera.matrix_world = Matrix.Translation((.4, -5, 2.2)) @ Matrix.Rotation(math.radians(3), 4, 'Z') @ Matrix.Rotation(math.radians(70), 4, 'X')
@@ -361,4 +396,4 @@ def handles_group():
         tell('bend_' + bone, **out)
 
 
-{'fixes': fixes_group, 'camera': camera_group, 'pose': lambda: (pose_group(), handles_group())}[group]()
+{'batch': batch_group, 'fixes': fixes_group, 'camera': camera_group, 'pose': lambda: (pose_group(), handles_group())}[group]()

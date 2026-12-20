@@ -142,7 +142,7 @@ test('golden: the helper swaps a new Studio in with Studio\'s own update._replac
     assert.equal(bad.code, 'bad-folder');
 });
 
-test('golden: the upload mark goes into state.json when Studio does not hold the shot, else waits as mark-request.json', { skip, timeout: 60e3 }, async () => {
+test('golden: the upload mark goes into state.json when Studio does not hold the shot, else waits as mark-request.json', { skip, timeout: 60e3 }, async (t) => {
     const root = fakeRoot();
     const { f } = passed(root, 'p1_t001-1');
     // the add-on the helper reads: the repo's, copied where an installed Studio has it
@@ -159,14 +159,19 @@ with storage.writer(jobs.Job(sys.argv[2])):
     print('held', flush=True)
     sys.stdin.read()
 `, path.join(root, 'app', 'addon'), f], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+    t.after(() => { if (!holder.stdin.writableEnded) holder.stdin.end(); });
     await new Promise((resolve, reject) => { holder.stdout.once('data', resolve); holder.once('exit', () => reject(new Error('the lease holder ended'))); });
+    const stale = await studio.helper('mark', 'p1_t001-1', 'website', '0'.repeat(64));
+    assert.equal(stale.ok, false);
+    assert.equal(fs.existsSync(path.join(f, 'work', 'mark-request.json')), false);
     const asked = await studio.helper('mark', 'p1_t001-1', 'website');
     assert.equal(asked.ok, true);
     assert.equal(asked.requested, true);
     const state = JSON.parse(fs.readFileSync(path.join(f, 'work', 'state.json'), 'utf8'));
     assert.equal(state.uploaded, undefined, 'Studio\'s state is not written while it holds the shot');
     const request = JSON.parse(fs.readFileSync(path.join(f, 'work', 'mark-request.json'), 'utf8'));
-    assert.deepEqual(Object.keys(request).sort(), ['at', 'stamp', 'to', 'zip']);
+    assert.deepEqual(Object.keys(request).sort(), ['at', 'sha256', 'stamp', 'to', 'zip']);
+    assert.equal(request.sha256, state.last.zip_sha256);
     let shot = (await studio.listVerified()).shots[0];
     assert.equal(shot.handedIn.pending, true, 'shown as handed in meanwhile');
     const ended = new Promise((r) => holder.once('exit', r));

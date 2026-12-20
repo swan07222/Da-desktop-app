@@ -1,12 +1,13 @@
 """Studio's own body names (bodies.py) recognise what the checker's list recognises. The checker is only read here, never at run time."""
 from pathlib import Path
+from built_tool import TOOL as BUILT_TOOL
 import sys
 import unittest
 
 from model3d_studio import bodies
 
 HERE = Path(__file__).resolve().parent
-VENDOR = HERE.parent / 'dist/Ybtianke-Offline-Studio/app/skills/white-model-script-qc/scripts/vendor'
+VENDOR = BUILT_TOOL / 'app/skills/white-model-script-qc/scripts/vendor'
 
 
 @unittest.skipUnless(VENDOR.is_dir(), 'the checker is not in the built folder')

@@ -104,6 +104,7 @@ class Model:
     staged: tuple | None = None                   # (models import, facts): a model waiting to be accepted
     upload_state: dict = field(default_factory=dict)  # package -> what upload.py says about its ZIP, read when the list is (see flow.refresh)
     # the open shot (reset_shot puts them back for each shot)
+    motion_review: dict | None = None
     resume_at: object = None
     inspecting: bool = False                      # an earlier version or the original is open to look at, not to change
     edit_clock: tuple | None = None
@@ -134,7 +135,7 @@ class Model:
     placing_on: str = ''
     footprint: str = ''
 
-    SHOT = ('resume_at', 'inspecting', 'edit_clock', 'actors', 'drawer', 'preview_info', 'restore_fix', 'last_offset', 'anchor', 'invalid_line',
+    SHOT = ('motion_review', 'resume_at', 'inspecting', 'edit_clock', 'actors', 'drawer', 'preview_info', 'restore_fix', 'last_offset', 'anchor', 'invalid_line',
             'wipe', 'wipe_frame', 'wipe_image', 'old_opacity', 'reference', 'mark', 'trail', 'support', 'pins', 'landmarks', 'measure', 'focus',
             'last_view', 'play_range', 'neighbors', 'unknown_people', 'unsupported', 'video_identity', 'placing_on', 'footprint', 'inventory',
             'copied_card', 'show_others', 'page', 'thing', 'said', 'preview', 'compare', 'lines', 'clip', 'copied', 'placing', 'holding',

@@ -1,5 +1,7 @@
 """The upload list on Choose: offline, by hand; what was marked stays marked only for the same ZIP"""
 import ctypes
+import contextlib
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -127,6 +129,65 @@ class Upload(unittest.TestCase):
         self.assertEqual(list((stick / upload.HAND_IN).iterdir()), [], 'no ZIP and no .part on the stick')
         self.assertIsNone(upload.uploaded(self.bundle, self.job))
         self.assertTrue(z.is_file())
+
+    def test_recheck_during_copy_cannot_mark_new_zip(self):
+        z = self.passed(b'original')
+        stick = self.stick()
+
+        @contextlib.contextmanager
+        def change(job):
+            self.passed(b'replacement')
+            yield
+
+        with self.assertRaises(Stop):
+            upload.to_usb(self.bundle, [self.job], stick, hold=change)
+        self.assertEqual((stick / upload.HAND_IN / z.name).read_bytes(), b'original')
+        self.assertIsNone(upload.uploaded(self.bundle, self.job))
+
+    def test_interruption_preserves_earlier_delivery_and_retry_works(self):
+        z = self.passed(b'earlier')
+        stick = self.stick()
+        upload.to_usb(self.bundle, [self.job], stick)
+        self.passed(b'next' * 600000)
+
+        def disconnected(done, total):
+            if done:
+                raise OSError('drive disconnected')
+
+        with self.assertRaises(Stop):
+            upload.to_usb(self.bundle, [self.job], stick, tell=disconnected)
+        folder = stick / upload.HAND_IN
+        self.assertEqual((folder / z.name).read_bytes(), b'earlier')
+        self.assertFalse(list(folder.glob('*.part')))
+        self.assertIsNone(upload.uploaded(self.bundle, self.job))
+        upload.to_usb(self.bundle, [self.job], stick)
+        self.assertEqual(jobs.sha256(folder / z.name), jobs.sha256(z))
+        self.assertTrue(upload.uploaded(self.bundle, self.job))
+
+    def test_same_timestamp_change_during_handoff_is_refused(self):
+        for change_local in (False, True):
+            z = self.passed(b'original')
+            stick = self.stick()
+
+            @contextlib.contextmanager
+            def change(job):
+                file = z if change_local else stick / upload.HAND_IN / z.name
+                stamp = file.stat()
+                file.write_bytes(b'modified')
+                os.utime(file, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                yield
+
+            with self.assertRaises(Stop):
+                upload.to_usb(self.bundle, [self.job], stick, hold=change)
+            self.assertFalse(self.job.state.get('uploaded'))
+            self.assertFalse((stick / upload.HAND_IN / upload.LIST).exists())
+
+    def test_verified_copy_needs_no_more_space(self):
+        self.passed()
+        stick = self.stick()
+        upload.to_usb(self.bundle, [self.job], stick)
+        with mock.patch.object(upload.shutil, 'disk_usage', side_effect=AssertionError):
+            self.assertEqual(upload.to_usb(self.bundle, [self.job], stick), [(self.job.package, 'already')])
 
     def test_full_or_missing_stick(self):
         self.passed()

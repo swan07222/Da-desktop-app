@@ -83,7 +83,14 @@ if (!app.requestSingleInstanceLock()) {
     // the main process's log (logs/main.log): errors nothing caught, failed updates; scrubbed like error reports
     const log = createLog(path.join(app.getPath('userData'), 'logs', 'main.log'), { home: app.getPath('home') });
     // an installed app takes https only (plain http only for a site on this computer)
-    const settings = createSettings(app.getPath('userData'), builtInSite(APP_DIR), { packaged: app.isPackaged, onError: (e) => log.write('settings', e) });
+    let settings;
+    try {
+        settings = createSettings(app.getPath('userData'), builtInSite(APP_DIR), { packaged: app.isPackaged, onError: (e) => log.write('settings', e) });
+    } catch (err) {
+        log.write('database', err);
+        dialog.showErrorBox('Ybtianke', '无法读取本地数据库。请关闭应用并重试。\nCannot read desktop.sqlite. Close the app and try again.');
+        app.exit(1);
+    }
     const lang = () => (settings.get('lang', 'zh') === 'en' ? 'en' : 'zh');
     const T = () => textsFor(lang());
     const icon = () => nativeImage.createFromPath(path.join(APP_DIR, 'build', 'icon.png'));
@@ -157,7 +164,10 @@ if (!app.requestSingleInstanceLock()) {
         }
     };
     const review = createReview({ api, studio: { ...studio, open: (pkg) => openShot(pkg) }, root: studioRoot, download, lang, track: reviewTrack });
-    const chatCache = createChatCache(app.getPath('userData'), safeStorage);
+    const chatCache = createChatCache(app.getPath('userData'), safeStorage, {
+        site: () => settings.site(),
+        onError: (e) => log.write('chat-cache', e.code || e.name)
+    });
     const teamNow = createTeamNow({ get: () => api.get('/api/v1/app/now'), onChange: (v) => send('team-now', v) });
     const reporter = createReporter({
         on: () => settings.get('reportErrors', false) === true, signedIn: () => activeAccountSafe(),
@@ -265,8 +275,7 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     function signedOut() {
-        // a forced sign-out too: nothing of this account's queue may run now; downloads part-way keep their part file and are
-        // carried on at this account's next sign-in (Sign out and a new site address forget them: handlers/auth, settings)
+        ctx.uncheckedFiles.clear();
         ctx.stopForSignOut();
         ctx.forgetMedia();
         live.stop();

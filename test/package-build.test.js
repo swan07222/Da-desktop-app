@@ -72,3 +72,15 @@ test('the source package.json is the full one: scripts, dev tools and the build 
     assert.equal(pkg.build.nsis && pkg.build.nsis.shortcutName, 'Ybtianke');
     assert.deepEqual(pkg.build.electronLanguages, ['zh-CN', 'en-US'], 'only the languages the window has');
 });
+
+test('Windows store signing selects an explicit certificate and rejects ambiguous settings', () => {
+    const { builderConfig } = require('../scripts/builder');
+    const base = require('../package.json').build;
+    const env = { MODEL3D_CERT_THUMBPRINT: 'ab '.repeat(20), MODEL3D_PUBLISHER: 'Test Publisher' };
+    const config = builderConfig(base, env);
+    assert.equal(config.forceCodeSigning, true);
+    assert.equal(config.win.signtoolOptions.certificateSha1, 'AB'.repeat(20));
+    assert.deepEqual(config.win.signtoolOptions.publisherName, ['Test Publisher']);
+    assert.throws(() => builderConfig(base, { ...env, CSC_LINK: 'file.pfx' }), /not both/);
+    assert.throws(() => builderConfig(base, { MODEL3D_CERT_THUMBPRINT: 'invalid' }), /thumbprint/);
+});

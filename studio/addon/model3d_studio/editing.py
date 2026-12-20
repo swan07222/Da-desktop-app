@@ -103,14 +103,20 @@ def nudge(rig, bone, step, swivel=False):
     work._changed(rig, before, 'Precision move')
 
 
+def foot_meshes(meshes, side):
+    name = '左' if side == 'L' else '右'
+    return [o for o in meshes if o.name.endswith((name + '小腿', name + '脚'))]
+
+
+def foot_low(rig, side, meshes, deps):
+    low = P._low(meshes, deps) if meshes else None
+    return low if low is not None else point(rig, 'foot_ik.' + side)
+
+
 def support_gap(root, rig, side, support):
     scene = bpy.context.scene
     deps = bpy.context.evaluated_depsgraph_get()
-    name = '左' if side == 'L' else '右'
-    meshes = [o for o in P.body_meshes(root) if o.name.endswith((name + '小腿', name + '脚'))]
-    low = P._low(meshes, deps) if meshes else None
-    if low is None:
-        low = point(rig, 'foot_ik.' + side)
+    low = foot_low(rig, side, foot_meshes(P.body_meshes(root), side), deps)
     skip = {o.name for o in scene.objects if o.name != support} if support else S.people_names()
     z = P.surface(scene, deps, low, skip, 1.0)
     return low.z - z if z is not None else None
@@ -330,22 +336,22 @@ def move_support(o, carry, amount):
                 actors.append((root, rig))
 
     def change(p):
-        contacts = {rig: {} for _, rig in actors}
+        contact_frames = {rig: {} for _, rig in actors}
         for i, f in enumerate(frames):
             s.frame_set(f)
             for root, rig in actors:
                 for side in 'LR':
                     gap = support_gap(root, rig, side, o.name)
                     if gap is not None and abs(gap) <= ON_TOP:
-                        contacts[rig][f] = amount
+                        contact_frames[rig][f] = amount
                         break
             yield i + 1, len(frames)
         names = [x.name for x in props]
         for root, rig in actors:
-            if contacts[rig]:
+            if contact_frames[rig]:
                 # the person rises with the support where they stand on it, and comes and goes smoothly around those frames: a rise in
                 # one frame would be a jump for the checker
-                eased = CF._eased(CF._runs(contacts[rig]), 0, CF._ease_for(abs(amount)), s.frame_start, s.frame_end, CF._bounds())
+                eased = CF._eased(CF._runs(contact_frames[rig]), 0, CF._ease_for(abs(amount)), s.frame_start, s.frame_end, CF._bounds())
                 fixes._raise(root, rig, {f: amount * w for f, w in eased.items()})
                 names.append(root.name)
         for item in props:
@@ -372,20 +378,25 @@ def camera_work(camera, method):
     work.preview('framing', [camera, camera.data], apply)
 
 
-def solve(camera, pairs):
+def landmark_fit(camera, pairs):
     """Fit camera-local translation and focal length to manually matched world points."""
     if len(pairs) < 4 or camera.data.type != 'PERSP':
         return 'need_landmarks'
     s = bpy.context.scene
     f, aspect = S.rays(s, camera)
-    xyz = np.array([tuple(inverse(camera.matrix_world) @ Vector(p)) for p, _ in pairs])
-    uv = np.array([tuple(q) for _, q in pairs]) - 0.5
+    xyz = np.array([tuple(inverse(camera.matrix_world.normalized()) @ Vector(p)) for p, _ in pairs])
+    uv = np.array([tuple(q) for _, q in pairs]) - S.optical_center(camera, aspect)
     uv[:, 1] *= aspect
+    if not (np.isfinite(xyz).all() and np.isfinite(uv).all()):
+        return 'landmarks_disagree'
     a, b = [], []
     for (x, y, z), (u, v) in zip(xyz, uv):
         a.extend([[x, -1, 0, -u], [y, 0, -1, -v]])
         b.extend([-u * z, -v * z])
-    sol, _, rank, singular = np.linalg.lstsq(a, b, rcond=None)
+    try:
+        sol, _, rank, singular = np.linalg.lstsq(a, b, rcond=None)
+    except np.linalg.LinAlgError:
+        return 'need_landmarks'
     scale, tx, ty, tz = sol
     if rank < 4 or singular[-1] < 1e-5 or scale <= 0 or not 8 <= camera.data.lens * scale / f <= 300:
         return 'need_landmarks'
@@ -393,8 +404,24 @@ def solve(camera, pairs):
     depth = tz - xyz[:, 2]
     if min(depth) < 0.05 or np.max(np.abs((xyz[:, :2] - np.array(delta[:2])) * scale / depth[:, None] - uv)) > 0.018:
         return 'landmarks_disagree'
-    camera.matrix_world = camera.matrix_world @ Matrix.Translation(delta)
-    camera.data.lens *= scale / f
+    return delta, scale / f
+
+
+def suspect_point(camera, pairs):
+    """Suggest a point only when removing exactly one makes the remaining fit consistent."""
+    if not camera or not 5 <= len(pairs) <= 32 or not isinstance(landmark_fit(camera, pairs), str):
+        return None
+    suspects = [i for i in range(len(pairs)) if not isinstance(landmark_fit(camera, pairs[:i] + pairs[i + 1:]), str)]
+    return suspects[0] if len(suspects) == 1 else None
+
+
+def solve(camera, pairs):
+    result = landmark_fit(camera, pairs)
+    if isinstance(result, str):
+        return result
+    delta, ratio = result
+    camera.matrix_world.translation += camera.matrix_world.to_3x3().normalized() @ delta
+    camera.data.lens *= ratio
     return True
 
 
@@ -490,7 +517,12 @@ def dispatch(action, arg, context):
             m.wipe_frame, m.wipe, m.old_opacity = f, True, wm.m3ds_video
             wm.m3ds_video = 0
     elif action == 'landmark':
-        m.landmarks.append((tuple(wm.studio_world), tuple(wm.studio_uv)))
+        point_pair = (tuple(wm.studio_world), tuple(wm.studio_uv))
+        if point_pair not in m.landmarks:
+            m.landmarks.append(point_pair)
+    elif action == 'remove_point':
+        if 0 <= int(arg) < len(m.landmarks):
+            m.landmarks.pop(int(arg))
     elif action == 'reset_points':
         m.landmarks = []
     elif action == 'solve' and camera:

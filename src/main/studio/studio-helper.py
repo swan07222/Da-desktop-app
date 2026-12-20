@@ -71,10 +71,16 @@ def swap(bundle, staging):
     return {'ok': True}
 
 
-def mark(bundle, job, to, only_request):
+def mark(bundle, job, to, only_request, expected=None):
     request = job.work_dir / MARK_REQUEST
     path = upload.finished_zip(bundle, job, verify=True)
     asked = jobs.read_json(request, None) if request.exists() else None
+    if only_request and isinstance(asked, dict):
+        expected = asked.get('sha256')
+    digest = (job.state.get('last') or {}).get('zip_sha256')
+    changed = {'ok': False, 'zh': 'ZIP 已改变。', 'en': 'The ZIP changed. Check the delivery status in Studio.'}
+    if not path or (expected and digest != expected):
+        return changed
     if only_request:
         # a request left while Studio held the shot: only for the ZIP it was asked for
         if not (path and isinstance(asked, dict) and asked.get('zip') == path.name and asked.get('stamp') == upload._stamp(path)):
@@ -88,9 +94,11 @@ def mark(bundle, job, to, only_request):
         # open in Studio: its state.json is Studio's while it holds the shot; the mark waits beside it
         stamp = upload._stamp(path)
         at = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
-        write_whole(request, {'zip': path.name, 'stamp': stamp, 'at': at, 'to': to})
+        write_whole(request, {'zip': path.name, 'stamp': stamp, 'sha256': digest, 'at': at, 'to': to})
         return {'ok': True, 'at': at, 'requested': True}
     try:
+        if (job.state.get('last') or {}).get('zip_sha256') != digest or upload.finished_zip(bundle, job) != path:
+            return changed
         upload.mark(bundle, job, True, to=to)
         request.unlink(missing_ok=True)
     finally:
@@ -133,7 +141,8 @@ def main(command, args):
             if job is not None and len(args) > 2 and args[2] == 'request':
                 (job.work_dir / MARK_REQUEST).unlink(missing_ok=True)
             return {'ok': False, 'zh': '找不到这个镜头已通过的 ZIP。', 'en': 'No passed ZIP of this shot was found.', 'details': package}
-        return mark(bundle, job, to, len(args) > 2 and args[2] == 'request')
+        mode = args[2] if len(args) > 2 else ''
+        return mark(bundle, job, to, mode == 'request', None if mode == 'request' else mode)
     return {'ok': False, 'zh': '未知命令', 'en': 'unknown command', 'details': command}
 
 

@@ -1,5 +1,7 @@
 """Preview invariants measured from Blender's evaluated scene, not requested deltas."""
 
+from bisect import bisect_right
+
 import bpy
 import numpy as np
 from . import model
@@ -47,7 +49,9 @@ class _Track:
 
     def at(self, frame):
         """The row of a frame: the last one kept on or before it"""
-        i = int(np.searchsorted(self.frames, frame, side='right')) - 1
+        # self.frames is a Python list. Converting it to an array for every
+        # object at every frame made the comparison quadratic on long shots.
+        i = bisect_right(self.frames, frame) - 1
         return self.rows[max(i, 0)]
 
 
@@ -72,11 +76,13 @@ def run(p):
         changed = set(p.facts.get('frames', []))
         if p.key in ('pin_foot', 'smooth', 'smooth_camera', 'timing', 'contact') and changed and conflict(min(changed), max(changed)):
             raise Stuck('protected_motion')
+        per_actor = p.facts.get('per_actor', {})
+        allowed = {obj: per_actor[o.name] for o in p.owners if o.name in per_actor for obj in (o, *o.children_recursive)}
         maximum = 0
         for i, f in enumerate(frames):
             s.frame_set(f)
             for (o, own), track in zip(watch, tracks):
-                if own and f in changed and f not in protected:
+                if own and f in allowed.get(o, changed) and f not in protected:
                     continue
                 now, original = coordinates(o), track.at(f)
                 if now.shape != original.shape:

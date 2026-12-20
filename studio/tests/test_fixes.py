@@ -2,6 +2,7 @@
 frames named in the preview may move, and a preview thrown away must leave nothing"""
 import json
 from pathlib import Path
+from built_tool import TOOL as BUILT_TOOL
 import subprocess
 import tempfile
 from types import SimpleNamespace
@@ -13,7 +14,7 @@ from model3d_studio.bundle import Bundle
 from model3d_studio.quick import quick_check
 
 HERE = Path(__file__).resolve().parent
-BUNDLE = Bundle(HERE.parent / 'dist/Ybtianke-Offline-Studio')
+BUNDLE = Bundle(BUILT_TOOL)
 ADDON = Path(model3d_studio.__file__).resolve().parents[1]      # Blender runs the add-on these tests import: built, or the source (run.py --source)
 # fault -> the finding it must give
 WANT = {'floating': 'contact', 'sunk': 'contact', 'jump': 'person_jump', 'moved': 'person_jump', 'snap': 'limb_snap', 'slide': 'foot_slide', 'camera': 'camera_jump', 'zoom': 'camera_zoom_jump',

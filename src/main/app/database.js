@@ -1,0 +1,66 @@
+// @ts-check
+'use strict';
+
+// Only the main process opens the profile database. Keep transactions synchronous and short.
+// In particular, never hold a lock while waiting for safeStorage or the network.
+const { DatabaseSync } = require('node:sqlite');
+const fs = require('fs');
+const path = require('path');
+
+const DATABASE = 'desktop.sqlite';
+
+function transaction(db, write) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+        write();
+        db.exec('COMMIT');
+    } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+    }
+}
+
+function legacySettings(dir, onError) {
+    const file = path.join(dir, 'settings.json');
+    let text;
+    try { text = fs.readFileSync(file, 'utf8'); } catch (err) {
+        if (err.code === 'ENOENT') return {};
+        throw err;
+    }
+    try {
+        const data = JSON.parse(text);
+        if (data && typeof data === 'object' && !Array.isArray(data)) return data;
+    } catch (_) { /* keep the damaged file for recovery */ }
+    fs.renameSync(file, file + '.bad');
+    onError(new Error('settings.json was not readable: kept as settings.json.bad'));
+    return {};
+}
+
+function withDatabase(dir, use, onError = (_err) => {}) {
+    fs.mkdirSync(dir, { recursive: true });
+    const db = new DatabaseSync(path.join(dir, DATABASE));
+    try {
+        db.exec('PRAGMA secure_delete = ON');
+        const version = db.prepare('PRAGMA user_version').get().user_version;
+        if (version === 0) {
+            const settings = legacySettings(dir, onError);
+            // The schema and the entire import commit together. Leave the original as a backup.
+            transaction(db, () => {
+                db.exec(`
+                    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+                    CREATE TABLE chat_cache (slot INTEGER PRIMARY KEY, payload BLOB NOT NULL) STRICT;
+                    PRAGMA user_version = 1;
+                `);
+                const insert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)');
+                for (const [key, value] of Object.entries(settings)) insert.run(key, JSON.stringify(value));
+            });
+        } else if (version !== 1) {
+            throw new Error('Unsupported desktop database version: ' + version);
+        }
+        return use(db);
+    } finally {
+        db.close();
+    }
+}
+
+module.exports = { DATABASE, withDatabase, transaction };

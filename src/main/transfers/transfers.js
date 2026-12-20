@@ -1,6 +1,6 @@
 'use strict';
 
-// Downloads and uploads as the window sees them ('transfer' events): at most two move at once (the rest wait their turn,
+// Downloads and uploads as the window sees them ('transfer' events): two move at once by default (the rest wait their turn,
 // state 'queued'; a waiting upload goes before waiting downloads, so handing in work is not held up behind big downloads),
 // each with its progress, speed (bytes a second, smoothed) and time left, and the PC is kept awake while any
 // of them runs. Kept apart from Electron so it can be tested with a stub clock.
@@ -21,8 +21,17 @@ function createTransfers({ send = () => {}, onBusy = () => {}, onChange = () => 
     let running = 0;
     let busy = false;
 
+    if (!Number.isInteger(max) || max < 1 || max > 4) max = MAX_RUNNING;
+
+    function pump() {
+        while (running < max && waiting.length) {
+            const up = waiting.findIndex((w) => w.kind === 'up');
+            waiting.splice(up >= 0 ? up : 0, 1)[0].go();
+        }
+    }
+
     function lookBusy() {
-        const now = [...all.values()].some((t) => ACTIVE.has(t.info.state));
+        const now = [...all.values()].some((t) => !t.info.paused && ACTIVE.has(t.info.state));
         if (now !== busy) { busy = now; onBusy(now); }
     }
 
@@ -41,6 +50,8 @@ function createTransfers({ send = () => {}, onBusy = () => {}, onChange = () => 
             patch.speed = Math.round(t.rate.speed || 0);
             patch.secondsLeft = t.rate.speed > 0 && total > patch.received ? Math.ceil((total - patch.received) / t.rate.speed) : null;
         }
+        if (t.info.paused && patch.paused === undefined && ACTIVE.has(patch.state)) return;
+        if (patch.state && !ACTIVE.has(patch.state)) { patch.paused = false; patch.canPause = false; }
         Object.assign(t.info, patch);
         if (!ACTIVE.has(t.info.state)) { t.info.speed = 0; t.info.secondsLeft = null; }
         send({ ...t.info });
@@ -66,31 +77,56 @@ function createTransfers({ send = () => {}, onBusy = () => {}, onChange = () => 
             update: (patch) => update(id, patch),
             /** Wait for a place (at most two run at once); rejects when stopped while waiting */
             turn: () => new Promise((resolve, reject) => {
+                const cancel = () => {
+                    const i = waiting.findIndex((w) => w.go === go);
+                    if (i >= 0) { waiting.splice(i, 1); reject(Object.assign(new Error('stopped'), { stopped: true })); }
+                };
                 const go = () => {
+                    ctrl.signal.removeEventListener('abort', cancel);
                     if (ctrl.signal.aborted) return reject(Object.assign(new Error('stopped'), { stopped: true }));
                     running++;
                     t.holds = true;
                     update(id, { state: 'running' });
                     resolve();
                 };
-                if (running < max) go();
+                if (ctrl.signal.aborted || running < max) go();
                 else {
                     waiting.push({ kind, go });
-                    ctrl.signal.addEventListener('abort', () => {
-                        const i = waiting.findIndex((w) => w.go === go);
-                        if (i >= 0) { waiting.splice(i, 1); reject(Object.assign(new Error('stopped'), { stopped: true })); }
-                    }, { once: true });
+                    ctrl.signal.addEventListener('abort', cancel, { once: true });
                 }
             }),
+            // Pausing interrupts only this attempt. Wait for the file handle to close before
+            // releasing the slot. A resumed attempt uses the same id and the normal queue.
+            async run(work) {
+                for (;;) {
+                    if (info.paused && !ctrl.signal.aborted) {
+                        await new Promise(resolve => {
+                            t.wake = resolve;
+                            ctrl.signal.addEventListener('abort', resolve, { once: true });
+                        });
+                        ctrl.signal.removeEventListener('abort', t.wake);
+                        t.wake = null;
+                    }
+                    await out.turn();
+                    t.attempt = new AbortController();
+                    try {
+                        update(id, { canPause: true });
+                        const signal = AbortSignal.any([ctrl.signal, t.attempt.signal]);
+                        const result = await work(signal, () => update(id, { canPause: false }));
+                        update(id, { canPause: false, paused: false });
+                        return result;
+                    } catch (err) {
+                        if (!t.attempt.signal.aborted || ctrl.signal.aborted) throw err;
+                        out.done();
+                    } finally { t.attempt = null; }
+                }
+            },
             /** The transfer ended (done, failed or stopped): the next one waiting starts */
             done: () => {
                 if (!t.holds) return;
                 t.holds = false;
                 running--;
-                // the first waiting upload, else the first waiting download (one running is never stopped for it)
-                const up = waiting.findIndex((w) => w.kind === 'up');
-                const next = waiting.splice(up >= 0 ? up : 0, 1)[0];
-                if (next) next.go();
+                pump();
             }
         };
         return out;
@@ -98,10 +134,34 @@ function createTransfers({ send = () => {}, onBusy = () => {}, onChange = () => 
 
     return {
         start,
+        limit: () => max,
+        setLimit(value) {
+            if (!Number.isInteger(value) || value < 1 || value > 4) throw new RangeError('transfer limit');
+            max = value;
+            pump();
+            return max;
+        },
+        pause(id, paused) {
+            const t = all.get(id);
+            if (!t || t.ctrl.signal.aborted || !ACTIVE.has(t.info.state) || !t.info.canPause
+                || Boolean(t.info.paused) === paused || (paused && !t.attempt)) return false;
+            t.rate = { at: 0, got: 0, speed: 0 };
+            update(id, { paused, canPause: paused, state: 'queued', speed: 0, secondsLeft: null, text: '' });
+            if (paused) t.attempt.abort();
+            else t.wake?.();
+            return true;
+        },
         get: (id) => all.get(String(id)),
         list: () => [...all.values()].map((t) => ({ ...t.info })),
         cancel(id) { const t = all.get(String(id)); if (t) t.ctrl.abort(); return Boolean(t); },
         cancelAll() { for (const t of all.values()) t.ctrl.abort(); },
+        reset() {
+            // Running work still releases its slot in done(). Ignore all later updates from it.
+            for (const t of all.values()) t.ctrl.abort();
+            all.clear();
+            lookBusy();
+            onChange();
+        },
         /**
          * Try a failed transfer again: started afresh the way it was first started (waiting its turn like any other), and
          * the failed one taken off the list once the new one is on its way. Answers { id } of the new one, or null when
@@ -110,7 +170,7 @@ function createTransfers({ send = () => {}, onBusy = () => {}, onChange = () => 
          */
         async retry(id) {
             const t = all.get(String(id));
-            if (!t || !t.again || t.retrying || !FAILED.has(t.info.state)) return null;
+            if (!t || t.ctrl.signal.aborted || !t.again || t.retrying || !FAILED.has(t.info.state)) return null;
             t.retrying = true;
             try {
                 const out = await t.again();

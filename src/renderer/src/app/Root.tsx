@@ -120,25 +120,31 @@ function Waiting({ account, unreachable }: { account: Account; unreachable: bool
 type First = { page: PageObject; view: ComponentType<Record<string, unknown>> };
 let first: First | null = null;
 // the sign-in being opened now: a second call while it runs (the waiting timer, Retry, the sign-in modal) gets the same one
+let sessionGeneration = 0;
 let entering: Promise<void> | null = null;
 /** Signed in: open the person's home (a tasker's to-do list) or the page the window was on; the site out of reach keeps the Studio home */
 function enter(account: Account): Promise<void> {
     if (entering) return entering;
-    entering = enterNow(account).finally(() => { entering = null; });
+    const generation = sessionGeneration;
+    entering = enterNow(account, generation).finally(() => {
+        if (generation === sessionGeneration) entering = null;
+    });
     return entering;
 }
-async function enterNow(account: Account) {
+async function enterNow(account: Account, generation: number) {
     if (account.status !== 'active') { signedIn(account); return; }
     const here = location.pathname;
     // the screen the window was on (a link that opened it, or the last screen of the last time), else home
     const last = lastPath(account.id);
     const watch = account.roles.includes('admin') ? true : await canWatch().catch(() => false);
+    if (generation !== sessionGeneration) return;
     const start = isAppPage(here) && !here.startsWith('/desk/') ? here + location.search
         : last && isAppPage(new URL(last, location.href).pathname) ? last : homeHref(account, watch);
     let page: PageObject | null;
     try {
         page = (await visit(start, { replace: true, asked: true })) ?? deskPage('/desk/studio');
     } catch (e) {
+        if (generation !== sessionGeneration) return;
         const status = (e as { status?: number })?.status ?? 0;
         if (status === 0) { session.set({ kind: 'waiting', account, unreachable: true }); return; }
         toast.error(errorText(e));
@@ -146,11 +152,15 @@ async function enterNow(account: Account) {
         page ??= deskPage('/desk/studio');
     }
     try {
-        first = { page: page!, view: await prepare(page!) };
+        const view = await prepare(page!);
+        if (generation !== sessionGeneration) return;
+        first = { page: page!, view };
     } catch (e) {
         console.error(e);
         const desk = deskPage('/desk/studio')!;
-        first = { page: desk, view: await prepare(desk) };
+        const view = await prepare(desk);
+        if (generation !== sessionGeneration) return;
+        first = { page: desk, view };
     }
     session.set({ kind: 'online', account });
 }
@@ -163,7 +173,14 @@ export function App() {
         router();
         mirrorTransfers();
         const offs = [
-            on('signed-out', () => { first = null; void forgetAccountState(); session.set({ kind: 'offline', screen: 'studio' }); history.replaceState({ m3d: 1 }, '', '/desk/studio'); }),
+            on('signed-out', () => {
+                sessionGeneration++;
+                entering = null;
+                first = null;
+                void forgetAccountState();
+                session.set({ kind: 'offline', screen: 'studio' });
+                history.replaceState({ m3d: 1 }, '', '/desk/studio');
+            }),
             on('open', (d: { screen?: string; id?: string; taskId?: string; package?: string; next?: string }) => {
                 const online = session.get().kind === 'online';
                 // Blender closed on a task: back to that task, its next step ready (the Tasks screen picks it)

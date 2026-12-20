@@ -23,6 +23,7 @@ const { download, digestOf, uploadResult } = require('../src/main/transfers/file
 const { sitePath } = require('../src/main/shared/rules');
 const { chatDataForm, CHAT_FILE_MAX } = require('../src/main/chat/chatform');
 const { createSettings } = require('../src/main/app/settings');
+const { withDatabase, transaction } = require('../src/main/app/database');
 const { createStudio } = require('../src/main/studio/studio');
 
 const tmp = (t, prefix = 'm3d-parts-') => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
@@ -382,7 +383,6 @@ test('the main process writes no log lines (they could hold the site address, a 
 });
 
 const { createSessionStore } = require('../src/main/net/session-store');
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** safeStorage as Electron 45 has it: async calls, and a value sealed with an old key says so */
 const asyncSafe = () => ({
     sealed: 0,
@@ -397,6 +397,9 @@ test('chat copy: read and written the async way, one write when it settles, none
     const dir = tmp(t);
     const safe = asyncSafe();
     fs.writeFileSync(path.join(dir, 'chat-cache.bin'), `v1:${JSON.stringify({ account: 'a1', conversations: [{ id: 'c1' }], messages: { c1: [{ seq: 1, text: 'old' }] } })}`);
+    // A slow disk can outlast the test's 20 ms debounce before ready()
+    // returns. Advance the clock only after the intended burst of changes.
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const c = createChatCache(dir, safe, { saveMs: 20 });
     c.putMessages('a1', 'c1', { messages: [{ seq: 2, text: 'new' }] });
     await c.ready('a1');
@@ -404,13 +407,98 @@ test('chat copy: read and written the async way, one write when it settles, none
     assert.deepEqual(c.list('a1').map((x) => x.id), ['c1']);
     c.putMessages('a1', 'c1', { messages: [{ seq: 3, text: 'x' }] });
     c.putMessages('a1', 'c1', { messages: [{ seq: 4, text: 'y' }] });
-    await wait(80);
-    assert.equal(safe.sealed, 1, 'sealed again with the new key, once for all the changes');
-    assert.match(fs.readFileSync(path.join(dir, 'chat-cache.bin'), 'utf8'), /^v2:/);
+    const file = path.join(dir, 'chat-cache.bin');
+    const rows = () => withDatabase(dir, db => db.prepare('SELECT payload FROM chat_cache ORDER BY slot').all()
+        .map(row => Buffer.from(row.payload).toString()));
+    assert.equal(safe.sealed, 0);
+    t.mock.timers.tick(20);
+    await c.flush();
+    assert.equal(fs.existsSync(file), false);
+    assert.equal(safe.sealed, 2, 'one list and one thread sealed once each for the whole burst');
+    const saved = rows();
+    assert.equal(saved.length, 2);
+    for (const row of saved) assert.match(row, /^v2:/);
+    assert.deepEqual(JSON.parse(saved[1].slice(3)).items.map(m => m.seq), [1, 2, 3, 4]);
+    const restarted = createChatCache(dir, safe);
+    await restarted.ready('a1');
+    assert.deepEqual(restarted.messages('a1', 'c1').map(m => m.seq), [1, 2, 3, 4]);
+    assert.deepEqual(restarted.list('a1'), [{ id: 'c1' }]);
     c.putMessages('a1', 'c1', { messages: [{ seq: 5, text: 'z' }] });
     c.clear();
-    await wait(80);
+    t.mock.timers.tick(80);
+    await tick();
+    assert.equal(safe.sealed, 2, 'sign-out cancels the pending write');
+    assert.deepEqual(rows(), []);
     assert.equal(fs.existsSync(path.join(dir, 'chat-cache.bin')), false, 'a write after sign-out never brings the copy back');
+});
+
+test('SQLite chat rows are isolated by site and account, bounded, and only changed threads are sealed again', async t => {
+    const dir = tmp(t);
+    const safe = asyncSafe();
+    const site = () => 'https://one.test';
+    const c = createChatCache(dir, safe, { site });
+    c.putList('a', { conversations: [{ id: 'c1' }, { id: 'c2' }] });
+    c.putMessages('a', 'c1', { messages: Array.from({ length: 120 }, (_, n) => ({ seq: n + 1 })) });
+    c.putMessages('a', 'c2', { messages: [{ seq: 1, text: 'hello' }] });
+    await c.flush();
+    assert.equal(safe.sealed, 3);
+    const other = createChatCache(dir, safe, { site: () => 'https://two.test' });
+    await other.ready('a');
+    assert.deepEqual(other.list('a'), []);
+    assert.deepEqual(other.messages('a', 'c2'), []);
+    const next = createChatCache(dir, safe, { site });
+    await next.ready('b');
+    assert.deepEqual(next.list('b'), []);
+    await next.ready('a');
+    assert.equal(next.messages('a', 'c1').length, 100);
+    assert.equal(next.messages('a', 'c1')[0].seq, 21);
+    next.putMessages('a', 'c2', { messages: [{ seq: 2, text: 'world' }] });
+    await next.flush();
+    assert.equal(safe.sealed, 4);
+    const restarted = createChatCache(dir, safe, { site });
+    restarted.putList('a', { conversations: [] });
+    await restarted.ready('a');
+    assert.deepEqual(restarted.list('a'), [], 'a fresh empty list wins over the cached list');
+    assert.deepEqual(restarted.messages('a', 'c2').map(m => m.text), ['hello', 'world']);
+    restarted.clear();
+});
+
+test('no SQLite chat persistence without encryption or after sign-out during encryption', async t => {
+    const dir = tmp(t);
+    const none = createChatCache(dir, { isEncryptionAvailable: () => false });
+    none.putMessages('a', 'c', { messages: [{ seq: 1, text: 'private' }] });
+    await none.flush();
+    assert.deepEqual(fs.readdirSync(dir), []);
+    const started = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const safe = asyncSafe();
+    safe.encryptStringAsync = async () => { started.resolve(); return release.promise; };
+    const c = createChatCache(dir, safe);
+    c.putList('a', { conversations: [{ id: 'c1' }] });
+    const pending = c.flush();
+    await started.promise;
+    c.clear();
+    release.resolve(Buffer.from('sealed'));
+    await pending;
+    assert.equal(withDatabase(dir, db => db.prepare('SELECT count(*) AS n FROM chat_cache').get().n), 0);
+});
+
+test('a busy SQLite database during sign-out is cleared before the next session can read or save chat', async t => {
+    const dir = tmp(t);
+    const safe = asyncSafe();
+    const c = createChatCache(dir, safe);
+    c.putList('a', { conversations: [{ id: 'old' }] });
+    await c.flush();
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    withDatabase(dir, db => transaction(db, () => c.clear()));
+    await c.ready('a');
+    assert.deepEqual(c.list('a'), []);
+    c.putList('a', { conversations: [{ id: 'new' }] });
+    t.mock.timers.tick(3000);
+    await c.flush();
+    const restarted = createChatCache(dir, safe);
+    await restarted.ready('a');
+    assert.deepEqual(restarted.list('a'), [{ id: 'new' }]);
 });
 
 test('session store: read the async way at start, sealed again with a new key, nothing written back after sign-out', async (t) => {
@@ -429,4 +517,164 @@ test('session store: read the async way at start, sealed again with a new key, n
     assert.equal(s.load(), null);
     const none = createSessionStore(tmp(t), safe);
     assert.equal(await none.ready(), null);
+});
+
+test('sign-out discards old retry actions, late progress and queued work', async () => {
+    const tr = createTransfers({ max: 1 });
+    const failed = tr.start('up', 'private.zip', {}, { again: () => assert.fail('stale retry') });
+    failed.update({ state: 'failed' });
+    const active = tr.start('down', 'active.zip');
+    await active.turn();
+    const queued = tr.start('down', 'waiting.zip');
+    const waiting = queued.turn();
+    tr.reset();
+    await assert.rejects(waiting, { stopped: true });
+    assert.ok(active.signal.aborted);
+    active.update({ state: 'done' });
+    assert.deepEqual(tr.list(), []);
+    assert.equal(await tr.retry(failed.id), null);
+    active.done();
+    const next = tr.start('up', 'next.zip');
+    await next.turn();
+    next.done();
+    assert.equal(tr.running(), 0);
+});
+
+test('pending transfers survive other sites and accounts and resume only once for their owner', async () => {
+    const { createTransferFlow } = require('../src/main/transfers/transferflow');
+    let account = 'B', site = 'https://one.test';
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pending-'));
+    const pending = { task: { account: 'A', dir, name: 'a.zip', urlPath: '/g/work/tasks/t1/download', at: Date.now() } };
+    const flow = createTransferFlow({
+        settings: { site: () => site, get: () => pending, set: () => {} },
+        api: { account: () => ({ id: account }), authed: () => assert.fail('cancelled before dispatch') },
+        send() {}, refreshTray() {}
+    }, { powerSaveBlocker: { start: () => 1, stop() {} }, Notification: { isSupported: () => false } });
+    try {
+        flow.resumePending();
+        assert.equal(pending.task.site, site);
+        account = 'A';
+        site = 'https://two.test';
+        flow.resumePending();
+        assert.equal(flow.transferList.list().length, 0);
+        site = 'https://one.test';
+        flow.resumePending();
+        flow.resumePending();
+        assert.equal(flow.transferList.list().length, 1);
+        flow.stopForSignOut();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(pending.task.account, 'A');
+        assert.deepEqual(flow.transferList.list(), []);
+    } finally { fs.rmdirSync(dir); }
+});
+
+test('pause frees the slot, resume respects the new limit and cancellation ends a paused transfer', async () => {
+    const q = createTransfers({ max: 1 });
+    const a = q.start('up', 'result.zip');
+    let attempts = 0;
+    const work = a.run(signal => new Promise((resolve, reject) => {
+        attempts++;
+        signal.addEventListener('abort', () => reject(new Error('interrupted')), { once: true });
+    })).finally(a.done);
+    await new Promise(r => setImmediate(r));
+    const b = q.start('down', 'shot.zip');
+    const turn = b.turn();
+    assert.ok(q.pause(a.id, true));
+    await turn;
+    assert.equal(q.running(), 1);
+    assert.ok(a.info.paused);
+    assert.ok(q.pause(a.id, false));
+    assert.equal(attempts, 1);
+    assert.throws(() => q.setLimit(10), RangeError);
+    q.setLimit(2);
+    await new Promise(r => setImmediate(r));
+    assert.equal(attempts, 2);
+    q.setLimit(1);
+    assert.equal(q.running(), 2);
+    assert.ok(q.pause(a.id, true));
+    await new Promise(r => setImmediate(r));
+    q.cancel(a.id);
+    await assert.rejects(work, { stopped: true });
+    b.done();
+    assert.equal(q.running(), 0);
+});
+
+test('history is isolated across accounts, omits file paths and preserves recoverable tasks across restarts', () => {
+    const { createHistory } = require('../src/main/transfers/history');
+    let entries = [], user = 'A';
+    const api = { account: () => ({ id: user }), downloadScope: () => 'site/' + user };
+    const settings = { get: () => entries, set: (_, v) => { entries = v; } };
+    const history = createHistory(settings, api);
+    const queue = createTransfers();
+    const task = queue.start('up', 'shot.zip', { taskId: 't1', path: 'private/directory' });
+    history.record(task.info);
+    assert.deepEqual(history.list(queue), []);
+    queue.reset();
+    user = 'B';
+    assert.deepEqual(history.list(queue), []);
+    history.clear(queue);
+    user = 'A';
+    const [old] = createHistory(settings, api).list(queue);
+    assert.equal(old.state, 'interrupted');
+    assert.equal(old.path, undefined);
+    history.record({ ...task.info, id: 'next', state: 'done' });
+    assert.deepEqual(history.list(queue).map(x => x.state), ['done']);
+});
+
+test('returned shots stay available until publication and recover after a failed unpack', (t) => {
+    const { stageReplacement } = require('../src/main/work/workflow');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'repair-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const pkg = 'p1_t001-1';
+    const original = path.join(root, 'jobs', pkg);
+    const staged = path.join(root, pkg + '-repair.zip');
+    fs.mkdirSync(original, { recursive: true });
+    fs.writeFileSync(path.join(original, 'work.blend'), 'local edits');
+    assert.throws(() => stageReplacement(root, pkg, staged));
+    assert.ok(fs.existsSync(original));
+    fs.writeFileSync(staged, 'invalid zip');
+    const backup = stageReplacement(root, pkg, staged);
+    assert.ok(fs.existsSync(backup.target));
+    backup.restore();
+    assert.equal(fs.readFileSync(path.join(original, 'work.blend'), 'utf8'), 'local edits');
+    assert.ok(!fs.existsSync(backup.target));
+    fs.writeFileSync(staged, 'second attempt');
+    const next = stageReplacement(root, pkg, staged);
+    fs.mkdirSync(original);
+    fs.writeFileSync(path.join(original, 'work.blend'), 'new edits');
+    next.restore();
+    assert.equal(fs.readFileSync(path.join(original, 'work.blend'), 'utf8'), 'new edits');
+});
+
+test('restart after a repair swap restores the shot and retains both archives', (t) => {
+    const { recoverRepairs, stageReplacement } = require('../src/main/studio/repairs');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'repair-crash-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const pkg = 'p1_t001-1';
+    const original = path.join(root, 'jobs', pkg);
+    const staged = path.join(root, pkg + '-repair.zip');
+    fs.mkdirSync(original, { recursive: true });
+    fs.writeFileSync(path.join(original, 'work.blend'), 'local edits');
+    fs.writeFileSync(staged, 'incoming');
+    const active = stageReplacement(root, pkg, staged);
+    recoverRepairs(root);
+    assert.ok(fs.existsSync(active.target));
+    active.restore();
+    // A separate process exits between publish and unpack, leaving no live owner.
+    fs.writeFileSync(staged, 'replacement');
+    const script = 'require(process.argv[1]).stageReplacement(...process.argv.slice(2))';
+    require('child_process').execFileSync(process.execPath, ['-e', script, require.resolve('../src/main/studio/repairs'), root, pkg, staged]);
+    assert.ok(!fs.existsSync(original));
+    recoverRepairs(root);
+    recoverRepairs(root);
+    assert.equal(fs.readFileSync(path.join(original, 'work.blend'), 'utf8'), 'local edits');
+    const aside = path.join(root, 'previous-shots');
+    assert.deepEqual(fs.readdirSync(aside).map(n => fs.readFileSync(path.join(aside, n), 'utf8')).sort(), ['incoming', 'replacement']);
+    fs.writeFileSync(staged, 'successful');
+    const next = stageReplacement(root, pkg, staged);
+    fs.mkdirSync(original);
+    next.commit();
+    recoverRepairs(root);
+    assert.ok(fs.existsSync(original));
+    assert.equal(fs.readdirSync(aside).filter(n => n.endsWith('.pending')).length, 0);
 });

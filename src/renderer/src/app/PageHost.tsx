@@ -6,7 +6,7 @@ import { WhatsNew } from '../features/shell/WhatsNew';
 import { said, w as desk } from '../shared/i18n/words';
 import { errorText } from '../shared/lib/errorText';
 import { NoticeGate } from '../features/notices/NoticeGate';
-import { addTransfer, TransferDock } from '../shared/ui/Transfers';
+import { addTransfer, resetTransfers, TransferDock } from '../shared/ui/Transfers';
 import { misses } from '../shared/lib/api';
 import { SharedContext } from '../shared/lib/hooks';
 import { useStore } from '../shared/lib/store';
@@ -117,7 +117,8 @@ const toldAfter = new Set<string>();
 /** Speed and time left of a transfer (the main process measures them); a retry says it goes on by itself */
 function howFast(x: Transfer) {
     const w = desk();
-    if (x.state === 'retry' || x.resumes && x.state !== 'running') return w.resumes;
+    if (x.paused) return w.pausedFile;
+    if (x.state === 'retry') return w.resumes;
     if (x.state === 'queued') return w.queued;
     if (!x.speed) return x.text || undefined;
     const mbs = (x.speed / 1048576).toFixed(x.speed < 10485760 ? 1 : 0);
@@ -128,6 +129,11 @@ function howFast(x: Transfer) {
 export function mirrorTransfers() {
     if (mirroring) return;
     mirroring = true;
+    on('signed-out', () => {
+        mirrored.clear();
+        toldAfter.clear();
+        resetTransfers();
+    });
     on('transfer', (x: Transfer) => {
         // the upload went through, but what came after it (the upload mark in Studio) did not: said once, with why
         if (x.afterFailed && !toldAfter.has(x.id)) {
@@ -141,7 +147,14 @@ export function mirrorTransfers() {
             it = addTransfer(x.kind, x.name, () => { void window.m3d.invoke('transfer.cancel', x.id); }, { queued: x.state === 'queued' });
             mirrored.set(x.id, it);
         }
-        if (x.state === 'running' || x.state === 'retry' || x.state === 'queued') { it.progress(x.pct, howFast(x), { queued: x.state === 'queued', received: x.received, total: x.total }); return; }
+        if (x.state === 'running' || x.state === 'retry' || x.state === 'queued') {
+            it.controls(x.name, x.canPause ? {
+                label: x.paused ? desk().resumeFile : desk().pauseFile,
+                run: () => { void window.m3d.invoke('transfer.pause', x.id, !x.paused).catch(e => toast(errorText(e))); }
+            } : undefined);
+            it.progress(x.pct, howFast(x) || '…', { queued: x.state === 'queued', received: x.received, total: x.total });
+            return;
+        }
         // a finished download with its file: "Show in folder" (the main process opens only files of its own transfers)
         const file = x.state === 'done' && x.kind === 'down' && x.path ? x.path : '';
         const open = file ? { label: desk().showInFolder, run: () => { void window.m3d.invoke('app.showItem', file).catch(() => {}); } } : undefined;

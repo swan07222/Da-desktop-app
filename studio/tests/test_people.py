@@ -1,6 +1,7 @@
 """People of older files on the standard rig, in real Blender. Uses the website's old base model when that project lies beside this one"""
 import json
 from pathlib import Path
+from built_tool import TOOL as BUILT_TOOL
 import subprocess
 import unittest
 
@@ -9,7 +10,7 @@ import model3d_studio
 from model3d_studio.bundle import Bundle
 
 HERE = Path(__file__).resolve().parent
-BUNDLE = Bundle(HERE.parent / 'dist/Ybtianke-Offline-Studio')
+BUNDLE = Bundle(BUILT_TOOL)
 ADDON = Path(model3d_studio.__file__).resolve().parents[1]      # Blender runs the add-on these tests import: built, or the source (run.py --source)
 OLD = next((p / 'website/frontend/public/models/character-base.blend' for p in HERE.parents[1:3] if (p / 'website/frontend/public/models/character-base.blend').is_file()),
            HERE.parents[1] / 'website/frontend/public/models/character-base.blend')

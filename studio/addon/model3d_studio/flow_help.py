@@ -63,7 +63,6 @@ def show_help_folder():
 
 
 def install_update():
-    m = model.now
     if flow.job and not flow.save():
         return
     found = update.offered(flow.bundle)
@@ -104,7 +103,6 @@ def restart_now():
 
 
 def go_back():
-    m = model.now
     if flow.job and not flow.save():
         return
 

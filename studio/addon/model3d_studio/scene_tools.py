@@ -424,13 +424,25 @@ def rays(scene, camera):
     return f, aspect
 
 
+def optical_center(camera, aspect):
+    """Principal point in normalized picture coordinates, including Blender lens shift."""
+    data = camera.data
+    vertical = data.sensor_fit == 'VERTICAL' or (data.sensor_fit == 'AUTO' and aspect > 1)
+    factor = aspect if vertical else 1
+    return .5 - data.shift_x * factor, .5 - data.shift_y * factor / aspect
+
+
 def to_picture(scene, camera, p):
     """Place in the picture, 0 to 1 from the lower left corner, or None behind the camera"""
     f, aspect = rays(scene, camera)
-    q = camera.matrix_world.inverted() @ p
+    q = camera.matrix_world.normalized().inverted() @ p
     if q.z > -.05:
         return None
-    return Vector((.5 + f * q.x / -q.z, .5 + f * q.y / -q.z / aspect))
+    cx, cy = optical_center(camera, aspect)
+    if camera.data.type == 'ORTHO':
+        from bpy_extras.object_utils import world_to_camera_view
+        return world_to_camera_view(scene, camera, p).xy
+    return Vector((cx + f * q.x / -q.z, cy + f * q.y / -q.z / aspect))
 
 
 def start_lines(scene, camera, around, floor):
@@ -455,7 +467,8 @@ def match(scene, camera, lines, feet, head, feet_at, head_at):
     if any(math.dist(a, b) < .025 for a, b in lines) or math.dist(feet,head) < .025:
         return 'lines_short'
     f, aspect = rays(scene, camera)
-    flat = lambda p: np.array([p[0] - .5, (p[1] - .5) * aspect])
+    cx, cy = optical_center(camera, aspect)
+    flat = lambda p: np.array([p[0] - cx, (p[1] - cy) * aspect])
     cross = lambda a, b: np.cross(np.r_[flat(a), 1], np.r_[flat(b), 1])
     vanish = []
     for one, two in (lines[:2], lines[2:]):
@@ -520,7 +533,7 @@ def match(scene, camera, lines, feet, head, feet_at, head_at):
     if rank < 3 or not all(ahead):
         return 'dots_wrong'
     d = camera.data
-    d.type, d.shift_x, d.shift_y = 'PERSP', 0, 0
+    d.type = 'PERSP'
     fit = d.sensor_fit if d.sensor_fit != 'AUTO' else 'HORIZONTAL' if aspect <= 1 else 'VERTICAL'
     d.lens = f * d.sensor_width if fit == 'HORIZONTAL' else f / aspect * (d.sensor_height if d.sensor_fit == 'VERTICAL' else d.sensor_width)
     camera.matrix_world = Matrix.LocRotScale(Vector(place), Matrix(turn.tolist()).to_quaternion(), None)

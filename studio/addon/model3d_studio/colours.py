@@ -40,7 +40,7 @@ def dominant(objects):
     """The colour that covers most faces of the person's meshes, as (r, g, b), or None"""
     weight = {}
     for o in objects:
-        if o.type != 'MESH':
+        if o.type != 'MESH' or getattr(o, 'hide_render', False):
             continue
         faces = {}
         for poly in o.data.polygons:
@@ -49,9 +49,19 @@ def dominant(objects):
             if slot_index >= len(o.material_slots) or not o.material_slots[slot_index].material:
                 continue
             c = _base(o.material_slots[slot_index].material)
-            key = tuple(round(x, 2) for x in c)
+            key = tuple(round(x, 2) for x in c) if c else None
             weight[key] = weight.get(key, 0) + n
-    return max(weight, key=weight.get) if weight else None
+    if not weight:
+        return None
+    # Group similar shades. Avoid assigning an arbitrary identity for a tie or textured input.
+    groups = {}
+    for rgb, count in weight.items():
+        word = name_of(rgb) if rgb else None
+        groups[word] = groups.get(word, 0) + count
+    winner = max(groups, key=groups.get)
+    if not winner or groups[winner] <= sum(groups.values()) / 2:
+        return None
+    return max((rgb for rgb in weight if rgb and name_of(rgb) == winner), key=weight.get)
 
 
 def _base(material):
@@ -59,7 +69,8 @@ def _base(material):
     if material.use_nodes and material.node_tree:
         for node in material.node_tree.nodes:
             if node.type == 'BSDF_PRINCIPLED':
-                return to_display(node.inputs['Base Color'].default_value[:3])
+                base = node.inputs['Base Color']
+                return None if base.is_linked else to_display(base.default_value[:3])
     return to_display(material.diffuse_color[:3])
 
 

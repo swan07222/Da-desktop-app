@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import hashlib
 import json
 import os
 import re
-import shutil
+import queue
 import threading
 
 from . import fsutil
@@ -44,6 +45,9 @@ def keep(job, always=False, now=None, label=''):
         return _keep(job, always, now or datetime.datetime.now(), label)
 
 
+failures = queue.SimpleQueue()
+
+
 def keep_soon(job, **options):
     """keep(), in a thread: copying a big work file would stop Blender for a moment. Touches no Blender data. Call wait() before the
     work file is written again (on Windows a file being read cannot be replaced)"""
@@ -52,8 +56,10 @@ def keep_soon(job, **options):
     options.setdefault('now', datetime.datetime.now())
 
     def run():
-        with contextlib.suppress(OSError):          # a full disk: the work itself is saved
+        try:
             keep(job, **options)
+        except OSError as exc:
+            failures.put((job.blend.name, str(exc)))
     _worker = threading.Thread(target=run, daemon=True)
     _worker.start()
 
@@ -63,6 +69,31 @@ def wait():
     worker = _worker
     if worker is not None and worker is not threading.current_thread():
         worker.join()
+
+
+def _checksum(path):
+    return path.with_suffix('.blend.sha256')
+
+
+def _verified_copy(source, part, expected=None):
+    """Flush and read back before publishing a snapshot or changing the live file."""
+    before = source.stat()
+    digest = hashlib.sha256()
+    with source.open('rb') as src, part.open('xb') as dst:
+        while block := src.read(1024 * 1024):
+            digest.update(block)
+            dst.write(block)
+        dst.flush()
+        os.fsync(dst.fileno())
+    after = source.stat()
+    if before.st_size != part.stat().st_size or before.st_mtime_ns != after.st_mtime_ns:
+        raise OSError(f'{source.name} changed during backup')
+    if expected is not None and digest.hexdigest() != expected:
+        raise OSError(f'{source.name} failed its backup checksum')
+    with part.open('rb') as check:
+        if hashlib.file_digest(check, 'sha256').digest() != digest.digest():
+            raise OSError(f'{source.name} failed copy verification')
+    return digest.hexdigest()
 
 
 def _keep(job, always, now, label):
@@ -84,6 +115,9 @@ def _keep(job, always, now, label):
             return None
     folder = _folder(job)
     folder.mkdir(parents=True, exist_ok=True)
+    # A daylight-saving change must not prune a fresh backup as the oldest.
+    if there:
+        now = max(now, when(there[0]))
     stem = now.strftime('%Y%m%d-%H%M%S')
     same_second = [int(path.stem[16:] or 0) for path in there if path.name.startswith(stem)]
     k = max(same_second, default=-1) + 1
@@ -93,7 +127,9 @@ def _keep(job, always, now, label):
         target, k = folder / f'{stem}-{k}.blend', k + 1
     part = fsutil.part_name(target)
     try:
-        shutil.copy2(job.blend, part)                # its time too: the next keep() compares it with the work file's
+        digest = _verified_copy(job.blend, part)
+        os.utime(part, ns=(info.st_atime_ns, info.st_mtime_ns))
+        fsutil.atomic_write(_checksum(target), digest)
         fsutil.replace(part, target)
     finally:
         with contextlib.suppress(OSError):
@@ -101,6 +137,7 @@ def _keep(job, always, now, label):
     for old in all_of(job)[KEEP:]:
         with contextlib.suppress(OSError):
             old.unlink()
+            _checksum(old).unlink(missing_ok=True)
     _label(job, target, label)
     return target
 
@@ -117,7 +154,11 @@ def bring_back(job, version):
 
 def _bring_back(job, version, part):
     try:
-        shutil.copyfile(version, part)       # before keep(), which may throw the oldest away
+        try:
+            expected = _checksum(version).read_bytes().strip().decode('ascii', 'replace')
+        except FileNotFoundError:
+            expected = None  # legacy snapshots have no recorded checksum
+        _verified_copy(version, part, expected)  # keep() may rotate the oldest version out
         keep(job, always=True, label='going_back')
         os.utime(part)
         fsutil.replace(part, job.blend)

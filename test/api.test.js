@@ -275,3 +275,46 @@ test('the time limit and the caller\'s stop hold until the body is read, not onl
     setTimeout(() => ctrl.abort(), 50);
     await assert.rejects(require('../src/main/net/api').bodyOf(r), (e) => e instanceof ApiError && e.code === 'aborted');
 });
+
+test('a late 401 cannot replay a write under a new account', async () => {
+    let answer, name = 'A', requests = 0;
+    const { api, fetch } = make({
+        'POST /api/v1/auth/login': () => json(200, { account: { id: name }, accessToken: name, refreshToken: name }),
+        'POST /work': () => { requests++; return new Promise(resolve => { answer = resolve; }); }
+    });
+    await api.login('a', 'pw');
+    const pending = api.post('/work', { action: 'claim' });
+    const signal = api.sessionSignal();
+    await api.logout();
+    assert.ok(signal.aborted);
+    name = 'B';
+    await api.login('b', 'pw');
+    answer(json(401, {}));
+    await assert.rejects(pending, { code: 'signed-out' });
+    assert.equal(requests, 1);
+    assert.equal(fetch.calls.some(c => c.path.endsWith('/refresh')), false);
+    assert.equal(api.account().id, 'B');
+});
+
+test('late login and account responses cannot restore a discarded session', async () => {
+    let answer;
+    const defer = () => new Promise(resolve => { answer = resolve; });
+    const { api, store } = make({
+        'POST /api/v1/auth/login': defer,
+        'GET /api/v1/auth/me': defer
+    });
+    const body = { account: ACCOUNT, accessToken: 'A', refreshToken: 'R' };
+    const login = api.login('a', 'pw');
+    api.forget();
+    answer(json(200, body));
+    await assert.rejects(login, { code: 'signed-out' });
+    const next = api.login('a', 'pw');
+    answer(json(200, body));
+    await next;
+    const me = api.me();
+    api.forget();
+    answer(json(200, body));
+    await assert.rejects(me, { code: 'signed-out' });
+    assert.equal(api.account(), null);
+    assert.equal(store.peek(), null);
+});

@@ -9,7 +9,7 @@ import threading
 import time
 import traceback
 import uuid
-from . import storage
+from . import storage, versions
 
 import bpy
 
@@ -32,7 +32,6 @@ _task = None
 _opening = False
 _names_at = 0.0                # when a name was last typed and not yet kept
 _saved_at = 0.0
-_same = None                   # while Blender saves: (the scene's content digest, whether a passed check's ZIP still fits it)
 _operator = None               # the last operator Blender ran, to tell input in Studio from a playing animation
 
 
@@ -40,7 +39,7 @@ class Task:
     """Slow work: todo(tell, cancelled) in a thread, then then(result) in Blender, at once or as a generator step by step; fail(Stop) else.
     The thread only tells how far it is (tell); _tick alone puts that on the screen (progress), so the two never write over each other"""
 
-    def __init__(self, kind, todo, then, fail=None, start=True):
+    def __init__(self, kind, todo, then, fail=None, start=True):  # noqa: F811 - public task option, distinct from flow.start
         self.ident = uuid.uuid4().hex
         self.shot = job
         self.kind, self.then, self.fail = kind, then, fail or say
@@ -173,6 +172,10 @@ def _tick_once():
     global _task
     task = _task
     if task is None:
+        if not versions.failures.empty() and not model.now.trouble:
+            name, reason = versions.failures.get_nowait()
+            say(Stop('作品已保存，备份失败。请检查磁盘空间。', 'Work saved. Backup failed. Check disk space and retry the backup.', f'{name} · {reason}'))
+            redraw()
         if _names_at and time.monotonic() - _names_at > 1:
             keep_names()
         from . import desk
@@ -309,7 +312,7 @@ def use_language(language=None):
         texts.choose(settings()['language'])
 
 
-_handing = None                # the copy to a USB stick going on beside the window: {'thread', 'done', 'total', 'result', 'error', ...}
+_handing = None                # USB copy thread and its queue of progress and completion messages
 
 _open_wanted = ('', 0.0, False)        # the shot the app asked to open, since when, and whether the list was read again for it
 _landing = None                        # the app's "Open at the problem": where to stand once that shot is open (see _land)
@@ -326,7 +329,7 @@ from .flow_prepare import (  # noqa: E402, F401
     _default_names, _load, _not_opened, _open, _opened, _prepare, _seen, _seen_best, _skip_identify, _tools, ask, fit,
     floor_below, keep_before_preparation, keep_names, name_typed, seen_best, video_facts)
 from .flow_save import (  # noqa: E402, F401
-    _after_load, _after_save, _after_undo, _before_save, _checked, _content, _copying, _is_work_file, _keep_content,
+    _after_load, _after_save, _after_undo, _before_save, _checked, _copying, _is_work_file,
     _look_through, _same_file, _stale_inputs, _stale_seen, _update_stale, changed, check, full_check, hide_video, last_result,
     reopen, save, save_copy, show_video)
 from .flow_app import (  # noqa: E402, F401

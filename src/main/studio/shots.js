@@ -147,11 +147,11 @@ function readJob(root, folder, own, zipSha, cardWords = null) {
         } catch (_) { zip = null; }
     }
     const mark = state.uploaded || {};
-    let handedIn = zip && mark.zip === zip.name && same(mark.stamp, zip.stamp) ? { at: String(mark.at || ''), to: String(mark.to || '') } : null;
+    let handedIn = zip && mark.zip === zip.name && same(mark.stamp, zip.stamp) && (!mark.sha256 || mark.sha256 === last.zip_sha256) ? { at: String(mark.at || ''), to: String(mark.to || '') } : null;
     if (zip && !handedIn) {
         // asked while Studio held the shot: shown as handed in, Studio writes it into its state
         const ask = readJson(path.join(work, MARK_REQUEST));
-        if (ask && ask.zip === zip.name && same(ask.stamp, zip.stamp)) handedIn = { at: String(ask.at || ''), to: String(ask.to || ''), pending: true };
+        if (ask && ask.zip === zip.name && same(ask.stamp, zip.stamp) && (!ask.sha256 || ask.sha256 === last.zip_sha256)) handedIn = { at: String(ask.at || ''), to: String(ask.to || ''), pending: true };
     }
     const site = readJson(path.join(work, 'site.json'));
     return {
@@ -163,7 +163,7 @@ function readJob(root, folder, own, zipSha, cardWords = null) {
         problem: job.problem ? { zh: job.problem.zh, en: job.problem.en } : null,
         notes: typeof job.facts.notes === 'string' ? job.facts.notes.slice(0, 2000) : '',
         check: last.outcome ? { outcome: String(last.outcome), score: typeof last.score === 'number' ? last.score : null } : null,
-        zip: zip ? { name: zip.name, size: zip.size, ...(zip.verifying ? { verifying: true } : {}) } : null,
+        zip: zip ? { name: zip.name, size: zip.size, ...(zip.verifying ? { verifying: true } : { sha256: last.zip_sha256 }) } : null,
         handedIn,
         site: site && typeof site.taskId === 'string' ? {
             taskId: site.taskId, org: String(site.org || ''), code: String(site.code || ''), downloadedAt: String(site.downloadedAt || ''),

@@ -101,7 +101,7 @@ def revision(stamp):
     return hashlib.sha256(json.dumps(stamp, sort_keys=True).encode()).hexdigest()[:12]
 
 
-def archive(bundle, job, restore=False):
+def archive(bundle, job, restore=False, *, synchronous=False):
     """Only ever move this shot's known output. Keep older bytes out of finished."""
     last = job.state.get('last') or {}
     name = last.get('zip')
@@ -127,7 +127,10 @@ def archive(bundle, job, restore=False):
         folder.mkdir(exist_ok=True, parents=True)
         held = folder / f'{uuid.uuid4().hex}{UNNAMED}'
         fsutil.replace(active, held)                # out of finished at once; reading it for its name can take a while
-        threading.Thread(target=_name_all, args=(folder,), daemon=True).start()
+        if synchronous:
+            _name_all(folder)
+        else:
+            threading.Thread(target=_name_all, args=(folder,), daemon=True).start()
 
 
 UNNAMED = '.unnamed'                                # an archived ZIP whose digest is still being read: it gets <sha256>.zip then

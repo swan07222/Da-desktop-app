@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from built_tool import TOOL as BUILT_TOOL
 import shutil
 import subprocess
 import sys
@@ -10,7 +11,7 @@ import tempfile
 from types import SimpleNamespace
 
 root = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(root / 'dist/Ybtianke-Offline-Studio/app/addon'))
+sys.path.insert(0, str(BUILT_TOOL / 'app/addon'))
 from model3d_studio import quick
 from model3d_studio.bundle import Bundle
 
@@ -28,7 +29,7 @@ def main():
     parser.add_argument('files', nargs='*', type=Path)
     parser.add_argument('--range', nargs=2, type=int, default=[29, 42])
     args = parser.parse_args()
-    b = Bundle(root / 'dist/Ybtianke-Offline-Studio')
+    b = Bundle(BUILT_TOOL)
     if Path(sys.executable).resolve() != b.python:
         raise SystemExit(subprocess.call([b.python, '-s', '-B', __file__, *sys.argv[1:]]))
     with tempfile.TemporaryDirectory() as directory:

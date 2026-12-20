@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createSettings, cleanSite, updateSite } = require('../src/main/app/settings');
+const { withDatabase, transaction } = require('../src/main/app/database');
 const { createLog } = require('../src/main/app/log');
 const { fromAppWindow, guarded, FORBIDDEN } = require('../src/main/app/guard');
 const { pickShare, shareChoices } = require('../src/main/app/sharepick');
@@ -46,15 +47,51 @@ test('settings: a broken settings.json is kept aside as .bad; a failed write nev
     assert.equal(fs.readFileSync(path.join(dir, 'settings.json.bad'), 'utf8'), '{ not json');
     assert.equal(s.get('lang', 'zh'), 'zh');
     assert.equal(errors.length, 1);
-    // settings.json a folder: the write fails, the value is kept in memory, nothing throws
-    fs.mkdirSync(path.join(dir, 'settings.json'));
-    assert.doesNotThrow(() => s.set('lang', 'en'));
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    withDatabase(dir, db => transaction(db, () => {
+        assert.doesNotThrow(() => s.set('lang', 'en'));
+        s.set('notify', false);
+    }));
     assert.equal(s.get('lang'), 'en');
     assert.ok(errors.length >= 2);
-    fs.rmSync(path.join(dir, 'settings.json'), { recursive: true });
-    fs.rmSync(path.join(dir, 'settings.json.part'), { force: true });
+    assert.equal(createSettings(dir).get('lang'), undefined);
+    t.mock.timers.tick(5000);
+    const restarted = createSettings(dir);
+    assert.equal(restarted.get('lang'), 'en');
+    assert.equal(restarted.get('notify'), false);
+});
+
+test('SQLite imports the old profile once, including pending downloads, transfer history and pins', t => {
+    const dir = tmp(t);
+    const legacy = {
+        lang: 'zh', siteUrl: 'https://mine.test', pcName: '工作站',
+        transferHistory: [{ id: 'job', state: 'interrupted' }],
+        pendingDownloads: { job: { account: 'a1', dir: '下载' } },
+        'pins:a1': ['c1'], 'quoted\'key': "a'b"
+    };
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(legacy));
+    const s = createSettings(dir);
+    for (const [key, value] of Object.entries(legacy)) assert.deepEqual(s.get(key), value);
     s.set('lang', 'en');
-    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).lang, 'en');
+    s.set('pendingDownloads', {});
+    const next = createSettings(dir);
+    assert.equal(next.site(), legacy.siteUrl);
+    assert.equal(next.get('lang'), 'en');
+    assert.deepEqual(next.get('pendingDownloads'), {});
+    assert.deepEqual(next.get('transferHistory'), legacy.transferHistory);
+    assert.equal(withDatabase(dir, db => db.prepare('PRAGMA integrity_check').get().integrity_check), 'ok');
+});
+
+test('SQLite rolls back an interrupted write and refuses to overwrite a newer schema', t => {
+    const dir = tmp(t);
+    createSettings(dir).set('lang', 'zh');
+    assert.throws(() => withDatabase(dir, db => transaction(db, () => {
+        db.exec('DELETE FROM settings');
+        throw new Error('interrupted');
+    })), /interrupted/);
+    assert.equal(createSettings(dir).get('lang'), 'zh');
+    withDatabase(dir, db => db.exec('PRAGMA user_version = 99'));
+    assert.throws(() => createSettings(dir), /Unsupported desktop database version/);
 });
 
 test('main log: scrubbed (home folder, addresses, tokens), kept to its size', (t) => {

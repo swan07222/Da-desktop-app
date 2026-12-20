@@ -65,6 +65,7 @@ function dispositionName(header) {
     return plain ? plain[1].trim() : '';
 }
 
+const strongTag = (value) => typeof value === 'string' && /^"[\x21\x23-\x7e\x80-\xff]*"$/.test(value);
 const retryable = (status) => status === 0 || status === 408 || status === 429 || status >= 500;
 
 /**
@@ -72,42 +73,63 @@ const retryable = (status) => status === 0 || status === 408 || status === 429 |
  * comes; resumes it after a drop (the site serves Range for stored files; a ZIP made on the fly starts again).
  * onProgress(received, total); onVersion(v): the site's X-M3D-Version. Resolves with the saved file's path; throws Stopped or ApiError
  */
-async function download(api, { path: urlPath, dir, name = '', fallbackName = 'download', signal, onProgress = () => {}, onRetry = () => {}, onName = () => {}, onPart = () => {}, onVersion = () => {}, wait = sleep, sha256 = '' }) {
+async function download(api, { path: urlPath, dir, name = '', fallbackName = 'download', signal, onProgress = () => {}, onRetry = () => {}, onName = () => {}, onPart = () => {}, onVersion = () => {}, wait = sleep, headerTimeout = IDLE_MS, statfs = fsp.statfs, sha256 = '' }) {
     // the whole file's SHA-256, when the caller knows it or the site says it (X-Content-SHA256, Repr-Digest or Digest):
     // checked once it is all on disk, and a file that differs is removed
-    let expect = /^[0-9a-f]{64}$/i.test(String(sha256)) ? String(sha256).toLowerCase() : '';
-    let part = name ? partPath(dir, safeName(name), urlPath) : '';
+    const pinned = /^[0-9a-f]{64}$/i.test(String(sha256)) ? String(sha256).toLowerCase() : '';
+    const scope = api.downloadScope?.();
+    const key = scope ? JSON.stringify([scope, urlPath]) : urlPath;
+    const session = api.sessionSignal?.();
+    if (session) signal = signal ? AbortSignal.any([signal, session]) : session;
+    let part = name ? partPath(dir, safeName(name), key) : '';
+    let previous = {};
+    let expect = pinned;
     let finalName = name ? safeName(name) : '';
     let have = 0;
     if (part) {
         onPart(part);
-        try { have = (await fsp.stat(part)).size; } catch (_) { have = 0; }
+        try {
+            have = (await fsp.stat(part)).size;
+            previous = JSON.parse(await fsp.readFile(part + '.json', 'utf8')) || {};
+        } catch (_) { previous = {}; }
+        if (!pinned && !strongTag(previous.etag) && !previous.version && !previous.digest) have = 0;
     }
     let tries = 0;
+    async function retry() {
+        if (signal?.aborted) throw new Stopped();
+        if (++tries > MAX_TRIES) throw new ApiError(0, 'network', 'connection lost');
+        const seconds = WAITS[Math.min(tries - 1, WAITS.length - 1)];
+        onRetry(seconds, have);
+        await wait(seconds * 1000, signal);
+    }
     for (;;) {
         if (signal?.aborted) throw new Stopped();
         let r;
         const ctrl = new AbortController();
         const stop = () => ctrl.abort();
         signal?.addEventListener('abort', stop, { once: true });
+        const headers = { 'Accept-Encoding': 'identity' };
+        if (have) {
+            headers.Range = `bytes=${have}-`;
+            if (strongTag(previous.etag)) headers['If-Range'] = previous.etag;
+        }
+        const timer = setTimeout(stop, headerTimeout);
         try {
-            r = await api.authed(urlPath, { headers: have ? { Range: `bytes=${have}-` } : {}, timeoutMs: 0, signal: ctrl.signal });
+            r = await api.authed(urlPath, { headers, timeoutMs: 0, signal: ctrl.signal });
         } catch (e) {
             signal?.removeEventListener('abort', stop);
             if (signal?.aborted) throw new Stopped();
             // not signed in (the offline tasker), no site address, stopped: nothing to wait for
-            if (!(e instanceof ApiError) || e.status !== 0 || e.code === 'offline-mode' || e.code === 'no-site' || e.code === 'aborted') throw e;
+            if (!(e instanceof ApiError) || e.status !== 0 || e.code === 'offline-mode' || e.code === 'no-site' || (e.code === 'aborted' && !ctrl.signal.aborted)) throw e;
             r = null;
-        }
+        } finally { clearTimeout(timer); }
         let failed = r ? 0 : -1;
         if (r && r.status === 416 && have > 0) {
             signal?.removeEventListener('abort', stop);
-            // all of it is on disk already: only believed when a checksum will confirm it. Otherwise the part may belong to
-            // another (longer) file with the same name: start again from nothing
-            if (expect) break;
-            try { await r.arrayBuffer(); } catch (_) { /* gone */ }
-            await fsp.rm(part, { force: true }).catch(() => {});
+            await r.body?.cancel().catch(() => {});
+            if (pinned && await fileSha256(part) === pinned) break;
             have = 0;
+            await retry();
             continue;
         }
         if (r && r.status !== 200 && r.status !== 206) {
@@ -121,26 +143,46 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
             failed = r.status;
         }
         if (failed === 0) {
-            if (!expect) expect = digestOf(r.headers);
-            // the site's version number of the upload this file is (X-M3D-Version): kept with the shot, for "is there a newer one?"
-            const version = String(r.headers.get('x-m3d-version') || '').trim();
-            if (/^[\w.:-]{1,60}$/.test(version)) onVersion(version);
             if (!finalName) finalName = safeName(dispositionName(r.headers.get('content-disposition')), safeName(fallbackName, 'download'));
-            if (!part) { part = partPath(dir, finalName, urlPath); onName(finalName); onPart(part); }
+            if (!part) { part = partPath(dir, finalName, key); onName(finalName); onPart(part); }
             const resumed = r.status === 206;
-            if (!resumed) have = 0;
-            // a 206 must go on from exactly where the part ends: anything else would stitch two pieces wrongly
-            const start = /^\s*bytes\s+(\d+)-/i.exec(r.headers.get('content-range') || '');
-            if (resumed && (!start || Number(start[1]) !== have)) {
+            const version = r.headers.get('x-m3d-version')?.trim() || '';
+            const etag = r.headers.get('etag');
+            const length = Number(r.headers.get('content-length')) || 0;
+            const range = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(r.headers.get('content-range') || '');
+            const total = resumed && range ? Number(range[3]) : length;
+            const current = {
+                total, digest: digestOf(r.headers), etag: strongTag(etag) ? etag : '',
+                version: /^[\w.:-]{1,60}$/.test(version) ? version : ''
+            };
+            // A byte offset alone cannot identify the representation that produced a partial file.
+            if (resumed && (!have || !range || Number(range[1]) !== have || Number(range[2]) !== total - 1
+                || total <= have || (length && length !== total - have)
+                || (previous.total && previous.total !== total)
+                || (previous.etag && previous.etag !== current.etag)
+                || (previous.version && previous.version !== current.version)
+                || (previous.digest && current.digest && previous.digest !== current.digest))) {
                 signal?.removeEventListener('abort', stop);
-                try { await r.body?.cancel(); } catch (_) { /* gone */ }
-                await fsp.rm(part, { force: true }).catch(() => {});
+                await r.body?.cancel().catch(() => {});
                 have = 0;
+                await retry();
                 continue;
             }
-            const length = Number(r.headers.get('content-length')) || 0;
-            const range = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || '');
-            const total = range ? Number(range[1]) : length ? have + length : 0;
+            if (!resumed) have = 0;
+            if (resumed && !current.digest) current.digest = previous.digest || '';
+            expect = pinned || current.digest;
+            if (signal?.aborted) throw new Stopped();
+            // Check before truncation. Some network filesystems cannot report free space.
+            if (total && statfs) {
+                const disk = await statfs(dir).catch(() => null);
+                const reclaim = resumed ? 0 : await fsp.stat(part).then(s => s.size, () => 0);
+                if (disk && disk.bsize > 0 && disk.bavail * disk.bsize + reclaim < total - have) {
+                    signal?.removeEventListener('abort', stop);
+                    await r.body?.cancel().catch(() => {});
+                    throw new ApiError(507, 'disk-full', 'Not enough free space for the download');
+                }
+            }
+            if (signal?.aborted) throw new Stopped();
             let fh;
             try { fh = await fsp.open(part, resumed ? 'a' : 'w'); } catch (e) {
                 // antivirus or a lock on the file: a plain error, and the answer is not left half read
@@ -152,12 +194,14 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
             const kick = () => { clearTimeout(idle); idle = setTimeout(stop, IDLE_MS); };
             let shown = Date.now();
             try {
+                // Truncate the old part before recording its replacement. A torn record forces a full restart.
+                if (!resumed) await fsp.writeFile(part + '.json', JSON.stringify(current));
+                previous = current;
                 kick();
                 onProgress(have, total);
                 for await (const chunk of r.body) {
-                    await fh.write(chunk);
+                    await fh.writeFile(chunk);
                     have += chunk.length;
-                    if (tries) { tries = 0; }
                     kick();
                     const now = Date.now();
                     if (now - shown >= PROGRESS_MS || (total && have >= total)) { shown = now; onProgress(have, total); }
@@ -165,30 +209,34 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
                 clearTimeout(idle);
                 await fh.close();
                 signal?.removeEventListener('abort', stop);
-                if (total && have < total) throw new Error('short');
+                if (total && have !== total) throw new Error('unexpected length');
+                if (current.version) onVersion(current.version);
                 break;
             } catch (e) {
                 clearTimeout(idle);
                 await fh.close().catch(() => {});
+                await r.body?.cancel().catch(() => {});
                 signal?.removeEventListener('abort', stop);
                 if (signal?.aborted) throw new Stopped();
                 // the disk is full: waiting does not help
                 if (e && e.code === 'ENOSPC') throw new ApiError(507, 'disk-full', 'The disk is full');
-                failed = -1;
+                if (['EPERM', 'EACCES', 'EROFS', 'EISDIR'].includes(e?.code)) throw new ApiError(500, 'file-write', 'Could not save the download');
+                if (!pinned && !current.digest && !current.etag && !current.version) have = 0;
+                else have = (await fsp.stat(part)).size;
             }
         }
-        tries += 1;
-        if (tries > MAX_TRIES) throw new ApiError(0, 'network', 'connection lost');
-        const seconds = WAITS[Math.min(tries - 1, WAITS.length - 1)];
-        onRetry(seconds, have);
-        await wait(seconds * 1000, signal);
+        await retry();
     }
+    if (signal?.aborted) throw new Stopped();
     if (expect && await fileSha256(part) !== expect) {
         await fsp.rm(part, { force: true });
+        await fsp.rm(part + '.json', { force: true });
         throw new ApiError(422, 'bad-checksum', 'The file did not arrive whole');
     }
+    if (signal?.aborted) throw new Stopped();
     const target = freePath(dir, finalName);
     await fsp.rename(part, target);
+    await fsp.rm(part + '.json', { force: true }).catch(() => {});
     return target;
 }
 
@@ -214,10 +262,16 @@ async function fileSha256(file) {
  * on: { start(received, total), progress(received, total), retry(seconds), back() }. Resolves with the finish answer
  * { state, ok, text } (state queued | checking | done | failed); throws Stopped, PieceError or ApiError
  */
-async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fields = {} }) {
+async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fields = {}, original }) {
     const name = path.basename(file);
     if (!ZIP_RE.test(name)) throw new ApiError(400, 'not-zip', name);
     const stat = await fsp.stat(file);
+    if (original && (stat.size !== original.size || stat.mtimeMs !== original.mtimeMs || stat.ino !== original.ino)) {
+        throw new ApiError(409, 'file-changed', 'The ZIP changed. Check it again before uploading.');
+    }
+    if (fields.expectedZip && await fileSha256(file) !== fields.expectedZip) {
+        throw new ApiError(409, 'file-changed', 'The ZIP differs from the approved copy. Check it again.');
+    }
     const url = `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/uploads`;
     const form = new URLSearchParams();
     form.set('packName', name);
@@ -267,10 +321,11 @@ async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fie
         });
         // Studio may have saved the shot again while it was sending: the pieces would then be from two versions
         const now = await fh.stat();
-        if (now.size !== stat.size || Math.floor(now.mtimeMs) !== Math.floor(stat.mtimeMs)) throw new ApiError(409, 'file-changed', 'The ZIP changed while it was being sent. Check the shot again and upload it again.');
+        if (now.size !== stat.size || now.mtimeMs !== stat.mtimeMs || now.ino !== stat.ino) throw new ApiError(409, 'file-changed', 'The ZIP changed while it was being sent. Check the shot again and upload it again.');
     } finally {
         await fh.close();
     }
+    on.finishing?.();
     const end = await finishWithRetry(() => api.call('POST', `${url}/${start.id}/finish`, undefined, { signal }), { signal, wait: wait || sleep, onRetry: on.retry });
     return { state: String(end.state || ''), ok: Boolean(end.ok), text: String(end.text || '') };
 }

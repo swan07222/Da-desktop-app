@@ -13,7 +13,7 @@ const CHANNELS = [
     'studio.state', 'studio.list', 'studio.add', 'studio.open', 'studio.drives', 'studio.handIn', 'studio.remove', 'studio.forceClose', 'studio.selftest', 'studio.update',
     'studio.goBack', 'studio.guide', 'studio.folder', 'studio.now', 'studio.review', 'team.now',
     'briefs.list', 'briefs.get', 'briefs.feedback', 'briefs.sample', 'briefs.file',
-    'transfer.list', 'transfer.cancel', 'transfer.clear', 'transfer.retry',
+    'transfer.history', 'transfer.recover', 'transfer.pause', 'transfer.limit', 'transfer.list', 'transfer.cancel', 'transfer.clear', 'transfer.retry',
     'site.visit', 'site.call', 'site.download',
     'work.toStudioAll', 'work.size', 'studio.matchTasks', 'studio.link', 'studio.askedUpload', 'studio.updateCheck', 'studio.updateFromSite', 'chat.pin', 'chat.sendData', 'app.alert',
     'chat.studioShot', 'meet.available', 'auth.logoutCheck', 'app.setLast', 'app.setPcName', 'app.setReportErrors', 'app.reportError', 'app.goBack',

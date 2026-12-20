@@ -2,8 +2,8 @@
 
 pins.json says where the inputs are and what they must hash to; a wrong hash stops the build. Nothing is downloaded.
     --pin   write the hashes of the inputs now on this PC into pins.json (after choosing another version on purpose)
-    --zip   also write dist/Ybtianke-Offline-Studio-<version>.zip
-    --update  also write dist/studio-update-<version>.zip: the add-on, skills and guide, signed with private/studio-signing/update-key.secret
+    --zip   also write dist/<version>/Ybtianke-Offline-Studio-<version>.zip
+    --update  also write dist/<version>/studio-update-<version>.zip: the add-on, skills and guide, signed with private/studio-signing/update-key.secret
               (a key that stays on this PC and never goes into the tool; the tool knows only its public half, in update.py). Refused when
               studio/ has changes not committed to git (git status --porcelain), so a signed update is always a known commit
     --check   only check the inputs against pins.json (and, with --update, the git tree): nothing is built or written
@@ -32,7 +32,8 @@ PINS = HERE / 'pins.json'
 _spec = importlib.util.spec_from_file_location('m3d_build_fsutil', HERE / 'addon/model3d_studio/fsutil.py')
 fsutil = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fsutil)
-OUT = HERE / 'dist' / 'Ybtianke-Offline-Studio'
+PACKAGE = json.loads((HERE / 'package.json').read_text('utf-8'))
+OUT = HERE / 'dist' / PACKAGE['version'] / 'Ybtianke-Offline-Studio'
 SKILLS = ('white-model-reference-pack', 'white-model-script-qc')
 SKIP = re.compile(r'(^|/)__pycache__(/|$)|\.(pdb|lib)$')   # caches, and what only developers of Blender need
 # Parts of Blender Studio never uses, left out of app/blender (pins.json still hashes the whole input). Each with its reason; paths are
@@ -290,7 +291,8 @@ def main():
     for s in SKILLS:
         copy_tree(skills / s, app / 'skills' / s)
     addon = app / 'addon/model3d_studio'
-    copy_tree(HERE / 'addon/model3d_studio', addon)
+    # Include caches in the destination scan so rebuilds also remove them from older bundles.
+    copy_tree(HERE / 'addon/model3d_studio', addon, re.compile(r'(^|/)\.(ruff|pytest|mypy)_cache/'))
     copy_tree(HERE / 'template', app / 'scripts/startup/bl_app_templates_system')
     copy_tree(HERE / 'tests/sample', app / 'sample')
     copy_tree(HERE / 'guide', app / 'guide')
@@ -300,7 +302,8 @@ def main():
     shutil.copyfile(shared, addon / 'packcheck.py')
     shutil.copyfile(addon / 'recovery.py', app / 'recover.py')
     shutil.copyfile(HERE / 'studio.py', app / 'studio.py')
-    tool = json.loads((HERE / 'package.json').read_text('utf-8'))['version']
+    package = PACKAGE
+    tool = package['version']
     qc = json.loads((skills / 'RELEASE.json').read_text('utf-8'))
     values = {'tool': tool, 'blender': pins['blender']['version'], 'ffmpeg': pins['ffmpeg']['version'], 'ffmpeg_build': pins['ffmpeg']['build']}
     when = zip_time(commit)
@@ -314,7 +317,7 @@ def main():
     # recover.py stays outside the parts an update replaces (it must run when a swap was cut off), so no update can bring it:
     # listed here, the start-up file test of a tool updated from an older one would fail for good
     listed = {rel: p for rel, p in held.items() if rel != 'recover.py'}
-    version = {**values, 'kit': qc['version'], 'qc': qc['qc_version'], 'commit': (commit or 'unknown') + ('+changes' if changes else ''),
+    version = {**values, 'bundleRevision': package['bundleRevision'], 'kit': qc['version'], 'qc': qc['qc_version'], 'commit': (commit or 'unknown') + ('+changes' if changes else ''),
                'sha256': {rel: sha256(p) for rel, p in listed.items() if KEY.search(rel)},
                'sizes': {rel: p.stat().st_size for rel, p in listed.items() if not KEY.search(rel)}}
     fsutil.atomic_write(app / 'version.json', json.dumps(version, ensure_ascii=False, indent=1))

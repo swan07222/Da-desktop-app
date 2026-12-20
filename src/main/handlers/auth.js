@@ -6,7 +6,7 @@
 const { isActive } = require('../shared/shots');
 
 module.exports = (ctx) => {
-    const { api, studio, settings, transferList, accountChanged, signedOut, str } = ctx;
+    const { api, studio, transferList, accountChanged, signedOut, str } = ctx;
     const signedIn = (out) => {
         if (out.account) accountChanged(out.account);
         return out;
@@ -39,10 +39,9 @@ module.exports = (ctx) => {
             transfers: transferList.list().filter((i) => isActive(i.state)).length
         }),
         'auth.logout': async () => {
-            transferList.cancelAll();
-            settings.set('pendingDownloads', {});
-            await api.logout();
+            const logout = api.logout();
             signedOut();
+            await logout;
             return true;
         },
         /** May this account open the briefs (team leads)? The site's own page decides */

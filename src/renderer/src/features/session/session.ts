@@ -52,13 +52,17 @@ export async function signOutAsk() {
 }
 
 export async function signOut() {
+    const leaving = session.get();
     const { forgetTeamNow } = await import('../team/teamNow');
     forgetTeamNow();
     const { forgetReview } = await import('../review/review');
     forgetReview();
     const { leaveCall } = await import('../../app/Root');
     await leaveCall();
+    if (session.get() !== leaving) return;
     await call('auth.logout').catch(() => {});
+    // The signed-out event can arrive before the server acknowledges logout.
+    if (session.get() !== leaving) return;
     session.set({ kind: 'offline', screen: 'studio' });
     if (location.pathname !== '/desk/studio') history.replaceState({ m3d: 1 }, '', '/desk/studio');
 }

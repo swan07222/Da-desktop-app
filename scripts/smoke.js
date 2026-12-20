@@ -31,7 +31,7 @@ async function evaluate(port, expression) {
     const ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
     try {
-        ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true } }));
+        ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } }));
         const msg = await new Promise((r) => { ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) r(m); }; });
         return msg.result && msg.result.result ? msg.result.result.value : null;
     } finally { ws.close(); }
@@ -45,8 +45,15 @@ async function run(lang) {
     const bin = exe ? path.resolve(exe) : require(path.join(root, 'node_modules', 'electron'));
     const argv = [...(exe ? [] : ['.']), `--remote-debugging-port=${port}`];
     const errors = [];
-    const child = spawn(bin, argv, { cwd: root, env: { ...process.env, MODEL3D_USER_DATA: profile, ELECTRON_ENABLE_LOGGING: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-    const listen = (d) => { for (const line of String(d).split('\n')) if (/Uncaught|TypeError|ReferenceError|Failed to load/.test(line)) errors.push(line.trim().slice(0, 300)); };
+    const started = Date.now();
+    let debuggerAt = 0;
+    const child = spawn(bin, argv, { cwd: root, env: { ...process.env, MODEL3D_USER_DATA: profile, MODEL3D_DOCUMENTS: path.join(profile, 'Documents'), ELECTRON_ENABLE_LOGGING: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const listen = (d) => {
+        if (String(d).includes('DevTools listening on')) debuggerAt = Date.now();
+        for (const line of String(d).split('\n')) {
+            if (/Uncaught|TypeError|ReferenceError|Failed to load/.test(line)) errors.push(line.trim().slice(0, 300));
+        }
+    };
     child.stdout.on('data', listen);
     child.stderr.on('data', listen);
     let text = '';
@@ -59,6 +66,29 @@ async function run(lang) {
             try { text = String(await evaluate(port, 'document.body ? document.body.innerText : ""') || ''); } catch (_) { text = ''; }
             try { words = await evaluate(port, 'globalThis.__ybtiankeWords ? globalThis.__ybtiankeWords() : null'); } catch (_) { words = null; }
             if (WORDS[lang].test(text) && words && words.count > 0 && !/loading|加载中/i.test(text.slice(0, 40))) break;
+        }
+        const readyAt = Date.now();
+        console.log(lang, 'debugger', debuggerAt ? (debuggerAt - started) + 'ms' : 'unobserved',
+            'window check', (readyAt - started) + 'ms');
+        // Only the source run has a disposable profile. Exercise the real preload, IPC and settings store.
+        if (!exe && words) {
+            const controls = await evaluate(port, `(async () => {
+                const ask = window.m3d.invoke;
+                const before = (await ask('app.info')).transferLimit;
+                await ask('transfer.limit', 3);
+                const changed = (await ask('app.info')).transferLimit;
+                const history = await ask('transfer.history');
+                const missing = await ask('transfer.pause', '0123456789ab', true);
+                return before === 2 && changed === 3 && history.length === 0 && missing === false;
+            })()`);
+            if (controls !== true) errors.push('Transfer controls failed in the temporary profile');
+            const { DatabaseSync } = require('node:sqlite');
+            const db = new DatabaseSync(path.join(profile, 'desktop.sqlite'), { readOnly: true });
+            try {
+                const read = db.prepare('SELECT value FROM settings WHERE key = ?');
+                if (read.get('lang')?.value !== JSON.stringify(lang === 'en-US' ? 'en' : 'zh') ||
+                    read.get('transferLimit')?.value !== '3') errors.push('SQLite profile migration or write failed');
+            } finally { db.close(); }
         }
     } finally {
         child.kill();

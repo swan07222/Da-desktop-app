@@ -19,6 +19,13 @@ def edges(group):
     return {c['case']: c for c in (json.loads(x[5:]) for x in said.splitlines() if x.startswith('CASE '))}
 
 
+class Batch(unittest.TestCase):
+    def test_both_people_move_and_both_restore(self):
+        result = edges('batch')['batch']
+        self.assertGreater(min(result['moved']), .05)
+        self.assertLess(max(result['swapped'] + result['dropped']), 1e-4)
+
+
 class Edges(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

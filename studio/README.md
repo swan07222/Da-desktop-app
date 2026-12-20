@@ -3,14 +3,25 @@
 A portable Windows tool for offline taskers: a Blender add-on in a bundled Blender 5.3 that turns a starter .blend into a checked
 ZIP, using the client's packer and checker unchanged. The spec is [docs/spec/build-prompt.md](docs/spec/build-prompt.md).
 
+## Studio 0.8.4
+
+- **Choose** can preview a standalone conflicting revision and back up the current folder before switching. Select a shot to restore a previous copy. Linked tasks stay under desktop control.
+- **QC frames** navigate findings in order. Enable Alt+Shift+Left/Right or Alt+Shift+J/K in Help → Settings. Review notes can link a frame range. Batch floor previews require independent standard rigs and a shot without cuts.
+- **People → Advanced → Inspect motion** measures the chosen frame range. Peak foot clearance, near-floor movement, penetration, wrist and body acceleration, distance to a selected mesh and frame evaluation time are advisory. Select a suggested range to jump and set the editing interval. Review up to six intervals per scan. Compare the flagged frames with the original and rescan after edits.
+  - Sliding requires two consecutive steps above 1 cm per frame within 2 cm of the same support. The scan compensates for rigid platform movement. It flags foot penetration beyond 1 cm.
+  - Select a solid mesh for hand, chest and hip probes. A release means a hand moved beyond 5 cm after two frames within 2 cm. These estimates sample rig points and assume outward-facing surfaces. Check the video for intentional releases and occlusion.
+- **Camera → Framing** highlights a possible mismatch when removing one unique landmark would make the others agree. Remove individual points and review the fit before applying it.
+- Saving a rewritten scene withdraws its previous approval. A save without changes can skip writing. Run Final check before delivery. USB and desktop handoff marks use the approved ZIP digest. Existing USB copies are verified before space is reserved.
+- **Earlier saves → Back up now** retries a snapshot. New snapshots have a SHA-256 file beside each save. Keep these together when copying jobs. A damaged snapshot with a mismatched digest is refused before replacement. Older saves without a digest still open.
+
 ## Build
 
     python build.py [--zip] [--update]
 
 - Inputs and their hashes are in `pins.json`; a wrong hash stops the build. Nothing is downloaded.
 - `shared/packcheck.py` is the pack-and-check module (first written for the website's packing kit).
-- `--zip` writes `dist/Ybtianke-Offline-Studio-<version>.zip` (about 490 MB), the folder taskers get.
-- `--update` writes `dist/studio-update-<version>.zip` (a few MB): the add-on, skills, guide and other small parts, never Blender
+- `--zip` writes `dist/<version>/Ybtianke-Offline-Studio-<version>.zip` (about 490 MB), the folder taskers get.
+- `--update` writes `dist/<version>/studio-update-<version>.zip` (a few MB): the add-on, skills, guide and other small parts, never Blender
   or FFmpeg. It is signed with `private/studio-signing/update-key.secret` (outside this repository).
 
 The version is in `package.json`.
@@ -66,7 +77,7 @@ closed to clear the history. No telemetry is sent.
 `library/` (59 grey models on five shelves: furniture, home, outdoor, vehicles and building parts, with a picture and the size
 in metres of each) is made by
 
-    dist/Ybtianke-Offline-Studio/app/blender/blender.exe -b --factory-startup --python library-src/make_library.py
+    dist/<version>/Ybtianke-Offline-Studio/app/blender/blender.exe -b --factory-startup --python library-src/make_library.py
 
 Every model is built there from simple solids, so nothing of anyone else is redistributed, and each must be a closed mesh (the
 script stops otherwise): the client's checker only sees clipping inside closed pieces. In Fix → Room → Ready-made models a

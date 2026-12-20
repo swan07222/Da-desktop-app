@@ -57,6 +57,54 @@ function StudioUpdate() {
     );
 }
 
+type HistoryRow = {
+    id: string; at: number; kind: 'down' | 'up'; name: string; total: number; pkg?: string; taskId?: string;
+    state: 'done' | 'failed' | 'stopped' | 'interrupted';
+};
+
+function TransferHistory() {
+    const t = w();
+    const [rows, setRows] = useState<HistoryRow[]>([]);
+    const [busy, setBusy] = useState(false);
+    const [open, setOpen] = useState(false);
+    const fail = (e: unknown) => toast.error(errorText(e));
+    const load = (clear = false) => call<HistoryRow[]>('transfer.history', clear).then(setRows).catch(fail);
+    useEffect(() => {
+        if (!open) return;
+        void load();
+        return on('transfer', x => {
+            if (['done', 'stopped', 'failed'].includes(x.state)) void load();
+        });
+    }, [open]);
+    const recover = async (row: HistoryRow) => {
+        if (busy) return;
+        setBusy(true);
+        try {
+            if (row.kind === 'up' && !(await confirm(t.resumeUpload + ' ' + row.name, { ok: t.resumeFile }))) return;
+            await call('transfer.recover', row.id);
+            await load();
+        } catch (e) { fail(e); } finally { setBusy(false); }
+    };
+    const labels = { done: t.transferred, failed: t.failedTransfer, stopped: t.stoppedTransfer, interrupted: t.interruptedTransfer };
+    return <details className="ac-card dk-advanced" onToggle={e => setOpen(e.currentTarget.open)}>
+        <summary className="dk-h2">{t.transferHistory}</summary>
+        <div className="dk-row">
+            <small className="dk-muted">{rows.length ? t.recentTransfers : t.noTransfers}</small>
+            {!!rows.length && <button className="btn btn-small" disabled={busy} onClick={() => void load(true)}>{t.clearHistory}</button>}
+        </div>
+        <div style={{ maxHeight: '40vh', overflowY: 'auto' }}>{rows.map(row =>
+            <div key={row.id} className="dk-row">
+                <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{row.kind === 'up' ? '↑' : '↓'} {row.name}<br />
+                    <small className="dk-muted">{labels[row.state]} · {new Date(row.at).toLocaleString(getLang())}{row.total > 0 ? ' · ' + (row.total / 1048576).toFixed(1) + ' MB' : ''}</small>
+                </span>
+                {row.state === 'interrupted' && <button className="btn btn-small" disabled={busy} onClick={() => void recover(row)}>
+                    {row.kind === 'up' && !row.pkg ? t.chooseTransfer : t.resumeFile}
+                </button>}
+            </div>)}
+        </div>
+    </details>;
+}
+
 export function SettingsPage({ signedIn }: { signedIn: boolean }) {
     const t = w();
     const [info, setInfo] = useState<AppInfo | null>(null);
@@ -143,9 +191,19 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
                 </div>
                 {!signedIn && <p className="dk-note">{t.updateNote}</p>}
             </section>
+            {me && <TransferHistory key={me.id} />}
             {/* Advanced: folded; set once, or for when something goes wrong */}
             <details className="ac-card dk-advanced">
                 <summary className="dk-h2">{t.advanced}</summary>
+                <label className="dk-row">
+                    <span>{t.transferLimit}</span>
+                    <select value={info.transferLimit} onChange={e => {
+                        void call<number>('transfer.limit', Number(e.target.value)).then(transferLimit =>
+                            setInfo(i => i && { ...i, transferLimit })).catch(fail);
+                    }}>
+                        {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                </label>
                 {/* the PC's name stays signed out too: it is written into USB hand-ins, the offline tasker's way */}
                 <div className="dk-row">
                     <label htmlFor="dk-pc">{t.pcName}<br /><small className="dk-muted">{t.pcNameHint}</small></label>

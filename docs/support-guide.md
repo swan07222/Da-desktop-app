@@ -26,8 +26,14 @@ One page. Five common problems first, then where things are on a tasker's PC.
   确认后仍可上传，但审核会看到“未经 Studio 检查”，通常会退回。
 
 ## 4. "Upload/download stopped" / "上传或下载中断"
-- **Transfers resume by themselves** after a network drop or restart. Do not start again.
-  传输会自动续传，不要重新开始。
+- Use **Pause** or **Resume** beside a file in the transfer panel. Adjust **Settings → Advanced → Simultaneous transfers** from 1 to 4. The default is 2.
+  在传输面板中点击文件旁的“暂停”或“继续”。在“设置 → 高级 → 同时传输的文件数”中选择 1 到 4，默认是 2。
+- After a restart, sign back in to the same account on the same site. Regular downloads return automatically. A paused download waits for **Resume**. If the server cannot confirm the file version, the download starts from the beginning.
+  重启后请登录同一网站的原账号。普通下载会自动恢复，已暂停的下载要点“继续”。服务器无法确认文件版本时会重新下载。
+- For interrupted Studio tasks or uploads, open **Settings → Transfer history**. Confirm the upload or select the original ZIP again. If it has changed, run Studio's check before uploading. Clearing history removes these shortcuts and leaves the local files in place.
+  Studio 任务或上传中断后，请打开“设置 → 传输记录”，确认上传或重新选择原 ZIP。文件已修改时，请先在 Studio 里重新检查。清空记录会移除恢复入口，本地文件会保留。
+- A returned shot stays in place during download. After the replacement arrives, look for the dated original under `previous-shots` in the Studio folder.
+  下载退回任务时旧镜头保留在原处。新文件下载完成后，可在 Studio 文件夹的 `previous-shots` 中找到带日期的旧副本。
 - **"Not yours":** the task was reassigned. The local work is kept; talk to the leader before doing anything.
   任务已转给别人，本地修改保留，请先联系组长。
 - **"Password / two-step needed":** press **Open website**, finish it there, then come back.
@@ -47,7 +53,9 @@ One page. Five common problems first, then where things are on a tasker's PC.
 - **Shots / 镜头:** `Documents\Model3D Studio\jobs\<shot>`
 - **Passed ZIPs / 通过的 ZIP:** `Documents\Model3D Studio\finished`
 - **Downloads / 下载:** the folder in Settings (default: Downloads)
-- **App settings and sign-in / 设置与登录:** `%APPDATA%\Model3D`
+- **App data / 应用数据:** `%APPDATA%\Ybtianke` (older profiles may use `%APPDATA%\Model3D`).
+  - `desktop.sqlite` holds settings, transfer records and encrypted chat cache. 保存设置、传输记录和加密聊天缓存。
+  - `session.bin` holds the encrypted sign-in. 保存加密登录信息。
 - **Signing out** never deletes shots. 退出登录不会删除镜头。
 
 ## Offline PCs (no internet) / 离线电脑

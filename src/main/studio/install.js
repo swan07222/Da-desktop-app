@@ -35,7 +35,9 @@ function updateNames(appDir) {
  */
 function installPlan(have, want, big = null) {
     if (!want) return null;
-    const parts = !have || compareNumbers(numbers(want.tool), numbers(have.tool)) > 0;
+    const revision = (v) => Number.isSafeInteger(v.bundleRevision) && v.bundleRevision > 0 ? v.bundleRevision : 0;
+    const parts = !have || compareNumbers(numbers(want.tool), numbers(have.tool)) > 0
+        || (want.tool === have.tool && revision(want) > revision(have));
     const pins = big || have || {};
     const differs = (k) => String(pins[k] || '') !== String(want[k] || '');
     const blender = !have || differs('blender');

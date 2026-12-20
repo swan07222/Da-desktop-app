@@ -13,10 +13,12 @@ type Transfer = {
     id: number; kind: 'up' | 'down'; name: string; pct: number | null; text: string; state: 'queued' | 'running' | 'done' | 'failed';
     /** bytes moved and the whole size (0: not known yet), for "12.3 / 48 MB" */
     received?: number; total?: number;
+    pause?: { label: string; run: () => void };
     cancel?: () => void; open?: { label: string; run: () => void }; retry?: { label: string; run: () => Promise<boolean> };
 };
 
 const store = createStore<Transfer[]>([]);
+export const resetTransfers = () => store.set([]);
 let nextId = 0;
 const patch = (id: number, p: Partial<Transfer>) => store.set(store.get().map((item) => (item.id === id ? { ...item, ...p } : item)));
 const drop = (id: number) => store.set(store.get().filter((item) => item.id !== id));
@@ -30,6 +32,9 @@ export function addTransfer(kind: 'up' | 'down', name: string, cancel?: () => vo
     store.set([{ id, kind, name, pct: 0, text: kind === 'up' ? t('ui.Transfers.startingUpload') : t('ui.Transfers.waitingForTheServer'), state: queued ? 'queued' : 'running', cancel }, ...store.get()]);
     let finished = false;
     return {
+        controls(name: string, pause?: Transfer['pause']) {
+            if (!finished) patch(id, { name, pause });
+        },
         /** pct null: no end known (the server is checking) */
         progress(pct: number | null, text?: string, { queued = false, received, total }: { queued?: boolean; received?: number; total?: number } = {}) {
             if (!finished) patch(id, { pct: pct === null ? null : Math.max(0, Math.min(100, pct)), state: queued ? 'queued' : 'running', ...(text ? { text } : {}), ...(total ? { received, total } : {}) });
@@ -104,6 +109,7 @@ export function TransferDock() {
                             <div className="wk-tr-bar" role="progressbar" aria-label={item.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.pct === null ? undefined : Math.round(item.pct)} aria-valuetext={item.pct === null ? item.text : `${Math.round(item.pct)}%`}><span style={{ width: `${item.pct ?? 0}%` }} /></div>
                             <span className="wk-tr-text" role={item.state === 'failed' ? 'alert' : undefined}>{[moved(item), item.text].filter(Boolean).join(' · ')}</span>
                         </div>
+                        {isActive(item) && item.pause && <button type="button" className="btn btn-small" onClick={item.pause.run}>{item.pause.label}</button>}
                         {item.state === 'done' && item.open && <button type="button" className="btn btn-small" onClick={item.open.run}>{item.open.label}</button>}
                         {item.state === 'failed' && item.retry && <button type="button" className="btn btn-small" disabled={trying.includes(item.id)} onClick={() => retry(item)}>{item.retry.label}</button>}
                         {isActive(item) && item.cancel

@@ -1,4 +1,19 @@
-# Field checks for Studio 0.7.0
+# Field checks for Studio 0.8.4
+
+## Local candidate checks
+
+The 0.8.4 candidate was tested on Windows with Blender 5.3.0 and checker 0.9.7. Keep the following checks together when validating a new build.
+
+- Run `python studio/tests/run.py --source` and `python studio/tests/run.py --source test_shots`. The latter exercises the real packer, renderer and checker with both passing and intentionally invalid scenes.
+- Run `python studio/tests/use.py studio/spike-out/controls --tools` for the editing walkthrough. Compare the corrected practice shot by eye even if the score is 5.0. An alignment warning still requires review.
+- Run `python studio/tests/use.py studio/spike-out/packaged --built --build-dir studio/dist/0.8.4/Ybtianke-Offline-Studio --stop work --lang zh` for the packaged copy. Repeat with `--lang en` for English. Use a new output directory for each run.
+- Recheck an edited shot, cancel a multi-person correction and verify both poses. Verify that switching revisions preserves the prior folder. Check a nearly full removable drive with an existing valid ZIP, then replace the local ZIP during another handoff. Only the exact delivered copy should be marked.
+- Run the bundled Blender with `-b --factory-startup --offline-mode --disable-autoexec --python-exit-code 1 --python studio/tests/motion_stress.py` from the repository root. This synthetic 480-frame scene checks cancellation, contact and body probes with three actors. Record elapsed time separately from real shot timings.
+- After packaging, run `python studio/tests/verify_candidate.py studio/dist/0.8.4/Ybtianke-Offline-Studio-0.8.4.zip` to compare the portable archive against the desktop payload and source modules. Then run `node scripts/check-upgrade.js` to check the update from the previous desktop installer.
+
+The desktop installer uses an internal bundle revision for repeat builds of 0.8.4. Reinstall over an earlier 0.8.4 candidate and check that the bundled files refresh once and existing jobs remain in place. Check that a later Studio version stays installed.
+
+The automated handoff uses a temporary directory. Physical media, individually supplied server comparisons, standard-user deployment and participant studies remain separate field checks.
 
 The [implementation register](recommendations.md) distinguishes software changes, pilots and field evidence. Use approved local copies. Keep identifying material, user files and pilot data out of the repository. No command below submits a package.
 
@@ -17,7 +32,7 @@ On a clean Windows machine with a standard account and no network connection, ta
 - Run `studio.bat selftest`, then start Studio. Verify that the guided practice opens, the offline guide loads and no administrator privileges are requested.
 - Complete one practice repair. Verify that the client finished folder stays empty.
 - Work on a disposable returned shot. Check the source hashes, cancel a render, restart, finish, copy the archive and verify the handoff CSV.
-- Repeat after copying a prior installation's jobs into a fresh 0.7.0 folder. Check that saved scenes and reviewer notes survive. Confirm that the previous installation remains usable.
+- Repeat after copying a prior installation's jobs into a fresh 0.8.4 folder. Check that saved scenes and reviewer notes survive. Confirm that the previous installation remains usable.
 - Compare personal Blender settings before and after. Record unexpected file writes, connection attempts and any elevation prompt. A disconnected machine alone cannot prove that no connection was attempted.
 
 ## Beginner repair study · R130

@@ -2,6 +2,36 @@
 Merged into texts.TEXTS with the others; a key may be in one table only (texts.py raises on a duplicate). "was:" marks a new wording."""
 
 TEXTS = {
+    'scan_motion': ('分析动作 {a}–{b}', 'Inspect motion {a}–{b}'),
+    'scan_elapsed': ('分析用时 {seconds} 秒', 'Scan time {seconds} s'),
+    'scan_hint': ('点击选择要复查的帧。请目测确认，松手可能是有意的。', 'Select a range to review. Check by eye, especially intentional releases.'),
+    'scan_support_missing': ('部分帧未找到所选支撑面，请检查支撑物。', 'Selected support missing on some frames. Check the surface.'),
+    'scan_L': ('左', 'Left'),
+    'scan_R': ('右', 'Right'),
+    'scan_pelvis': ('胯', 'Hips'),
+    'scan_chest': ('胸', 'Chest'),
+    'scan_slide': ('{part}脚滑动 {cm} 厘米/帧', '{part} slide {cm} cm/frame'),
+    'scan_sink': ('{part}脚穿入 {cm} 厘米', '{part} foot inside {cm} cm'),
+    'scan_release': ('{part}手松开 {cm} 厘米', '{part} hand release {cm} cm'),
+    'scan_inside': ('{part}手穿入约 {cm} 厘米', '{part} hand inside ~{cm} cm'),
+    'scan_body': ('{part}穿入约 {cm} 厘米', '{part} inside ~{cm} cm'),
+    'adv_suspect_point': ('请检查第 {n} 个点。其余点可匹配。', 'Check point {n}. The other points fit together.'),
+    'adv_remove_point': ('移除', 'Remove'),
+    'scan_last': ('上次分析 · {name} · {a}–{b}。点击峰值检查该帧。', 'Last scan · {name} · {a}–{b}. Select a peak to inspect its frame.'),
+    'peak_gap': ('抬脚 {value} 厘米', 'Foot height {value} cm'),
+    'peak_sink': ('穿入 {value} 厘米', 'Penetration {value} cm'),
+    'peak_slide': ('贴地移动 {value} 厘米/帧', 'Near-floor drift {value} cm/frame'),
+    'peak_acceleration': ('身体加速度 {value} 米/秒²', 'Body acceleration {value} m/s²'),
+    'peak_wrist': ('手腕加速度 {value} 米/秒²', 'Wrist acceleration {value} m/s²'),
+    'peak_hand_L': ('左手距离 {value} 厘米', 'Left hand gap {value} cm'),
+    'peak_hand_R': ('右手距离 {value} 厘米', 'Right hand gap {value} cm'),
+    'peak_slow': ('场景更新 {value} 毫秒', 'Frame evaluation {value} ms'),
+    'qc_frames': ('问题帧 · {n}', 'QC frames · {n}'),
+    'qc_keys': ('上一个和下一个问题帧', 'Previous and next QC frame'),
+    'qc_off': ('关闭', 'Off'),
+    'batch_feet': ('预览 {n} 人的脚部修正', 'Preview floor fixes for {n} people'),
+    'did_batch_feet': ('调整了 {frames}，最多移动 {cm} 厘米。', 'Adjusted {frames} by up to {cm} cm.'),
+    'backup_now': ('立即备份', 'Back up now'),
     # ---- one name for each of the two checks, on every screen (was: Check my work / Quick check) ----
     'check_work': ('最终检查', 'Final check'),                          # was: Check my work
     'check_again': ('再做一次最终检查', 'Final check again'),            # was: Check again

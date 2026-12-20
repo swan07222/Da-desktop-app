@@ -1,5 +1,6 @@
 from fractions import Fraction
 from pathlib import Path
+from built_tool import TOOL as BUILT_TOOL
 import os
 import shutil
 import sys
@@ -12,7 +13,7 @@ from unittest import mock
 from model3d_studio import checks, jobs, packcheck, selftest, setup_scene
 from model3d_studio.bundle import Bundle
 
-TOOL = Path(__file__).resolve().parents[1] / 'dist/Ybtianke-Offline-Studio'     # the built programs and skills, whether the add-on comes from source or the build
+TOOL = BUILT_TOOL     # the built programs and skills, whether the add-on comes from source or the build
 
 
 def answer(machine='passed', findings=(), incomplete=(), compared=True):

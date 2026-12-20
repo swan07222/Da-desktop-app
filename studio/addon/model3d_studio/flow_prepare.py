@@ -223,21 +223,27 @@ def _default_names(m, scene):
         return ''
     try:
         found = {f.name: f for f in people.find(people.scenedoc(flow.bundle), scene)}
-        words = [colours.name_of(c) if (c := colours.dominant(found[p.object].objects) if p.object in found else None) else None for p in todo]
-    except Exception:           # no colours is not a fault: the numbered names below are used
-        words = [None] * len(todo)
+    except Exception:
+        found = {}
+    words = []
+    for p in todo:
+        try:
+            colour = colours.dominant(found[p.object].objects) if p.object in found else None
+            words.append(colours.name_of(colour) if colour else None)
+        except (AttributeError, KeyError, ReferenceError, RuntimeError, TypeError, ValueError):
+            words.append(None)  # one unsupported material leaves the other matches usable
     taken = {p.name.casefold() for p in m.people if p.name}
-    names = colours.unique(words) if all(words) else []
+    # Keep reliable colour matches even if just one person's colour is missing.
+    # Ambiguous colours still require the artist to confirm identification.
     numbered = False
-    if not names or len(set(n.casefold() for n in names)) != len(names) or taken & {n.casefold() for n in names}:
-        names, numbered = [], True    # no colour, or two the same: "person 1", "person 2" by their place in the list, so that nobody is asked
-        for p in todo:
+    for p, word in zip(todo, words):
+        name = colours.unique([word])[0] if word and words.count(word) == 1 else ''
+        if not name or name.casefold() in taken:
+            numbered = True
             name = texts.t('person_default', n=m.people.index(p) + 1)
             while name.casefold() in taken:
                 name += ' (2)'
-            taken.add(name.casefold())
-            names.append(name)
-    for p, name in zip(todo, names):
+        taken.add(name.casefold())
         p.name = name
     flow._names_at = time.monotonic()
     return 'numbers' if numbered else 'colours'

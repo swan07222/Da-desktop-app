@@ -155,6 +155,12 @@ def story():
     say('scene', s.frame_start, s.frame_end, s.render.resolution_x, s.render.resolution_y, s.render.fps, s.render.fps_base, 'video', flow.facts)
     say('people', [(p.object, p.kind, p.name) for p in m.people], 'ready', m.ready, 'step', m.step)
     expect('nothing undone before Prepare', all(p.object in bpy.data.objects for p in m.people))
+    # _opened schedules the initial camera view on a separate Blender timer.
+    # The file-loading task can finish before that callback runs.
+    for _ in range(20):
+        if look.areas()['view'].spaces.active.region_3d.view_perspective == 'CAMERA':
+            break
+        yield .1
     expect('through the camera', look.areas()['view'].spaces.active.region_3d.view_perspective == 'CAMERA')
     if m.practice:
         picture('2-prepare')
@@ -179,6 +185,14 @@ def story():
     expect('problems shown first', m.showing_cards and (m.quick is not None or m.result is not None) and m.trouble is None, m.step, m.trouble, [(c.level, c.id) for c in m.cards])
     say('found first', [(c.level, c.id, c.who) for c in m.cards])
     picture('3-found-first')
+    from model3d_studio import review_tools
+    points = review_tools.timeline(m.cards, s.frame_start, s.frame_end)
+    if points:
+        frame = review_tools.next_point(points, s.frame_current, 1)[0]
+        press('m3ds.desk', action='issue_step', arg='1')
+        expect('QC timeline jumps to the next finding', s.frame_current == frame)
+        press('m3ds.desk', action='issue_frame', arg=str(points[0][0]))
+        expect('QC frame button', s.frame_current == points[0][0])
     if m.practice:
         expect('guide points at Show me', ui.coach_target() == 'show_me', ui.coach_target(), ui.now_text())
     say('now', ui.now_text())
@@ -257,6 +271,22 @@ def story():
         if posable is not None:
             press('m3ds.ask', n=posable)
         say('person for the tools', posable)
+        if posable is not None:
+            previous = s.frame_current
+            wm.m3ds_from, wm.m3ds_to = s.frame_start, min(s.frame_start + 6, s.frame_end)
+            wm.studio_target = 'floor'
+            wm.m3ds_advanced = True
+            press('m3ds.desk', action='scan_motion')
+            yield from ready()
+            expect('motion scan restores playhead', previous == s.frame_current, m.trouble)
+            expect('motion scan measured frame time', m.motion_review and 'slow' in m.motion_review['peaks'], m.trouble)
+            yield .4
+            picture('motion-review')
+            wm.m3ds_advanced = False
+            from model3d_studio import work_buttons as WB
+            for mode in ('arrows', 'letters', 'off'):
+                press('m3ds.desk', action='shortcuts', arg=mode)
+                expect('QC shortcuts ' + mode, len(WB._issue_keys) == (0 if mode == 'off' else 2))
         drawers = [('people','precision'),('people','contact')] if posable is not None else []
         for tab, drawer in [*drawers, ('people','time'),('camera','framing'),('room','surface')]:
             wm.m3ds_tab = tab

@@ -153,10 +153,33 @@ if not given:
     camera.location.x += 0.2
     camera.data.lens += 5
     bpy.context.view_layer.update()
+    from model3d_studio import review_tools as review
+    wrong = pairs + [((0, 1, 1), (0.01, 0.99))]
+    assert E.suspect_point(camera, wrong) == 5
+    assert E.suspect_point(camera, pairs) is None
+    assert E.solve(camera, wrong) is not True
+    assert abs(camera.data.lens - lens - 5) < .001
     print('solved', E.solve(camera, pairs))
     bpy.context.view_layer.update()
     print('fit error', (camera.matrix_world.translation - start).length, abs(camera.data.lens - lens))
     assert (camera.matrix_world.translation - start).length < 0.001 and abs(camera.data.lens - lens) < 0.001
+    bpy.ops.mesh.primitive_cube_add(size=2)
+    cube = bpy.context.object
+    cube.location.x = 3
+    cube.rotation_euler.z = 1.3
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    obj = cube.evaluated_get(deps)
+    assert review.inside_target(obj, Vector((0, 0, 0)))
+    assert not review.inside_target(obj, Vector((1.04, 0, 0)))
+    low = Vector((.1, .3, 1))
+    foot = obj.matrix_world @ low
+    bounds = list(P.surface_bounds([cube], deps))
+    z, support = P.surface_hit(bounds, foot)
+    assert support.name == obj.name and abs(z - 1) < .0001
+    assert review.drift(foot, support, (cube.name, low)) < .001
+    assert abs(review.drift(foot + Vector((.05, 0, 0)), support, (cube.name, low)) - 5) < .001
+    assert review.drift(foot, support, ('other', low)) is None
     root, rig = load(practice)
     model.now.local['protected'] = [38]
     protected = fixes.Preview('feet_on_floor', [rig], fixes.feet_on_floor(root, rig))

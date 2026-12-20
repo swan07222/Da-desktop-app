@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
+import queue
 import shutil
 import threading
 import traceback
@@ -109,6 +110,12 @@ def _list(found):
     m.uploads = upload.waiting(flow.bundle, [s.job for s in m.shots if s.job and s.status == jobs.READY], soon=True)
     m.drives = upload.drives()
     _read_upload_state(m)
+    m.backups = []
+    for p in flow.bundle.jobs.glob('.previous/*/*'):
+        if p.is_dir() and jobs.NAME_RE.fullmatch(p.name) and jobs.inside(flow.bundle.jobs, p):
+            with contextlib.suppress(OSError):
+                m.backups.append((p.parent.stat().st_mtime, p))
+    m.backups.sort(reverse=True)
     m.incoming = [jobs.Job(p) for p in flow.bundle.jobs.glob('.incoming/*/*') if p.is_dir() and jobs.NAME_RE.fullmatch(p.name) and jobs.inside(flow.bundle.jobs, p)]
 
 
@@ -155,7 +162,7 @@ def _owns(shot):
 def handing():
     """(bytes copied, of all) while ZIPs are being copied to a USB stick, else None"""
     h = flow._handing
-    return (h['done'], h['total']) if h else None
+    return h['progress'] if h else None
 
 
 def hand_in(root, package=''):
@@ -171,18 +178,25 @@ def hand_in(root, package=''):
     else:
         found = [x for x in (_upload_job(u['package']) for u in m.uploads) if x and not _pending_edit(x)]
     owned = {j.folder for j in found if _owns(j)}       # decided here: _owns() reads what Blender has open
-    h = {'root': root, 'package': package, 'done': 0, 'total': 0, 'result': None, 'error': None}
+    bundle = flow.bundle
+    messages = queue.SimpleQueue()
+    h = {'root': root, 'package': package, 'progress': (0, 0), 'messages': messages}
+
+    def hold(j):
+        return contextlib.nullcontext() if j.folder in owned and flow._lease.stack is lease else storage.writer(j)
+
+    lease = flow._lease.stack
 
     def tell(done, total):
-        h['done'], h['total'] = done, total
+        messages.put(('progress', (done, total)))
 
     def run():
         try:
-            h['result'] = upload.to_usb(flow.bundle, found, root, hold=lambda j: contextlib.nullcontext() if j.folder in owned else storage.writer(j), tell=tell)
+            messages.put(('result', upload.to_usb(bundle, found, root, hold=hold, tell=tell)))
         except Stop as exc:
-            h['error'] = exc
+            messages.put(('error', exc))
         except Exception as exc:                        # noqa: BLE001 - shown, not lost in the thread
-            h['error'] = Stop(*flow.WRONG, f'{type(exc).__name__}: {exc}{flow.where(exc)}')
+            messages.put(('error', Stop(*flow.WRONG, f'{type(exc).__name__}: {exc}{flow.where(exc)}')))
     h['thread'] = threading.Thread(target=run, daemon=True)
     flow._handing = h
     h['thread'].start()
@@ -195,13 +209,17 @@ def _handed():
     h = flow._handing
     if h is None:
         return None
-    if h['thread'].is_alive():
+    alive = h['thread'].is_alive()
+    while not h['messages'].empty():
+        key, value = h['messages'].get_nowait()
+        h[key] = value
+    if alive:
         flow.redraw()
         return .2
     flow._handing = None
     m = model.now
     try:
-        if h['error']:
+        if h.get('error'):
             flow.say(h['error'])
         else:
             name = next((d['name'] for d in m.drives if d['root'] == h['root']), h['root'][:2])

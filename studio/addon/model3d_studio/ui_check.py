@@ -256,6 +256,8 @@ def coordinator_text(m, card, also=()):
 def card_list(layout, context, m):
     """The problems in three groups: to fix (everything that stops the ZIP is here), to look at yourself, and what the work did not cause
     (closed: one line, until it is opened). One card is open; the arrows go through the groups that are shown"""
+    from . import review_tools
+    review_tools.draw_timeline(layout, context, m)
     inside = related(m.cards)
     folded = {j for js in inside.values() for j in js}
     if m.card in folded:
@@ -387,6 +389,11 @@ def help_page(layout, context, m):
     # Settings: text size and language, set once
     box = ui.folded(layout, wm, 'm3ds_fold_settings', t('settings'))
     if box is not None:
+        box.label(text=t('qc_keys'), translate=False)
+        row = box.row(align=True)
+        for mode, label in [('off', t('qc_off')), ('arrows', 'Alt Shift ← →'), ('letters', 'Alt Shift J K')]:
+            item = row.operator('m3ds.desk', text=label, depress=flow.settings().get('issue_keys', 'off') == mode, translate=False)
+            item.action, item.arg = 'shortcuts', mode
         box.label(text=t('text_size'), icon='SMALL_CAPS', translate=False)
         row = box.row(align=True)
         for n in look.SIZES:

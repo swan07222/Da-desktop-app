@@ -8,6 +8,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { DATABASE } = require('./database');
 
 const OLD_NAME = 'Model3D';
 
@@ -31,7 +32,8 @@ function moveOldData(appData, userData) {
         try { fs.renameSync(path.join(old, name), to); moved = true; } catch (_) { left = true; }
     }
     // the sign-in must not be split between the two folders: when the settings stayed behind, the old folder stays in use
-    if (!fs.existsSync(path.join(userData, 'settings.json')) && fs.existsSync(path.join(old, 'settings.json'))) return 'old';
+    if (!fs.existsSync(path.join(userData, DATABASE)) && (fs.existsSync(path.join(old, DATABASE)) ||
+        (!fs.existsSync(path.join(userData, 'settings.json')) && fs.existsSync(path.join(old, 'settings.json'))))) return 'old';
     if (!left) { try { fs.rmdirSync(old); } catch (_) { /* not empty after all: left as it is */ } }
     return moved ? 'moved' : 'none';
 }

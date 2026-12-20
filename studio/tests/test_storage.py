@@ -1,6 +1,7 @@
 import csv
 import os
 from pathlib import Path
+from built_tool import TOOL as BUILT_TOOL
 import shutil
 import tempfile
 import unittest
@@ -106,7 +107,7 @@ class Storage(unittest.TestCase):
         run.assert_called_once_with(self.b, j, {}, leased=True, expected=j.stamp())
 
     def test_offline_review_sheet(self):
-        real = Bundle(Path(__file__).resolve().parents[1] / 'dist/Ybtianke-Offline-Studio')
+        real = Bundle(BUILT_TOOL)
         self.b.blender = real.blender
         for path in (self.j.start, self.j.blend):
             shutil.copyfile(real.app / 'sample/start.blend', path)

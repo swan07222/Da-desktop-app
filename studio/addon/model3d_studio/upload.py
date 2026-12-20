@@ -15,7 +15,7 @@ import subprocess
 import sys
 import threading
 
-from . import jobs
+from . import fsutil, jobs
 from .packcheck import Stop
 
 HAND_IN = 'Ybtianke-hand-in'         # the folder on the USB stick; the team leader uploads what is in it
@@ -103,12 +103,16 @@ def finished_zip(bundle, job, *, verify=False, soon=False):
         return None
 
 
+def _matches_digest(job, mark):
+    return not mark.get('sha256') or mark['sha256'] == (job.state.get('last') or {}).get('zip_sha256')
+
+
 def handed_record(bundle, job, soon=False):
     """{'at': 'YYYY-MM-DD HH:MM', 'to': 'E:'} of the last hand-in of this shot's ZIP, or None (also when the ZIP was made again since).
     'to' is empty when the tasker said they copied it by hand. soon: as in finished_zip()"""
     path = finished_zip(bundle, job, soon=soon)
     mark = job.state.get('uploaded') or {}
-    if path and mark.get('zip') == path.name and mark.get('stamp') == _stamp(path) and mark.get('at'):
+    if path and mark.get('zip') == path.name and mark.get('stamp') == _stamp(path) and _matches_digest(job, mark) and mark.get('at'):
         return {'at': mark['at'], 'to': mark.get('to') or ''}
     return None
 
@@ -122,7 +126,7 @@ def _request(bundle, job, path):
     if not path or not file.exists():
         return None
     asked = jobs.read_json(file, None)
-    if isinstance(asked, dict) and asked.get('zip') == path.name and asked.get('stamp') == _stamp(path):
+    if isinstance(asked, dict) and asked.get('zip') == path.name and asked.get('stamp') == _stamp(path) and _matches_digest(job, asked):
         return asked
     return None
 
@@ -132,7 +136,7 @@ def uploaded(bundle, job, soon=False):
     while Studio held the shot counts already; take_mark_request() writes it into the state"""
     path = finished_zip(bundle, job, soon=soon)
     mark = job.state.get('uploaded') or {}
-    if path and mark.get('zip') == path.name and mark.get('stamp') == _stamp(path):
+    if path and mark.get('zip') == path.name and mark.get('stamp') == _stamp(path) and _matches_digest(job, mark):
         return mark.get('at')
     asked = _request(bundle, job, path)
     return asked.get('at') if asked else None
@@ -167,7 +171,7 @@ def mark(bundle, job, done=True, to='', checked=False, at=None):
     path = finished_zip(bundle, job, verify=not checked)
     if done and path:
         job.save_state(uploaded={'zip': path.name, 'stamp': _stamp(path), 'at': at or datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),
-                                 'to': to})
+                                 'to': to, 'sha256': job.state['last']['zip_sha256']})
     elif not done:
         job.save_state(uploaded=None)
     if done is False or path:
@@ -259,7 +263,7 @@ def _copy(path, target, want, tell=lambda n: None):
     """path to target through a .part file, flushed to the stick and read back: a stick pulled out too early never leaves a
     whole-looking ZIP behind. The ZIP is hashed while it is copied (so it is read once), and the copy is read back from the stick
     itself. tell(n): n more bytes copied"""
-    part = target.with_name(target.name + '.part')
+    part = fsutil.part_name(target)
     stamp = _stamp(path)
     try:
         value = hashlib.sha256()
@@ -296,32 +300,45 @@ def to_usb(bundle, found, root, hold=lambda job: contextlib.nullcontext(), tell=
     folder = root / HAND_IN
     try:
         folder.mkdir(exist_ok=True)
-        need = sum(path.stat().st_size for job, path in items)
-        if any(path.stat().st_size > FAT_LIMIT for job, path in items) and file_system(root).upper().startswith('FAT'):
+        plan = []
+        for job, path in items:
+            last = job.state.get('last') or {}
+            want = last.get('zip_sha256')
+            if not want or last.get('zip') != path.name:
+                raise Stop('文件已改变，请重试。', 'The ZIP changed. Retry handoff.')
+            existing = next((p for p in (folder / path.name, root / OLD_HAND_IN / path.name)
+                             if _whole(p, path, want)), None)
+            plan.append((job, path, want, existing))
+        sizes = [path.stat().st_size for _, path, _, existing in plan if not existing]
+        need = sum(sizes)
+        if any(size > FAT_LIMIT for size in sizes) and file_system(root).upper().startswith('FAT'):
             raise Stop(*TOO_BIG_FOR_STICK)
-        if shutil.disk_usage(folder).free < need + (16 << 20):
-            raise Stop(f'U 盘空间不够：需要 {need / 1e6:.0f} MB。请换一个 U 盘，或空出空间。',
-                       f'Not enough space on the USB stick: {need / 1e6:.0f} MB is needed. Use another stick or free some space.')
+        if need and shutil.disk_usage(folder).free < need + (16 << 20):
+            raise Stop(f'U 盘空间不够：需要 {need / 1e6 + 17:.0f} MB。请换一个 U 盘，或空出空间。',
+                       f'Not enough space on the USB stick: {need / 1e6 + 17:.0f} MB is needed. Use another stick or free some space.')
         done, moved = [], [0]
         tell(0, need)
 
         def went(n):
             moved[0] += n
             tell(moved[0], need)
-        for job, path in items:
-            want = job.state['last']['zip_sha256']
-            target = folder / path.name
-            if any(_whole(there / path.name, path, want) for there in (folder, root / OLD_HAND_IN)):
-                done.append((job.package, 'already'))
-                went(path.stat().st_size)
-                checked = False                    # the ZIP in finished itself was not read now
-            else:
+        for job, path, want, existing in plan:
+            target = existing or folder / path.name
+            if not existing:
                 _copy(path, target, want, went)
-                done.append((job.package, 'copied'))
-                _listed(folder, job, path, want, bundle.version.get('tool', ''))
-                checked = True
             with hold(job):
-                mark(bundle, job, True, to=root.drive or str(root), checked=checked)
+                # Another process or a reconnected stick may have replaced an already
+                # verified file. Read outside the global lock so other shots can save.
+                if not _whole(target, path, want) or finished_zip(bundle, job, verify=True) != path:
+                    raise Stop('文件已改变，请重试。', 'The ZIP changed. Retry handoff.', job.package)
+                with jobs.STATE_LOCK:
+                    if ((job.state.get('last') or {}).get('zip_sha256') != want
+                            or finished_zip(bundle, job) != path or not target.is_file()):
+                        raise Stop('文件已改变，请重试。', 'The ZIP changed. Retry handoff.', job.package)
+                    mark(bundle, job, True, to=root.drive or str(root), checked=True)
+                if not existing:
+                    _listed(folder, job, path, want, bundle.version.get('tool', ''))
+            done.append((job.package, 'already' if existing else 'copied'))
         return done
     except OSError as exc:
         raise _fail(exc) from exc

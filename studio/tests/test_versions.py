@@ -18,6 +18,13 @@ class Versions(unittest.TestCase):
         self.job = SimpleNamespace(work_dir=work, blend=work / 'p.blend')
         self.now = datetime.datetime(2026, 1, 1, 12)
 
+    def test_failed_snapshot_is_reported(self):
+        from unittest.mock import patch
+        with patch.object(versions, 'keep', side_effect=OSError('disk full')):
+            versions.keep_soon(self.job)
+            versions.wait()
+        self.assertEqual(versions.failures.get_nowait(), ('p.blend', 'disk full'))
+
     def save(self, text, minutes=10, **options):
         self.now += datetime.timedelta(minutes=minutes)
         self.job.blend.write_text(text)
@@ -55,6 +62,37 @@ class Versions(unittest.TestCase):
         self.assertEqual(self.job.blend.read_text(), text)
         self.assertEqual(self.texts()[0], 'present')
         self.assertEqual(len(self.texts()), versions.KEEP)
+
+    def test_damaged_snapshot_does_not_replace_active_work(self):
+        chosen = self.save('original')
+        self.job.blend.write_text('active')
+        chosen.write_text('damaged!')
+        with self.assertRaisesRegex(OSError, 'checksum'):
+            versions.bring_back(self.job, chosen)
+        self.assertEqual(self.job.blend.read_text(), 'active')
+        self.assertFalse(list(self.job.work_dir.glob('*.part')))
+
+    def test_legacy_snapshot_and_clock_rollback(self):
+        for i in range(10):
+            self.save(str(i))
+        oldest = versions.all_of(self.job)[-1]
+        versions._checksum(oldest).unlink()
+        self.save('new', minutes=-120, always=True)
+        self.assertEqual(self.texts()[0], 'new')
+        self.assertEqual(len(list(oldest.parent.glob('*.sha256'))), 10)
+        legacy = versions.all_of(self.job)[-1]
+        versions._checksum(legacy).unlink()
+        versions.bring_back(self.job, legacy)
+        self.assertEqual(self.job.blend.read_text(), '1')
+
+    def test_interrupted_snapshot_preserves_previous_copy(self):
+        from unittest.mock import patch
+        self.save('first')
+        with patch.object(versions.fsutil, 'replace', side_effect=OSError('disk full')):
+            with self.assertRaises(OSError):
+                self.save('second')
+        self.assertEqual(self.texts(), ['first'])
+        self.assertFalse(list((self.job.work_dir / 'versions').glob('*.part')))
 
     def test_only_its_own_files(self):
         self.save('a')

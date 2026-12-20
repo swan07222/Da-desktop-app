@@ -24,6 +24,12 @@ class Request(unittest.TestCase):
         self.assertEqual(self.job.state['uploaded']['to'], 'website')
         self.assertFalse((self.job.work_dir / upload.MARK_REQUEST).exists())
 
+    def test_different_digest_with_same_stamp_is_dropped(self):
+        z = self.passed()
+        self.ask(z, sha256='0' * 64)
+        self.assertIsNone(upload.uploaded(self.bundle, self.job))
+        self.assertFalse(upload.take_mark_request(self.bundle, self.job))
+
     def test_a_request_for_another_zip_is_dropped(self):
         z = self.passed()
         self.ask(z, stamp=[1, 2])

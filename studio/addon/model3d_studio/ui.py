@@ -7,7 +7,7 @@ import blf
 import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, StringProperty
 
-from . import flow, look, model, texts       # texts: also reached as ui.texts
+from . import flow, look, model, texts as texts       # texts: also reached as ui.texts
 from .flow import redraw
 from .icons import sign
 from .texts import t

@@ -239,6 +239,24 @@ def _thin(points, off):
 
 # ---------- Feet ----------
 
+def floor_batch(actors):
+    def work(preview):
+        changes, maximum = {}, 0
+        for index, (root, rig) in enumerate(actors):
+            steps = feet_on_floor(root, rig)(preview)
+            while True:
+                try:
+                    done, total = next(steps)
+                except StopIteration as end:
+                    facts = end.value
+                    break
+                yield index * total + done, len(actors) * total
+            changes[rig.name] = set(facts['frames'])
+            maximum = max(maximum, facts['cm'])
+        return {'frames': sorted(set.union(*changes.values())), 'per_actor': changes, 'cm': maximum}
+    return work
+
+
 def feet_on_floor(root, rig, first=None, last=None):
     """Put the person on the surface under them: in the given frames, or wherever they are off it"""
     def work(preview):

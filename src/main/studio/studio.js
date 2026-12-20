@@ -15,6 +15,7 @@ const fsp = require('fs/promises');
 const path = require('path');
 const { spawn: nodeSpawn, execFile } = require('child_process');
 const { parseJson, readJson, safeParse, same, writeJsonAtomic, isLink, isDir, isFile, fileStamp, sha256File } = require('./files');
+const { recoverRepairs } = require('./repairs');
 const { readJob, MARK_REQUEST } = require('./shots');
 const { install, installPlan, installed, relink } = require('./install');
 const { NAME_RE } = require('../shared/shots');
@@ -171,6 +172,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
     function setupNow(progress) {
         for (const d of FOLDERS) fs.mkdirSync(path.join(root, d), { recursive: true });
         fs.mkdirSync(settings, { recursive: true });
+        if (!running()) recoverRepairs(root);
         const want = sourceVersion();
         if (!want) return Promise.resolve({ changed: false, missing: !isFile(path.join(app, 'version.json')) });
         const wants = safeParse(want) || {};
