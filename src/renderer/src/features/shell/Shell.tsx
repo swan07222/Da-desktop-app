@@ -6,7 +6,7 @@
 // Every screen renders its own <main id="main"> inside.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { call, on, type UpdateStatus } from '../../shared/lib/bridge';
-import { mentioned } from '../chat/store';
+import { mentioned, useChat } from '../chat/store';
 import { useLive } from '../../shared/lib/live';
 import { chatPath, go } from '../../app/router';
 import { t as tr } from '../../shared/i18n/i18n';
@@ -159,7 +159,9 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     useMentions();
     const online = useOnline();
     const t = w();
-    const path = s.path;
+    // Chat switches use pushState without changing the page host's path.
+    const currentChat = useChat((state) => state.current);
+    const path = s.path.startsWith('/chat') ? chatPath(currentChat) : s.path;
     const tasks = tasksHref(s.nav);
     useEffect(() => {
         const here = location.pathname + location.search;
@@ -197,7 +199,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
                     {items.map((it) => (
                         <a key={it.key} className={cx('dk-rail-item', it.on && 'is-on')} href={it.href} aria-current={it.on ? 'page' : undefined} title={it.name}>
                             <Ic name={it.icon} />
-                            <span className="dk-rail-txt">{it.name}</span>
+                            <span className="dk-rail-txt">{it.key === 'studio' ? 'Studio' : it.name}</span>
                             {it.badge ? <span className="dk-rail-badge">{it.badge > 99 ? '99+' : it.badge}</span> : it.dot && !it.on ? <span className="dk-rail-dot" aria-label={t.changed} /> : null}
                         </a>
                     ))}

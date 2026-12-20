@@ -6,6 +6,7 @@ import { useNow } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { useMenuKeys } from '../../shared/ui/menuKeys';
 import { unconfirmed } from './unsent';
+import { placeMessageMenu } from './messageMenu';
 import { cx, Ic, IconButton } from '../../shared/ui/bits';
 import { confirm, Dialog, toast } from '../../shared/ui/overlay';
 import { systemLabel } from './ChatList';
@@ -79,6 +80,7 @@ type BubbleProps = {
 
 const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canChange, menu, hit, onMenu, onImage, onPhoto, onHide, onJump, onForward }: BubbleProps) {
     const { msg, sending } = item;
+    const sendingText = sending && !sending.failed && !sending.file;
     const { quote, body } = quoteOf(msg ? msg.text : sending!.text);
     const text = msg ? msg.text : sending!.text;
     const file = msg?.file;
@@ -120,7 +122,7 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
                         <span className="ch-file-ext">{sending.voice ? <Ic name="mic" /> : extOf(sending.file.name) || <Ic name="clip" />}</span>
                         <span className="ch-file-name">
                             <b>{sending.voice ? t('chat.Messages.voiceMessage') : sending.file.name}</b>
-                            {!sending.failed && <small>{sending.progress ? `${sending.progress}%` : t('chat.Messages.sending')}</small>}
+                            {!sending.failed && <small role="status">{sending.progress ? `${sending.progress}%` : t('chat.Messages.sending')}</small>}
                         </span>
                         {!sending.failed && <button type="button" className="ch-file-stop" title={t('chat.Messages.stopSending')} aria-label={t('chat.Messages.stopSending')} onClick={() => cancelPending(sending)}><Ic name="x" /></button>}
                     </span>
@@ -145,12 +147,15 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
                 {body && <div className="ch-text"><Rich text={body} codes={codes} /></div>}
                 {body && msg && !mine && <Translate conv={conv} seq={msg.seq} text={body} />}
                 {cards.length > 0 && <div className="ch-shots">{cards.map((s) => <ShotCard key={s.id} s={s} />)}</div>}
-                {(msg?.editedAt || mine) && (
+                {(msg?.editedAt || (mine && (msg || sendingText))) && (
                     <span className="ch-meta">
                         {msg?.editedAt && <span className="ch-edited">{t('chat.Messages.edited')}</span>}
-                        {mine && sending && !sending.failed && <span className="ch-state">{t('chat.Messages.sending')}</span>}
+                        {mine && sendingText && <span className="ch-state">{t('chat.Messages.sending')}</span>}
                         {mine && msg && (
-                            <span className={cx('ch-state ch-tick', read && 'is-read')} role="img" title={read ? t('chat.Messages.read') : t('chat.Messages.sent')} aria-label={read ? t('chat.Messages.read') : t('chat.Messages.sent')}>{read ? `✓✓ ${t('chat.Messages.read')}` : '✓'}</span>
+                            <span className={cx('ch-state ch-tick', read && 'is-read')} role="img" title={read ? t('chat.Messages.read') : t('chat.Messages.sent')} aria-label={read ? t('chat.Messages.read') : t('chat.Messages.sent')}>
+                                <span aria-hidden="true">{read ? '✓✓' : '✓'}</span>
+                                {read && t('chat.Messages.read')}
+                            </span>
                         )}
                     </span>
                 )}
@@ -161,13 +166,7 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
                 <div className="ch-actions" ref={actions}>
                     <button type="button" className="ch-act-btn" aria-haspopup="menu" aria-label={t('chat.Messages.messageActions')} title={t('chat.Messages.messageActions')} aria-expanded={menu} onClick={() => onMenu(menu ? 0 : msg.seq)}>⋯</button>
                     {menu && (
-                        <div className="row-menu-list ch-act-menu" role="menu" ref={(el) => {
-                            // opens upward; when there is no room above (the first message), it opens downward
-                            if (!el) return;
-                            el.style.top = 'auto'; el.style.bottom = 'calc(100% + 2px)';
-                            const top = el.closest('.ch-msgs')?.getBoundingClientRect().top ?? 0;
-                            if (el.getBoundingClientRect().top < top + 4) { el.style.top = 'calc(100% + 2px)'; el.style.bottom = 'auto'; }
-                        }}>
+                        <div className="row-menu-list ch-act-menu" role="menu" ref={placeMessageMenu}>
                             <ReactRow conv={conv} seq={msg.seq} mine={(msg.reactions || []).filter((x) => x.mine).map((x) => x.emoji)} done={() => onMenu(0)} />
                             <button type="button" role="menuitem" onClick={() => { onMenu(0); startReply(conv, msg); }}><Ic name="reply" />{t('chat.Messages.reply')}</button>
                             {msg.text && <button type="button" role="menuitem" onClick={() => {

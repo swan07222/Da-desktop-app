@@ -210,7 +210,7 @@ if (!app.requestSingleInstanceLock()) {
 
     // ---------- What the handlers and the helper modules share ----------
     const ctx = {
-        api, settings, studio, studioRoot, review, chatCache, teamNow, reporter, live,
+        api, settings, studio, studioRoot, review, chatCache, teamNow, reporter, live, log,
         lang, T, icon, notifyOn, send, show, activeAccount, accountChanged, signedOut, refreshTray,
         busyNow: () => busyNow(), // (a const further down)
         need, str, said, APP_DIR,

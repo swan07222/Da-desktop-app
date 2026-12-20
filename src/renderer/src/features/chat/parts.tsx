@@ -13,7 +13,7 @@ function tone(id: string) {
 }
 export function Face({ id, initials, photo: src, className = 'ch-av', online }: { id: string; initials: string; photo: string; className?: string; online?: boolean }) {
     const photo = cssUrl(src);
-    const face = <span className={`${className}${photo ? ' has-img' : ''}`} style={{ backgroundColor: tone(id), backgroundImage: photo || undefined }} aria-hidden="true">{photo ? '' : initials}</span>;
+    const face = <span className={`${className}${photo ? ' has-img' : ''}`} style={{ backgroundColor: tone(id), color: '#fff', backgroundImage: photo || undefined }} aria-hidden="true">{photo ? '' : initials}</span>;
     if (online === undefined) return face;
     return <span className={cx('ch-av-wrap', online && 'is-online')}>{face}{online && <i className="ch-dot" title={t('chat.parts.online')} />}</span>;
 }

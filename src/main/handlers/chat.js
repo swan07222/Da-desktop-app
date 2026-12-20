@@ -62,7 +62,10 @@ module.exports = (ctx) => {
             const session = api.sessionSignal();
             try {
                 const out = await api.get('/chat/api/conversations');
-                if (a && !session.aborted) chatCache.putList(a.id, out);
+                if (a && !session.aborted) {
+                    ctx.observeChats(a.id, out);
+                    chatCache.putList(a.id, out);
+                }
                 return { ...out, conversations: sortConversations(out.conversations || [], pins()) };
             } catch (e) {
                 if (!(a && !session.aborted && e instanceof ApiError && e.status === 0 && e.code === 'network')) throw e;

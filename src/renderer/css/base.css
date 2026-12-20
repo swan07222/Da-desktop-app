@@ -1,7 +1,7 @@
 /* Yanbian Tianke · site-wide design system: design tokens, element baseline, shared top bar, buttons, language switch, icons, overlays.
    Every page loads this file first; area styles (home / dispatch / org / reviewer / style) use only the variables here.
    Look "Wire": paper, ink and one wireframe yellow. Yellow is the main button, where you are, and "in review"; ink is done and selected;
-   red means sent back, overdue or delete; grey is being worked on. No blue or green, no gradients, shadows or pills; corners are 2px.
+   red means sent back, overdue or delete. Grey marks work in progress and green means online.
    Page titles are Archivo set narrow. */
 @font-face {
     font-family: "Archivo";
@@ -50,7 +50,7 @@
 
     /* Status: approved = ink, warning = ochre, problem = signal red */
     --c-ok: #0a0a0a;
-    --c-online: #16a34a; /* the green "online" dot: the one colour outside the greys */
+    --c-online: #16835e;
     --c-ok-soft: #ececea;
     --c-ok-line: #b9b9b5;
     --c-warn: #95560a;
@@ -60,10 +60,10 @@
     --c-bad-soft: #fbecec;
     --c-bad-line: #eebabd;
 
-    /* 2px corners, no shadows */
+    /* Match the website's small tags, controls and panels. */
     --r-sm: 2px;
-    --r: 2px;
-    --r-lg: 2px;
+    --r: 5px;
+    --r-lg: 8px;
     --fs-xs: 12px;
     --fs-sm: 13px;
     --fs: 14px;
@@ -76,7 +76,6 @@
     --ring: 0 0 0 2px #0a0a0a;
     --bar-h: 56px;
     --ctl-h: 36px;
-    --c-online: #1b7f4b; /* a person online: the one green in the window */
     /* the dim behind every dialog */
     --backdrop: rgb(10 10 10 / .5);
 }
@@ -355,7 +354,7 @@ input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
    Shared component layer: each area (dispatch / workbench / account / admin / public pages) used to have its own buttons, tags and titles.
    One spec overrides them here (html prefix raises specificity, applied after area styles) so the whole site matches:
    - Buttons: moved to desk.css (.btn)
-   - Tags: 4px radius, 12px, weight 600
+   - Tags: small radius, 12px, weight 600
    - Pages: content max width 1280, shared padding; page title 26px DIN
    ========================================================================= */
 /* Buttons: one set, .btn and its modifiers, in desk.css */
@@ -392,7 +391,7 @@ html .dp-pill.wait, html .dp-tag.wait, html .dp-pill.idle { background: none; co
 .need-line a.is-blue { color: var(--c-ink); text-decoration: underline; text-decoration-color: var(--c-act); text-decoration-thickness: 3px; text-underline-offset: 4px; }
 
 /* Page container and title */
-html .dp-main, html .og-main, html .rp-main, html .dl-main, html .ac-main:not(.ac-narrow), html .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 32px 72px; }
+html .dp-main, html .og-main, html .rp-main, html .dl-main, html .ac-main:not(.ac-narrow), html .dk-main, html .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 32px 72px; }
 /* 按项目打开的页面（修正、交付、甲方终审结果）：标题下写明是哪个项目 */
 html .rp-scope, html .dl-scope, html .cr-scope { margin-top: 4px; color: var(--c-muted); font-size: var(--fs-sm); }
 /* 项目是页面所在的上下文（菜单点进来），只用标签标出，不再是筛选下拉 */
@@ -401,7 +400,8 @@ html .ac-main.ac-narrow { padding: 28px 32px 72px; }
 /* Narrow pages with a sidebar (profile, render settings): left edge aligned with other pages, only content width limited */
 html body:has(.sb) .ac-main.ac-narrow { max-width: 1280px; margin: 0 auto; }
 html body:has(.sb) .ac-main.ac-narrow > * { max-width: 680px; }
-html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap > h1, html .rv-head h1 {
+html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap > h1, html .rv-head h1,
+html :is(.dk-head, .meet-head, .dk-settings) h1 {
     margin-top: 0;
     font-family: var(--display);
     font-size: 32px;
@@ -411,8 +411,9 @@ html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap
     color: var(--c-ink);
 }
 @media (max-width: 760px) {
-    html .dp-main, html .og-main, html .rp-main, html .dl-main, html .ac-main, html .ac-main.ac-narrow, html .wrap { padding: 20px 16px 56px; }
-    html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap > h1, html .rv-head h1 { font-size: 27px; }
+    html .dp-main, html .og-main, html .rp-main, html .dl-main, html .ac-main, html .ac-main.ac-narrow, html .dk-main, html .wrap { padding: 20px 16px 56px; }
+    html .dp-hero h1, html .og-h1, html .ac-h1, html .rp-h1, html .dl-h1, html .wrap > h1, html .rv-head h1,
+    html :is(.dk-head, .meet-head, .dk-settings) h1 { font-size: 27px; }
 }
 
 
@@ -1390,7 +1391,7 @@ html[data-theme="dark"] {
     --c-red: #ff6b73;
     --c-navy: #ececea;
     --c-ok: #ececea;
-    --c-online: #22c55e;
+    --c-online: #4cc38a;
     --c-ok-soft: #2a2b2e;
     --c-ok-line: #4a4b4f;
     --c-warn: #f0b45c;
@@ -1400,7 +1401,6 @@ html[data-theme="dark"] {
     --c-bad-soft: #3a1e20;
     --c-bad-line: #7a3a3e;
     --ring: 0 0 0 2px #f2d64b;
-    --c-online: #4cc38a;
 }
 /* the company wordmark is dark blue on transparent: on the dark sidebar it sits on a light plate, colours unchanged */
 html[data-theme="dark"] .brand img { padding: 3px 6px; border-radius: var(--r); background: #f2f2f1; box-sizing: content-box; }

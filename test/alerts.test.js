@@ -19,7 +19,8 @@ const { createAlerts } = require('../src/main/app/alerts');
 Module._load = load;
 const { keepNote, keptNotes } = require('../src/main/app/notes');
 
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const flush = () => new Promise((r) => setImmediate(r));
+const chat = (id, seq, from = 'other') => ({ id, title: id, unread: 1, last: { seq, from, text: 'hi' } });
 
 test('notifications are kept until closed or clicked', () => {
     const before = keptNotes();
@@ -31,17 +32,19 @@ test('notifications are kept until closed or clicked', () => {
     assert.equal(keptNotes(), before);
 });
 
-test('a chat changing fast is fetched once it settles; the unread count starts again after sign-out', async () => {
+test('chat bursts notify once per conversation even when the badge refreshed first', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const before = shown.length;
     const asked = [];
-    let unread = 1;
+    const conversations = [chat('c1', 5), chat('c2', 7), chat('old', 2)];
     const account = { id: 'a1', status: 'active' };
     const ctx = {
         api: {
             account: () => account,
             get: async (p) => {
                 asked.push(p);
-                if (p === '/chat/api/unread') return { total: unread };
-                if (p === '/chat/api/conversations') return { conversations: [{ id: 'c1', unread: 1, title: 'T', last: { text: 'hi' } }] };
+                if (p === '/chat/api/unread') return { total: 3 };
+                if (p === '/chat/api/conversations') return { total: 3, conversations };
                 return { messages: [] };
             }
         },
@@ -52,15 +55,128 @@ test('a chat changing fast is fetched once it settles; the unread count starts a
     };
     const al = createAlerts(ctx);
     for (let i = 0; i < 5; i++) al.liveEvent('chat', { id: 'c1' });
-    await wait(700);
+    al.liveEvent('chat', { id: 'c2' });
+    await al.checkUnread();
+    t.mock.timers.tick(700);
+    await flush();
     assert.equal(asked.filter((p) => p.startsWith('/chat/api/c/c1/messages')).length, 1, 'one fetch of the messages for five changes');
-    const told = shown.length;
-    assert.ok(told >= 1, 'a new message told');
-    al.setUnread(0);      // signed out
-    unread = 1;
-    await al.checkUnread({ tell: 'c1' });
-    await wait(20);
-    assert.equal(shown.length, told + 1, 'the same count after a sign-out is new again');
+    assert.equal(asked.filter((p) => p === '/chat/api/conversations').length, 1);
+    assert.deepEqual(shown.slice(before).map(n => n.o.title), ['c1', 'c2']);
+    al.liveEvent('chat', { id: 'c1' });
+    al.liveEvent('chat', { id: 'c2', change: 'react', seq: 7 });
+    t.mock.timers.tick(700);
+    await flush();
+    assert.equal(shown.length, before + 2, 'receipts and reactions do not repeat banners');
+    al.resetAlerts();
+    al.liveEvent('chat', { id: 'c1' });
+    t.mock.timers.tick(700);
+    await flush();
+    assert.equal(shown.length, before + 3, 'a new session can notify at the same sequence');
+});
+
+test('only the conversation being read suppresses banners, including during fallback polling', () => {
+    const before = shown.length;
+    let focused = true, minimized = false, visible = true, enabled = true;
+    const opened = [];
+    const alerts = createAlerts({
+        api: { account: () => ({ id: 'me', status: 'active' }) },
+        win: { isDestroyed: () => false, isVisible: () => visible, isFocused: () => focused, isMinimized: () => minimized, setOverlayIcon() {}, flashFrame() {} },
+        notifyOn: () => enabled, icon: () => null, show() {},
+        send(event, data) { if (event === 'open') opened.push(data); }
+    });
+    const poll = (...conversations) => alerts.observeChats('me', { conversations });
+    alerts.setViewing({ screen: 'chats', id: 'c1' });
+    poll(chat('c1', 1), chat('c2', 1));
+    assert.equal(shown.length, before, 'no backlog at startup');
+    poll(chat('c1', 2), chat('c2', 2));
+    assert.deepEqual(shown.slice(before).map(n => n.o.title), ['c2']);
+    shown[before].emit('click');
+    assert.deepEqual(opened, [{ screen: 'chats', id: 'c2' }]);
+    focused = false;
+    poll(chat('c1', 2), chat('c2', 1));
+    assert.equal(shown.length, before + 1, 'losing focus does not replay old messages');
+    poll(chat('c1', 3));
+    minimized = true;
+    poll(chat('c1', 4));
+    visible = false;
+    poll(chat('c1', 5));
+    assert.equal(shown.length, before + 4, 'behind, minimized and in tray');
+    enabled = false;
+    poll(chat('c1', 6));
+    enabled = true;
+    poll(chat('c1', 6), chat('c2', 3, 'me'), { ...chat('c3', 1), unread: 0 });
+    assert.equal(shown.length, before + 4, 'muted, self and read messages stay silent');
+    alerts.resetAlerts();
+    shown.at(-1).emit('click');
+    assert.equal(opened.length, 1, 'old banners cannot open a chat after signing out');
+});
+
+test('lost live events are recovered on badge refresh and reconnect, never after sign-out', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const before = shown.length;
+    const delayed = Promise.withResolvers();
+    let seq = 1;
+    const alerts = createAlerts({
+        api: {
+            account: () => ({ id: 'me', status: 'active' }),
+            get: async p => {
+                if (p === '/chat/api/unread') return { total: seq };
+                if (seq === 4) return delayed.promise;
+                return { total: 2, conversations: [chat('c1', seq)] };
+            }
+        },
+        send() {}, win: null, notifyOn: () => true, icon: () => null,
+        chatCache: { putList() {} }, settings: { get: (_k, f) => f }
+    });
+    alerts.observeChats('me', { total: 1, conversations: [chat('c1', seq)] });
+    seq = 2;
+    await alerts.checkUnread();
+    t.mock.timers.tick(500);
+    await flush();
+    assert.equal(shown.length, before + 1);
+    seq = 3;
+    alerts.liveEvent('open', {});
+    t.mock.timers.tick(500);
+    await flush();
+    assert.equal(shown.length, before + 2, 'reconnect with the same total');
+    seq = 4;
+    alerts.liveEvent('open', {});
+    t.mock.timers.tick(500);
+    alerts.resetAlerts();
+    delayed.resolve({ total: 4, conversations: [chat('c1', seq)] });
+    await flush();
+    assert.equal(shown.length, before + 2);
+    assert.equal(alerts.unreadNow(), 0);
+});
+
+test('a message arriving during a slow list request gets a fresh snapshot', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const before = shown.length;
+    const first = Promise.withResolvers();
+    let requests = 0;
+    const alerts = createAlerts({
+        api: {
+            account: () => ({ id: 'me', status: 'active' }),
+            get: async p => {
+                if (p !== '/chat/api/conversations') return { messages: [] };
+                return ++requests === 1 ? first.promise : { conversations: [chat('c1', 2)] };
+            }
+        },
+        send() {}, win: null, notifyOn: () => true, icon: () => null,
+        chatCache: { putList() {}, putMessages() {}, messages: () => [] }, settings: { get: (_k, f) => f }
+    });
+    alerts.observeChats('me', { conversations: [chat('c1', 1)] });
+    alerts.liveEvent('open', {});
+    t.mock.timers.tick(500);
+    alerts.liveEvent('chat', { id: 'c1' });
+    t.mock.timers.tick(500);
+    assert.equal(requests, 1);
+    first.resolve({ conversations: [chat('c1', 1)] });
+    await flush();
+    t.mock.timers.tick(500);
+    await flush();
+    assert.equal(requests, 2);
+    assert.equal(shown.length, before + 1);
 });
 
 test('sign-out clears queued chat work and invalidates an outstanding badge request', async t => {

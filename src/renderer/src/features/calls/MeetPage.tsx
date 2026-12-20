@@ -88,7 +88,7 @@ function Rooms() {
                     <button type="button" className="btn" onClick={() => { setFailed(false); void load(); }}>{t('common.tryAgain')}</button>
                 </section>
             )}
-            {rooms && !rooms.length && <section className="ac-card"><p className="meet-muted">{t('calls.meet.none')}</p></section>}
+            {rooms && !rooms.length && <p className="dk-empty">{t('calls.meet.none')}</p>}
             {rooms && rooms.length > 0 && (
                 <ul className="meet-list">
                     {rooms.map((r) => (

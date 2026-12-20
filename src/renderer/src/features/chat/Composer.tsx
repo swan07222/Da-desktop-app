@@ -55,6 +55,7 @@ export function Composer({ id, title }: { id: string; title: string }) {
         requestAnimationFrame(() => { const p = at.from + name.length + 2; el.focus(); el.setSelectionRange(p, p); });
     };
     const text = useRef<HTMLTextAreaElement>(null);
+    const cancelVoice = useRef<HTMLButtonElement>(null);
     const attach = useRef<HTMLButtonElement>(null);
     const typingAt = useRef(0);
 
@@ -62,14 +63,16 @@ export function Composer({ id, title }: { id: string; title: string }) {
     // the @ list closes a moment after the box loses focus (a click on a name comes first)
     const blurTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
     useEffect(() => () => clearTimeout(blurTimer.current), []);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: resizes the box when the text changes (a trigger)
+    // biome-ignore lint/correctness/useExhaustiveDependencies: resize after typing or remounting the box
     useLayoutEffect(() => {
-        const el = text.current!;
+        const el = text.current;
+        if (!el) return;
         el.style.height = '38px';
         if (el.scrollHeight > 38) el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
-    }, [draft.text]);
-    // Opening or starting a conversation puts the cursor in the message box
-    useEffect(() => { if (opened) text.current?.focus({ preventScroll: true }); }, [opened]);
+    }, [draft.text, rec.on]);
+    useEffect(() => {
+        if (opened) (rec.on ? cancelVoice : text).current?.focus({ preventScroll: true });
+    }, [opened, rec.on]);
     useEffect(() => {
         const go = () => { const el = text.current; if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); } };
         window.addEventListener('m3d:compose', go); // a quick reply was picked
@@ -184,11 +187,11 @@ export function Composer({ id, title }: { id: string; title: string }) {
             )}
             {rec.on ? (
                 <div className="ch-compose ch-recording" role="group" aria-label={t('chat.Composer.recording')}>
-                    <button type="button" className="ch-attach" title={t('chat.Composer.cancelVoice')} aria-label={t('chat.Composer.cancelVoice')} onClick={rec.cancel}><Ic name="x" /></button>
+                    <button ref={cancelVoice} type="button" className="ch-attach" title={t('chat.Composer.cancelVoice')} aria-label={t('chat.Composer.cancelVoice')} onClick={rec.cancel}><Ic name="x" /></button>
                     <span className="ch-rec-dot" aria-hidden="true" />
                     <b className="ch-rec-time">{recClock(rec.ms)}</b>
                     <span className="ch-rec-hint">{t('chat.Composer.recording')}</span>
-                    <button type="button" className="ch-send" onClick={rec.send}>{t('chat.Composer.send')}</button>
+                    <button type="button" className="ch-send" aria-label={t('chat.Composer.sendVoice')} onClick={rec.send}>{t('chat.Composer.send')}</button>
                 </div>
             ) : (
             <form className="ch-compose" onSubmit={submit}>
@@ -236,10 +239,10 @@ export function Composer({ id, title }: { id: string; title: string }) {
                 ) : <button className="ch-send" type="submit">{editing ? t('chat.Composer.save') : t('chat.Composer.send')}</button>}
             </form>
             )}
-            <div className="ch-hint" id="chatComposeHint">
+            {!rec.on && <div className="ch-hint" id="chatComposeHint">
                 <span className="ch-hint-keys">{editing ? t('chat.Composer.escToCancel') : t('chat.Composer.enterToSend')}</span>
                 {draft.text.length > WARN && <span className={cx('ch-count', left < 100 && 'is-low')}>{t('chat.Composer.charsLeft', { n: left })}</span>}
-            </div>
+            </div>}
         </div>
     );
 }

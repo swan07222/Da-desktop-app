@@ -145,7 +145,10 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                 </div>
                 <div className="dk-actions">
                     <button type="button" className="btn btn-primary" disabled={idle} onClick={() => open(next?.package ?? '', Boolean(next && atProblem(next)))}>
-                        <Ic name="cube" />{state?.running ? t.studioOpen : next ? t.continueShot(next.package) : t.openStudio}
+                        <Ic name="cube" />
+                        <span className="dk-open-shot" title={state?.running ? undefined : next?.package}>
+                            {state?.running ? t.studioOpen : next ? t.continueShot(next.package) : t.openStudio}
+                        </span>
                     </button>
                     <Menu label={t.tools} icon="sliders" align="right" items={[
                         { label: t.practice, icon: 'play', disabled: idle, onClick: () => open('practice') },

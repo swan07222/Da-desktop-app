@@ -2,7 +2,6 @@ import { Component, useEffect, useState, type ComponentType, type ReactNode } fr
 import { on, type Transfer } from '../shared/lib/bridge';
 import { CallLayer } from '../features/calls/CallLayer';
 import { ConfirmHost, ToastHost, toast } from '../shared/ui/overlay';
-import { WhatsNew } from '../features/shell/WhatsNew';
 import { said, w as desk } from '../shared/i18n/words';
 import { errorText } from '../shared/lib/errorText';
 import { NoticeGate } from '../features/notices/NoticeGate';
@@ -169,13 +168,12 @@ export function mirrorTransfers() {
     });
 }
 
-/** Everything around a page: calls, announcements, what's new, the transfer dock, dialogs and notes */
+/** Everything around a page: calls, announcements, the transfer dock, dialogs and notes */
 export function Hosts({ active }: { active: boolean }) {
     return (
         <>
             {active && <Quiet><CallLayer /></Quiet>}
             {active && <Quiet><NoticeGate /></Quiet>}
-            {active && <Quiet><WhatsNew /></Quiet>}
             <Quiet><TransferDock /></Quiet>
             <Quiet><ConfirmHost /></Quiet>
             <Quiet><ToastHost /></Quiet>

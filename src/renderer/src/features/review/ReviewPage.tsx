@@ -7,6 +7,7 @@ import { fmtAgo } from '../../shared/lib/format';
 import { openOutside } from '../../app/router';
 import { Shell } from '../shell/Shell';
 import { cx, Ic } from '../../shared/ui/bits';
+import { tabKeys } from '../../shared/ui/tabKeys';
 import { StudioButton } from '../studio/StudioButtons';
 import { loadReview, useReviewList, type ReviewStatus } from './review';
 import { w } from '../../shared/i18n/words';
@@ -31,9 +32,10 @@ export function ReviewPage() {
                         <button type="button" className="btn" onClick={() => void loadReview()}><Ic name="undo" />{t.refresh}</button>
                     </div>
                 </header>
-                <div className="dk-tabs" role="tablist">
+                <div className="dk-task-tabs" role="tablist" aria-label={t.reviewRail} onKeyDown={tabKeys}>
                     {TABS.map((x) => (
-                        <button key={x} type="button" role="tab" aria-selected={s.status === x} className={cx('btn', s.status === x && 'btn-primary')} onClick={() => void loadReview(x)}>
+                        <button key={x} type="button" role="tab" aria-selected={s.status === x} tabIndex={s.status === x ? 0 : -1}
+                            className={cx('wk-tab', s.status === x && 'is-active')} onClick={() => void loadReview(x)}>
                             {t.reviewTabs[x]}
                         </button>
                     ))}
@@ -51,15 +53,18 @@ export function ReviewPage() {
                                     <td>{x.project}</td>
                                     <td>{x.worker}</td>
                                     <td>{x.revision ? `v${x.revision}` : ''}{x.at ? <span className="dk-muted"> · {fmtAgo(x.at)}</span> : null}</td>
-                                    <td>{t.reviewTabs[x.state] || x.state}{x.busyBy && <span className="dk-muted"> · {t.busyBy(x.busyBy)}</span>}</td>
-                                    <td className="dk-row-actions">
+                                    <td>
+                                        <span className={cx('dk-chip', `is-${x.state}`)}>{t.reviewTabs[x.state] || x.state}</span>
+                                        {x.busyBy && <span className="dk-muted"> · {t.busyBy(x.busyBy)}</span>}
+                                    </td>
+                                    <td className="dk-row-actions"><div>
                                         <button type="button" className="btn" title={t.openWebsite}
                                             onClick={() => openOutside(`${x.desk === 'team' ? '/team/review' : '/reviewer'}/tasks/${encodeURIComponent(x.taskId)}`)}>
                                             <Ic name="link" />{t.website}
                                         </button>
                                         {x.file && <StudioButton org={x.org} taskId={x.taskId} code={x.code} url={x.url} mode="review" />}
                                         {x.file && <StudioButton org={x.org} taskId={x.taskId} code={x.code} url={x.url} mode="fix" />}
-                                    </td>
+                                    </div></td>
                                 </tr>
                             ))}
                         </tbody>

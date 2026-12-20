@@ -99,6 +99,7 @@
       "forwarded": "Forwarded",
       "forwardPick": "Pick up to 10 chats",
       "play": "Play",
+      "playFailed": "Couldn’t play audio. Press play to retry.",
       "pause": "Pause",
       "reactedBy": "{names} reacted with {emoji}",
       "noChats": "No other chats yet"

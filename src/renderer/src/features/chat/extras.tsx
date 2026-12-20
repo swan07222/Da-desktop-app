@@ -67,7 +67,17 @@ export function VoiceNote({ href, ms }: { href: string; ms: number }) {
     const [failed, setFailed] = useState(false);
     const [at, setAt] = useState(0);
     const [length, setLength] = useState(ms / 1000);
-    useEffect(() => () => { audio.current?.pause(); }, []);
+    useEffect(() => () => {
+        audio.current?.pause();
+        audio.current = null;
+    }, []);
+    function fail(a: HTMLAudioElement) {
+        if (audio.current !== a) return;
+        audio.current = null;
+        setPlaying(false);
+        setAt(0);
+        setFailed(true);
+    }
     function toggle() {
         if (audio.current && playing) { audio.current.pause(); return; }
         if (!audio.current) {
@@ -77,10 +87,15 @@ export function VoiceNote({ href, ms }: { href: string; ms: number }) {
             a.onplay = () => { setPlaying(true); setFailed(false); };
             a.onpause = () => setPlaying(false);
             a.onended = () => { setPlaying(false); setAt(0); };
-            a.onerror = () => { setPlaying(false); setFailed(true); audio.current = null; };
+            a.onerror = () => fail(a);
             audio.current = a;
         }
-        void audio.current.play().catch(() => {});
+        const a = audio.current;
+        setFailed(false);
+        void a.play().catch((error) => {
+            // Pausing while the browser is still loading also interrupts play().
+            if (error?.name !== 'AbortError') fail(a);
+        });
     }
     const pct = length ? Math.min(100, (at / length) * 100) : 0;
     return (
@@ -90,6 +105,7 @@ export function VoiceNote({ href, ms }: { href: string; ms: number }) {
             </button>
             <span className="ch-voice-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
             <small>{clockOf(playing || at ? at : length)}</small>
+            {failed && <span className="ch-voice-error" role="status">{t('chat.Messages.playFailed')}</span>}
         </span>
     );
 }

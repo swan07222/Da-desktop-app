@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { useEvent } from '../../shared/lib/hooks';
 import { useConnected, useLive, usePoll } from '../../shared/lib/live';
-import { cx, Ic, IconButton } from '../../shared/ui/bits';
+import { Ic, IconButton } from '../../shared/ui/bits';
 import { NoticeFeed, useBellLive } from '../notices/Bell';
 import { Menu, toast } from '../../shared/ui/overlay';
 import { Shell } from '../shell/Shell';
@@ -52,8 +52,10 @@ function Head({ conv, me, onBack, onFind, onHide, onInfo }: { conv: Conv | undef
     const project = conv?.type === 'project';
     const group = conv?.type === 'group';
     const person = conv && !project && !group ? people?.people.find((p) => p.id === peerOf(conv, me)) : undefined;
+    const role = roleTag(person);
+    const seen = conv && !group && !project ? presence(conv.online, conv.lastSeen) : '';
     const sub = !conv ? '' : group ? t('chat.dialogs.membersCount', { n: conv.members.length }) : project ? t('page.chat.projectChannel', { n: conv.members.length })
-        : [roleTag(person), presence(conv.online, conv.lastSeen)].filter(Boolean).join(' · ');
+        : <>{role}{role && seen ? ' · ' : ''}<span className={conv.online ? 'is-online' : undefined}>{seen}</span></>;
     return (
         <header className="ch-head">
             <button className="ch-back" type="button" aria-label={t('page.chat.backToChats')} title={t('page.chat.backToChats')} onClick={onBack}><Ic name="arrow-left" /></button>
@@ -61,7 +63,7 @@ function Head({ conv, me, onBack, onFind, onHide, onInfo }: { conv: Conv | undef
             <div className="ch-head-text">
                 <b>{conv?.title}</b>
                 <small>
-                    {conv && conv.typing.length ? <Typing /> : <span className={cx(conv?.online && 'is-online')}>{sub}</span>}
+                    {conv && conv.typing.length ? <Typing /> : sub}
                     {project && conv?.projectUrl && <> · <a href={conv.projectUrl}>{t('page.chat.openProject')}</a></>}
                 </small>
             </div>
@@ -110,16 +112,20 @@ export default function Chat({ me, admin, open }: Props) {
         setFind(false);
         if (id === NOTICES) closeConv(); else if (id) void openConv(id, seq); else closeConv();
     }
-    // Read only while the conversation is on screen: the window is visible
-    const [visible, setVisible] = useState(() => !document.hidden);
-    useEffect(() => {
-        const vis = () => setVisible(!document.hidden);
-        document.addEventListener('visibilitychange', vis);
-        return () => document.removeEventListener('visibilitychange', vis);
-    }, []);
+    // A window behind another app can still be visible. Leave its messages unread until focus returns.
     const unread = conv?.unread || 0;
-    // biome-ignore lint/correctness/useExhaustiveDependencies: marks read again when new messages arrive (lastSeq, unread are triggers)
-    useEffect(() => { if (current && loaded && visible && !document.hidden) markRead(current); }, [current, loaded, visible, lastSeq, unread]);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: recheck when the latest message arrives
+    useEffect(() => {
+        if (!current || !loaded || !unread) return;
+        const read = () => { if (!document.hidden && document.hasFocus()) markRead(current); };
+        read();
+        window.addEventListener('focus', read);
+        document.addEventListener('visibilitychange', read);
+        return () => {
+            window.removeEventListener('focus', read);
+            document.removeEventListener('visibilitychange', read);
+        };
+    }, [current, loaded, lastSeq, unread]);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: sets the chat up once on mount with the page as it was opened
     useEffect(() => {

@@ -58,7 +58,7 @@ export function TeamDay() {
                     <button type="button" className="btn" onClick={() => void exportCsv()}>{t.exportCsv}</button>
                 </div>
             </div>
-            {shown && !shown.length && <p className="dk-empty">{t.teamEmpty}</p>}
+            {shown && !shown.length && <p className="dk-empty">{t.dayNone}</p>}
             {shown?.map((team) => (
                 <table key={team.id} className="dk-shots dk-team-table">
                     <caption className="dk-muted">{team.name}{!team.totals || Object.values(team.totals).every((v) => !v) ? ` · ${t.dayNone}` : ''}</caption>

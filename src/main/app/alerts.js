@@ -19,7 +19,13 @@ function createAlerts(ctx) {
     let generation = 0;
 
     // ---------- Live hints → the window, the unread count, notifications ----------
-    let unreadTimer = null;
+    let listTimer = null;
+    let fetchingList = false;
+    let listChanged = false;
+    // Before the first snapshot, only alert for chats that received a live hint.
+    const incoming = new Set();
+    const latest = new Map();
+    let initialized = false;
     let noticeTimer = null;
     function liveEvent(event, data) {
         send('live', { event, data });
@@ -32,19 +38,22 @@ function createAlerts(ctx) {
             if (ctx.win && !ctx.win.isDestroyed() && !lookingAt('chats', String(data.id))) ctx.win.flashFrame(true);
         }
         if (event === 'chat' && data.typing === undefined) {
-            clearTimeout(unreadTimer);
-            unreadTimer = setTimeout(() => checkUnread({ tell: data.id }), 400);
-            if (validId(String(data.id || ''))) chatSoon(String(data.id));
+            const id = String(data.id || '');
+            if (validId(id)) {
+                if (!initialized && !data.change) incoming.add(id);
+                chatSoon(id);
+            }
+            scheduleList();
         }
-        if (event === 'open') checkUnread();
+        if (event === 'open') scheduleList();
         if (event === 'notice' && !data.read && !data.change) {
             clearTimeout(noticeTimer);
             noticeTimer = setTimeout(() => tellNotice(), 600);
         }
     }
 
-    /** Unread chat messages (/chat/api/unread) on the taskbar and the tray; a notification for a new one when not looking */
-    async function checkUnread({ tell = '' } = {}) {
+    /** Badge refreshes can race a live event. The total cannot identify a new message. */
+    async function checkUnread() {
         const a = api.account();
         if (!a || a.status !== 'active') return;
         const started = generation;
@@ -54,10 +63,10 @@ function createAlerts(ctx) {
         } catch (_) {
             return;
         }
-        if (started !== generation) return;
-        const grew = n > unread;
+        if (started !== generation || api.account()?.id !== a.id) return;
+        // The periodic badge check also covers a lost socket while another screen is open.
+        if (!initialized || n > unread) scheduleList();
         setUnread(n);
-        if (tell && grew && notifyOn() && !lookingAt('chats', tell)) tellMessage(tell).catch(() => {});
     }
 
     /** What the window shows now (app.setLast): no notification for the chat the person is reading */
@@ -77,39 +86,74 @@ function createAlerts(ctx) {
         if (t.unref) t.unref();
         chatTimers.set(id, t);
     }
-    let chatBusy = null;
+    // One list for every chat in the burst. Keep fetching during continuous traffic.
+    function scheduleList() {
+        if (fetchingList) { listChanged = true; return; }
+        if (listTimer) return;
+        listTimer = setTimeout(() => {
+            listTimer = null;
+            const started = generation;
+            fetchingList = true;
+            refreshList().catch(() => { /* the next poll can recover */ }).finally(() => {
+                if (started !== generation) return;
+                fetchingList = false;
+                if (listChanged) scheduleList();
+                listChanged = false;
+            });
+        }, CHAT_SETTLE_MS);
+    }
+    async function refreshList() {
+        const a = api.account();
+        if (!a || a.status !== 'active') return;
+        const started = generation;
+        const out = await api.get('/chat/api/conversations');
+        if (started !== generation || api.account()?.id !== a.id) return;
+        observeChats(a.id, out);
+        chatCache.putList(a.id, out);
+        send('chat-list', { conversations: sortConversations(out.conversations || [], pins()) });
+    }
     async function chatChanged(id) {
         const a = api.account();
         if (!a || a.status !== 'active') return;
         // still the same person signed in (an answer coming after a sign-out is not written back to the copy)
         const started = generation;
         const same = () => generation === started && api.account()?.id === a.id;
-        if (!chatBusy) {
-            chatBusy = api.get('/chat/api/conversations').then((out) => {
-                if (!same()) return;
-                chatCache.putList(a.id, out);
-                send('chat-list', { conversations: sortConversations(out.conversations || [], pins()) });
-            }).catch(() => { /* the window loads the list itself */ }).finally(() => { if (same()) chatBusy = null; });
-        }
         const have = chatCache.messages(a.id, id);
         const after = have.length ? Number(have[have.length - 1].seq) || 0 : 0;
         const out = await api.get(`/chat/api/c/${encodeURIComponent(id)}/messages${after ? `?after=${after}` : ''}`);
         if (!same()) return;
         chatCache.putMessages(a.id, id, out);
         send('chat-messages', { id, messages: Array.isArray(out.messages) ? out.messages : [], after });
-        await chatBusy;
     }
     const pins = () => { const a = api.account(); const v = a ? settings.get(`pins:${a.id}`, []) : []; return Array.isArray(v) ? v.filter((x) => validId(String(x))).slice(0, 50) : []; };
 
-    async function tellMessage(id) {
+    // Live updates and the window's fallback polls can arrive in either order. Record even
+    // read or muted messages so a receipt, edit or delayed response cannot replay them.
+    function observeChats(accountId, out) {
+        const account = api.account();
+        if (account?.status !== 'active' || account.id !== accountId || !Array.isArray(out.conversations)) return;
+        for (const c of out.conversations) {
+            const seq = Number(c.last?.seq ?? c.seq);
+            if (!validId(c.id) || !Number.isSafeInteger(seq) || seq < 0) continue;
+            const previous = latest.get(c.id);
+            if (previous !== undefined && seq <= previous) continue;
+            latest.set(c.id, seq);
+            if (!initialized && !incoming.has(c.id)) continue;
+            if (!c.unread || !c.last || c.last.from === accountId || c.last.recalled) continue;
+            if (!notifyOn() || lookingAt('chats', c.id) || !Notification.isSupported()) continue;
+            // A native notification error must not interrupt chat delivery.
+            try { tellMessage(c); } catch (error) { ctx.log?.write('notification', error); }
+        }
+        initialized = true;
+        incoming.clear();
+        if (typeof out.total === 'number') setUnread(out.total);
+    }
+
+    function tellMessage({ id, last, title, type }) {
         const started = generation;
-        const list = (await api.get('/chat/api/conversations')).conversations || [];
-        if (started !== generation) return;
-        const c = list.find((x) => x.id === id);
-        if (!c || !c.unread || !Notification.isSupported()) return;
-        const last = c.last || {};
         const text = last.text || (last.file ? `[${T().file}] ${typeof last.file === 'string' ? last.file : last.file.name || ''}` : T().newMessage);
-        const n = keepNote(new Notification({ title: c.title || T().newMessage, body: `${last.fromName && c.type === 'project' ? `${last.fromName}: ` : ''}${text}`.slice(0, 200), icon: icon() }));
+        const n = keepNote(new Notification({ title: title || T().newMessage, body: `${last.fromName && type === 'project' ? `${last.fromName}: ` : ''}${text}`.slice(0, 200), icon: icon() }));
+        n.on('failed', (_event, error) => ctx.log?.write('notification', error));
         n.on('click', () => { if (started !== generation) return; ctx.show(); send('open', { screen: 'chats', id }); });
         n.show();
     }
@@ -156,16 +200,21 @@ function createAlerts(ctx) {
 
     function resetAlerts() {
         generation++;
-        clearTimeout(unreadTimer);
+        clearTimeout(listTimer);
+        listTimer = null;
+        fetchingList = false;
+        listChanged = false;
+        latest.clear();
+        incoming.clear();
+        initialized = false;
         clearTimeout(noticeTimer);
         for (const timer of chatTimers.values()) clearTimeout(timer);
         chatTimers.clear();
-        chatBusy = null;
         setViewing({ screen: '', id: '' });
         setUnread(0);
     }
 
-    return { liveEvent, checkUnread, setUnread, resetAlerts, pins, setViewing, unreadNow: () => unread };
+    return { liveEvent, observeChats, checkUnread, setUnread, resetAlerts, pins, setViewing, unreadNow: () => unread };
 }
 
 // 3×5 digits (and +) for the badge: each row is 3 bits, the left one first

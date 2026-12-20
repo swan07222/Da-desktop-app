@@ -31,6 +31,7 @@ import { putTasks, tasksDot, type TaskHit } from './taskIndex';
 import { Detail } from './TaskDetail';
 import { LinkOffline } from './LinkOffline';
 import { Menu } from '../../shared/ui/Menu';
+import { tabKeys } from '../../shared/ui/tabKeys';
 import { w } from '../../shared/i18n/words';
 
 type Props = Head & {
@@ -222,14 +223,6 @@ export default function Tasks(props: Props) {
         else if (n) toast(t('desk.tasks.uploadAllStarted', { n }));
         if (mounted()) setSending(null);
     };
-    const tabKeys = (e: React.KeyboardEvent) => {
-        const i = ORDER.indexOf(view);
-        const next = { ArrowRight: ORDER[(i + 1) % ORDER.length], ArrowLeft: ORDER[(i + ORDER.length - 1) % ORDER.length], Home: ORDER[0], End: ORDER[ORDER.length - 1] }[e.key];
-        if (!next) return;
-        e.preventDefault();
-        setView(next);
-        document.getElementById(`tab-${next}`)?.focus();
-    };
 
     return (
         <Shell>
@@ -402,7 +395,8 @@ function Section({ tab, title, n, part, org, member, production, query, shown: v
     const total = list.counts?.[tab] ?? Math.max(n, list.rows.length);
     useEffect(() => { onTotal(tab, total); }, [onTotal, tab, total]);
     return (
-        <section className={cx('dk-section', 'is-tab', `is-${tab}`, picked && list.rows.some((r) => r.id === picked) && 'has-picked')} hidden={!visible}
+        <section className={cx('dk-section', 'is-tab', `is-${tab}`, part && !part.failed && !shown.length && 'is-empty',
+            picked && list.rows.some((r) => r.id === picked) && 'has-picked')} hidden={!visible}
             id={`sec-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} aria-label={title} data-picked={picked || undefined}>
             {list.arrived > 0 && <p className="wk-qnote" role="status">{t('page.org-work.newInThisTab', { n: list.arrived })} <button type="button" className="wk-live-reload" onClick={list.refresh}>{t('common.refresh')}</button></p>}
             {!part && <p className="dk-empty">…</p>}

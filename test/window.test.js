@@ -41,6 +41,40 @@ const SRC = path.join(__dirname, '..', 'src', 'renderer', 'src');
 const LOCALES = path.join(SRC, 'shared', 'i18n', 'locales');
 const read = (rel) => fs.readFileSync(path.join(SRC, rel), 'utf8');
 
+test('Tasks and Review tabs move focus and activate the same tab, wrapping at both ends', async () => {
+    const { tabKeys } = await load('shared/ui/tabKeys.ts');
+    const actions = [];
+    const tabs = [0, 1, 2].map((i) => ({
+        focus: () => actions.push(['focus', i]),
+        click: () => actions.push(['click', i])
+    }));
+    function press(i, key) {
+        tabKeys({ currentTarget: { querySelectorAll: () => tabs }, target: tabs[i], key,
+            preventDefault: () => actions.push(['prevent']) });
+        return actions.splice(0);
+    }
+    for (const [i, key, to] of [[0, 'ArrowLeft', 2], [2, 'ArrowRight', 0], [1, 'Home', 0], [0, 'End', 2]]) {
+        assert.deepEqual(press(i, key), [['prevent'], ['focus', to], ['click', to]]);
+    }
+    assert.deepEqual(press(1, 'Tab'), []);
+});
+
+test('chat: message actions fit beside wide replies and scroll when neither side has room', async () => {
+    const { menuPosition } = await load('features/chat/messageMenu.ts');
+    const panel = { top: 60, bottom: 490, left: 397, right: 946 };
+    const outgoing = { top: 230, bottom: 258, left: 504, right: 532 };
+    const short = menuPosition(panel, outgoing, 288, 152);
+    assert.equal(short.left + outgoing.left, panel.left + 4);
+    assert.equal(short.up, true);
+    const tall = menuPosition(panel, outgoing, 288, 270);
+    assert.equal(tall.up, false);
+    assert.ok(tall.maxHeight + outgoing.bottom < panel.bottom);
+    const last = menuPosition(panel, { top: 432, bottom: 460, left: 870, right: 898 }, 288, 270);
+    assert.equal(last.up, true);
+    assert.ok(last.maxHeight >= 270);
+    assert.equal(last.left + 870 + 288, 898);
+});
+
 /** What a stand-in module hands out: a set value for some names, else something that can be called and read without failing */
 const stand = new Map();
 const dummy = new Proxy(function stub() {}, {

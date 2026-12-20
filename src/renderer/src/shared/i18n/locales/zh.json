@@ -99,6 +99,7 @@
       "forwarded": "已转发",
       "forwardPick": "最多选择 10 个会话",
       "play": "播放",
+      "playFailed": "语音播放失败，请点击播放重试。",
       "pause": "暂停",
       "reactedBy": "{names} 回应了 {emoji}",
       "noChats": "还没有其他会话"
