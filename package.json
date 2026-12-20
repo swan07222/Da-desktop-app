@@ -41,7 +41,15 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
-    "semver@7.7.4": "7.8.6"
+    "semver@7.7.4": "7.8.6",
+    "@electron/asar@3": "4.3.4",
+    "@electron/universal@2": "3.0.6",
+    "minimatch@10": "11.0.19",
+    "node-gyp@12": "13.2.0",
+    "rimraf@2.6.3": {
+      "glob": "14.0.9"
+    },
+    "tar@7": "8.1.10"
   },
   "build": {
     "appId": "cn.model3d.desktop",

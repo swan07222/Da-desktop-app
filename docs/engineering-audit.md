@@ -101,7 +101,7 @@ and earlier stream cancellation should save work, but live latency, memory use a
 | Python lint and format | 70 lint findings, 136 files flagged by default format check | Ruff 0.15.1 passed, 137 files formatted under the repository configuration |
 | Electron source smoke | Passed | English and Chinese passed with 708 translations each, disposable profiles |
 | Build and package | Renderer built | Portable Studio and unsigned Windows x64 NSIS built in local output, key ASAR and Studio files verified |
-| Dependency checks | 14 full-tree npm audit findings | 12 full-tree, zero with `--omit=dev`. Offline npm CI dry run and direct dependency listing passed |
+| Dependency checks | 14 full-tree npm audit findings | Zero findings in both `npm audit` and `npm audit --omit=dev`. Clean offline install with scripts disabled and `npm ls --all` passed |
 
 `npm.cmd run check` covers desktop type checks, renderer build, desktop tests and Ruff. Studio and Electron
 smoke tests run separately. A static scan of 147 source JS/TS modules found no unresolved local runtime
@@ -109,15 +109,21 @@ imports or static cycles. It cannot establish every dynamic path. See the [devel
 
 ## 9. Remaining risks
 
-The full npm audit includes one high finding in `tar` and 11 moderate findings in the development and
-packaging tree. The runtime-only audit excludes tools and renderer dependencies declared as development
-packages. It does not establish the safety of the complete installer. Main-process JavaScript still uses
+After the initial cleanup, 12 findings remained in the packaging tree. Version-specific npm overrides
+now select patched `tar`, `glob` and `minimatch` releases. The accompanying ASAR, Universal and
+`node-gyp` updates account for changes to glob matching and tar streams. Electron Builder stays on
+26.18.0. The runtime dependency versions are unchanged.
+
+The overrides cross major versions and need review when Electron Builder updates. The installer uses
+NSIS. The optional Squirrel toolchain still pulls in deprecated `rimraf` through `temp`. Its synchronous
+cleanup passed a local check. npm also warns about deprecated `boolean` and `lodash.isequal`.
+Audit results only cover known advisories at the time of the check. Main-process JavaScript still uses
 non-strict checking. Authenticated multi-user sessions, live calls, exhaustive visual behavior, signed
 installation, in-place upgrades and macOS builds were outside the verified coverage. Nothing was published.
 
 ## 10. Recommended follow-up
 
-1. Test a compatible update of the packaging toolchain, rerun the full audit and validate signed install,
+1. Retire overrides as upstream packages adopt the fixes. Rerun both audits and validate signed install,
    upgrade and rollback on disposable Windows machines before release.
 2. Exercise two staging accounts through sign-out during transfers, concurrent chat updates and call teardown.
    Include both supported languages and compare the affected screens.

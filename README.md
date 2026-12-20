@@ -77,7 +77,8 @@ in `session.bin`. Downloaded files and Studio projects stay in their existing fo
 
 ## Develop
 
-Use Node.js 24 with npm on Windows. Run the commands from the repository root. A fresh checkout can run
+Use Node.js 24.15.0 or a later 24.x release with npm on Windows for the packaging toolchain.
+Run the commands from the repository root. A fresh checkout can run
 the desktop without a Studio bundle. The Studio build also needs Python 3.12 and the local inputs listed
 in [studio/pins.json](studio/pins.json). See the [Studio guide](studio/README.md) before building it.
 
