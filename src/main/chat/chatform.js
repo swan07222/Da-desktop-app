@@ -35,7 +35,7 @@ function idsOf(v, max, what) {
 }
 
 /**
- * { cid, name, type, bytes, text, shots, mentions } → { form, name, size }. Refuses a missing or empty file, one over the
+ * { name, type, bytes, text, shots, mentions, replyTo, voice } → { form, name, size }. Refuses a missing or empty file, one over the
  * size limit (413 file-too-large, with zh/en), bad ids. file: the file on disk instead of bytes ({ blob, size, name }: a path
  * the window named, already checked by net/upload.js checkUploadPath), read only as it is sent
  */
@@ -58,6 +58,14 @@ function chatDataForm(cid, o, file = null) {
     const form = new FormData();
     if (cid) form.append('cid', cid);
     if (text.trim()) form.append('text', text);
+    if (o.replyTo !== undefined) {
+        if (!Number.isSafeInteger(o.replyTo) || o.replyTo <= 0) throw bad('bad reply');
+        form.append('replyTo', String(o.replyTo));
+    }
+    if (o.voice !== undefined) {
+        if (!Number.isSafeInteger(o.voice) || o.voice <= 0 || o.voice > 5 * 60_000 || !type.startsWith('audio/')) throw bad('bad voice');
+        form.append('voice', String(o.voice));
+    }
     // repeated fields: the site reads one or many (chat.js mentionsOf, shot-links.js listOf)
     for (const s of shots) form.append('shots', s);
     for (const m of mentions) form.append('mentions', m);

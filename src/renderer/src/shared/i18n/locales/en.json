@@ -57,6 +57,7 @@
       "cancelReply": "Cancel reply",
       "sendVoice": "Send voice message",
       "cancelVoice": "Cancel recording",
+      "voiceEmpty": "No audio was recorded. Check your microphone and try again.",
       "voiceTooShort": "Too short: hold on a bit longer."
     },
     "Messages": {

@@ -264,7 +264,10 @@ test('word keys built from parts are there in English and in Chinese', () => {
 
 async function chatHarness(t, call, getJson) {
     const events = {};
-    stand.set('shared/lib/bridge.ts', { call, on: (event, fn) => { events[event] = fn; } });
+    stand.set('shared/lib/bridge.ts', { call, pathOf: () => '', on: (event, fn) => {
+        events[event] = fn;
+        return () => { delete events[event]; };
+    } });
     stand.set('shared/lib/api.ts', { getJson });
     t.after(() => {
         stand.delete('shared/lib/bridge.ts');
@@ -349,6 +352,46 @@ test('chat sends text and replies through the correct channels and keeps newer l
     assert.deepEqual(calls.find(([channel]) => channel === 'site.call').at(-1),
         { json: { text: 'reply', cid: 'id2', replyTo: 2, shots: ['s1'], mentions: ['user'] } });
     assert.deepEqual(chat.chatState().msgs.c1, [{ seq: 1 }, { seq: 2, text: 'edited' }, { seq: 3, text: 'reply' }]);
+    assert.deepEqual(chat.chatState().pending, []);
+});
+
+test('a recorded reply uses the chat uploader and keeps the recording and cid on manual retry', async t => {
+    const uploads = [];
+    const { chat, events } = await chatHarness(t, async (channel, ...args) => {
+        if (channel !== 'chat.sendData') return { conversations: [] };
+        uploads.push(args);
+        if (uploads.length === 1) throw { status: 0, code: 'network' };
+        return { message: { seq: 8, voice: { ms: 2450 } } };
+    });
+    const file = new File([Uint8Array.of(26, 69, 223, 163)], 'voice.webm', { type: 'audio/webm' });
+    chat.send('c1', '', file, [], 'voice-id', [], { voice: 2450, reply: { seq: 7 } });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(uploads[0], ['c1', 'voice-id', {
+        name: 'voice.webm', type: 'audio/webm', bytes: Uint8Array.of(26, 69, 223, 163),
+        text: '', shots: [], mentions: [], voice: 2450, replyTo: 7
+    }]);
+    const pending = chat.chatState().pending[0];
+    assert.equal(pending.failed, true);
+    assert.equal(pending.file, file);
+    chat.retry(pending);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(uploads, [uploads[0], uploads[0]]);
+    assert.deepEqual(chat.chatState().pending, []);
+    assert.deepEqual(chat.chatState().msgs.c1, [{ seq: 8, voice: { ms: 2450 } }]);
+    assert.equal(events.upload, undefined);
+});
+
+test('a cancelled recording cannot start uploading after its bytes become available', async t => {
+    const calls = [];
+    const { chat } = await chatHarness(t, async channel => { calls.push(channel); });
+    const bytes = Promise.withResolvers();
+    const file = new File(['audio'], 'voice.webm', { type: 'audio/webm' });
+    file.arrayBuffer = () => bytes.promise;
+    chat.send('c1', '', file, [], 'voice-id', [], { voice: 2000 });
+    chat.cancelPending(chat.chatState().pending[0]);
+    bytes.resolve(new ArrayBuffer(5));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, ['site.cancel']);
     assert.deepEqual(chat.chatState().pending, []);
 });
 

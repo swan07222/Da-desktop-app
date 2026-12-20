@@ -1,7 +1,7 @@
 {
   "name": "model3d-desktop",
   "productName": "Ybtianke",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "description": "Ybtianke desktop app: its own window (React) that signs in and works through the website's API, with tray, notifications, unread count, resumable transfers and automatic updates",
   "main": "src/main/index.js",
   "private": true,

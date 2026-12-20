@@ -1,4 +1,3 @@
-import { post } from '../../shared/lib/api';
 import { call, on, pathOf } from '../../shared/lib/bridge';
 import { path } from '../../shared/lib/path';
 import type { Msg, Pending } from './store';
@@ -14,20 +13,13 @@ export async function submitMessage(
 ): Promise<Result> {
     const { conv: id, text, cid, file, reply, voice, mentions = [] } = pending;
     const shots = pending.shots.map(shot => shot.id);
-    if (file && (reply || voice)) {
-        const form = new FormData();
-        form.append('cid', cid);
-        if (text.trim()) form.append('text', text);
-        if (reply) form.append('replyTo', String(reply.seq));
-        if (voice) form.append('voice', String(Math.round(voice)));
-        for (const shot of shots) form.append('shots', shot);
-        for (const member of mentions) form.append('mentions', member);
-        form.append('file', file, file.name || 'file');
-        return { status: 201, data: await post<SendAnswer>(path`/chat/api/c/${id}/messages`, form) };
-    }
     if (file) {
-        const meta = { name: file.name || 'image.png', type: file.type || 'application/octet-stream', text, shots, mentions };
-        const at = pathOf(file);
+        const meta = {
+            name: file.name || 'image.png', type: file.type || 'application/octet-stream', text, shots, mentions,
+            ...(reply ? { replyTo: reply.seq } : {}), ...(voice ? { voice: Math.round(voice) } : {})
+        };
+        // MediaRecorder files live in memory. Only picked or dropped files can have a granted path.
+        const at = voice ? '' : pathOf(file);
         const off = on('upload', u => {
             if (u.id === cid && u.total > 0 && !cancelled()) progress(Math.min(99, Math.floor(u.loaded / u.total * 100)));
         });

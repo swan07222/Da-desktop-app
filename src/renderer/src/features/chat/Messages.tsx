@@ -64,7 +64,7 @@ function Unsent({ p }: { p: Pending }) {
     return (
         <span className="ch-unsent">
             <button type="button" className="ch-retry" onClick={() => retry(p)}>{t('chat.Messages.notSentRetry')}</button>
-            <button type="button" className="ch-retry" onClick={edit}>{t('chat.Messages.edit')}</button>
+            {!p.voice && <button type="button" className="ch-retry" onClick={edit}>{t('chat.Messages.edit')}</button>}
             <button type="button" className="ch-retry" onClick={drop}>{t('chat.Messages.discard')}</button>
         </span>
     );
@@ -115,7 +115,16 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
             <div className={cx('ch-bubble', photo && 'is-photo')} title={clock(item.at)}>
                 {msg?.forwarded && <Forwarded name={msg.forwarded.fromName || ''} />}
                 {(msg?.reply || sending?.reply) && <ReplyQuote q={(msg?.reply || sending?.reply)!} onClick={msg?.reply ? () => onJump(msg.reply!.seq) : undefined} />}
-                {sending?.voice ? <span className="ch-file is-up"><span className="ch-file-ext"><Ic name="mic" /></span><span className="ch-file-name"><b>{t('chat.Messages.voiceMessage')}</b><small>{t('chat.Messages.sending')}</small></span></span> : sending?.file && <span className="ch-file is-up"><span className="ch-file-ext">{extOf(sending.file.name) || <Ic name="clip" />}</span><span className="ch-file-name"><b>{sending.file.name}</b><small>{sending.progress ? `${sending.progress}%` : t('chat.Messages.sending')}</small></span>{!sending.failed && <button type="button" className="ch-file-stop" title={t('chat.Messages.stopSending')} aria-label={t('chat.Messages.stopSending')} onClick={() => cancelPending(sending)}><Ic name="x" /></button>}</span>}
+                {sending?.file && (
+                    <span className="ch-file is-up">
+                        <span className="ch-file-ext">{sending.voice ? <Ic name="mic" /> : extOf(sending.file.name) || <Ic name="clip" />}</span>
+                        <span className="ch-file-name">
+                            <b>{sending.voice ? t('chat.Messages.voiceMessage') : sending.file.name}</b>
+                            {!sending.failed && <small>{sending.progress ? `${sending.progress}%` : t('chat.Messages.sending')}</small>}
+                        </span>
+                        {!sending.failed && <button type="button" className="ch-file-stop" title={t('chat.Messages.stopSending')} aria-label={t('chat.Messages.stopSending')} onClick={() => cancelPending(sending)}><Ic name="x" /></button>}
+                    </span>
+                )}
                 {voice && msg?.voice && <VoiceNote href={href} ms={msg.voice.ms} />}
                 {file && expired && (
                     <span className="ch-file is-gone"><span className="ch-file-ext"><Ic name="clock" /></span><span className="ch-file-name"><b>{file.name}</b><small>{t('chat.Messages.fileExpired')}</small></span></span>

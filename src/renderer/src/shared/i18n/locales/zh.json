@@ -57,6 +57,7 @@
       "cancelReply": "取消回复",
       "sendVoice": "发送语音消息",
       "cancelVoice": "取消录音",
+      "voiceEmpty": "未录到声音。请检查麦克风后重试。",
       "voiceTooShort": "时间太短，请多录一会儿。"
     },
     "Messages": {

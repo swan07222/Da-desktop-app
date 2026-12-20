@@ -10,6 +10,8 @@ const load = Module._load;
 Module._load = function (name, ...rest) { return name === 'electron' ? { desktopCapturer: {} } : load.call(this, name, ...rest); };
 const handlers = require('../src/main/handlers/chat');
 Module._load = load;
+const { createCalls } = require('../src/main/net/upload');
+const { ApiError } = require('../src/main/net/response');
 
 function setup(socketUp) {
     const posts = [];
@@ -44,6 +46,65 @@ test('a file picker that outlives its chat session never sends to the next accou
         send: () => assert.fail('file belongs to an expired session')
     });
     assert.deepEqual(await h['chat.sendFile']('c1', 'cid'), { cancelled: true });
+});
+
+const recording = { bytes: Uint8Array.of(26, 69, 223, 163), name: 'voice.webm', type: 'audio/webm', voice: 1930 };
+
+test('a lost voice acknowledgement retries once with identical multipart bytes and message id', async () => {
+    const session = new AbortController();
+    const calls = createCalls();
+    const attempts = [];
+    const h = handlers({
+        calls, need: assert.ok, send() {},
+        api: { sessionSignal: () => session.signal, async call(method, url, body, opts) {
+            assert.equal(method, 'POST');
+            assert.equal(url, '/chat/api/c/c1/messages');
+            assert.equal(opts.timeoutMs, 60_000);
+            const bytes = await new Response(body()).bytes();
+            attempts.push(bytes);
+            const f = await new Response(bytes, { headers: opts.headers }).formData();
+            assert.equal(f.get('cid'), 'voice-id');
+            assert.equal(f.get('voice'), '1930');
+            assert.equal(f.get('replyTo'), '7');
+            assert.equal(f.get('file').type, 'audio/webm');
+            assert.deepEqual(await f.get('file').bytes(), recording.bytes);
+            if (attempts.length === 1) throw new ApiError(0, 'network');
+            return { message: { seq: 8 } };
+        } }
+    });
+    const answer = await h['chat.sendData']('c1', 'voice-id', { ...recording, replyTo: 7 });
+    assert.equal(answer.message.seq, 8);
+    assert.equal(attempts.length, 2);
+    assert.deepEqual(attempts[0], attempts[1]);
+    assert.equal(calls.size(), 0);
+});
+
+test('voice retries stop on sign-out, cancellation, server refusal or a missing deduplication key', async () => {
+    for (const reason of ['sign-out', 'cancel', 'refused', 'short-id', 'offline']) {
+        const session = new AbortController();
+        const calls = createCalls();
+        let count = 0;
+        const h = handlers({
+            calls, need: assert.ok, send() {},
+            api: { sessionSignal: () => session.signal, async call() {
+                count++;
+                if (reason === 'sign-out') session.abort();
+                if (reason === 'cancel') calls.cancel('voice-id');
+                if (reason === 'refused') throw new ApiError(429, 'rate-limited');
+                throw new ApiError(0, 'network');
+            } }
+        });
+        await assert.rejects(h['chat.sendData']('c1', reason === 'short-id' ? 'id' : 'voice-id', recording), ApiError);
+        assert.equal(count, reason === 'offline' ? 2 : 1, reason);
+        assert.equal(calls.size(), 0);
+    }
+});
+
+test('chat uploads reject invalid duration, media type and reply metadata before posting', async () => {
+    const h = handlers({ need: assert.ok, api: { sessionSignal: () => new AbortController().signal } });
+    for (const invalid of [{ voice: 0 }, { voice: 300001 }, { voice: '1000' }, { type: 'image/png' }, { replyTo: -1 }, { replyTo: 1.5 }]) {
+        await assert.rejects(h['chat.sendData']('c1', 'voice-id', { ...recording, ...invalid }), { status: 400 });
+    }
 });
 
 test('screenshot previews expire, are single-use and cannot cross sign-ins', t => {

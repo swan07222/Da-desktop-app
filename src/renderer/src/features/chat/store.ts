@@ -610,6 +610,7 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
         if ((status === 201 || status === 200) && d?.message) { sent(d.message); return; }
         if (status === 401) {
             if (text && !state().drafts[id]?.text) setDraft(id, { text });
+            patch(key, { failed: true });
             return;
         }
         // no access any more: trying again is no use, the text goes back into the box

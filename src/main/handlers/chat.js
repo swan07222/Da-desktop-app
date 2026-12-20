@@ -25,11 +25,21 @@ module.exports = (ctx) => {
      * total }) and the window may stop it by its cid (site.cancel)
      */
     async function postForm(id, cid, form) {
+        const session = api.sessionSignal();
+        const voice = form.has('voice');
         const body = multipart(partsOf(form));
         const run = calls.start(cid);
         const out = streamed(body, (loaded, total) => send('upload', { id: cid, loaded, total }));
+        const post = () => api.call('POST', `/chat/api/c/${encodeURIComponent(id)}/messages`, out.body, {
+            headers: out.headers, timeoutMs: voice ? 60_000 : 15 * 60e3, signal: run.signal
+        });
         try {
-            return await api.call('POST', `/chat/api/c/${encodeURIComponent(id)}/messages`, out.body, { headers: out.headers, timeoutMs: 15 * 60e3, signal: run.signal });
+            return await post();
+        } catch (err) {
+            // A lost acknowledgement is safe to retry once only with a cid the server deduplicates.
+            if (!voice || !/^[A-Za-z0-9_-]{8,64}$/.test(cid || '') || err?.code !== 'network'
+                || err.status !== 0 || session.aborted || run.signal?.aborted) throw err;
+            return await post();
         } finally { run.end(); }
     }
     const previews = createPreviews();
@@ -157,8 +167,8 @@ module.exports = (ctx) => {
             return postForm(id, cid, form);
         },
         /**
-         * A pasted or dropped image or file, sent as chat.sendFile sends a picked one, with the message's text, shots and
-         * @mentions: { name, type, bytes (Uint8Array | ArrayBuffer), text?, shots?: [task ids] (≤5), mentions?: [account ids] (≤20) }.
+         * A recording or pasted/dropped file, with optional replyTo (sequence) and voice (milliseconds):
+         * { name, type, bytes (Uint8Array | ArrayBuffer), text?, shots?: [task ids] (≤5), mentions?: [account ids] (≤20) }.
          * A dropped or pasted file that is on disk comes as { path } instead of bytes: only a path the person gave the app
          * (net/upload.js grants), read from disk as it is sent. Larger than 50 MB: 413 file-too-large
          */

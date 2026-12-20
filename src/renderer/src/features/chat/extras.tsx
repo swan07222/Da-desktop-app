@@ -135,8 +135,8 @@ export function useRecorder(onDone: (file: File, ms: number) => void, onError: (
             const length = Math.min(Date.now() - cur.started, MAX_VOICE_MS);
             if (!cur.keep) return;
             if (length < 800) { onError(t('chat.Composer.voiceTooShort')); return; }
-            const blob = new Blob(parts, { type: type.mime.split(';')[0] });
-            done.current(new File([blob], `voice-${Date.now()}.${type.ext}`, { type: blob.type }), length);
+            if (!parts.length) { onError(t('chat.Composer.voiceEmpty')); return; }
+            done.current(new File(parts, `voice-${Date.now()}.${type.ext}`, { type: type.mime.split(';')[0] }), length);
         };
         const started = Date.now();
         const timer = setInterval(() => {
