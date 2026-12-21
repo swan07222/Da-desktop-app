@@ -1,0 +1,39 @@
+# Fast checks on every push and pull request: desktop type checks, window build, desktop tests, Python lint and format.
+# Studio's own tests (studio/tests/run.py) need the built Blender folder and its local inputs, so they are not run here.
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install
+        run: |
+          npm ci
+          python -m pip install ruff==0.15.1
+
+      - name: Check
+        run: npm run check
