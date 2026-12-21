@@ -57,22 +57,16 @@ Invoke-ReleaseStep 'Compare portable Studio with desktop resources' {
     python studio/tests/verify_candidate.py $zip "$unpacked/resources/studio/app"
 }
 Invoke-ReleaseStep 'Verify complete and differential installer' { node scripts/check-upgrade.js dist $output }
-# Use this shell's own module even when npm inherited another PowerShell version's PSModulePath.
-Import-Module "$PSHOME/Modules/Microsoft.PowerShell.Security/Microsoft.PowerShell.Security.psd1" -ErrorAction Stop
-$signatures = @($exe, "$unpacked/Ybtianke.exe") | ForEach-Object {
-    Get-AuthenticodeSignature -LiteralPath (Resolve-Path -LiteralPath $_).Path
-}
-$valid = @($signatures | Where-Object Status -eq 'Valid')
-$trusted = $valid.Count -eq 2 -and $valid[0].SignerCertificate.Thumbprint -eq $valid[1].SignerCertificate.Thumbprint
-if ($trusted -and $env:MODEL3D_CERT_THUMBPRINT) {
-    $trusted = $valid[0].SignerCertificate.Thumbprint -eq ($env:MODEL3D_CERT_THUMBPRINT -replace '\s', '')
-}
-if (-not $trusted) {
-    if (-not $CheckCandidate) { throw 'Installer and desktop executable need valid Authenticode signatures from the same publisher.' }
-    Write-Warning 'Windows publisher signatures are missing or inconsistent. Keep this candidate off the public feed.'
-}
-if (-not $CheckCandidate) {
-    # Authenticode changes installer bytes. Sign the updater metadata last.
+if ($CheckCandidate) {
+    $trusted = $false
+    try {
+        & "$PSScriptRoot/verify-publisher.ps1" -Installer $exe
+        $trusted = $true
+    } catch {
+        Write-Warning "$($_.Exception.Message) Keep this candidate off the public feed."
+    }
+} else {
+    # The signer verifies Authenticode on both binaries before accessing the update key.
     Invoke-ReleaseStep 'Sign automatic update' { node scripts/sign-release.js $exe --version $version }
 }
 Invoke-ReleaseStep 'Verify manifest and detached signature with desktop trust pins' {

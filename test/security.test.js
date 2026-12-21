@@ -9,6 +9,46 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
+test('the standalone release signer rejects unsigned installers before reading the update key', (t) => {
+    const { spawnSync } = require('node:child_process');
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'yb publisher test '));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const setup = path.join(dir, 'Ybtianke-Setup-9.9.9.exe');
+    fs.writeFileSync(setup, 'unsigned test installer');
+    const result = spawnSync(process.execPath, [path.join(root, 'scripts/sign-release.js'), setup,
+        '--version', '9.9.9', '--key', path.join(dir, 'absent.pem')], { encoding: 'utf8', windowsHide: true });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, process.platform === 'win32' ? /trusted Authenticode signature/ : /Windows is required/);
+    assert.doesNotMatch(result.stderr, /absent\.pem/);
+    assert.equal(fs.existsSync(setup + '.sig'), false);
+});
+
+test('publisher verification requires a trusted pair and honors the configured thumbprint', { skip: process.platform !== 'win32' }, (t) => {
+    const { spawnSync } = require('node:child_process');
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'yb publisher pair '));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const setup = path.join(dir, 'Ybtianke-Setup-9.9.9.exe');
+    const app = path.join(dir, 'win-unpacked', 'Ybtianke.exe');
+    fs.mkdirSync(path.dirname(app));
+    // Use a signed Node distribution as the fixture. No release key or certificate is needed.
+    fs.copyFileSync(process.execPath, setup);
+    fs.copyFileSync(process.execPath, app);
+    const check = (thumbprint = '') => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive',
+        '-File', path.join(root, 'scripts/verify-publisher.ps1'), '-Installer', setup], {
+        env: { ...process.env, MODEL3D_CERT_THUMBPRINT: thumbprint }, encoding: 'utf8', windowsHide: true
+    });
+    const valid = check();
+    if (valid.status && valid.stderr.includes('(NotSigned)')) return t.skip('The local Node binary is unsigned');
+    assert.equal(valid.status, 0, valid.stderr);
+    const wrong = check('0'.repeat(40));
+    assert.notEqual(wrong.status, 0);
+    assert.match(wrong.stderr, /certificate does not match/);
+    fs.writeFileSync(app, 'unsigned application');
+    const unsigned = check();
+    assert.notEqual(unsigned.status, 0);
+    assert.match(unsigned.stderr, /trusted Authenticode signature/);
+});
+
 test('every window: sandboxed, no Node, isolated, no webview', () => {
     const main = read('backend/index.js');
     for (const flag of ['contextIsolation: true', 'sandbox: true', 'nodeIntegration: false', 'webSecurity: true', 'webviewTag: false', 'navigateOnDragDrop: false']) {

@@ -10,6 +10,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('node:child_process');
 const { releaseMessage, signatureGood, sha256File } = require('../backend/updates/signature');
 
 const DEFAULT_KEY = path.resolve(__dirname, '..', '..', 'private', 'app-signing', 'release-key.secret.pem');
@@ -22,6 +23,12 @@ async function main(argv) {
     if (!file || !fs.existsSync(file) || !/^\d+\.\d+\.\d+$/.test(version)) {
         throw new Error('usage: node scripts/sign-release.js <installer.exe> --version x.y.z [--key <pem>]');
     }
+    if (path.basename(file) !== `Ybtianke-Setup-${version}.exe`) throw new Error('Installer filename must match the release version');
+    if (process.platform !== 'win32') throw new Error('Windows is required for Authenticode verification');
+    // Check before reading the private key, including when this CLI runs outside release.ps1.
+    const shell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    execFileSync(shell, ['-NoProfile', '-NonInteractive', '-File', path.join(__dirname, 'verify-publisher.ps1'),
+        '-Installer', path.resolve(file)], { windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] });
     const release = { platform: 'windows', version, file: path.basename(file), sha256: await sha256File(file) };
     const key = crypto.createPrivateKey(fs.readFileSync(keyFile));
     release.signature = crypto.sign(null, Buffer.from(releaseMessage(release), 'utf8'), key).toString('base64');

@@ -124,7 +124,7 @@ Use a trusted Windows code-signing certificate. Set `MODEL3D_CERT_THUMBPRINT` fo
 npm.cmd run release -- -Site https://ybtianke.com -Percent 10
 ```
 
-The build checks Authenticode on the installer and desktop executable before creating the detached updater signature. A change to the installer, including a new Windows signature, requires regenerating the feed metadata, block map and detached signature. Keep the four matching files together. The release command stops if a Windows certificate is unavailable.
+The release command and standalone update signer require trusted Authenticode signatures from the same certificate on the installer and the adjacent `win-unpacked/Ybtianke.exe`. Both are checked before the updater key is read. If configured, `MODEL3D_CERT_THUMBPRINT` must match. A change to the installer, including a new Windows signature, requires regenerating the feed metadata, block map and detached signature. Keep the four matching files together.
 
 ## Candidate checks
 
