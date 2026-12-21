@@ -7,7 +7,8 @@
 // version) is installed at once.
 // Checked at start and every 4 hours while signed in, and from Settings ("Check for updates"); the window shows where it stands
 // (status()). Signed out the app is an offline tasker and makes no request: then only when the person presses the button.
-// The feed address follows the site address in the settings.
+// The feed is the build's own site (build/site.json, https in an installed app), never an address set in the app
+// (backend/app/settings.js updateSite).
 // Never while Ybtianke Studio (Blender) is open or a download or upload runs (busy()): a ready update waits, a required one
 // is installed as soon as nothing is busy, and quitting while busy does not install it.
 // Signed: a download is installed only when its sha256 matches the site's release and that release carries a good signature
