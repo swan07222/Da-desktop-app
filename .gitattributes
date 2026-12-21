@@ -1,0 +1,21 @@
+# Text is stored with LF in the repository and checked out with LF, whatever core.autocrlf says,
+# so a Windows checkout no longer flips line endings in diffs.
+* text=auto eol=lf
+
+# Windows-only scripts are checked out with CRLF (cmd.exe and NSIS expect it); still LF in the repository.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.nsh text eol=crlf
+
+# Never touched
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.bmp binary
+*.webp binary
+*.ico binary
+*.woff2 binary
+*.blend binary
+*.mp4 binary
+*.zip binary
