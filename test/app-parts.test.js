@@ -11,20 +11,20 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
-const { createTransfers } = require('../src/main/transfers/transfers');
-const { createTeamNow } = require('../src/main/team/teamnow');
-const { createChatCache, sortConversations } = require('../src/main/chat/chatcache');
-const { createReporter, scrub } = require('../src/main/app/reporter');
-const { hintOf } = require('../src/main/shared/hints');
-const { keepInstaller, previousInstaller, keptInstallers } = require('../src/main/updates/installers');
-const { createNowShare } = require('../src/main/studio/nowshare');
-const { createApi, ApiError } = require('../src/main/net/api');
-const { download, digestOf, uploadResult } = require('../src/main/transfers/files');
-const { sitePath } = require('../src/main/shared/rules');
-const { chatDataForm, CHAT_FILE_MAX } = require('../src/main/chat/chatform');
-const { createSettings } = require('../src/main/app/settings');
-const { withDatabase, transaction } = require('../src/main/app/database');
-const { createStudio } = require('../src/main/studio/studio');
+const { createTransfers } = require('../backend/transfers/transfers');
+const { createTeamNow } = require('../backend/team/teamnow');
+const { createChatCache, sortConversations } = require('../backend/chat/chatcache');
+const { createReporter, scrub } = require('../backend/app/reporter');
+const { hintOf } = require('../backend/shared/hints');
+const { keepInstaller, previousInstaller, keptInstallers } = require('../backend/updates/installers');
+const { createNowShare } = require('../backend/studio/nowshare');
+const { createApi, ApiError } = require('../backend/net/api');
+const { download, digestOf, uploadResult } = require('../backend/transfers/files');
+const { sitePath } = require('../backend/shared/rules');
+const { chatDataForm, CHAT_FILE_MAX } = require('../backend/chat/chatform');
+const { createSettings } = require('../backend/app/settings');
+const { withDatabase, transaction } = require('../backend/app/database');
+const { createStudio } = require('../backend/studio/studio');
 
 const tmp = (t, prefix = 'm3d-parts-') => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 const tick = () => new Promise((r) => setImmediate(r));
@@ -373,16 +373,16 @@ test('a pasted image: the same multipart message as a picked file, with text, sh
 });
 
 test('the main process writes no log lines (they could hold the site address, a token or a file\'s contents)', () => {
-    const dir = path.join(__dirname, '..', 'src');
+    const dir = path.join(__dirname, '..', 'backend');
     // every file of the main process, in all its folders, and the preload
-    const files = [...fs.readdirSync(path.join(dir, 'main'), { recursive: true }).map((n) => path.join(dir, 'main', n)), ...fs.readdirSync(dir).map((n) => path.join(dir, n))]
+    const files = fs.readdirSync(dir, { recursive: true }).map((n) => path.join(dir, n))
         .filter((p) => p.endsWith('.js'));
     assert.ok(files.length > 30, 'the main process files were found');
     for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /console\.(log|info|warn|error|debug)\(/, f);
-    assert.match(fs.readFileSync(path.join(dir, 'main', 'updates', 'updates.js'), 'utf8'), /autoUpdater\.logger = null/);
+    assert.match(fs.readFileSync(path.join(dir, 'updates', 'updates.js'), 'utf8'), /autoUpdater\.logger = null/);
 });
 
-const { createSessionStore } = require('../src/main/net/session-store');
+const { createSessionStore } = require('../backend/net/session-store');
 /** safeStorage as Electron 45 has it: async calls, and a value sealed with an old key says so */
 const asyncSafe = () => ({
     sealed: 0,
@@ -541,7 +541,7 @@ test('sign-out discards old retry actions, late progress and queued work', async
 });
 
 test('pending transfers survive other sites and accounts and resume only once for their owner', async () => {
-    const { createTransferFlow } = require('../src/main/transfers/transferflow');
+    const { createTransferFlow } = require('../backend/transfers/transferflow');
     let account = 'B', site = 'https://one.test';
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pending-'));
     const pending = { task: { account: 'A', dir, name: 'a.zip', urlPath: '/g/work/tasks/t1/download', at: Date.now() } };
@@ -600,7 +600,7 @@ test('pause frees the slot, resume respects the new limit and cancellation ends 
 });
 
 test('history is isolated across accounts, omits file paths and preserves recoverable tasks across restarts', () => {
-    const { createHistory } = require('../src/main/transfers/history');
+    const { createHistory } = require('../backend/transfers/history');
     let entries = [], user = 'A';
     const api = { account: () => ({ id: user }), downloadScope: () => 'site/' + user };
     const settings = { get: () => entries, set: (_, v) => { entries = v; } };
@@ -622,7 +622,7 @@ test('history is isolated across accounts, omits file paths and preserves recove
 });
 
 test('returned shots stay available until publication and recover after a failed unpack', (t) => {
-    const { stageReplacement } = require('../src/main/work/workflow');
+    const { stageReplacement } = require('../backend/work/workflow');
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'repair-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const pkg = 'p1_t001-1';
@@ -647,7 +647,7 @@ test('returned shots stay available until publication and recover after a failed
 });
 
 test('restart after a repair swap restores the shot and retains both archives', (t) => {
-    const { recoverRepairs, stageReplacement } = require('../src/main/studio/repairs');
+    const { recoverRepairs, stageReplacement } = require('../backend/studio/repairs');
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'repair-crash-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const pkg = 'p1_t001-1';
@@ -663,7 +663,7 @@ test('restart after a repair swap restores the shot and retains both archives', 
     // A separate process exits between publish and unpack, leaving no live owner.
     fs.writeFileSync(staged, 'replacement');
     const script = 'require(process.argv[1]).stageReplacement(...process.argv.slice(2))';
-    require('child_process').execFileSync(process.execPath, ['-e', script, require.resolve('../src/main/studio/repairs'), root, pkg, staged]);
+    require('child_process').execFileSync(process.execPath, ['-e', script, require.resolve('../backend/studio/repairs'), root, pkg, staged]);
     assert.ok(!fs.existsSync(original));
     recoverRepairs(root);
     recoverRepairs(root);

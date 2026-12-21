@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const DIR = path.join(__dirname, '..', 'src', 'renderer', 'src', 'shared', 'i18n');
+const DIR = path.join(__dirname, '..', 'frontend', 'src', 'shared', 'i18n');
 
 test('locale lookups match the glob paths, and the files are there', () => {
     const text = fs.readFileSync(path.join(DIR, 'i18n.ts'), 'utf8');

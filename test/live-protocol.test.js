@@ -1,11 +1,11 @@
 'use strict';
 
-// The live socket (src/main/net/live.js) with a fake WebSocket, and app:// (src/main/app/protocol.js): its path checks
+// The live socket (backend/net/live.js) with a fake WebSocket, and app:// (backend/app/protocol.js): its path checks
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('events');
-const { createLive } = require('../src/main/net/live');
-const { createProtocol } = require('../src/main/app/protocol');
+const { createLive } = require('../backend/net/live');
+const { createProtocol } = require('../backend/app/protocol');
 
 const tick = () => new Promise((r) => setImmediate(r));
 
@@ -82,7 +82,7 @@ test('app:// serves only the window\'s own files: no way out of its folder, site
         assert.equal(r.status, 404, bad);
     }
     // the window's own files (only once the window is built: npm run build:renderer)
-    if (require('fs').existsSync(require('path').join(__dirname, '..', 'src', 'renderer', 'dist', 'index.html'))) {
+    if (require('fs').existsSync(require('path').join(__dirname, '..', 'frontend', 'dist', 'index.html'))) {
         const index = await get('app://m3d/');
         assert.equal(index.status, 200);
         assert.match(index.headers.get('content-security-policy'), /default-src 'none'/);

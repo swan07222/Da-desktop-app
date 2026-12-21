@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createApi, ApiError } = require('../src/main/net/api');
+const { createApi, ApiError } = require('../backend/net/api');
 
 const SITE = 'https://platform.test';
 
@@ -267,13 +267,13 @@ test('the time limit and the caller\'s stop hold until the body is read, not onl
     const api = createApi({ site: () => site, version: '1', store: memoryStore({ refresh: 'R', account: ACCOUNT }) });
     // the site stalls mid-body: the request ends at its time limit as a network 'timeout'
     const started = Date.now();
-    await assert.rejects(api.raw('/x', { timeoutMs: 300 }).then((r) => require('../src/main/net/api').bodyOf(r)), (e) => e instanceof ApiError && e.status === 0 && e.message === 'timeout');
+    await assert.rejects(api.raw('/x', { timeoutMs: 300 }).then((r) => require('../backend/net/api').bodyOf(r)), (e) => e instanceof ApiError && e.status === 0 && e.message === 'timeout');
     assert.ok(Date.now() - started < 5000);
     // stopped by the caller mid-body: 'aborted'
     const ctrl = new AbortController();
     const r = await api.raw('/x', { timeoutMs: 0, signal: ctrl.signal });
     setTimeout(() => ctrl.abort(), 50);
-    await assert.rejects(require('../src/main/net/api').bodyOf(r), (e) => e instanceof ApiError && e.code === 'aborted');
+    await assert.rejects(require('../backend/net/api').bodyOf(r), (e) => e instanceof ApiError && e.code === 'aborted');
 });
 
 test('a late 401 cannot replay a write under a new account', async () => {
@@ -348,7 +348,7 @@ test('a broken successful response cannot be mistaken for an empty success', asy
 });
 
 test('oversized images are cancelled during the read even without a size header', async () => {
-    const { limitedBytes, bodyOf } = require('../src/main/net/response');
+    const { limitedBytes, bodyOf } = require('../backend/net/response');
     let cancelled = false;
     const body = new ReadableStream({
         pull(c) { c.enqueue(Uint8Array.of(1, 2, 3)); },

@@ -8,12 +8,12 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createSettings, cleanSite, updateSite } = require('../src/main/app/settings');
-const { withDatabase, transaction } = require('../src/main/app/database');
-const { createLog } = require('../src/main/app/log');
-const { fromAppWindow, guarded, FORBIDDEN } = require('../src/main/app/guard');
-const { pickShare, shareChoices } = require('../src/main/app/sharepick');
-const { ApiError } = require('../src/main/net/api');
+const { createSettings, cleanSite, updateSite } = require('../backend/app/settings');
+const { withDatabase, transaction } = require('../backend/app/database');
+const { createLog } = require('../backend/app/log');
+const { fromAppWindow, guarded, FORBIDDEN } = require('../backend/app/guard');
+const { pickShare, shareChoices } = require('../backend/app/sharepick');
+const { ApiError } = require('../backend/net/api');
 
 const tmp = (t) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-main-'));
@@ -150,14 +150,14 @@ test('screen share: the person picks a screen or a window; Cancel shares nothing
 });
 
 test('opening a file, a folder or a link: a failure Windows reports becomes words, never a silent nothing', async () => {
-    const { opened } = require('../src/main/shared/helpers');
+    const { opened } = require('../backend/shared/helpers');
     assert.equal(await opened(async () => '', 'C:/x'), true, 'openPath answers \'\' when it opened');
     await assert.rejects(opened(async () => 'Failed to open path', 'C:/x'), (e) => e.code === 'open-failed' && /Failed to open path/.test(e.en) && /Windows 没能打开它/.test(e.zh));
     await assert.rejects(opened(async () => { throw new Error('no browser'); }, 'https://x.test'), (e) => /no browser/.test(e.en));
 });
 
 test('Studio screenshot: Studio\'s own window by its handle, else Blender\'s exact title; never a browser tab about Blender', () => {
-    const { studioWindow, windowOf } = require('../src/main/chat/studioshot');
+    const { studioWindow, windowOf } = require('../backend/chat/studioshot');
     const pic = (empty = false) => ({ isEmpty: () => empty });
     const tab = { id: 'window:111:0', name: 'Blender Manual - Google Chrome', thumbnail: pic() };
     const docs = { id: 'window:112:0', name: 'blender.org - Home of the Blender project', thumbnail: pic() };

@@ -2,7 +2,7 @@
 
 // Every kind of download the window starts, against a fake site on a real local port, through the real api.js (fetch,
 // Bearer, no Origin) and files.js: task ZIPs and packs, results, chat files, brief files; the site's gates (no password yet,
-// two-step sign-in) said in words; the site's addresses the window may name (src/main/shared/rules.js sitePath).
+// two-step sign-in) said in words; the site's addresses the window may name (backend/shared/rules.js sitePath).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,9 +10,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
-const { createApi } = require('../src/main/net/api');
-const { download, partPath } = require('../src/main/transfers/files');
-const { sitePath } = require('../src/main/shared/rules');
+const { createApi } = require('../backend/net/api');
+const { download, partPath } = require('../backend/transfers/files');
+const { sitePath } = require('../backend/shared/rules');
 
 const ACCOUNT = { id: 'a1', status: 'active', roles: ['tasker_online'], orgId: 'g' };
 
@@ -161,7 +161,7 @@ test('site addresses: what the app\'s screens use (messages, tasks, Studio, meet
 
 test('large transfer survives disconnection in both directions, then switches accounts', { timeout: 30000 }, async (t) => {
     const crypto = require('crypto');
-    const { uploadResult } = require('../src/main/transfers/files');
+    const { uploadResult } = require('../backend/transfers/files');
     const dir = tmp(t);
     const total = 32 * 1024 * 1024;
     const block = crypto.randomBytes(1024 * 1024);
@@ -241,7 +241,7 @@ test('a hard process exit leaves a resumable file for the same account and site'
     t.after(() => { server.closeAllConnections(); server.close(); });
     const site = 'http://127.0.0.1:' + server.address().port;
     const code = `
-        const { download } = require('./src/main/transfers/files');
+        const { download } = require('./backend/transfers/files');
         const api = { downloadScope: () => 'owner', authed: (url, opts) => fetch(process.argv[1] + url, opts) };
         download(api, { dir: process.argv[2], name: 'shot.zip', path: '/shot' }).catch(() => process.exit(2));
     `;
@@ -271,9 +271,9 @@ test('a hard process exit leaves a resumable file for the same account and site'
 });
 
 test('a paused download stays paused after a restart and can finish through the transfer controls', { timeout: 20000 }, async t => {
-    const { createTransferFlow } = require('../src/main/transfers/transferflow');
-    const handlers = require('../src/main/handlers/transfer');
-    const { need } = require('../src/main/shared/helpers');
+    const { createTransferFlow } = require('../backend/transfers/transferflow');
+    const handlers = require('../backend/handlers/transfer');
+    const { need } = require('../backend/shared/helpers');
     const dir = tmp(t);
     const data = {};
     const settings = { site: () => 'https://example.test', get: (key, fallback) => data[key] ?? fallback,

@@ -9,7 +9,7 @@ const os = require('node:os');
 const { createRequire } = require('node:module');
 const { pipeline } = require('node:stream/promises');
 const { verifyRelease } = require('./verify-release');
-const { checkDownload } = require('../src/main/updates/signature');
+const { checkDownload } = require('../backend/updates/signature');
 const admin = new URL(process.env.MODEL3D_TEST_DATABASE_URL);
 assert(admin.hostname === '127.0.0.1' && admin.username === 'trial' && admin.port && admin.pathname === '/postgres');
 assert(process.env.NODE_ENV === 'test' && process.env.TRIAL_RESULTS);

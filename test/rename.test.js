@@ -6,8 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { moveOldData, studioFolder } = require('../src/main/app/rename');
-const { keepInstaller, previousInstaller } = require('../src/main/updates/installers');
+const { moveOldData, studioFolder } = require('../backend/app/rename');
+const { keepInstaller, previousInstaller } = require('../backend/updates/installers');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-rename-'));
 

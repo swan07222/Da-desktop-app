@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// Bundles the window into src/renderer/dist: esbuild makes app.js of src/renderer/src (an ES module) and splits what is
+// Bundles the window into frontend/dist: esbuild makes app.js of frontend/src (an ES module) and splits what is
 // loaded later into dist/c/*.js (the call library, pages loaded by import()): the window starts with what its first screen
 // needs. Everything is in the app; nothing is fetched from the network. And the style sheets are laid out the way the website serves its own:
 //   dist/styles.css            css/base.css (every screen; the website's look: colours, fonts)
@@ -14,7 +14,7 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 
 const ROOT = path.join(__dirname, '..');
-const R = path.join(ROOT, 'src', 'renderer');
+const R = path.join(ROOT, 'frontend');
 const SRC = path.join(R, 'src');
 const OUT = path.join(R, 'dist');
 

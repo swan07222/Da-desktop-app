@@ -8,7 +8,7 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const os = require('os');
 const path = require('path');
-const { linkOrCopy, copyBeside, relink } = require('../src/main/studio/install');
+const { linkOrCopy, copyBeside, relink } = require('../backend/studio/install');
 
 function tree() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-links-'));

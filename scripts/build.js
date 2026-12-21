@@ -19,7 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { cleanSite } = require('../src/main/app/settings');
+const { cleanSite } = require('../backend/app/settings');
 const { buildRenderer } = require('./build-renderer');
 const { builderConfig, builderCommand, certOf, certThere } = require('./builder');
 

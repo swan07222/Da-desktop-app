@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createStudio } = require('../src/main/studio/studio');
+const { createStudio } = require('../backend/studio/studio');
 
 function studioWith(status, pid = process.pid) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-live-'));

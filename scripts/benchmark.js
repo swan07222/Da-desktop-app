@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { sortConversations } = require('../src/main/chat/chatcache');
-const { createStudio } = require('../src/main/studio/studio');
+const { sortConversations } = require('../backend/chat/chatcache');
+const { createStudio } = require('../backend/studio/studio');
 
 function median(work, repetitions) {
     const samples = Array.from({ length: 9 }, () => {

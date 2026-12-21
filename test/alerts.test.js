@@ -15,9 +15,9 @@ class FakeNote extends EventEmitter {
 const fakes = { electron: { app: { setBadgeCount() {} }, Notification: FakeNote, nativeImage: { createFromBitmap: () => ({}) } } };
 const load = Module._load;
 Module._load = function (name, ...rest) { return name in fakes ? fakes[name] : load.call(this, name, ...rest); };
-const { createAlerts } = require('../src/main/app/alerts');
+const { createAlerts } = require('../backend/app/alerts');
 Module._load = load;
-const { keepNote, keptNotes } = require('../src/main/app/notes');
+const { keepNote, keptNotes } = require('../backend/app/notes');
 
 const flush = () => new Promise((r) => setImmediate(r));
 const chat = (id, seq, from = 'other') => ({ id, title: id, unread: 1, last: { seq, from, text: 'hi' } });

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { sendPieces, finalStatus, sha256Hex, Stopped, PieceError, WAITS } = require('../src/main/transfers/pieces');
+const { sendPieces, finalStatus, sha256Hex, Stopped, PieceError, WAITS } = require('../backend/transfers/pieces');
 
 const data = Buffer.from('abcdefghijklmnopqrstuvwxyz0123456789');
 const read = async (o, n) => data.subarray(o, o + n);

@@ -1,7 +1,7 @@
 'use strict';
 
 // The app's copy of Studio's rules held next to Studio's own Python on the same folders: Job.status and upload.finished_zip
-// (jobs.py, upload.py) against src/main/studio/shots.js, and studio-helper.py's swap and mark with the real modules. Runs with
+// (jobs.py, upload.py) against backend/studio/shots.js, and studio-helper.py's swap and mark with the real modules. Runs with
 // the Python of a built Studio (studio/dist/…/python.exe); skipped where there is none.
 
 const test = require('node:test');
@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
-const { createStudio } = require('../src/main/studio/studio');
+const { createStudio } = require('../backend/studio/studio');
 
 const ADDON = path.join(__dirname, '..', 'studio', 'addon');
 const pythonOf = () => {
@@ -132,13 +132,13 @@ test('golden: the helper swaps a new Studio in with Studio\'s own update._replac
     // the helper takes Studio's modules from app/addon (empty here): the add-on is named as for an install
     assert.equal(r.ok, false);
     const helperEnv = { MODEL3D_HELPER_ADDON: ADDON };
-    const answer = JSON.parse((await python(fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'studio', 'studio-helper.py'), 'utf8'), [root, 'swap', staging], helperEnv)).trim().split(/\r?\n/).pop());
+    const answer = JSON.parse((await python(fs.readFileSync(path.join(__dirname, '..', 'backend', 'studio', 'studio-helper.py'), 'utf8'), [root, 'swap', staging], helperEnv)).trim().split(/\r?\n/).pop());
     assert.deepEqual(answer, { ok: true });
     assert.equal(fs.readFileSync(path.join(app, 'studio.py'), 'utf8'), '# new');
     assert.equal(fs.readFileSync(path.join(app, 'previous', 'studio.py'), 'utf8'), '# old');
     for (const n of ['.update-new', '.update-old', '.update-spare', '.update-journal']) assert.ok(!fs.existsSync(path.join(app, n)), n);
     // a folder that is not one of the app's update folders is refused
-    const bad = JSON.parse((await python(fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'studio', 'studio-helper.py'), 'utf8'), [root, 'swap', path.join(root, 'tmp')], helperEnv)).trim().split(/\r?\n/).pop());
+    const bad = JSON.parse((await python(fs.readFileSync(path.join(__dirname, '..', 'backend', 'studio', 'studio-helper.py'), 'utf8'), [root, 'swap', path.join(root, 'tmp')], helperEnv)).trim().split(/\r?\n/).pop());
     assert.equal(bad.code, 'bad-folder');
 });
 

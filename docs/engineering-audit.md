@@ -46,10 +46,10 @@ Selected paths, excluding generated outputs, local inputs and caches.
 
 ## 4. Major refactors
 
-- Moved status, redirect, body and stream handling to [response.js](../src/main/net/response.js).
+- Moved status, redirect, body and stream handling to [response.js](../backend/net/response.js).
   Existing API exports remain available. A late 401 can reuse a token refreshed by another request.
-- Extracted [directory loading](../src/renderer/src/features/chat/people.ts) and
-  [message submission](../src/renderer/src/features/chat/submitMessage.ts). Concurrent lookups share one
+- Extracted [directory loading](../frontend/src/features/chat/people.ts) and
+  [message submission](../frontend/src/features/chat/submitMessage.ts). Concurrent lookups share one
   request. Delivery retains message identifiers, progress callbacks and the existing IPC paths.
 - Moved call cleanup into the session feature to remove its reverse import of the application root.
   Broke the eager Studio editor/UI import cycle while keeping registration entry points.

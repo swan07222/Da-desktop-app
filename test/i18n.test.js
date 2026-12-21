@@ -7,7 +7,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
-const SRC = path.join(__dirname, '..', 'src', 'renderer', 'src');
+const SRC = path.join(__dirname, '..', 'frontend', 'src');
 const LOCALES = path.join(SRC, 'shared', 'i18n', 'locales');
 
 function files(dir) {

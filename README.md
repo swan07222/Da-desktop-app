@@ -26,7 +26,7 @@ Only the screens the account's roles allow are shown.
 
 ## How it is built
 
-- `src/main/` — the main process does all network calls (Node fetch and a WebSocket). `index.js` starts the app (window,
+- `backend/` — the main process does all network calls (Node fetch and a WebSocket). `index.js` starts the app (window,
   tray, taskbar ID, crash log); the rest is in folders by job:
   - `net/` — `api.js` (the website's API client: `X-M3D-Client: desktop/<version>`, no Origin, only the language cookie, one refresh for
     concurrent requests on a 401), response handling in `response.js`, `session-store.js` (the refresh token, encrypted with Windows safeStorage; the access token stays
@@ -38,10 +38,10 @@ Only the screens the account's roles allow are shown.
     (`MODEL3D_APP_ID`) so Studio's windows group with the app on the Windows taskbar;
   - `work/`, `team/`, `chat/` — tasks, team status and message caches; `updates/` — app and Studio updates;
     `shared/` — small helpers used by several folders.
-- `src/preload.js` — the window's only way out: `window.m3d.invoke(channel, …)` for the listed channels, and events.
-- `src/renderer/` — the window: React 19 + TypeScript, bundled by esbuild into `src/renderer/dist` (not in git) as an ES
+- `backend/preload.js` — the window's only way out: `window.m3d.invoke(channel, …)` for the listed channels, and events.
+- `frontend/` — the window: React 19 + TypeScript, bundled by esbuild into `frontend/dist` (not in git) as an ES
   module: `app.js` starts the window and each screen's code loads in its own chunk (`dist/c/`) when first opened. Strict
-  CSP: the window loads nothing from the network; it runs sandboxed with context isolation and no Node. `src/renderer/src/`:
+  CSP: the window loads nothing from the network; it runs sandboxed with context isolation and no Node. `frontend/src/`:
   - `app/` — start-up (`Root.tsx`), the page host and router (`router.ts` lists the pages drawn in the app), offline state;
   - `shared/lib/` — the bridge to main, API calls, stores, hooks, live events, formatting; `shared/ui/` — buttons, forms,
     dialogs, menus, the transfers dock; `shared/i18n/` — texts and the `locales/` files;
@@ -53,9 +53,9 @@ Only the screens the account's roles allow are shown.
     Meetings (when the site has them), Team now for leaders and admins, and Settings. Every other website page opens in
     the browser;
   - styles: the website's colours and fonts (`css/base.css` and page CSS copied from the site) plus `css/desk.css`;
-  - `shared/lib/bridge.ts` names exactly the channels and events of `src/preload.js` (`test/bridge.test.js`).
-- `src/main/updates/updates.js` — electron-updater (generic feed on the website) plus `GET /api/v1/app/release`.
-- `src/main/app/settings.js` — the site address (built in, or entered on first start) and the app's settings.
+  - `shared/lib/bridge.ts` names exactly the channels and events of `backend/preload.js` (`test/bridge.test.js`).
+- `backend/updates/updates.js` — electron-updater (generic feed on the website) plus `GET /api/v1/app/release`.
+- `backend/app/settings.js` — the site address (built in, or entered on first start) and the app's settings.
 - Development: `npm start`. Set `MODEL3D_USER_DATA` to another folder to run it beside the installed app (packaged builds
   ignore it).
 

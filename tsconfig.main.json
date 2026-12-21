@@ -14,5 +14,5 @@
     "types": ["node"],
     "maxNodeModuleJsDepth": 0
   },
-  "include": ["src/main/**/*.js", "src/preload.js", "scripts/*.js"]
+  "include": ["backend/**/*.js", "backend/preload.js", "scripts/*.js"]
 }

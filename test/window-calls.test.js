@@ -1,12 +1,12 @@
 'use strict';
 
-// Every site call the window makes must be on the main process's list (src/main/shared/rules.js), or the main process
+// Every site call the window makes must be on the main process's list (backend/shared/rules.js), or the main process
 // refuses it and the window only shows "The action failed" (as group chats did up to 1.1.5)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { sitePath } = require('../src/main/shared/rules');
+const { sitePath } = require('../backend/shared/rules');
 
 const METHOD = { get: 'GET', getJson: 'GET', post: 'POST', postJson: 'POST', put: 'PUT', putJson: 'PUT' };
 const CALL = /\b(get|getJson|post|postJson|put|putJson)\s*(?:<[^()]*?>)?\(\s*(?:path)?([`'])(\/[^`']*)\2/g;
@@ -23,7 +23,7 @@ function sources(dir, out = []) {
 test('the window calls only addresses the main process lets through', () => {
     const blocked = [];
     let n = 0;
-    for (const file of sources(path.join(__dirname, '..', 'src', 'renderer', 'src'))) {
+    for (const file of sources(path.join(__dirname, '..', 'frontend', 'src'))) {
         const text = fs.readFileSync(file, 'utf8');
         for (const m of text.matchAll(CALL)) {
             // a part chosen at run time (`${action}`) is checked where it is chosen, not here

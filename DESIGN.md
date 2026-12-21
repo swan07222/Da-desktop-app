@@ -7,12 +7,12 @@ every install).
 ## How it works
 - **Main process (Node)** does every network call, so requests carry no Origin and count as the app
   (`X-M3D-Client: desktop/<version>`, user agent `Model3D-Desktop/<version>`):
-  - `src/main/net/api.js`: site address, tokens (refresh token encrypted with `safeStorage` in userData), single-flight refresh,
+  - `backend/net/api.js`: site address, tokens (refresh token encrypted with `safeStorage` in userData), single-flight refresh,
     `call(method, path, body)`, `page(path)` = GET with `X-M3D-Page: 1` (every site page answers its data as JSON).
-  - `src/main/net/live.js`: `ws` to `/live/ws` with `Authorization: Bearer`; events `{event, data}` to the window.
-  - `src/main/transfers/files.js`: downloads to disk with progress and resume; uploads in pieces from a file path.
+  - `backend/net/live.js`: `ws` to `/live/ws` with `Authorization: Bearer`; events `{event, data}` to the window.
+  - `backend/transfers/files.js`: downloads to disk with progress and resume; uploads in pieces from a file path.
   - updates (`electron-updater`, `/app/download/windows/`), tray, native notifications, unread badge.
-- **Window**: React + TypeScript bundled by esbuild (`src/renderer/` → `src/renderer/dist/`), strict CSP, talks to main
+- **Window**: React + TypeScript bundled by esbuild (`frontend/` → `frontend/dist/`), strict CSP, talks to main
   only through `window.m3d` (preload, contextBridge). The bundle is an ES module split by screen (`app.js` plus `dist/c/`
   chunks); folders `app/` (start-up, router), `shared/` (lib, ui, i18n) and `features/<part>/`.
 - **One app on the taskbar**: the app sets its AppUserModelID (`build.appId`) and passes it to Blender as

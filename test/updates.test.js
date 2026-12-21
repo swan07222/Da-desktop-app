@@ -15,12 +15,12 @@ const fakes = {
 };
 const load = Module._load;
 Module._load = function (name, ...rest) { return name in fakes ? fakes[name] : load.call(this, name, ...rest); };
-const { createUpdates } = require('../src/main/updates/updates');
+const { createUpdates } = require('../backend/updates/updates');
 Module._load = load;
 
 const crypto = require('crypto');
 const fs = require('fs');
-const { releaseMessage } = require('../src/main/updates/signature');
+const { releaseMessage } = require('../backend/updates/signature');
 
 const tick = () => new Promise((r) => setImmediate(r));
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5)); };
@@ -68,7 +68,7 @@ test('a ready update waits while busy (a call), installs once free, and a failed
 });
 
 test('going back runs the kept installer of the version before silently, the app started again after it', () => {
-    const { GO_BACK_ARGS } = require('../src/main/updates/updates');
+    const { GO_BACK_ARGS } = require('../backend/updates/updates');
     assert.deepEqual(GO_BACK_ARGS, ['/S', '--force-run']);
 });
 

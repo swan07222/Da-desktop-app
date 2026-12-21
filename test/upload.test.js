@@ -1,6 +1,6 @@
 'use strict';
 
-// Files sent by path (src/main/net/upload.js): only paths the person gave the app, read from disk as they go out, with their
+// Files sent by path (backend/net/upload.js): only paths the person gave the app, read from disk as they go out, with their
 // real progress, and stoppable by id.
 
 const test = require('node:test');
@@ -8,9 +8,9 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { cleanPath, createGrants, checkUploadPath, multipart, counted, streamed, createCalls, GRANT_MS } = require('../src/main/net/upload');
-const { chatDataForm, partsOf, CHAT_FILE_MAX } = require('../src/main/chat/chatform');
-const { createApi } = require('../src/main/net/api');
+const { cleanPath, createGrants, checkUploadPath, multipart, counted, streamed, createCalls, GRANT_MS } = require('../backend/net/upload');
+const { chatDataForm, partsOf, CHAT_FILE_MAX } = require('../backend/chat/chatform');
+const { createApi } = require('../backend/net/api');
 
 const tmp = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-up-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 
@@ -168,7 +168,7 @@ test('site.cancel stays registered until the response body finishes', async () =
     const calls = createCalls();
     const reading = Promise.withResolvers();
     const result = Promise.withResolvers();
-    const h = require('../src/main/handlers/site')({
+    const h = require('../backend/handlers/site')({
         calls, need: assert.ok, str: String,
         api: { sessionSignal: () => new AbortController().signal, authed: async (_url, { signal }) => ({
             status: 200, headers: new Headers(),
@@ -189,7 +189,7 @@ test('site.cancel stays registered until the response body finishes', async () =
 test('site.call can be cancelled during multipart preparation before sending anything', async () => {
     const calls = createCalls();
     let sent = false;
-    const h = require('../src/main/handlers/site')({
+    const h = require('../backend/handlers/site')({
         calls, need: assert.ok, str: String, send() {},
         api: {
             sessionSignal: () => new AbortController().signal,

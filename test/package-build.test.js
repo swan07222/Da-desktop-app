@@ -1,14 +1,15 @@
 'use strict';
 
 // The packaged app's package.json has no "build" section (electron-builder strips it): no source may read it at runtime.
-// The taskbar ID in src/main/index.js is a constant that must stay package.json's build.appId.
+// The taskbar ID in backend/index.js is a constant that must stay package.json's build.appId.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-const SRC = path.join(__dirname, '..', 'src');
+const ROOT = path.join(__dirname, '..');
+const SRC = ['backend', 'frontend'].map((d) => path.join(ROOT, d));
 const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
     const p = path.join(dir, d.name);
     if (d.isDirectory()) return d.name === 'node_modules' || d.name === 'dist' ? [] : files(p);
@@ -17,24 +18,24 @@ const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) 
 
 test('no source reads package.json\'s build section at runtime', () => {
     const bad = [];
-    for (const f of files(SRC)) {
+    for (const f of SRC.flatMap(files)) {
         const text = fs.readFileSync(f, 'utf8');
         // require('…package.json').build, a package.json import kept in a name and then .build, or ['build']
-        if (/package\.json['"]\s*\)\s*(\.\s*build\b|\[\s*['"]build['"]\s*\])/.test(text)) bad.push(path.relative(SRC, f));
+        if (/package\.json['"]\s*\)\s*(\.\s*build\b|\[\s*['"]build['"]\s*\])/.test(text)) bad.push(path.relative(ROOT, f));
         const names = [...text.matchAll(/(?:const|let|var|import)\s+\{?\s*([A-Za-z_$][\w$]*)\s*\}?\s*(?:=\s*require\(\s*|from\s+)['"][^'"]*package\.json['"]/g)].map((m) => m[1]);
-        for (const n of names) if (new RegExp(`\\b${n}\\s*(\\.\\s*build\\b|\\[\\s*['"]build['"])`).test(text)) bad.push(path.relative(SRC, f));
-        if (/\{\s*build\b[^}]*\}\s*=\s*require\(\s*['"][^'"]*package\.json/.test(text)) bad.push(path.relative(SRC, f));
+        for (const n of names) if (new RegExp(`\\b${n}\\s*(\\.\\s*build\\b|\\[\\s*['"]build['"])`).test(text)) bad.push(path.relative(ROOT, f));
+        if (/\{\s*build\b[^}]*\}\s*=\s*require\(\s*['"][^'"]*package\.json/.test(text)) bad.push(path.relative(ROOT, f));
     }
     assert.deepEqual(bad, []);
 });
 
 test('the taskbar ID is package.json\'s build.appId; a development run has another', () => {
-    const { APP_USER_MODEL_ID, DEV_APP_USER_MODEL_ID, appUserModelId } = require('../src/main/app/appid');
+    const { APP_USER_MODEL_ID, DEV_APP_USER_MODEL_ID, appUserModelId } = require('../backend/app/appid');
     assert.equal(APP_USER_MODEL_ID, require('../package.json').build.appId);
     assert.equal(appUserModelId(true), APP_USER_MODEL_ID, 'the installed app: the installer\'s ID');
     assert.equal(appUserModelId(false), DEV_APP_USER_MODEL_ID);
     assert.notEqual(appUserModelId(false), appUserModelId(true), 'a development run never carries the installed app\'s ID');
-    const index = fs.readFileSync(path.join(SRC, 'main', 'index.js'), 'utf8');
+    const index = fs.readFileSync(path.join(ROOT, 'backend', 'index.js'), 'utf8');
     assert.match(index, /APP_USER_MODEL_ID = appUserModelId\(app\.isPackaged\)/);
     assert.match(index, /setAppUserModelId\(APP_USER_MODEL_ID\)/);
     assert.match(index, /window: \{ id: APP_USER_MODEL_ID/, 'Studio gets the same ID (MODEL3D_APP_ID)');

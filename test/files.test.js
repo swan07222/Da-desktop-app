@@ -6,8 +6,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { uploadResult, download, finishVerdict, safeName, dispositionName, partPath } = require('../src/main/transfers/files');
-const { PieceError } = require('../src/main/transfers/pieces');
+const { uploadResult, download, finishVerdict, safeName, dispositionName, partPath } = require('../backend/transfers/files');
+const { PieceError } = require('../backend/transfers/pieces');
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -161,8 +161,8 @@ test('download: a 206 that starts somewhere else than the part ends is not stitc
 });
 
 test('upload: a lost answer to finish is asked again (no answer, 408, 429, 5xx); a refusal is not', async (t) => {
-    const { finishWithRetry } = require('../src/main/transfers/files');
-    const { ApiError } = require('../src/main/net/api');
+    const { finishWithRetry } = require('../backend/transfers/files');
+    const { ApiError } = require('../backend/net/api');
     const waits = [];
     const wait = async (ms) => { waits.push(ms); };
     let n = 0;
@@ -177,7 +177,7 @@ test('upload: a lost answer to finish is asked again (no answer, 408, 429, 5xx);
 });
 
 test('download: stopped mid-body (the site still sending) ends at once as Stopped, the part kept for a resume', async (t) => {
-    const { Stopped } = require('../src/main/transfers/pieces');
+    const { Stopped } = require('../backend/transfers/pieces');
     const dir = tmp(t);
     const ctrl = new AbortController();
     const api = {
@@ -217,7 +217,7 @@ test('resume rejects changed versions and restarts unverified partial files', as
 });
 
 test('malformed range responses back off and stop at the retry limit', async (t) => {
-    const { MAX_TRIES } = require('../src/main/transfers/pieces');
+    const { MAX_TRIES } = require('../backend/transfers/pieces');
     let requests = 0;
     const waits = [];
     const api = { authed: async () => {
@@ -230,7 +230,7 @@ test('malformed range responses back off and stop at the retry limit', async (t)
 });
 
 test('a header timeout retries without limiting the duration of a healthy download', async (t) => {
-    const { ApiError } = require('../src/main/net/api');
+    const { ApiError } = require('../backend/net/api');
     let calls = 0;
     const api = { authed: async (_, { signal }) => {
         if (++calls === 1) return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new ApiError(0, 'aborted'))));
@@ -273,7 +273,7 @@ test('resuming an upload refuses a replacement ZIP before contacting the site', 
 });
 
 test('a paused task upload reopens at the confirmed server offset and finishes only once', async t => {
-    const { createTransferFlow } = require('../src/main/transfers/transferflow');
+    const { createTransferFlow } = require('../backend/transfers/transferflow');
     const dir = tmp(t);
     const file = path.join(dir, 'shot.zip');
     fs.writeFileSync(file, crypto.randomBytes(3 * 1024 * 1024));

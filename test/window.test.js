@@ -37,7 +37,7 @@ test('tasks: bulk tabs first, history once on demand and no late results from a 
     assert.deepEqual(shown, ['fix', 'approved']);
 });
 
-const SRC = path.join(__dirname, '..', 'src', 'renderer', 'src');
+const SRC = path.join(__dirname, '..', 'frontend', 'src');
 const LOCALES = path.join(SRC, 'shared', 'i18n', 'locales');
 const read = (rel) => fs.readFileSync(path.join(SRC, rel), 'utf8');
 
@@ -110,7 +110,7 @@ function resolveFile(from, spec) {
     return null;
 }
 
-/** One window module for Node: `real` (paths under src/renderer/src) are bundled as they are, every other import is a stand-in */
+/** One window module for Node: `real` (paths under frontend/src) are bundled as they are, every other import is a stand-in */
 async function load(entry, real = []) {
     const keep = new Set([entry, ...real].map((p) => path.join(SRC, p)));
     const out = await esbuild.build({

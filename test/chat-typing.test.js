@@ -8,10 +8,10 @@ const Module = require('module');
 
 const load = Module._load;
 Module._load = function (name, ...rest) { return name === 'electron' ? { desktopCapturer: {} } : load.call(this, name, ...rest); };
-const handlers = require('../src/main/handlers/chat');
+const handlers = require('../backend/handlers/chat');
 Module._load = load;
-const { createCalls } = require('../src/main/net/upload');
-const { ApiError } = require('../src/main/net/response');
+const { createCalls } = require('../backend/net/upload');
+const { ApiError } = require('../backend/net/response');
 
 function setup(socketUp) {
     const posts = [];
@@ -109,7 +109,7 @@ test('chat uploads reject invalid duration, media type and reply metadata before
 
 test('screenshot previews expire, are single-use and cannot cross sign-ins', t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const previews = require('../src/main/chat/studioshot').createPreviews();
+    const previews = require('../backend/chat/studioshot').createPreviews();
     const account = new AbortController();
     const image = { name: 'photo', png: Buffer.from('png') };
     const save = () => previews.keep(account.signal, 'c1', image);

@@ -1,9 +1,9 @@
 'use strict';
 
-// Online for the others only while the window is in front (src/main/app/presence.js)
+// Online for the others only while the window is in front (backend/app/presence.js)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createPresence } = require('../src/main/app/presence');
+const { createPresence } = require('../backend/app/presence');
 
 function setup(up = true) {
     const sent = [];
