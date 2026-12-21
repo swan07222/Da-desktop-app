@@ -15,7 +15,7 @@ const { need, str, said, failed, errorText } = require('../shared/helpers');
 const STUDIO_LOOK_MS = 2000;
 const wait = (ms, signal) => new Promise((resolve) => {
     const timer = setTimeout(done, ms);
-    function done() { clearTimeout(timer); if (signal) signal.removeEventListener('abort', done); resolve(); }
+    function done() { clearTimeout(timer); if (signal) signal.removeEventListener('abort', done); resolve(undefined); }
     if (signal) signal.addEventListener('abort', done, { once: true });
 });
 

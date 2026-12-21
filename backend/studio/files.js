@@ -15,6 +15,11 @@ function parseJson(text) {
         return value;
     });
 }
+/**
+ * @param {string} file
+ * @param {any} [fallback]
+ * @returns {any}
+ */
 function readJson(file, fallback = null) {
     try {
         const v = parseJson(fs.readFileSync(file, 'utf8'));

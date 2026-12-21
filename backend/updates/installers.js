@@ -16,7 +16,7 @@ const INSTALLER_RE = /^(?:Ybtianke|Model3D)-Setup-(\d+\.\d+\.\d+)\.exe$/;
 function keptInstallers(dir) {
     let names = [];
     try { names = fs.readdirSync(dir); } catch (_) { names = []; }
-    return names.map((n) => INSTALLER_RE.exec(n)).filter(Boolean).map((m) => ({ version: m[1], file: path.join(dir, m[0]) }))
+    return names.map((n) => INSTALLER_RE.exec(n)).filter((m) => m !== null).map((m) => ({ version: m[1], file: path.join(dir, m[0]) }))
         .sort((a, b) => compareVersions(b.version, a.version));
 }
 /** Keep a downloaded installer (and only the KEEP newest): copied in the background (100+ MB never holds up the app), as a

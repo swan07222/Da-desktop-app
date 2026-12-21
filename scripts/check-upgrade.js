@@ -22,7 +22,7 @@ function artifact(dir) {
 const previous = artifact(process.argv[2] || 'dist');
 const next = artifact(process.argv[3] || 'dist/candidate');
 assert.equal(next.meta.version, require('../package.json').version);
-const plan = computeOperations(previous.map, next.map, { info() {}, warn: console.warn, error: console.error, debug: null });
+const plan = computeOperations(previous.map, next.map, { info() {}, warn: console.warn, error: console.error, debug: undefined });
 const oldFile = fs.openSync(previous.file, 'r');
 const newFile = fs.openSync(next.file, 'r');
 const result = crypto.createHash('sha512');

@@ -345,7 +345,9 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
     async function add(paths) {
         const jobs = path.join(root, 'jobs');
         fs.mkdirSync(jobs, { recursive: true });
+        /** @type {{ added: string[], there: string[], skipped: string[], errors: string[], waiting?: boolean }} */
         const out = { added: [], there: [], skipped: [], errors: [] };
+        /** @type {Array<[string, string]>} */
         const todo = [];
         for (const p of paths.map(String)) {
             if (isLink(p)) { out.skipped.push(path.basename(p)); continue; }
@@ -528,7 +530,8 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
     }
 
     /** Watch now.json (and jobs/, finished/ for the list); fs.watch with a slow poll behind it, since watches can miss */
-    let watchTimers = { now: null, shots: null };
+    /** @type {{ now: NodeJS.Timeout | undefined, shots: NodeJS.Timeout | undefined }} */
+    let watchTimers = { now: undefined, shots: undefined };
     function watch(onNow) {
         stopWatching();
         const t = watchTimers;
@@ -567,7 +570,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         poll = null;
         clearTimeout(watchTimers.now);
         clearTimeout(watchTimers.shots);
-        watchTimers = { now: null, shots: null };
+        watchTimers = { now: undefined, shots: undefined };
     }
 
     /** The shot, from shots (a list the caller read once, for one action) or a fresh list */
@@ -611,6 +614,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
 }
 
 /** A program, to its end: { code, stdout } (rejects when it cannot start, times out, or ends with a code not in okCodes) */
+/** @param {string} file @param {string[]} args @param {{ cwd?: string, env?: NodeJS.ProcessEnv, timeout?: number, okCodes?: number[] }} [options] */
 function runFile(file, args, { cwd = undefined, env = undefined, timeout = 60e3, okCodes = [0] } = {}) {
     return new Promise((resolve, reject) => {
         execFile(file, args, { cwd, env, timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' }, (err, stdout, stderr) => {

@@ -170,6 +170,7 @@ function createReview({ api, studio, root, download, lang = () => 'zh', track = 
      * { org, taskId, url?, mode? } → { ok: true, package, mode, kept?, fresh, started } (package: the shot, or for a review its
      * key review-…/<shot>, which studio.open accepts). Rejects with an ApiError that carries { zh, en }
      */
+    /** @param {any} [input] @param {{ signal?: AbortSignal }} [options] */
     async function run(input = {}, { signal = undefined } = {}) {
         const org = String(input.org || '');
         const taskId = String(input.taskId || '');

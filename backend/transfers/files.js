@@ -204,7 +204,8 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
                 await discard(r);
                 throw new ApiError(500, 'file-write', `Could not write ${path.basename(part)}: ${e && e.code ? e.code : 'error'}`);
             }
-            let idle = null;
+            /** @type {NodeJS.Timeout | undefined} */
+            let idle;
             const kick = () => { clearTimeout(idle); idle = setTimeout(stop, IDLE_MS); };
             let shown = Date.now();
             try {
@@ -308,7 +309,7 @@ async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fie
     // what Studio's last check of the shot said on this PC (the site shows it beside its own check): known values only
     const score = Number(fields.studioScore);
     if (fields.studioScore !== undefined && fields.studioScore !== null && Number.isFinite(score) && score >= 0 && score <= 1000) form.set('studioScore', String(score));
-    if (['passed', 'failed', 'unchecked', 'unfinished'].includes(fields.studioOutcome)) form.set('studioOutcome', fields.studioOutcome);
+    if (fields.studioOutcome && ['passed', 'failed', 'unchecked', 'unfinished'].includes(fields.studioOutcome)) form.set('studioOutcome', fields.studioOutcome);
     for (const k of ['studioChecker', 'studioVersion']) if (/^[\w.+-]{1,60}$/.test(String(fields[k] || ''))) form.set(k, String(fields[k]));
     const start = await api.call('POST', url, form, { signal });
     if (!start || typeof start.id !== 'string' || !/^[\w.-]{1,120}$/.test(start.id)) throw new ApiError(500, 'bad-answer');
@@ -360,6 +361,7 @@ const passing = (e) => e instanceof ApiError && e.code !== 'aborted' && (e.statu
  * The last step of an upload, asked again on a passing failure with the pieces' waits (a lost answer to "finish" must not
  * throw away a whole upload that arrived); the site's finish answers a second ask of the same upload as the first
  */
+/** @param {() => Promise<any>} ask @param {{ signal?: AbortSignal, wait?: typeof sleep, onRetry?: (seconds: number) => void, tries?: number }} [options] */
 async function finishWithRetry(ask, { signal = undefined, wait = sleep, onRetry = (_seconds) => {}, tries = MAX_TRIES } = {}) {
     for (let n = 1; ; n++) {
         if (signal?.aborted) throw new Stopped();

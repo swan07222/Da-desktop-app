@@ -91,6 +91,7 @@ function jobStatus(folder, own) {
     const pkg = path.basename(folder);
     const work = path.join(folder, 'work');
     const blend = path.join(work, `${pkg}.blend`);
+    /** @type {{ problem: { zh: string, en: string, details?: string } | null, facts: any }} */
     const job = { problem: null, facts: {} };
     const factsFile = path.join(folder, 'job.json');
     if (fs.existsSync(factsFile)) {

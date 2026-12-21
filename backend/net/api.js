@@ -57,7 +57,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         if (!base) throw new ApiError(0, 'no-site', 'No site address');
         if (signal && signal.aborted) throw new ApiError(0, 'aborted');
         // the caller's signal and the time limit stay on the answer's body too: a stop or a site that stalls mid-body ends the read
-        const parts = [lifetime.signal, signal, timeoutMs ? AbortSignal.timeout(timeoutMs) : null].filter(Boolean);
+        const parts = [lifetime.signal, signal, timeoutMs ? AbortSignal.timeout(timeoutMs) : null].filter((s) => s instanceof AbortSignal);
         const linked = AbortSignal.any(parts);
         // a body given as a function (a streamed file): each try reads it afresh
         if (typeof body === 'function') body = body();

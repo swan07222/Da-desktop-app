@@ -41,7 +41,7 @@ function withDatabase(dir, use, onError = (_err) => {}) {
     const db = new DatabaseSync(path.join(dir, DATABASE));
     try {
         db.exec('PRAGMA secure_delete = ON');
-        const version = db.prepare('PRAGMA user_version').get().user_version;
+        const version = /** @type {{ user_version: number }} */ (db.prepare('PRAGMA user_version').get()).user_version;
         if (version === 0) {
             const settings = legacySettings(dir, onError);
             // The schema and the entire import commit together. Leave the original as a backup.

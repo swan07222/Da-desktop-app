@@ -38,7 +38,7 @@ function sleep(ms, signal) {
     return new Promise((resolve, reject) => {
         if (signal?.aborted) return reject(new Stopped());
         const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', stop); };
-        const timer = setTimeout(() => { done(); resolve(); }, ms);
+        const timer = setTimeout(() => { done(); resolve(undefined); }, ms);
         const stop = () => { done(); reject(new Stopped()); };
         signal?.addEventListener('abort', stop, { once: true });
     });

@@ -36,6 +36,7 @@ function createTransferFlow(ctx, electron = require('electron')) {
      * A transfer (see transfers.js); its work runs once it has its turn, and frees it when it ends. again(): starts it afresh
      * the same way (for "Retry" on a failed one; kept in memory here, never sent to the window)
      */
+    /** @param {string} kind @param {string} name @param {Record<string, any>} [extra] @param {(() => any) | null} [again] */
     function transferStart(kind, name, extra = {}, again = null) {
         return transferList.start(kind, name, extra, { again });
     }

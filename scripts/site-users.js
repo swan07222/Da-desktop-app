@@ -10,11 +10,11 @@ const { createRequire } = require('node:module');
 const { createApi, ApiError } = require('../backend/net/api');
 const { setTimeout: pause } = require('node:timers/promises');
 const { version } = require('../package.json');
-const results = process.env.TRIAL_RESULTS;
-const admin = new URL(process.env.MODEL3D_TEST_DATABASE_URL);
+const results = process.env.TRIAL_RESULTS || '';
+const admin = new URL(process.env.MODEL3D_TEST_DATABASE_URL || '');
 assert(admin.hostname === '127.0.0.1' && admin.username === 'trial' && admin.port && admin.pathname === '/postgres');
 assert(process.env.NODE_ENV === 'test' && results);
-const website = createRequire(path.join(process.env.TRIAL_SITE, 'package.json'));
+const website = createRequire(path.join(process.env.TRIAL_SITE || '', 'package.json'));
 const { createDatabase } = website('./backend/tests/helpers/database');
 const { startSite } = website('./backend/tests/helpers/site');
 const db = website('./backend/src/core/db');
@@ -47,7 +47,7 @@ const people = Array.from({ length: count }, (_, i) => ({
 const crew = people.slice(0, workers);
 const reviewers = people.filter(p => p.role === 'review');
 const report = { created: now, desktop: version, users: count, workers, reviewers: reviewers.length,
-    dispatchers: totalStaff - reviewers.length, rounds, phases: {}, errors: [], requests: 0, peakRequests: 0 };
+    dispatchers: totalStaff - reviewers.length, rounds, phases: {}, errors: /** @type {object[]} */ ([]), requests: 0, peakRequests: 0 };
 let active = 0, base = '';
 const pack = p => Buffer.concat([Buffer.from('PK trial ' + p.id), Buffer.alloc(128 * 1024, p.i)]);
 const codeForReview = p => 'R' + p.i;

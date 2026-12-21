@@ -39,6 +39,7 @@ function idsOf(v, max, what) {
  * size limit (413 file-too-large, with zh/en), bad ids. file: the file on disk instead of bytes ({ blob, size, name }: a path
  * the window named, already checked by net/upload.js checkUploadPath), read only as it is sent
  */
+/** @param {{ blob: Blob, size: number, name: string } | null} [file] */
 function chatDataForm(cid, o, file = null) {
     if (!o || typeof o !== 'object') throw bad('no file');
     if (!validId(cid || 'x')) throw bad('bad cid');
@@ -69,7 +70,7 @@ function chatDataForm(cid, o, file = null) {
     // repeated fields: the site reads one or many (chat.js mentionsOf, shot-links.js listOf)
     for (const s of shots) form.append('shots', s);
     for (const m of mentions) form.append('mentions', m);
-    form.append('file', file ? file.blob : new Blob([buf], { type }), name);
+    form.append('file', file ? file.blob : new Blob([/** @type {Uint8Array<ArrayBuffer>} */ (buf)], { type }), name);
     return { form, name, size: length };
 }
 

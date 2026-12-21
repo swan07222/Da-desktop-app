@@ -64,7 +64,7 @@ function createTransfers({ send = (_transfer) => {}, onBusy = (_busy) => {}, onC
      * again(): starts the same transfer afresh (the way it was started, its checks included) and answers { id } of the new
      * one; kept here only, never sent to the window (the window sees canRetry)
      */
-    function start(kind, name, /** @type {{ paused?: boolean } & Record<string, unknown>} */ extra = {}, { again = null } = {}) {
+    function start(kind, name, /** @type {{ paused?: boolean } & Record<string, unknown>} */ extra = {}, /** @type {{ again?: (() => any) | null }} */ { again = null } = {}) {
         const id = crypto.randomBytes(6).toString('hex');
         const info = { id, kind, name, pct: 0, received: 0, total: 0, speed: 0, secondsLeft: null, state: 'queued', text: '', at: clock(), ...extra, canRetry: typeof again === 'function' };
         const ctrl = new AbortController();
@@ -87,7 +87,7 @@ function createTransfers({ send = (_transfer) => {}, onBusy = (_busy) => {}, onC
                     running++;
                     t.holds = true;
                     update(id, { state: 'running' });
-                    resolve();
+                    resolve(undefined);
                 };
                 if (ctrl.signal.aborted || running < max) go();
                 else {

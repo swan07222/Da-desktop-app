@@ -7,7 +7,7 @@ const { Server } = require('node:http');
 const { createRequire } = require('node:module');
 const fs = require('node:fs');
 const path = require('node:path');
-const { TRIAL_SITE, TRIAL_RESULTS, MODEL3D_DATABASE_URL, HOST } = process.env;
+const { TRIAL_SITE = '', TRIAL_RESULTS = '', MODEL3D_DATABASE_URL = '', HOST } = process.env;
 if (HOST !== '127.0.0.1' || new URL(MODEL3D_DATABASE_URL).hostname !== HOST || !TRIAL_RESULTS) {
     throw new Error('Profiling requires the isolated site trial');
 }

@@ -46,6 +46,7 @@ module.exports = (ctx) => {
             } else {
                 const buf = bytesOf(f.bytes);
                 need(buf, 'bad form');
+                if (!buf) continue;
                 bytes += buf.length;
                 need(bytes <= SITE_BYTES_MAX, 'too long');
                 parts.push({ name: p.name, filename, type, blob: new Blob([buf], { type }) });

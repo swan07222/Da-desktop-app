@@ -184,6 +184,7 @@ async function copyBeside(from, to, filter, { link = undefined } = {}) {
  * Install from source into app by plan. swap(staging): Studio's own swap (studio-helper.py swap) → { ok, code, zh, en } or a
  * rejection when the helper could not run. → { changed, from, to }
  */
+/** @param {{ source: string, app: string, had: any, wants: any, plan: any, progress?: (files: number) => void, swap?: ((staging: string) => Promise<any>) | null }} options */
 async function install({ source, app, had, wants, plan, progress = (_files) => {}, swap = null }) {
     const names = updateNames(source);
     const entries = fs.readdirSync(source).filter((n) => !NOT_SHIPPED.test(n));
