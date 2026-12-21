@@ -7,9 +7,9 @@ The client's idea: one desktop app that is the **fixing tool for tasks**, with *
 - **Signed in**: the company sees the tasker's **live task situation**: which shot, what step, the current check score.
 
 ## One app, two parts
-- **Model3D (Electron)** is the home window: sign-in, chats, calls, notices, workbench, briefs, transfers, settings, and
+- **Ybtianke (Electron, formerly Model3D)** is the home window: sign-in, chats, calls, notices, workbench, briefs, transfers, settings, and
   the **Studio home** (local shots, open in Studio, check results, hand-in, upload). It looks like the website.
-- **Model3D Studio** (source in `studio/`, formerly the Offline-tasker-tool repository: Blender 5.3 + the `model3d_studio` add-on + FFmpeg + the client's skills) is
+- **Ybtianke Studio** (formerly Model3D Studio; source in `studio/`, formerly the Offline-tasker-tool repository: Blender 5.3 + the `model3d_studio` add-on + FFmpeg + the client's skills) is
   where shots are fixed and checked. 3D editing cannot be done in Electron, so Studio stays a Blender add-on; the app
   installs it, opens shots in it and reads its results.
 - They talk **through files only** (no local server, no ports):
@@ -19,9 +19,12 @@ The client's idea: one desktop app that is the **fixing tool for tasks**, with *
 
 ## Folders
 - The installer carries Studio in `resources/studio/` (read-only, replaced by every app update).
-- Studio's working root is `Documents\Model3D Studio\` (`jobs/`, `finished/`, `tmp/`, `help/`, `models/`, and `app/` copied
-  from resources). On start, if `resources/studio/app/version.json` differs from the root's, the app copies `app/` over,
-  keeping `app/settings/` and moving the old `app/` to `app/previous` (what Studio's own "Go back" uses).
+- Studio's working root is `Documents\Ybtianke Studio\` (`Documents\Model3D Studio\` up to 1.1.4, moved once when nothing in it
+  is open: `backend/app/rename.js`), holding `jobs/`, `finished/`, `tmp/`, `help/`, `models/`, and `app/` copied from resources.
+  On start the app installs from `resources/studio/app/` only when that Studio is newer than the installed one (its
+  `tool` version or bundle revision), or when the Blender / FFmpeg pins differ (`backend/studio/install.js` installPlan):
+  an update Studio installed itself is never taken back. `app/settings/` is kept and the parts replaced go to
+  `app/previous` (what Studio's own "Go back" uses).
 - Offline PCs that can never reach the website still update with the signed `studio-update-<v>.zip` from a USB stick
   (Studio's existing update.py: Ed25519, `signing/update-key.secret` never shipped), or with a full new installer.
 
@@ -31,7 +34,7 @@ The client's idea: one desktop app that is the **fixing tool for tasks**, with *
 | Network | none (the app makes no request; only the optional update check when the person presses it) | website API only |
 | Shots come from | USB stick or shared folder → "Add shots" (folders or batch ZIPs into `jobs/`) | Workbench "Download to Studio" (the task ZIP into `jobs/`, with `site.json`), or USB as offline |
 | Fix and check | Studio (Choose → Prepare → Work → Check), same packer and checker | same |
-| Hand-in | "Copy to USB" (Studio's `upload.to_usb`, folder `Model3D-hand-in`) | "Upload" to the task (resumable pieces), the website's QC runs again; USB still possible |
+| Hand-in | "Copy to USB" (Studio's `upload.to_usb`, folder `Ybtianke-hand-in`; `Model3D-hand-in` on older sticks is still read) | "Upload" to the task (resumable pieces), the website's QC runs again; USB still possible |
 | Chat, calls, notices, briefs | hidden | yes |
 | Live status | nothing is sent | sent while signed in (below) |
 
