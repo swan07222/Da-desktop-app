@@ -1,6 +1,8 @@
 // Sign in, in a modal over the Studio home (the site's sign-in form and words, website pages/auth.tsx and two-factor.tsx): a
 // password or a code by email, then the two-step code when the account has it on. The answers come from the site's API
 // (/api/v1/auth/*) through the main process: signing in is the first network the app makes. Joining is done on the website.
+import { FestivalBanner } from '../../shared/ui/FestivalBanner';
+import { getLang } from '../../shared/i18n/i18n';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { call, isBridgeError, type Account, type CodeStep, type SignInAnswer } from '../../shared/lib/bridge';
 import { t } from '../../shared/i18n/i18n';
@@ -74,6 +76,7 @@ export function SignInModal({ onSignedIn, onClose }: { onSignedIn: (a: Account) 
     const title = step.kind === 'two-factor' ? t('page.two-factor.twoStepSignIn') : step.kind === 'code' ? t('page.auth.enterYourCode') : t('page.auth.signIn');
     return (
         <Modal title={title} onClose={onClose} className="dk-signin">
+            <FestivalBanner lang={getLang()} />
             {step.kind === 'password' && <>
                 <p className="dl-sub">{t('page.auth.signInWithYourEmail')}</p>
                 <ErrorBox className="dl-error" text={error} />

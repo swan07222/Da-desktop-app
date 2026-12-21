@@ -1,3 +1,5 @@
+import { FestivalBanner } from '../../shared/ui/FestivalBanner';
+import { getLang } from '../../shared/i18n/i18n';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useMounted } from '../../shared/lib/hooks';
 import { ApiError, getJson, post } from '../../shared/lib/api';
@@ -207,6 +209,7 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
                 <button className="ch-new ic-only" type="button" title={t('chat.ChatList.newMessage')} aria-label={t('chat.ChatList.newMessage')} onClick={onNew}><Ic name="plus" /></button>
             </div>
             <div className="ch-list-scroll">
+                {!q && <FestivalBanner lang={getLang()} />}
                 {ORDER.map((s) => {
                     const list = sections.get(s) || [];
                     if (!list.length) return null;

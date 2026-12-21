@@ -1,6 +1,8 @@
 // The Studio home: the shots on this PC and what to do with them (open in Studio, add from a USB stick or a shared folder, copy
 // to a USB stick), practice, the guide and the self-test. The same page signed out (the offline tasker) and signed in (next to
 // the workbench), where it also says what the team leader can see.
+import { FestivalBanner } from '../../shared/ui/FestivalBanner';
+import { getLang } from '../../shared/i18n/i18n';
 import { Fragment, useEffect, useState } from 'react';
 import { call, type NowShared, type StudioAdded, type StudioShot } from '../../shared/lib/bridge';
 import { cx, Ic } from '../../shared/ui/bits';
@@ -137,6 +139,7 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
     const idle = !ready || busy;
     return (
         <main id="main" className="ac-main is-wide dk-studio">
+            <FestivalBanner lang={getLang()} />
             <header className="dk-head">
                 <div>
                     <h1>{t.studio}</h1>

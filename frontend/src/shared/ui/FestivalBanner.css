@@ -1,0 +1,42 @@
+.festival {
+    position: relative;
+    container-type: inline-size;
+    isolation: isolate;
+    overflow: hidden;
+    flex: none;
+    max-width: 440px;
+    margin: 0 0 16px;
+    border-radius: 10px;
+    color: #fff9ea;
+}
+.festival > img {
+    position: absolute;
+    z-index: -1;
+    right: 0;
+    top: 0;
+    width: 60%;
+    height: 100%;
+    object-fit: fill;
+}
+.festival-caption {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 2cqi 0 2cqi 5cqi;
+    gap: 1cqi;
+    width: 51%;
+    min-height: 26.8cqi;
+    text-align: left;
+    text-wrap: balance;
+    line-height: 1.2;
+}
+.festival-caption strong { font-size: clamp(13px, 4.6cqi, 19px); font-weight: 650; }
+.festival-caption strong:lang(zh) { font: 700 7.2cqi/1.2 "Songti SC", SimSun, serif; letter-spacing: .12em; }
+.festival-caption span { font-size: clamp(10px, 3.6cqi, 14px); color: #ffe9c3; letter-spacing: .06em; }
+.ch-list-scroll > .festival { margin: 4px 6px 8px; }
+.sb-nav > .festival { margin: 4px 0 10px; }
+@media (min-width: 901px) {
+    html.sb-rail .sb-nav > .festival { display: none; }
+}
+.hero-side > .festival + p { font-size: clamp(1.05rem, 1.3vw, 1.2rem); }

@@ -4,6 +4,7 @@
 //   Advanced (folded): the name of this PC (for USB hand-ins), the site address (when the build has none), error reports, going
 //     back an app version, Studio's version / update / going back, what the team leader sees, Open website.
 // Signed out: language, look, start with Windows, the version; Advanced has only the PC name and the site address.
+import { FestivalBanner } from '../../shared/ui/FestivalBanner';
 import { useEffect, useState } from 'react';
 import { call, on, type AppInfo, type UpdateStatus } from '../../shared/lib/bridge';
 import { getLang } from '../../shared/i18n/i18n';
@@ -152,6 +153,7 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
     const me = signedIn ? account() : null;
     return (
         <main id="main" className="ac-main dk-settings">
+            <FestivalBanner lang={getLang()} />
             <h1>{t.settings}</h1>
             {/* Basic: what people change; signed out only the language, the look, starting with Windows and the version */}
             <section className="ac-card">
