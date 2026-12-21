@@ -222,6 +222,9 @@ body.ch-body { display: flex; flex-direction: column; height: 100vh; margin: 0; 
 .ch-tick { display: inline-flex; gap: 5px; font-weight: 600; }
 .ch-tick > span { letter-spacing: -2px; }
 .ch-tick.is-read { color: var(--c-act); }
+/* group: "✓ 2 read" on one's own message; the names show on hover */
+.ch-readers { cursor: default; }
+.ch-readers.is-read .ch-readers-n { text-decoration: underline dotted; text-underline-offset: 2px; }
 html[data-theme="dark"] .ch-tick.is-read { color: #705700; }
 .ch-row.is-mine .ch-bubble.is-photo .ch-tick { color: var(--c-muted); }
 .ch-row:not(.is-mine) .ch-meta { text-align: left; }

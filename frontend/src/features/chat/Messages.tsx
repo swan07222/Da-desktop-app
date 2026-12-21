@@ -14,7 +14,7 @@ import { clock, dayKey, dayLabel, Face } from './parts';
 import { ShotCard, ShotChip } from './Shots';
 import {
     cancelPending, discardPending, editPending, loadOlder, loadReplies, recallMsg, retry, setDraft, SHOT_CODE, startEdit, startReply, useChat, wantShots,
-    type Msg, type Pending, type Shot
+    type Msg, type Pending, type ReadMark, type Shot
 } from './store';
 import { ForwardDialog, Forwarded, ReactRow, Reactions, ReplyQuote, VoiceNote } from './extras';
 
@@ -72,13 +72,28 @@ function Unsent({ p }: { p: Pending }) {
 }
 
 type Item = { key: string; from: string; at: Date; msg?: Msg; sending?: Pending };
+/** Group: who of the other members has read one's own message (names joined, so the memoised bubble keeps still) */
+type Readers = { count: number; total: number; names: string; waiting: string };
+
+/** Group: "✓ 2 read" on one's own message; hovering the number lists who read it and who has not yet */
+function ReadCount({ r }: { r: Readers }) {
+    const all = r.total > 0 && r.count === r.total;
+    const title = [r.count ? t('chat.Messages.readBy', { names: r.names }) : t('chat.Messages.readByNone'),
+        r.waiting ? t('chat.Messages.notReadBy', { names: r.waiting }) : ''].filter(Boolean).join('\n');
+    return (
+        <span className={cx('ch-state ch-tick ch-readers', r.count > 0 && 'is-read')} role="img" title={title} aria-label={title}>
+            <span aria-hidden="true">{all ? '✓✓' : '✓'}</span>
+            {r.count > 0 && <span className="ch-readers-n">{all ? t('chat.Messages.readAll') : t('chat.Messages.readCount', { n: r.count })}</span>}
+        </span>
+    );
+}
 type BubbleProps = {
-    conv: string; item: Item; mine: boolean; read: boolean; codes: Record<string, Shot | null>; shots: Record<string, Shot | null>;
+    conv: string; item: Item; mine: boolean; read: boolean; readers?: Readers; codes: Record<string, Shot | null>; shots: Record<string, Shot | null>;
     canChange: boolean; menu: boolean; hit: boolean; onMenu: (seq: number) => void; onImage: () => void; onPhoto: (src: string, name: string) => void;
     onHide: (seq: number) => void; onJump: (seq: number) => void; onForward: (seq: number) => void;
 };
 
-const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canChange, menu, hit, onMenu, onImage, onPhoto, onHide, onJump, onForward }: BubbleProps) {
+const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, shots, canChange, menu, hit, onMenu, onImage, onPhoto, onHide, onJump, onForward }: BubbleProps) {
     const { msg, sending } = item;
     const sendingText = sending && !sending.failed && !sending.file;
     const { quote, body } = quoteOf(msg ? msg.text : sending!.text);
@@ -151,7 +166,8 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, codes, shots, canC
                     <span className="ch-meta">
                         {msg?.editedAt && <span className="ch-edited">{t('chat.Messages.edited')}</span>}
                         {mine && sendingText && <span className="ch-state">{t('chat.Messages.sending')}</span>}
-                        {mine && msg && (
+                        {mine && msg && readers && <ReadCount r={readers} />}
+                        {mine && msg && !readers && (
                             <span className={cx('ch-state ch-tick', read && 'is-read')} role="img" title={read ? t('chat.Messages.read') : t('chat.Messages.sent')} aria-label={read ? t('chat.Messages.read') : t('chat.Messages.sent')}>
                                 <span aria-hidden="true">{read ? '✓✓' : '✓'}</span>
                                 {read && t('chat.Messages.read')}
@@ -234,6 +250,26 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     const shots = useChat((s) => s.shots);
     const codes = useChat((s) => s.codes[id]) || NO_CODES;
     const peerRead = useChat((s) => s.convs.find((c) => c.id === id)?.peerRead || 0);
+    const readBy = useChat((s) => s.convs.find((c) => c.id === id)?.readBy);
+    const members = useChat((s) => s.convs.find((c) => c.id === id)?.members);
+    // a poll brings new objects even when nothing changed: compare what they say, so the bubbles keep still
+    const readKey = readBy ? JSON.stringify([readBy, (members || []).map((x) => [x.id, x.name])]) : '';
+    const readersOf = useMemo(() => {
+        if (!readKey) return null;
+        const [readBy, people] = JSON.parse(readKey) as [ReadMark[], [string, string][]];
+        const nameOf = new Map(people);
+        const cache = new Map<number, Readers>();
+        return (seq: number): Readers => {
+            const hit = cache.get(seq);
+            if (hit) return hit;
+            const done = readBy.filter((r) => r.from < seq && r.read >= seq);
+            const rest = readBy.filter((r) => r.from < seq && r.read < seq);
+            const names = (list: typeof readBy) => list.map((r) => nameOf.get(r.id) || '?').join(', ');
+            const r = { count: done.length, total: done.length + rest.length, names: names(done), waiting: names(rest) };
+            cache.set(seq, r);
+            return r;
+        };
+    }, [readKey]);
     const box = useRef<HTMLDivElement>(null);
     const atEnd = useRef(true);
     const shown = useRef({ first: 0, toEnd: -1 });
@@ -363,6 +399,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                                 )}
                                 <Bubble conv={id} item={item} mine={mine} codes={codes} shots={shots}
                                     read={Boolean(m) && mine && peerRead >= m!.seq}
+                                    readers={m && mine && readersOf ? readersOf(m.seq) : undefined}
                                     canChange={Boolean(m && mine && m.changeUntil && Date.parse(m.changeUntil) > now && !m.recalled)}
                                     menu={Boolean(m) && menu === m!.seq} hit={Boolean(m) && hit === m!.seq}
                                     onMenu={setMenu} onImage={onImage} onPhoto={onPhoto} onHide={onHide} onJump={onJump} onForward={onForward} />

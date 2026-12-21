@@ -10,11 +10,13 @@ import { createStore, useStore } from '../../shared/lib/store';
 
 /** Chat state for the whole tab: messages being sent and drafts survive moving to another page. */
 export type Member = { id: string; name: string; photo: string; online?: boolean; lastSeen?: string | null };
+/** Group: how far another member has read; they read message s when from < s <= read (from: where they joined or cleared) */
+export type ReadMark = { id: string; read: number; from: number };
 export type Last = { seq: number; from: string; fromName?: string; at: string; text: string; file: string; voice?: boolean; recalled?: boolean; system?: string };
 export type Conv = {
     id: string; type: string; title: string; initials: string; photo: string; members: Member[];
     seq: number; last: Last | null;
-    unread: number; typing: string[]; peerRead: number;
+    unread: number; typing: string[]; peerRead: number; readBy?: ReadMark[];
     online?: boolean; lastSeen?: string | null; projectId?: string; projectUrl?: string; owner?: string;
 };
 type SystemInfo = { kind: 'delivery' | 'approved' | 'changes' | string; by?: string; note?: string; shot?: string; auto?: boolean; url: string };
