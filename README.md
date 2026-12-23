@@ -123,11 +123,11 @@ Use a trusted Windows code-signing certificate. Set `MODEL3D_CERT_THUMBPRINT` fo
 npm.cmd run release -- -Site https://ybtianke.com -Percent 10
 ```
 
-The release command and standalone update signer require trusted Authenticode signatures from the same certificate on the installer and the adjacent `win-unpacked/Ybtianke.exe`. Both are checked before the updater key is read. If configured, `MODEL3D_CERT_THUMBPRINT` must match. A change to the installer, including a new Windows signature, requires regenerating the feed metadata, block map and detached signature. Keep the four matching files together.
+The release command and standalone update signer require trusted Authenticode signatures from the same certificate on the installer and the adjacent `win-unpacked/Ybtianke.exe`. Both are checked before the updater key is read. If configured, `MODEL3D_CERT_THUMBPRINT` must match. A change to the installer, including a new Windows signature, requires regenerating the feed metadata, block map, detached signature and signed publisher proof. Stage `<installer>.publisher.json` beside the installer, its `.sig`, its `.blockmap` and `latest.yml`. The website verifies the proof on publication, promotion and rollback.
 
 ## Candidate checks
 
-For an existing candidate with a detached updater signature, run the checks below. `-CheckCandidate` reports a missing publisher signature separately. The website trial requires the sibling checkout, Node 26 and PostgreSQL 16. It uses disposable local data. It does not contact a remote staging site.
+For an existing candidate with a detached updater signature, run the checks below. `-CheckCandidate` fails if either binary lacks a trusted publisher signature. The website trial requires two publisher-verified releases, the sibling checkout, Node 26 and PostgreSQL 16. It uses disposable local data. It does not contact a remote staging site.
 
 ```powershell
 npm.cmd run release -- -CheckCandidate

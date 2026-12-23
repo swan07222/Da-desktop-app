@@ -831,8 +831,18 @@ html[data-theme="dark"] {
     --c-bad-line: #7a3a3e;
     --ring: 0 0 0 2px #f2d64b;
 }
-/* the company wordmark is dark blue on transparent: on the dark sidebar it sits on a light plate, colours unchanged */
-html[data-theme="dark"] .brand img { padding: 3px 6px; border-radius: var(--r); background: #f2f2f1; box-sizing: content-box; }
+/* Keep the transparent artwork sharp. Only the light behind the blue lettering is blurred. */
+html[data-theme="dark"] .brand { position: relative; isolation: isolate; }
+html[data-theme="dark"] .brand::before {
+    content: "";
+    position: absolute;
+    inset: 1px -6px;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: 999px;
+    background: var(--c-act);
+    filter: blur(6px);
+}
 /* fills an area sheet fixes in light colours, behind text that follows the theme: themed fills in dark */
 html[data-theme="dark"] .ch-main { background: var(--c-bg); }
 html[data-theme="dark"] .wk-row.is-overdue { background: var(--c-bad-soft); }
