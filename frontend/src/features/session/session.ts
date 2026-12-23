@@ -5,8 +5,8 @@ import { createStore } from '../../shared/lib/store';
 
 export type Session =
     | { kind: 'boot' }
-    /** not signed in: the offline tasker (Studio home), no network at all */
-    | { kind: 'offline'; screen: 'studio' | 'settings' }
+    /** Signed out. Studio is available offline by explicit choice. */
+    | { kind: 'offline'; screen: 'signin' | 'studio' | 'settings' }
     /** signed in, not let in yet (waiting for an admin) or the site not reachable now: Studio home, with a note */
     | { kind: 'waiting'; account: Account; unreachable: boolean }
     | { kind: 'online'; account: Account };
@@ -73,8 +73,12 @@ export async function signOut() {
     await call('auth.logout').catch(() => {});
     // The signed-out event can arrive before the server acknowledges logout.
     if (session.get() !== leaving) return;
-    session.set({ kind: 'offline', screen: 'studio' });
-    if (location.pathname !== '/desk/studio') history.replaceState({ m3d: 1 }, '', '/desk/studio');
+    showSignIn();
+}
+
+export function showSignIn() {
+    history.replaceState({ m3d: 1 }, '', '/index.html');
+    session.set({ kind: 'offline', screen: 'signin' });
 }
 
 export const signedIn = (account: Account) => {

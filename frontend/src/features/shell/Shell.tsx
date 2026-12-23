@@ -118,7 +118,7 @@ function UpdateBanner() {
     }, []);
     const v = u?.latest?.version || '';
     if (!u || !v) return null;
-    if (u.state === 'downloading') return <p className="dk-banner dk-update" role="status">{t.updateDownloading(v, u.percent)}</p>;
+    if (u.state === 'downloading') return <p className="dk-banner dk-update" role="status"><Ic name="download" />{t.updateDownloading(v, u.percent)}<progress aria-label={t.updates} max={100} value={u.percent} /></p>;
     if (u.state !== 'ready' || later === v) return null;
     return (
         <p className="dk-banner dk-update" role="status">

@@ -41,13 +41,7 @@ if (-not $CheckCandidate) {
 
 Invoke-ReleaseStep 'Verify complete and differential installer' { node scripts/check-upgrade.js dist $output }
 if ($CheckCandidate) {
-    $trusted = $false
-    try {
-        & "$PSScriptRoot/verify-publisher.ps1" -Installer $exe
-        $trusted = $true
-    } catch {
-        Write-Warning "$($_.Exception.Message) Keep this candidate off the public feed."
-    }
+    & "$PSScriptRoot/verify-publisher.ps1" -Installer $exe | Out-Null
 } else {
     # The signer verifies Authenticode on both binaries before accessing the update key.
     Invoke-ReleaseStep 'Sign automatic update' { node scripts/sign-release.js $exe --version $version }
@@ -56,8 +50,8 @@ Invoke-ReleaseStep 'Verify manifest and detached signature with desktop trust pi
     node scripts/verify-release.js $output $version
 }
 if ($CheckCandidate) {
-    Write-Host "Candidate verified. Windows publisher verification passed = $trusted. Nothing published."
+    Write-Host "Candidate and Windows publisher verified. Nothing published."
     return
 }
 Write-Host "Verified release files in $output. Nothing published."
-Write-Host "Rollout share $Percent%. Stage the installer, its .sig, .blockmap and latest.yml together."
+Write-Host "Rollout share $Percent%. Stage the installer, its .sig, .publisher.json, .blockmap and latest.yml together."

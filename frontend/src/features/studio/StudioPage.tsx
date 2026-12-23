@@ -9,6 +9,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { call, type NowShared, type StudioAdded, type StudioShot } from '../../shared/lib/bridge';
 import { cx, Ic } from '../../shared/ui/bits';
 import { confirm, Modal, toast } from '../../shared/ui/overlay';
+import { Loading } from '../../shared/ui/ScreenState';
 import { Menu } from '../../shared/ui/Menu';
 import { loadStudio, useStudio } from './studio';
 import { said, w } from '../../shared/i18n/words';
@@ -83,7 +84,7 @@ function UsbPicker({ pkg, onClose }: { pkg: string; onClose: () => void }) {
     };
     return (
         <Modal title={t.pickDrive} onClose={onClose}>
-            {busy && !drives && <p className="ac-lead">…</p>}
+            {busy && !drives && <Loading />}
             {drives && !drives.length && <p className="ac-lead">{t.noDrive}</p>}
             <div className="dk-actions">
                 {(drives || []).map((d) => <button key={d} type="button" className="btn btn-primary" disabled={busy} onClick={() => void copy(d)}><Ic name="download" />{d}</button>)}
@@ -139,22 +140,26 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
     // the shot to carry on with: one being worked on or with problems first, then a new one
     const next = shots.find((s) => s.status === 'working' || s.status === 'problems') ?? shots.find((s) => s.status === 'new');
     const idle = !ready || busy;
+    const missing = state && !ready && !state.installing;
     return (
         <main id="main" className="ac-main is-wide dk-studio">
             <FestivalBanner lang={getLang()} />
             <header className="dk-head">
+                <img className="dk-studio-mark" src="/static/img/cube.svg" width={100} height={79} alt="" />
                 <div>
                     <h1>{t.studio}</h1>
-                    <p className="ac-lead">{t.studioLead}</p>
+                    <p className="ac-lead">{missing ? studioMissing(state) : t.studioLead}</p>
                     {!signedIn && <p className="dk-note"><Ic name="lock" />{t.offlineNote}</p>}
                 </div>
                 <div className="dk-actions">
-                    <button type="button" className="btn btn-primary" disabled={idle} onClick={() => open(next?.package ?? '', Boolean(next && atProblem(next)))}>
+                    {missing ? (
+                        <button type="button" className="btn btn-primary" onClick={() => openOutside('/app')}><Ic name="download" />{t.getStudio}</button>
+                    ) : <button type="button" className="btn btn-primary" disabled={idle} onClick={() => open(next?.package ?? '', Boolean(next && atProblem(next)))}>
                         <Ic name="cube" />
                         <span className="dk-open-shot" title={state?.running ? undefined : next?.package}>
                             {state?.running ? t.studioOpen : next ? t.continueShot(next.package) : t.openStudio}
                         </span>
-                    </button>
+                    </button>}
                     <Menu label={t.tools} icon="sliders" align="right" items={[
                         { label: t.practice, icon: 'play', disabled: idle, onClick: () => open('practice') },
                         { label: t.guide, icon: 'help', disabled: !ready, onClick: () => void call('studio.guide').catch((e) => toast.error(errorText(e))) },
@@ -165,12 +170,8 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                     ]} />
                 </div>
             </header>
-            {state && !state.installed && (
-                <div className={cx('dk-banner', !state.installing && 'is-bad')} role="status">
-                    <span>{state.installing ? t.installing : said(state.error) || studioMissing(state)}</span>
-                    {!state.installing && <button type="button" className="btn btn-sm" onClick={() => openOutside('/app')}>{t.getStudio}</button>}
-                </div>
-            )}
+            {state?.installing && <Loading>{t.installing}</Loading>}
+            {missing && state.error && <p className="dk-banner is-bad" role="alert">{said(state.error)}</p>}
             {state?.running && state.live?.stale && (
                 <div className="dk-banner is-bad" role="alert">
                     <span>{t.studioStale}</span>
@@ -181,26 +182,37 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                 <p className="dk-banner" role="status">{t.studioBusy(state.live.busy, state.live.progress === null ? null : Math.round(state.live.progress * 100))}</p>
             )}
             {state?.running && state.live?.error && <p className="dk-banner is-bad" role="status">{said(state.live.error)}</p>}
-            {error && <p className="dk-banner is-bad" role="alert">{error}</p>}
+            {error && <div className="dk-banner is-bad" role="alert">{error}<button type="button" className="btn btn-small" onClick={() => void loadStudio()}>{t.retry}</button></div>}
             {signedIn && <SharedLine now={now} />}
             <section className="ac-card">
                 <div className="dk-card-head">
-                    <h2>{t.shots} <small>{shots.length || ''}</small></h2>
+                    <h2>{t.shots} {list && <small>{shots.length}</small>}</h2>
                     <div className="dk-actions">
                         {toSend.length > 1 && (
                             <button type="button" className="btn btn-primary" disabled={idle} onClick={() => setUsb('')}><Ic name="download" />{t.copyAllUsb(toSend.length)}</button>
                         )}
-                        <Menu label={t.addShots} icon="plus" align="right" items={[
+                        {shots.length > 0 && <Menu label={t.addShots} icon="plus" align="right" items={[
                             { label: t.addFolders, icon: 'folder', disabled: busy, onClick: () => void add('folder') },
                             { label: t.addZips, icon: 'upload', disabled: busy, onClick: () => void add('zip') }
-                        ]} />
+                        ]} />}
                     </div>
                 </div>
                 {list && list.zips.some((z) => !list.zipErrors?.[z]) && <p className="dk-note">{t.zipsWaiting(list.zips.filter((z) => !list.zipErrors?.[z]).length)}</p>}
                 {list && list.zips.filter((z) => list.zipErrors?.[z]).map((z) => (
                     <p key={z} className="dk-note is-error">{t.zipBad(z, said(list.zipErrors?.[z]))}</p>
                 ))}
-                {list && !shots.length && <p className="dk-empty">{t.noShots}</p>}
+                {!list && !error && <Loading />}
+                {list && !shots.length && (
+                    <div className="dk-first-shot">
+                        <span className="dk-symbol"><Ic name="folder" /></span>
+                        <strong>{t.emptyShots}</strong>
+                        <p>{t.noShots}</p>
+                        <div className="dk-actions">
+                            <button type="button" className="btn" disabled={busy} onClick={() => void add('folder')}><Ic name="folder" />{t.addFolders}</button>
+                            <button type="button" className="btn" disabled={busy} onClick={() => void add('zip')}><Ic name="upload" />{t.addZips}</button>
+                        </div>
+                    </div>
+                )}
                 {shots.length > 0 && (
                     <table className="dk-shots">
                         <tbody>
@@ -226,12 +238,12 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                                                 </>
                                             ) : atProblem(s) ? (
                                                 <>
-                                                    <button type="button" className="btn btn-primary" disabled={idle} onClick={() => open(s.package, true)}><Ic name="cube" />{t.openAtProblem}</button>
+                                                    <button type="button" className="btn" disabled={idle} onClick={() => open(s.package, true)}><Ic name="cube" />{t.openAtProblem}</button>
                                                     <Menu label="…" title={t.more} align="right" items={[{ label: t.openShot, icon: 'cube', disabled: idle, onClick: () => open(s.package) }, removeItem(s.package)]} />
                                                 </>
                                             ) : (
                                                 <>
-                                                    <button type="button" className={cx('btn', s.status !== 'ready' && s.status !== 'broken' && 'btn-primary')} disabled={idle || s.status === 'broken'} onClick={() => open(s.package)}>{t.openShot}</button>
+                                                    <button type="button" className="btn" disabled={idle || s.status === 'broken'} onClick={() => open(s.package)}>{t.openShot}</button>
                                                     <Menu label="…" title={t.more} align="right" items={[removeItem(s.package)]} />
                                                 </>
                                             )}

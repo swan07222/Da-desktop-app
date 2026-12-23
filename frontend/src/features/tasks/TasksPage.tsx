@@ -18,6 +18,7 @@ import { go, workPagePath } from '../../app/router';
 import type { Paged, PageObject } from '../../shared/lib/types';
 import { cx, Flash, Ic } from '../../shared/ui/bits';
 import { toast } from '../../shared/ui/overlay';
+import { EmptyState, Loading } from '../../shared/ui/ScreenState';
 import { Shell } from '../shell/Shell';
 import { OverlayDialog, type Compare } from './Overlay';
 import { WorkError, type Head } from './parts';
@@ -400,12 +401,12 @@ function Section({ tab, title, n, part, org, member, production, query, shown: v
             picked && list.rows.some((r) => r.id === picked) && 'has-picked')} hidden={!visible}
             id={`sec-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} aria-label={title} data-picked={picked || undefined}>
             {list.arrived > 0 && <p className="wk-qnote" role="status">{t('page.org-work.newInThisTab', { n: list.arrived })} <button type="button" className="wk-live-reload" onClick={list.refresh}>{t('common.refresh')}</button></p>}
-            {!part && <p className="dk-empty">…</p>}
+            {!part && <Loading />}
             {part?.failed && <p className="dk-empty">{words.loadFailed} <button type="button" className="dk-link" onClick={() => void go(more)}>{words.refresh}</button></p>}
             {part && !part.failed && !shown.length && (
-                <p className="dk-empty">{t('desk.tasks.sectionEmpty')}
+                <EmptyState icon="list">{t('desk.tasks.sectionEmpty')}
                     {tab === 'todo' && <> <button type="button" className="dk-link" onClick={() => void call('studio.open', 'practice').catch(showError)}>{t('desk.tasks.practiceLink')}</button></>}
-                </p>
+                </EmptyState>
             )}
             {shown.length > 0 && (
                 <ul className="wk-list is-compact">

@@ -1,7 +1,5 @@
-// The window. Signed out it is the offline tasker: the Studio home and settings, with a Sign in button that opens the sign-in
-// modal, and it asks nothing of the network. Signed in and let in, it is the app's own work layout (areas/shell/Shell.tsx: a
-// rail of Messages, Tasks, Studio, Meetings, Team now, Settings); the rest of the website opens in the browser. Signed in but
-// waiting for an admin, or the site out of reach: the Studio home with a note.
+// A fresh session opens on Sign in / Join. Studio and Settings are also available offline.
+// A saved session restores the workspace or shows its approval or connection status.
 import { type ComponentType, useEffect, useRef, useState } from 'react';
 import { call, on, type Account, type AppInfo } from '../shared/lib/bridge';
 import { dropCss, Hosts, mirrorTransfers, prepare, SiteApp, swapCss } from './PageHost';
@@ -11,14 +9,13 @@ import { chatPath, deskPage, go, isAppPage, onPage, setOfflineShared, startRoute
 import { useStore } from '../shared/lib/store';
 import type { PageObject, Shared } from '../shared/lib/types';
 import { toast } from '../shared/ui/overlay';
-import { cx } from '../shared/ui/bits';
 import { OfflineTop } from './deskPages';
 import { SettingsPage } from '../features/settings/SettingsPage';
-import { SignInModal, signInOpen } from '../features/session/SignIn';
+import { SignIn } from '../features/session/SignIn';
 import { lastPath } from '../features/shell/Shell';
 import { canWatch } from '../features/team/teamNow';
 import { StudioPage } from '../features/studio/StudioPage';
-import { account, homeHref, langTick, leaveCall, loadWords, session, signOut, signedIn } from '../features/session/session';
+import { account, homeHref, langTick, leaveCall, loadWords, session, showSignIn, signOut, signedIn } from '../features/session/session';
 import { w } from '../shared/i18n/words';
 import { errorText } from '../shared/lib/errorText';
 
@@ -41,21 +38,28 @@ function router() {
     startRouter((err) => toast.error(errorText(err)));
 }
 
-/** Signed out or waiting: the Studio home, settings, and the sign-in modal */
+/** No workspace until the account is active. */
 function OfflineApp() {
     const s = useStore(session);
-    const asking = useStore(signInOpen);
     useStore(langTick);
     // waiting for approval: the screen picked here (signed out, the session holds it)
-    const [waitScreen, setWaitScreen] = useState<'studio' | 'settings'>(() => (location.pathname === '/desk/settings' ? 'settings' : 'studio'));
+    const [waitScreen, setWaitScreen] = useState<'studio' | 'settings' | 'status'>('status');
     const screen = s.kind === 'offline' ? s.screen : waitScreen;
-    // signed in from Settings: still on Settings while waiting
-    useEffect(() => { if (s.kind === 'offline') setWaitScreen(s.screen === 'settings' ? 'settings' : 'studio'); }, [s]);
+    useEffect(() => {
+        if (screen === 'signin') {
+            setWaitScreen('status');
+            document.title = 'Ybtianke';
+            window.scrollTo(0, 0);
+        }
+    }, [screen]);
     useEffect(() => {
         document.body.className = 'ac-body dk-body';
-        void swapCss(['account', 'auth']).then(() => dropCss(['account', 'auth']));
+        void swapCss(['account', 'auth']).then(() => {
+            if (session.get().kind !== 'online') dropCss(['account', 'auth']);
+        });
         // links to /desk/… go through the router, which draws them here
         return onPage((page) => {
+            if (entering || (page.page !== 'desk-studio' && page.page !== 'desk-settings')) return;
             const next = page.page === 'desk-settings' ? 'settings' : 'studio';
             const now = session.get();
             if (now.kind === 'offline') session.set({ kind: 'offline', screen: next });
@@ -65,18 +69,20 @@ function OfflineApp() {
     return (
         <SharedContext.Provider value={offlineShared()}>
             <div className={`dk-offline is-${screen}`}>
-                <OfflineTop screen={screen} />
-                {s.kind === 'waiting' && <Waiting account={s.account} unreachable={s.unreachable} />}
-                {screen === 'settings' ? <SettingsPage signedIn={s.kind !== 'offline'} /> : <StudioPage signedIn={s.kind !== 'offline'} />}
+                {screen === 'signin' ? <SignIn onSignedIn={enter} /> : <>
+                    <OfflineTop screen={screen} />
+                    {s.kind === 'waiting' && <Waiting account={s.account} unreachable={s.unreachable} full={screen === 'status'} />}
+                    {screen === 'settings' && <SettingsPage signedIn={s.kind !== 'offline'} />}
+                    {screen === 'studio' && <StudioPage signedIn={s.kind !== 'offline'} />}
+                </>}
             </div>
-            {asking && s.kind === 'offline' && <SignInModal onClose={() => signInOpen.set(false)} onSignedIn={async (a) => { await enter(a); signInOpen.set(false); }} />}
             <Hosts active={false} />
         </SharedContext.Provider>
     );
 }
 
 /** Waiting for an admin (checked every 20 s), or the site out of reach (Retry) */
-function Waiting({ account, unreachable }: { account: Account; unreachable: boolean }) {
+function Waiting({ account, unreachable, full }: { account: Account; unreachable: boolean; full: boolean }) {
     const t = w();
     const [busy, setBusy] = useState(false);
     // what the site says of the account: in review (new), suspended, not approved, or closed (archived, inactive …)
@@ -89,7 +95,11 @@ function Waiting({ account, unreachable }: { account: Account; unreachable: bool
         if (running.current) return;
         running.current = true;
         setBusy(true);
-        try { const a = await call<Account>('auth.me'); await enter(a); } catch { /* still waiting or still away */ } finally { running.current = false; if (alive()) setBusy(false); }
+        try {
+            const a = await call<Account>('auth.me');
+            const now = session.get();
+            if (alive() && now.kind === 'waiting' && now.account.id === a.id) await enter(a);
+        } catch { /* still waiting or still away */ } finally { running.current = false; if (alive()) setBusy(false); }
     };
     // the timer is set once; it calls the latest check through a ref
     const latest = useRef(check);
@@ -98,25 +108,33 @@ function Waiting({ account, unreachable }: { account: Account; unreachable: bool
         const id = setInterval(() => void latest.current(), 20_000);
         return () => clearInterval(id);
     }, []);
+    const message = unreachable ? t.unreachable : kind === 'pending' ? t.waiting : t[kind];
+    const actions = <>
+        <button type="button" className="btn" disabled={busy} onClick={() => void check()}>{t.retry}</button>
+        <button type="button" className="btn" onClick={() => void signOut()}>{t.signOut}</button>
+    </>;
+    if (!full) return <div className="dk-banner" role="status"><span>{message}</span>{actions}</div>;
     return (
-        <div className="dk-banner" role="status">
-            <span>
-                {!unreachable && <span className={cx('dk-status', `is-${kind}`)}>{t.statusTag[kind]}</span>}{' '}
-                {unreachable ? t.unreachable : kind === 'pending' ? t.waiting : t[kind]} <b>{account.name}</b>
-                {!unreachable && <> {kind === 'pending' ? t.waitingNext : t.stoppedNext}</>}
-            </span>
-            <button type="button" className="btn" disabled={busy} onClick={() => void check()}>{t.retry}</button>
-            <button type="button" className="btn" onClick={() => void signOut()}>{t.signOut}</button>
-        </div>
+        <main id="main" className="ac-main ac-narrow">
+            <section className="ac-card dk-account-state">
+                <img src="/static/img/cube.svg" width={114} height={90} alt="" />
+                <h1>{unreachable ? t.offlineNow : kind === 'pending' ? t.pending : t.statusTag[kind]}</h1>
+                <p role="status">{message} {!unreachable && (kind === 'pending' ? t.waitingNext : t.stoppedNext)}</p>
+                <div className="dk-actions">
+                    <button type="button" className="btn btn-primary" onClick={() => void go('/desk/studio')}>{t.offlineStudio}</button>
+                    {actions}
+                </div>
+            </section>
+        </main>
     );
 }
 
 type First = { page: PageObject; view: ComponentType<Record<string, unknown>> };
 let first: First | null = null;
-// the sign-in being opened now: a second call while it runs (the waiting timer, Retry, the sign-in modal) gets the same one
+// the sign-in being opened now: a second call while it runs (the waiting timer, Retry, the sign-in page) gets the same one
 let sessionGeneration = 0;
 let entering: Promise<void> | null = null;
-/** Signed in: open the person's home (a tasker's to-do list) or the page the window was on; the site out of reach keeps the Studio home */
+/** Signed in: open the person's home (a tasker's to-do list) or the page the window was on; connection failures offer offline Studio */
 function enter(account: Account): Promise<void> {
     if (entering) return entering;
     const generation = sessionGeneration;
@@ -172,8 +190,7 @@ export function App() {
                 entering = null;
                 first = null;
                 void forgetAccountState();
-                session.set({ kind: 'offline', screen: 'studio' });
-                history.replaceState({ m3d: 1 }, '', '/desk/studio');
+                showSignIn();
             }),
             on('open', (d: { screen?: string; id?: string; taskId?: string; package?: string; next?: string }) => {
                 const online = session.get().kind === 'online';
@@ -185,8 +202,8 @@ export function App() {
                     else if (tasks) void go(`${tasks}?open=${encodeURIComponent(d.taskId)}`);
                     return;
                 }
-                if (d.screen === 'studio') { if (online) void go('/desk/studio'); return; }
-                if (d.screen === 'settings') { if (online) void go('/desk/settings'); else session.set({ kind: 'offline', screen: 'settings' }); }
+                if (d.screen === 'studio') { void go('/desk/studio'); return; }
+                if (d.screen === 'settings') { void go('/desk/settings'); }
                 else if (online && d.screen === 'chats') void go(chatPath(d.id || ''));
                 else if (online && d.screen === 'notices') void go('/chat/c/notices'); // the bell's notices, in Chat
             })
@@ -194,15 +211,14 @@ export function App() {
         if (!booted) {
             booted = true;
             void (async () => {
-            const info = await call<AppInfo>('app.info');
-            await loadWords(info.lang);
-            if (!location.pathname.startsWith('/desk/') && !info.kept) history.replaceState({ m3d: 1 }, '', '/desk/studio');
-            // a kept sign-in: resumed (the only network at start); none: the offline tasker
-            const out = info.kept ? await call<{ account: Account; offline: boolean } | null>('auth.resume').catch(() => null) : null;
-            if (!out) { session.set({ kind: 'offline', screen: location.pathname === '/desk/settings' ? 'settings' : 'studio' }); return; }
-            if (out.offline) { session.set({ kind: 'waiting', account: out.account, unreachable: true }); return; }
-            await enter(out.account);
-        })().catch(() => session.set({ kind: 'offline', screen: 'studio' }));
+                const info = await call<AppInfo>('app.info');
+                await loadWords(info.lang);
+                // Only a saved session needs the network at startup.
+                const out = info.kept ? await call<{ account: Account; offline: boolean } | null>('auth.resume').catch(() => null) : null;
+                if (!out) { showSignIn(); return; }
+                if (out.offline) { session.set({ kind: 'waiting', account: out.account, unreachable: true }); return; }
+                await enter(out.account);
+            })().catch(showSignIn);
         }
         return () => offs.forEach((f) => f());
     }, []);

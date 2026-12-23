@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { t } from '../../shared/i18n/i18n';
+import { ChatPicker, gifStill, pickerLabel } from './ChatPicker';
+import { getLang, t } from '../../shared/i18n/i18n';
 import { w } from '../../shared/i18n/words';
 import { cx, Ic, IconButton } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
@@ -25,6 +26,8 @@ export function Composer({ id, title }: { id: string; title: string }) {
     }, (msg) => toast.error(msg));
     const replies = useChat((s) => s.replies);
     const codes = useChat((s) => s.codes[id]);
+    const [picking, setPicking] = useState(false);
+    const allowGif = !editing && !draft.file;
     const [chips, setChips] = useState(false); // the quick replies, behind their small button
     // a Studio screenshot shown first; sent only when the person says so
     const [look, setLook] = useState<ShotPreview | null>(null);
@@ -97,6 +100,21 @@ export function Composer({ id, title }: { id: string; title: string }) {
         if (!value.trim()) stopTyping();
         else if (Date.now() - typingAt.current > 2000) { typingAt.current = Date.now(); sendTyping(id, true); }
     }
+    function insertIcon(icon: string) {
+        const el = text.current;
+        if (!el) return;
+        const start = el.selectionStart;
+        const value = el.value.slice(0, start) + icon + el.value.slice(el.selectionEnd);
+        if (value.length > MAX) {
+            toast.error(getLang() === 'zh' ? '消息不能超过 4000 个字符' : 'Messages can contain up to 4,000 characters');
+            return;
+        }
+        type(value);
+        requestAnimationFrame(() => {
+            el.focus();
+            el.setSelectionRange(start + icon.length, start + icon.length);
+        });
+    }
     function submit(e: React.FormEvent) {
         e.preventDefault();
         const value = draft.text.trim();
@@ -124,6 +142,8 @@ export function Composer({ id, title }: { id: string; title: string }) {
     const voice = !editing && !draft.text.trim() && !draft.file && !draft.shots.length && canRecord();
     return (
         <div className={cx('ch-composer', editing && 'is-editing')}>
+            {picking && <ChatPicker close={() => setPicking(false)} insert={insertIcon}
+                attach={allowGif ? file => { stageFile(id, file); requestAnimationFrame(() => text.current?.focus()); } : undefined} />}
             {look && (
                 <Modal title={w().shotPreviewTitle} wide onClose={() => setLook(null)}>
                     <p className="ac-lead">{w().shotPreviewLead}</p>
@@ -208,9 +228,11 @@ export function Composer({ id, title }: { id: string; title: string }) {
                 {!editing && replies && replies.length > 0 && (
                     <button className={cx('ch-attach', chips && 'is-on')} type="button" title={t('chat.Composer.quickReplies')} aria-expanded={chips}
                         aria-controls={`chatReplies-${id}`} onClick={() => setChips(!chips)}>
-                        <Ic name="chat" /><span className="sr-only">{t('chat.Composer.quickReplies')}</span>
+                        <Ic name="quick" /><span className="sr-only">{t('chat.Composer.quickReplies')}</span>
                     </button>
                 )}
+                <button className="ch-attach" type="button" title={pickerLabel(allowGif)} aria-label={pickerLabel(allowGif)}
+                    aria-haspopup="dialog" onClick={() => { setChips(false); setPicking(true); }}><Ic name="smile" /></button>
                 <textarea ref={text} rows={1} maxLength={MAX} placeholder={write} aria-describedby="chatComposeHint"
                     role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={atList.length > 0}
                     aria-controls={atList.length ? `chatAt-${id}` : undefined} aria-activedescendant={atList.length ? `chatAt-${id}-${atPick}` : undefined}
@@ -255,5 +277,5 @@ function FileThumb({ file }: { file: File }) {
         setUrl(u);
         return () => URL.revokeObjectURL(u);
     }, [file]);
-    return url ? <img className="ch-attach-thumb" src={url} alt="" /> : null;
+    return url ? <img className="ch-attach-thumb" src={gifStill(file) ?? url} alt="" /> : null;
 }

@@ -5,7 +5,7 @@
 // Starts the app (from the source, with a fresh profile in a temporary folder, or a built exe), once in English and once in
 // Chinese, reads the window's text through the DevTools protocol and fails when the window shows no words, shows a word key
 // instead of words (the 1.1.2/1.1.3 fault: "chat.ChatList.searchChats") or logs an error. No account is needed: it checks the
-// first page the app shows (sign-in, or the site address). A built exe ignores MODEL3D_USER_DATA, so run --exe on a
+// first page the app shows (Sign in / Join). A built exe ignores MODEL3D_USER_DATA, so run --exe on a
 // computer where the app is not open (it would take the open app's place).
 
 const { spawn } = require('child_process');
@@ -72,6 +72,29 @@ async function run(lang) {
             'window check', (readyAt - started) + 'ms');
         // Only the source run has a disposable profile. Exercise the real preload, IPC and settings store.
         if (!exe && words) {
+            const entry = await evaluate(port, `(async () => {
+                const get = selector => document.querySelector(selector);
+                const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                if (!get('.dk-signin input[name=password]') || get('.dk-studio, .dk-tasks')) return 'Wrong first screen';
+                if (!get('.entry-scene img')?.naturalWidth || !get('.dk-start img')?.naturalWidth) return 'Missing entry artwork';
+                if (get('.dk-start').getBoundingClientRect().height) return 'Startup screen still visible';
+                get('.entry-options button:last-child').click();
+                await paint();
+                if (!get('input[name=name]') || !get('textarea[name=note]') || !get('input[type=email]')) return 'Join form unavailable';
+                get('.entry-options button:first-child').click();
+                await paint();
+                get('.entry-alt').click();
+                await paint();
+                if (!get('input[type=email]') || get('input[name=password]')) return 'Email sign-in unavailable';
+                get('.dk-signin footer button').click();
+                await paint();
+                if (!get('.dk-studio')) return 'Offline Studio unavailable';
+                get('.dk-top .btn-primary').click();
+                await paint();
+                if (!get('.dk-signin input[name=password]')) return 'Cannot return to sign-in';
+                return 'ok';
+            })()`);
+            if (entry !== 'ok') errors.push(entry || 'Entry flow failed');
             const controls = await evaluate(port, `(async () => {
                 const ask = window.m3d.invoke;
                 const before = (await ask('app.info')).transferLimit;

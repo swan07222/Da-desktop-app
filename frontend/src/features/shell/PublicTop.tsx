@@ -15,7 +15,7 @@ export function TestSite() {
     return useShared().testSite ? <div className="test-site" role="note">{t('ui.Shell.testSiteEverythingHereIs')}</div> : null;
 }
 
-/** Sign out (the app: the main process forgets the sign-in; the window goes back to the offline Studio home) */
+/** Sign out (the app: the main process forgets the sign-in; the window returns to Sign in) */
 export function signOutClean(e: { preventDefault(): void }) {
     e.preventDefault();
     try { localStorage.removeItem('m3d.dispatch.recentTargets'); } catch { /* storage blocked */ }

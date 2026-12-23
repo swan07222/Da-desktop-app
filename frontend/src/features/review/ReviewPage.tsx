@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { usePoll, useConnected } from '../../shared/lib/live';
 import { fmtAgo } from '../../shared/lib/format';
 import { openOutside } from '../../app/router';
+import { EmptyState, Loading } from '../../shared/ui/ScreenState';
 import { Shell } from '../shell/Shell';
 import { cx, Ic } from '../../shared/ui/bits';
 import { tabKeys } from '../../shared/ui/tabKeys';
@@ -42,7 +43,8 @@ export function ReviewPage() {
                 </div>
                 {s.allowed === false && <p className="dk-empty">{t.reviewNotAllowed}</p>}
                 {s.error && <p className="dk-banner" role="alert">{t.loadFailed} {s.error}</p>}
-                {s.allowed && !s.items.length && <p className="dk-empty">{t.reviewEmpty}</p>}
+                {s.allowed === null && !s.error && <Loading />}
+                {s.allowed && !s.error && !s.items.length && <EmptyState icon="eye">{t.reviewEmpty}</EmptyState>}
                 {s.items.length > 0 && (
                     <table className="dk-shots dk-team-table dk-review-table">
                         <thead><tr>{t.reviewCols.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>

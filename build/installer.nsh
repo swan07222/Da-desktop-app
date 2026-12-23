@@ -1,4 +1,4 @@
-﻿; Ybtianke installer: always for the current Windows user only (no administrator rights, no "for all users" page).
+; Ybtianke installer: always for the current Windows user only (no administrator rights, no "for all users" page).
 ; electron-builder reads this through package.json build.nsis.include.
 !macro customInstallMode
   StrCpy $isForceCurrentInstall "1"
@@ -51,9 +51,19 @@
   BrandingText "Ybtianke ${VERSION}"
 !macroend
 
-; A welcome page first (the standard one, in the Windows language); the finish page offers to start the app.
+; Keep Windows' localized navigation, focus and screen reader support.
 !macro customWelcomePage
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW ybWelcome
   !insertmacro MUI_PAGE_WELCOME
+  Function ybWelcome
+    ${if} $LANGUAGE == 2052
+      ${NSD_SetText} $mui.WelcomePage.Title "安装 Ybtianke"
+      ${NSD_SetText} $mui.WelcomePage.Text "管理镜头、审核作品，随时与团队沟通。$\r$\n$\r$\n安装后，登录已有账号或申请加入团队。也可以离线使用单独安装的 Ybtianke Studio。$\r$\n$\r$\n单击“下一步”继续。"
+    ${elseIf} $LANGUAGE == 1033
+      ${NSD_SetText} $mui.WelcomePage.Title "Install Ybtianke"
+      ${NSD_SetText} $mui.WelcomePage.Text "Manage shots, review work and talk to your team in one place.$\r$\n$\r$\nAfter setup, sign in or apply to join a team. You can also work offline with Ybtianke Studio, installed separately.$\r$\n$\r$\nSelect Next to continue."
+    ${endIf}
+  FunctionEnd
   !insertmacro ybExistingPage
   Page custom ybExistingShow ybExistingLeave
 !macroend
@@ -102,25 +112,25 @@ Function ybExistingShow
   ${endIf}
 
   ${if} $LANGUAGE == 2052
-    !insertmacro MUI_HEADER_TEXT "已安装 Ybtianke" "请选择要执行的操作。"
+    !insertmacro MUI_HEADER_TEXT "已安装 Ybtianke" "重新安装或从这台电脑上卸载。"
   ${else}
-    !insertmacro MUI_HEADER_TEXT "Ybtianke is already installed" "Choose what to do."
+    !insertmacro MUI_HEADER_TEXT "Ybtianke is already installed" "Reinstall the app or remove it from this PC."
   ${endIf}
   nsDialogs::Create 1018
   Pop $0
   ${if} $LANGUAGE == 2052
-    ${NSD_CreateLabel} 0 0 100% 24u "Ybtianke 已安装在：$\r$\n$ybDir"
+    ${NSD_CreateLabel} 0 0 100% 36u "Ybtianke 已安装在：$\r$\n$ybDir"
     Pop $0
-    ${NSD_CreateRadioButton} 10u 36u 100% 12u "重新安装（保留设置和登录）"
+    ${NSD_CreateRadioButton} 8u 44u 94% 14u "重新安装（保留设置和登录）"
     Pop $ybReinstall
-    ${NSD_CreateRadioButton} 10u 54u 100% 12u "卸载 Ybtianke"
+    ${NSD_CreateRadioButton} 8u 66u 94% 14u "卸载 Ybtianke"
     Pop $ybUninstall
   ${else}
-    ${NSD_CreateLabel} 0 0 100% 24u "Ybtianke is installed in:$\r$\n$ybDir"
+    ${NSD_CreateLabel} 0 0 100% 36u "Ybtianke is installed in:$\r$\n$ybDir"
     Pop $0
-    ${NSD_CreateRadioButton} 10u 36u 100% 12u "Reinstall (keeps your settings and sign-in)"
+    ${NSD_CreateRadioButton} 8u 44u 94% 14u "Reinstall (keeps your settings and sign-in)"
     Pop $ybReinstall
-    ${NSD_CreateRadioButton} 10u 54u 100% 12u "Uninstall Ybtianke"
+    ${NSD_CreateRadioButton} 8u 66u 94% 14u "Uninstall Ybtianke"
     Pop $ybUninstall
   ${endIf}
   ${NSD_Check} $ybReinstall

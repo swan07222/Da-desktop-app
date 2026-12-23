@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 120" fill="none">
+  <!-- The mobile sign-in illustration, with the site's accent on the front face. -->
+  <path d="M0 79 135 1M18 91 151 14M37 102 152 36M56 113 152 58M80 120 152 79M20 51 138 119M38 40 152 106M56 29 152 84M74 18 152 63M92 7 152 41" stroke="#8995a6" opacity=".32"/>
+  <path d="m45 58 35-20 35 20v40l-35 20-35-20zM45 58l35 20 35-20M80 78v40" stroke="#8995a6" stroke-dasharray="3 3"/>
+  <path d="m45 38 35-20 35 20v40L80 98 45 78z" fill="#fff1ad"/>
+  <path d="m45 38 35 20v40L45 78z" fill="#f2d64b"/>
+  <path d="m80 58 35-20v40L80 98z" fill="#e5b633"/>
+  <path d="m45 38 35-20 35 20v40L80 98 45 78zM45 38l35 20 35-20M80 58v40M62.5 28l35 20v40M97.5 28l-35 20v40M45 58l35 20 35-20" stroke="#172135" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

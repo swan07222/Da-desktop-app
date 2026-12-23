@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { EmptyState, Loading } from '../../shared/ui/ScreenState';
 import { Shell } from '../shell/Shell';
 import { lobbyNext } from './callRules';
 import { sayCallError } from './callErrors';
@@ -84,14 +85,14 @@ function Rooms() {
                     <button type="button" className="btn btn-primary" onClick={() => setMaking(true)}><Ic name="plus" />{t('calls.meet.newMeeting')}</button>
                 </div>
             </div>
-            {!rooms && !failed && <p className="meet-muted">{t('calls.loading')}</p>}
+            {!rooms && !failed && <Loading />}
             {!rooms && failed && (
                 <section className="ac-card" role="alert">
                     <p>{t('calls.meet.listFailed')}</p>
                     <button type="button" className="btn" onClick={() => { setFailed(false); void load(); }}>{t('common.tryAgain')}</button>
                 </section>
             )}
-            {rooms && !rooms.length && <p className="dk-empty">{t('calls.meet.none')}</p>}
+            {rooms && !rooms.length && <EmptyState icon="video">{t('calls.meet.none')}</EmptyState>}
             {rooms && rooms.length > 0 && (
                 <ul className="meet-list">
                     {rooms.map((r) => (
@@ -179,7 +180,7 @@ function HistoryLine({ room, h }: { room: Room; h: History }) {
             )}
             {open && (
                 <div className="meet-notes">
-                    {!notes && !failed && <p className="meet-muted">{t('calls.loading')}</p>}
+                    {!notes && !failed && <Loading />}
                     {!notes && failed && (
                         <p className="meet-muted" role="alert">{t('calls.meet.notesFailed')} <button type="button" className="meet-link" onClick={() => void load()}>{t('common.tryAgain')}</button></p>
                     )}
@@ -355,7 +356,7 @@ function JoinScreen({ code }: { code: string }) {
             </section>
         );
     }
-    if (!room) return <p className="meet-muted">{t('calls.loading')}</p>;
+    if (!room) return <Loading />;
     // in this meeting: the full meeting view
     if (inThis && current?.room) return <MeetingScreen call={current} me={me} />;
 

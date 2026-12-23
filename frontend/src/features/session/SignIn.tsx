@@ -1,24 +1,19 @@
-// Sign in, in a modal over the Studio home (the site's sign-in form and words, website pages/auth.tsx and two-factor.tsx): a
-// password or a code by email, then the two-step code when the account has it on. The answers come from the site's API
-// (/api/v1/auth/*) through the main process: signing in is the first network the app makes. Joining is done on the website.
+// The signed-out landing page. Credentials and one-time codes go through the desktop bridge.
 import { FestivalBanner } from '../../shared/ui/FestivalBanner';
-import { getLang } from '../../shared/i18n/i18n';
+import { getLang, t } from '../../shared/i18n/i18n';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { call, isBridgeError, type Account, type CodeStep, type SignInAnswer } from '../../shared/lib/bridge';
-import { t } from '../../shared/i18n/i18n';
 import { CodeInput, PasswordInput } from './auth';
 import { ErrorBox } from '../../shared/ui/form';
-import { Modal } from '../../shared/ui/overlay';
-import { createStore } from '../../shared/lib/store';
+import { Ic } from '../../shared/ui/bits';
+import { go as navigate } from '../../app/router';
+import { changeLang } from './session';
 import { w } from '../../shared/i18n/words';
 import { errorText as plainError } from '../../shared/lib/errorText';
 
-/** The sign-in modal is open */
-export const signInOpen = createStore(false);
-
 type Step =
-    | { kind: 'password' } | { kind: 'code-email' }
-    | { kind: 'code'; verifyToken: string; sentTo: string }
+    | { kind: 'password' } | { kind: 'code-email' } | { kind: 'join' }
+    | { kind: 'code'; joining: boolean; verifyToken: string; sentTo: string }
     | { kind: 'two-factor'; pendingToken: string };
 
 function errorText(e: unknown) {
@@ -30,7 +25,11 @@ function errorText(e: unknown) {
     return (e.message && e.message !== e.code ? e.message : plainError(e)) + wait;
 }
 
-export function SignInModal({ onSignedIn, onClose }: { onSignedIn: (a: Account) => void | Promise<void>; onClose: () => void }) {
+export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<void> }) {
+    const words = w();
+    const en = getLang() === 'en';
+    const [name, setName] = useState('');
+    const [note, setNote] = useState('');
     const [step, setStep] = useState<Step>({ kind: 'password' });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -62,10 +61,21 @@ export function SignInModal({ onSignedIn, onClose }: { onSignedIn: (a: Account) 
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         const v = (k: string) => String(f.get(k) || '').trim();
-        if (step.kind === 'password' || step.kind === 'code-email') typed.current = v('email');
-        if (step.kind === 'password') { setEmail(v('email')); void run(async () => answered(await call<SignInAnswer>('auth.login', v('email'), String(f.get('password') || '')))); }
-        else if (step.kind === 'code-email') { setEmail(v('email')); void run(async () => { const s = await call<CodeStep>('auth.code', v('email')); go({ kind: 'code', ...s }); setWait(60); }); }
-        else if (step.kind === 'code') void run(async () => answered(await call<SignInAnswer>('auth.verify', step.verifyToken, v('code'))));
+        if (step.kind === 'password' || step.kind === 'code-email' || step.kind === 'join') typed.current = v('email');
+        if (step.kind === 'password') {
+            setEmail(v('email'));
+            void run(async () => answered(await call<SignInAnswer>('auth.login', v('email'), String(f.get('password') || ''))));
+        } else if (step.kind === 'code-email' || step.kind === 'join') {
+            const joining = step.kind === 'join';
+            setEmail(v('email'));
+            void run(async () => {
+                const result = joining
+                    ? await call<CodeStep>('auth.join', v('name'), v('email'), v('note'))
+                    : await call<CodeStep>('auth.code', v('email'));
+                go({ kind: 'code', joining, ...result });
+                setWait(60);
+            });
+        } else if (step.kind === 'code') void run(async () => answered(await call<SignInAnswer>('auth.verify', step.verifyToken, v('code'))));
         else void run(async () => answered(await call<SignInAnswer>('auth.twoFactor', step.pendingToken, v('code'))));
     };
     const resend = () => {
@@ -73,59 +83,99 @@ export function SignInModal({ onSignedIn, onClose }: { onSignedIn: (a: Account) 
         void run(async () => { const s = await call<CodeStep>('auth.resend', step.verifyToken); setStep({ ...step, ...s }); setWait(60); });
     };
     const Submit = ({ children }: { children: string }) => <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>{children}</button>;
-    const title = step.kind === 'two-factor' ? t('page.two-factor.twoStepSignIn') : step.kind === 'code' ? t('page.auth.enterYourCode') : t('page.auth.signIn');
+    const joining = step.kind === 'join' || (step.kind === 'code' && step.joining);
+    const title = step.kind === 'two-factor' ? t('page.two-factor.twoStepSignIn')
+        : step.kind === 'code' ? t('page.auth.enterYourCode')
+        : joining ? words.joinHeading : words.welcome;
+    const switchTo = (kind: 'password' | 'code-email' | 'join') => go({ kind });
     return (
-        <Modal title={title} onClose={onClose} className="dk-signin">
-            <FestivalBanner lang={getLang()} />
-            {step.kind === 'password' && <>
-                <p className="dl-sub">{t('page.auth.signInWithYourEmail')}</p>
-                <ErrorBox className="dl-error" text={error} />
-                <form key="password" className="dl-form" onSubmit={submit}>
-                    <label>{t('page.auth.emailOrAccountName')}
-                        <input type="text" name="email" defaultValue={email} autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus={!email} maxLength={200} />
-                    </label>
-                    <label>{t('common.password')}
-                        <PasswordInput name="password" aria-label={t('common.password')} autoComplete="current-password" maxLength={200} required autoFocus={Boolean(email)} />
-                    </label>
-                    <Submit>{t('page.auth.signIn')}</Submit>
-                </form>
-                <p className="dl-note dl-alt"><a href="#code" onClick={(e) => { e.preventDefault(); go({ kind: 'code-email' }); }}>{t('page.auth.signInWithAnEmail')}</a></p>
-            </>}
-            {step.kind === 'code-email' && <>
-                <p className="dl-sub">{t('page.auth.enterYourEmailAndWell')}</p>
-                <ErrorBox className="dl-error" text={error} />
-                <form key="code" className="dl-form" onSubmit={submit}>
-                    <label>{t('common.email')}
-                        <input type="email" name="email" defaultValue={email} autoComplete="email" inputMode="email" required autoFocus maxLength={200} />
-                    </label>
-                    <Submit>{t('page.auth.sendCode')}</Submit>
-                </form>
-                <p className="dl-note"><a href="#password" onClick={(e) => { e.preventDefault(); go({ kind: 'password' }); }}>{t('page.auth.signInWithEmailOr')}</a></p>
-            </>}
-            {step.kind === 'code' && <>
-                <p className="dl-sub">{t('page.auth.weSentA6Digit')}<b>{step.sentTo}</b>{t('page.auth.itWorksFor10Minutes')}</p>
-                <ErrorBox className="dl-error" text={error} />
-                <form key="verify" className="dl-form" onSubmit={submit}>
-                    <label>{t('page.auth.code')}<CodeInput pattern="[0-9]{6}" maxLength={20} title={t('page.auth.enterThe6DigitCode')} /></label>
-                    <Submit>{t('page.auth.signIn')}</Submit>
-                </form>
-                <div className="au-row">
-                    <button type="button" className="au-link" disabled={wait > 0 || busy} onClick={resend}>{t('page.auth.resendCode')}{wait > 0 ? ` (${wait})` : ''}</button>
-                    <button type="button" className="au-link" onClick={() => go({ kind: 'code-email' })}>{t('page.auth.changeEmail')}</button>
-                </div>
-                <p className="dl-note">{t('page.auth.checkYourSpamFolderToo')}</p>
-            </>}
-            {step.kind === 'two-factor' && <>
-                <p className="dl-sub">{t('page.two-factor.enterTheCodeFromYourApp')}</p>
-                <ErrorBox className="dl-error" text={error} />
-                <form key="two" className="dl-form" onSubmit={submit}>
-                    <label>{t('page.two-factor.code')}<input className="au-code" type="text" name="code" autoComplete="one-time-code" required autoFocus maxLength={40} /></label>
-                    <Submit>{t('page.two-factor.signIn')}</Submit>
-                </form>
-                <p className="dl-note">{t('page.two-factor.lostYourPhone')}</p>
-            </>}
-            <p className="dl-note">{w().signInLead} {w().stayIn30}</p>
-            <p className="dl-note dk-invite">{w().askInvite}</p>
-        </Modal>
+        <main id="main" className="dk-signin">
+            <header className="entry-top">
+                <span className="brand"><img src="/static/img/logo-wordmark.webp" alt={t('ui.Shell.siteName')} width={436} height={128} /></span>
+                <button type="button" className="btn btn-quiet" lang={en ? 'zh' : 'en'} onClick={() => void changeLang(en ? 'zh' : 'en')}><Ic name="translate" />{en ? '中文' : 'English'}</button>
+                <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void navigate('/desk/settings', { replace: true })}><Ic name="sliders" />{words.settings}</button>
+            </header>
+            <div className="entry-stage">
+                <aside className="entry-art">
+                    <div className="entry-scene" aria-hidden="true">
+                        <img width="840" height="560" src="/static/img/camera.webp" alt="" />
+                    </div>
+                    <strong>Ybtianke</strong>
+                    <p>{words.signInLead}</p>
+                </aside>
+                <section className="entry-form" aria-labelledby="entry-title">
+                    <FestivalBanner lang={getLang()} />
+                    <div className="entry-options">
+                        <button type="button" aria-pressed={!joining} disabled={busy} onClick={() => switchTo('password')}>{words.signIn}</button>
+                        <button type="button" aria-pressed={joining} disabled={busy} onClick={() => switchTo('join')}>{words.join}</button>
+                    </div>
+                    <div key={step.kind} className="entry-step">
+                        <h1 id="entry-title">{title}</h1>
+                        <ErrorBox className="dl-error" text={error} />
+                        {step.kind === 'join' && <>
+                            <p className="dl-sub">{words.joinHelp}</p>
+                            <form className="dl-form" onSubmit={submit}>
+                                <label>{words.yourName}
+                                    <input name="name" value={name} onChange={e => setName(e.target.value)} required maxLength={60} autoComplete="name" autoFocus />
+                                </label>
+                                <label>{t('common.email')}
+                                    <input type="email" name="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required maxLength={200} />
+                                </label>
+                                <label>{words.joinNote}
+                                    <textarea name="note" value={note} onChange={e => setNote(e.target.value)} maxLength={500} rows={2} />
+                                </label>
+                                <Submit>{t('page.auth.sendCode')}</Submit>
+                            </form>
+                        </>}
+                        {step.kind === 'password' && <>
+                            <form key="password" className="dl-form" onSubmit={submit}>
+                                <label>{t('page.auth.emailOrAccountName')}
+                                    <input type="text" name="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus={!email} maxLength={200} />
+                                </label>
+                                <label>{t('common.password')}
+                                    <PasswordInput name="password" aria-label={t('common.password')} autoComplete="current-password" maxLength={200} required autoFocus={Boolean(email)} />
+                                </label>
+                                <Submit>{t('page.auth.signIn')}</Submit>
+                            </form>
+                            <button type="button" className="btn entry-alt" disabled={busy} onClick={() => switchTo('code-email')}><Ic name="mail" />{words.useCode}</button>
+                        </>}
+                        {step.kind === 'code-email' && <>
+                            <p className="dl-sub">{t('page.auth.enterYourEmailAndWell')}</p>
+                            <form key="code" className="dl-form" onSubmit={submit}>
+                                <label>{t('common.email')}
+                                    <input type="email" name="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" inputMode="email" required autoFocus maxLength={200} />
+                                </label>
+                                <Submit>{t('page.auth.sendCode')}</Submit>
+                            </form>
+                            <button type="button" className="btn entry-alt" disabled={busy} onClick={() => switchTo('password')}><Ic name="lock" />{words.usePassword}</button>
+                        </>}
+                        {step.kind === 'code' && <>
+                            <p className="dl-sub">{t('page.auth.weSentA6Digit')}<b>{step.sentTo}</b>{t('page.auth.itWorksFor10Minutes')}</p>
+                            <form key="verify" className="dl-form" onSubmit={submit}>
+                                <label>{t('page.auth.code')}<CodeInput pattern="[0-9]{6}" maxLength={20} title={t('page.auth.enterThe6DigitCode')} /></label>
+                                <Submit>{joining ? words.verifyJoin : words.signIn}</Submit>
+                            </form>
+                            <div className="au-row">
+                                <button type="button" className="au-link" disabled={wait > 0 || busy} onClick={resend}>{t('page.auth.resendCode')}{wait > 0 ? ` (${wait})` : ''}</button>
+                                <button type="button" className="au-link" disabled={busy} onClick={() => switchTo(joining ? 'join' : 'code-email')}>{t('page.auth.changeEmail')}</button>
+                            </div>
+                            <p className="dl-note">{t('page.auth.checkYourSpamFolderToo')}</p>
+                        </>}
+                        {step.kind === 'two-factor' && <>
+                            <p className="dl-sub">{t('page.two-factor.enterTheCodeFromYourApp')}</p>
+                            <form key="two" className="dl-form" onSubmit={submit}>
+                                <label>{t('page.two-factor.code')}<input className="au-code" type="text" name="code" autoComplete="one-time-code" required autoFocus maxLength={20} /></label>
+                                <Submit>{t('page.two-factor.signIn')}</Submit>
+                            </form>
+                            <p className="dl-note">{t('page.two-factor.lostYourPhone')}</p>
+                        </>}
+                        {step.kind === 'password' && <p className="entry-keep">{words.stayIn30}</p>}
+                    </div>
+                </section>
+            </div>
+            <footer>
+                <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void navigate('/desk/studio', { replace: true })}><Ic name="cube" />{words.offlineStudio}</button>
+            </footer>
+        </main>
     );
 }

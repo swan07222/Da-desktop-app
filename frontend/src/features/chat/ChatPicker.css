@@ -1,0 +1,17 @@
+.m3d-modal.ch-picker { width: min(388px, calc(100vw - 32px)); }
+.ch-picker button { border: 0; border-radius: var(--r); color: inherit; background: transparent; cursor: pointer; }
+.ch-picker button:hover { background: var(--c-hover); }
+.ch-picker-tabs, .ch-picker-groups { display: flex; gap: 4px; margin-bottom: 12px; }
+.ch-picker-tabs { padding: 4px; border-radius: var(--r-lg); background: var(--c-subtle); }
+.ch-picker-tabs button, .ch-picker-groups button { flex: 1; min-height: 34px; padding: 0 4px; font: 600 var(--fs-sm)/1.25 var(--font); }
+.ch-picker-tabs button[aria-pressed=true] { background: var(--c-act); color: var(--c-act-ink); }
+.ch-picker-groups button { font-size: var(--fs-xs); color: var(--c-muted); }
+.ch-picker-groups button[aria-pressed=true] { background: var(--c-hover); color: var(--c-text); }
+.ch-picker-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.ch-picker-grid.is-gif { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ch-picker-grid button { padding: 0; aspect-ratio: 1; font: 28px/1 'Segoe UI Emoji', sans-serif; }
+.ch-picker-grid img { display: block; width: 100%; border-radius: var(--r); }
+@media (prefers-reduced-motion: no-preference) {
+    .ch-picker-grid button { transition: transform .15s ease; }
+    .ch-picker-grid button:hover { transform: scale(1.07); }
+}

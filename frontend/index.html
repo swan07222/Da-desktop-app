@@ -5,10 +5,18 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src wss: https:; media-src 'self' blob: mediastream:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
     <title>Ybtianke</title>
     <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/static/css/account.css" data-page-css="account">
+    <link rel="stylesheet" href="/static/css/auth.css" data-page-css="auth">
     <link rel="stylesheet" href="/window.css" data-app-css>
 </head>
 <body>
     <div id="root"></div>
+    <div class="dk-start" role="status">
+        <img src="/static/img/cube.svg" width="152" height="120" alt="">
+        <strong>Ybtianke</strong>
+        <span class="dk-track" aria-hidden="true"></span>
+        <span class="sr-only" lang="zh">正在加载</span><span class="sr-only" lang="en">Loading</span>
+    </div>
     <script type="module" src="/app.js"></script>
 </body>
 </html>

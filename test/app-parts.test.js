@@ -182,7 +182,7 @@ test('error reports: off by default, only signed in, scrubbed, each once, at mos
     assert.match(m, /~\\Documents/);
     for (let i = 0; i < 20; i++) await r.report('main', new Error(`e${i}`));
     assert.equal(posted.length, 10);
-    assert.match(scrub('token=0123456789abcdef0123'), /<token>/);
+    assert.match(scrub('token=0123456789abcdef0123'), /<token>/); // gitleaks:allow synthetic token for redaction
 });
 
 test('every error says what to do next', () => {

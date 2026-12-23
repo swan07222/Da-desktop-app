@@ -8,8 +8,7 @@ import { cx, Ic } from '../shared/ui/bits';
 import { openOutside } from './router';
 import { StudioPage } from '../features/studio/StudioPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
-import { session } from '../features/session/session';
-import { signInOpen } from '../features/session/SignIn';
+import { session, showSignIn } from '../features/session/session';
 import { useStore } from '../shared/lib/store';
 import { w } from '../shared/i18n/words';
 
@@ -27,8 +26,8 @@ export function OfflineTop({ screen }: { screen: string }) {
             </nav>
             <div className="site-bar-right">
                 {waiting
-                    ? <span className="dk-who">{s.account.name} · {s.kind === 'waiting' && s.unreachable ? '' : t.pending}</span>
-                    : <button type="button" className="btn btn-primary" onClick={() => signInOpen.set(true)}><Ic name="user" />{t.signIn}</button>}
+                    ? <span className="dk-who">{s.account.name}</span>
+                    : <button type="button" className="btn btn-primary" onClick={showSignIn}><Ic name="user" />{t.signIn}</button>}
             </div>
         </header>
     );

@@ -16,3 +16,4 @@ foreach ($file in @($setup, $app)) {
     }
     $expected = $signature.SignerCertificate.Thumbprint
 }
+Write-Output $expected

@@ -51,7 +51,7 @@ Only the screens the account's roles allow are shown.
     `conversations.ts`, `drafts.ts`, `sending.ts`, …) and the screens take all of it from `chat/store.ts`. Directory lookups live in
     `chat/people.ts` and message submission in `chat/submitMessage.ts`.
     Other features can load the directory independently of the chat dialogs;
-  - signed out: the Studio home and Settings, sign-in as a modal; signed in: the rail with Messages, Tasks, Studio,
+  - signed out: Sign in or Join, with offline Studio and Settings available directly; signed in: the rail with Messages, Tasks, Studio,
     Meetings (when the site has them), Team now for leaders and admins, and Settings. Every other website page opens in
     the browser;
   - styles: the website's colours and fonts (`css/base.css` and page CSS copied from the site, with the

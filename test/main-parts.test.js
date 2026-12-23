@@ -98,7 +98,7 @@ test('main log: scrubbed (home folder, addresses, tokens), kept to its size', (t
     const dir = tmp(t);
     const file = path.join(dir, 'logs', 'main.log');
     const log = createLog(file, { home: 'C:\\Users\\Li', most: 300 });
-    const err = new Error('failed https://site.test/a?token=abcdefgh12345 for li@mail.test');
+    const err = new Error('failed https://site.test/a?token=abcdefgh12345 for li@mail.test'); // gitleaks:allow synthetic token for redaction
     err.stack = `${err.message}\n    at C:\\Users\\Li\\AppData\\x.js:1`;
     assert.equal(log.write('update', err), true);
     const text = fs.readFileSync(file, 'utf8');

@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { call, on, type AppInfo, type UpdateStatus } from '../../shared/lib/bridge';
 import { getLang } from '../../shared/i18n/i18n';
 import { confirm, toast } from '../../shared/ui/overlay';
+import { Loading } from '../../shared/ui/ScreenState';
 import { Ic } from '../../shared/ui/bits';
 import { openOutside } from '../../app/router';
 import { errorText } from '../../shared/lib/errorText';
@@ -108,6 +109,8 @@ function TransferHistory() {
 
 export function SettingsPage({ signedIn }: { signedIn: boolean }) {
     const t = w();
+    const [loadError, setLoadError] = useState('');
+    const [attempt, setAttempt] = useState(0);
     const [info, setInfo] = useState<AppInfo | null>(null);
     const [update, setUpdate] = useState<UpdateStatus | null>(null);
     const [busy, setBusy] = useState(false);
@@ -115,8 +118,8 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
     const [pc, setPc] = useState('');
     useEffect(() => {
         void call<AppInfo>('app.info').then((i) => { setInfo(i); setUpdate(i.update); setSite(i.site); if (i.pcName !== undefined) setPc(i.pcName); })
-            .catch((e) => toast.error(errorText(e)));
-    }, []);
+            .catch((e) => setLoadError(errorText(e)));
+    }, [attempt]);
     useEffect(() => on('update', (u: UpdateStatus) => setUpdate(u)), []);
     const fail = (e: unknown) => toast.error(errorText(e));
     const check = async () => {
@@ -149,7 +152,14 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
             if (out && !out.cancelled) (out.ok ? toast : toast.error)((out.lines || []).slice(-1)[0] || (out.ok ? t.saved : t.loadFailed));
         } catch (e) { toast.error(errorText(e)); }
     };
-    if (!info) return <main id="main" className="ac-main" />;
+    if (!info) return (
+        <main id="main" className="ac-main dk-settings">
+            <h1>{t.settings}</h1>
+            {loadError ? <div className="dk-banner is-bad" role="alert">{loadError}
+                <button type="button" className="btn" onClick={() => { setLoadError(''); setAttempt(attempt + 1); }}>{t.retry}</button>
+            </div> : <Loading />}
+        </main>
+    );
     const me = signedIn ? account() : null;
     return (
         <main id="main" className="ac-main dk-settings">
@@ -157,6 +167,7 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
             <h1>{t.settings}</h1>
             {/* Basic: what people change; signed out only the language, the look, starting with Windows and the version */}
             <section className="ac-card">
+                <h2><Ic name="sliders" />{t.preferences}</h2>
                 <div className="dk-row">
                     <span>{t.language}</span>
                     <select value={getLang()} onChange={(e) => void changeLang(e.target.value === 'en' ? 'en' : 'zh')} aria-label={t.language}>
@@ -185,12 +196,16 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
                 </section>
             )}
             <section className="ac-card">
+                <h2><Ic name="download" />{t.updates}</h2>
                 <div className="dk-row">
-                    <span>{t.appVersion} {info.version}<br /><small data-update-state={update?.state || ''}>{updateText(update)}</small></span>
+                    <span>{t.appVersion} {info.version}
+                        <small data-update-state={update?.state || ''}>{updateText(update)}</small>
+                    </span>
                     {update?.state === 'ready'
                         ? <button type="button" className="btn btn-primary" onClick={() => void call('app.installUpdate').catch(fail)}>{t.restart}</button>
-                        : <button type="button" className="btn" disabled={busy || update?.state === 'checking' || update?.state === 'downloading'} onClick={() => void check()}>{t.checkUpdates}</button>}
+                        : <button type="button" className="btn" aria-busy={busy || update?.state === 'checking'} disabled={busy || update?.state === 'checking' || update?.state === 'downloading'} onClick={() => void check()}>{t.checkUpdates}</button>}
                 </div>
+                {update?.state === 'downloading' && <progress aria-label={t.updates} value={update.percent} max={100} />}
                 {!signedIn && <p className="dk-note">{t.updateNote}</p>}
             </section>
             {me && <TransferHistory key={me.id} />}

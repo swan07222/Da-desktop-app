@@ -1,0 +1,33 @@
+/* Keep feedback in the part of the screen that is changing. */
+.dk-loading, .dk-placeholder, .dk-first-shot {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; min-height: clamp(146px, 30vh, 300px); text-align: center;
+    padding: 24px; box-sizing: border-box; color: var(--c-muted);
+}
+.dk-placeholder { border-radius: var(--r-lg); background: var(--c-surface); border: 1px solid var(--c-line); }
+.dk-placeholder .dk-link { display: block; margin: 8px auto 0; font-size: var(--fs-sm); text-underline-offset: 3px; }
+.dk-loading { min-height: 92px; flex-direction: row; }
+.dk-loading::before, .btn[aria-busy=true]::before {
+    content: ""; width: 16px; height: 16px; flex: none; border: 2px solid var(--c-line);
+    border-top-color: var(--c-ink); border-right-color: var(--c-act); border-radius: 50%;
+}
+.btn[aria-busy=true]::before { width: 12px; height: 12px; }
+.dk-symbol {
+    display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 16px;
+    background: color-mix(in srgb, var(--c-act) 22%, var(--c-surface)); color: var(--c-ink); font-size: 24px;
+}
+.dk-first-shot { gap: 8px; border-top: 1px solid var(--c-line); }
+.dk-first-shot strong { font-size: var(--fs-md); color: var(--c-text); }
+.dk-first-shot .dk-actions { justify-content: center; }
+
+/* Avoid transforming an entire pane. Fixed menus and call controls must keep the window as their reference. */
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes reveal { from { opacity: 0; transform: translateY(5px); } }
+    @keyframes spin { to { transform: rotate(1turn); } }
+    @keyframes appear { from { opacity: .45; } }
+    .dk-loading::before, .btn[aria-busy=true]::before { animation: spin .85s linear infinite; }
+    .dk-offline > main, .dk-pane > main { animation: appear .16s ease-out; }
+    .dk-menu-list, .dk-rail-pop, .m3d-modal[open], .dk-placeholder > * { animation: reveal .16s ease-out; }
+    .dk-rail-item, .dk-top-link, .ch-item { transition: background-color .14s ease, color .14s ease; }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+}

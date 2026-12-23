@@ -8,6 +8,7 @@ import { post } from '../../shared/lib/api';
 import { fmtAgo } from '../../shared/lib/format';
 import { useConnected, usePoll } from '../../shared/lib/live';
 import { go } from '../../app/router';
+import { EmptyState, Loading } from '../../shared/ui/ScreenState';
 import { Shell } from '../shell/Shell';
 import { calls, useCalls } from '../calls/callStore';
 import { cx, Ic } from '../../shared/ui/bits';
@@ -108,7 +109,8 @@ export function TeamNow() {
                 </header>
                 {s.allowed === false && <p className="dk-empty">{t.teamNotAllowed}</p>}
                 {s.error && <p className="dk-banner" role="alert">{t.loadFailed} {s.error}</p>}
-                {s.allowed && !list.length && <p className="dk-empty">{t.teamEmpty}</p>}
+                {s.allowed === null && !s.error && <Loading />}
+                {s.allowed && !s.error && !list.length && <EmptyState icon="gauge">{t.teamEmpty}</EmptyState>}
                 {list.length > 0 && (
                     <table className="dk-shots dk-team-table">
                         <thead><tr><th>{t.who}</th><th>{t.shot}</th><th>{t.step}</th><th>{t.score}</th><th>{t.lastSeen}</th><th /></tr></thead>
