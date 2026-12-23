@@ -12,6 +12,10 @@ const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { createStudio, cleanNow, parseJson, same } = require('../backend/studio/studio');
+const studioRepo = require('../scripts/studio-dir');
+const { findBlender } = require('../backend/studio/blender');
+/** These compare the app with Studio's own files, so they need Studio's repository next to this one */
+const noStudio = !studioRepo.present && 'Studio\'s repository (Da-ybstudio) is not here';
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'm3d studio '));
@@ -260,14 +264,14 @@ test('Open in Studio: Blender with the add-on and the shot asked for; open.json 
 function withCards(root) {
     const dir = path.join(root, 'app', 'addon', 'model3d_studio');
     fs.mkdirSync(dir, { recursive: true });
-    fs.copyFileSync(path.join(__dirname, '..', 'studio', 'addon', 'model3d_studio', 'cards.json'), path.join(dir, 'cards.json'));
+    fs.copyFileSync(path.join(studioRepo.dir, 'addon', 'model3d_studio', 'cards.json'), path.join(dir, 'cards.json'));
 }
 function checked(f, findings, check = '1') {
     fs.mkdirSync(path.join(f, 'work', 'checks', check), { recursive: true });
     fs.writeFileSync(path.join(f, 'work', 'checks', check, 'result.json'), JSON.stringify({ outcome: 'problems', score: 3, findings }));
 }
 
-test('the top problem of the last check: the problem to start with, in the card\'s own words', () => {
+test('the top problem of the last check: the problem to start with, in the card\'s own words', { skip: noStudio }, () => {
     const root = fakeRoot();
     withCards(root);
     // failures before warnings; then the section (fix, look, other) and the order of the groups; notes are no problems
@@ -315,7 +319,7 @@ test('the top problem of the last check: the problem to start with, in the card\
     assert.equal(bare.title, null);
 });
 
-test('Open at the problem: open.json gets the problem to stand on, only in the shapes Studio takes', async () => {
+test('Open at the problem: open.json gets the problem to stand on, only in the shapes Studio takes', { skip: noStudio }, async () => {
     const root = fakeRoot();
     withCards(root);
     const a = passed(root, 'p1_t001-1', { outcome: 'problems' });
@@ -425,9 +429,9 @@ test('install plan: Studio\'s parts only when the installer\'s are newer; Blende
     assert.equal(installPlan(v('0.7.0'), null), null);
 });
 
-test('the parts an update replaces are read from Studio\'s own recovery.py NAMES', () => {
-    const own = updateNames(path.join(__dirname, '..', 'studio'));
-    const text = fs.readFileSync(path.join(__dirname, '..', 'studio', 'addon', 'model3d_studio', 'recovery.py'), 'utf8');
+test('the parts an update replaces are read from Studio\'s own recovery.py NAMES', { skip: noStudio }, () => {
+    const own = updateNames(studioRepo.dir);
+    const text = fs.readFileSync(path.join(studioRepo.dir, 'addon', 'model3d_studio', 'recovery.py'), 'utf8');
     const names = [...(/^NAMES\s*=\s*\(([^)]*)\)/m.exec(text) || [, ''])[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
     assert.deepEqual(own, names);
     assert.deepEqual(UPDATE_NAMES, names, 'the list kept for a Studio whose recovery.py cannot be read is the same');
@@ -519,4 +523,27 @@ test('the pending ZIP list skips unpacked copies and tolerates damaged timestamp
         'done.zip': stampOf(path.join(jobs, 'done.zip')).slice(1), 'a.zip': [1, 1.25]
     }));
     assert.deepEqual(createStudio({ root }).list().zips, ['a.zip', 'b.ZIP']);
+});
+
+test('Blender is installed apart from Studio: found in its usual place or the one chosen, only of the right series; no Studio program, no Studio', () => {
+    const root = fakeRoot();
+    const app = path.join(root, 'app');
+    fs.rmSync(path.join(app, 'blender'), { recursive: true, force: true });
+    fs.writeFileSync(path.join(app, 'version.json'), JSON.stringify({ tool: '1.0.0', blender: '5.3.0' }));
+    const programs = tmp();
+    const env = { ProgramFiles: programs };
+    assert.equal(findBlender(app, env), '');
+    const exe = path.join(programs, 'Blender Foundation', 'Blender 5.3', 'blender.exe');
+    fs.mkdirSync(path.join(path.dirname(exe), '5.3'), { recursive: true });
+    fs.writeFileSync(exe, '');
+    assert.equal(findBlender(app, env), exe);
+    const old = path.join(tmp(), 'blender.exe');
+    fs.writeFileSync(old, '');
+    fs.mkdirSync(path.join(app, 'settings'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'settings', 'blender.txt'), old);
+    assert.equal(findBlender(app, env), exe, 'a chosen Blender of another series does not count');
+    fs.mkdirSync(path.join(path.dirname(old), '5.3'));
+    assert.equal(findBlender(app, env), old);
+    assert.equal(createStudio({ root }).state().installed, true);
+    assert.equal(createStudio({ root, program: () => false }).state().installed, false, 'Studio was uninstalled');
 });

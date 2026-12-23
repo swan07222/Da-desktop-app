@@ -118,7 +118,7 @@ export type StudioShot = {
     site: { taskId: string; org: string; code: string; downloadedAt: string } | null;
 };
 export type StudioState = {
-    root: string; installed: boolean; version: string; installing: boolean; bundled: boolean; bundledVersion: string; running: boolean;
+    root: string; installed: boolean; blender: boolean; version: string; installing: boolean; bundled: boolean; bundledVersion: string; running: boolean;
     python: boolean; error?: Words | null;
     /** What the open Studio says of itself (its heartbeat); null when closed or an older Studio */
     live?: { busy: string | null; progress: number | null; error: Words | null; stale: boolean } | null;

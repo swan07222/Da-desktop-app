@@ -3,7 +3,6 @@
 param(
     [string]$Site = 'https://ybtianke.com',
     [ValidateRange(1, 100)][int]$Percent = 100,
-    [switch]$SkipStudioTests,
     [switch]$CheckCandidate
 )
 $ErrorActionPreference = 'Stop'
@@ -18,15 +17,10 @@ function Invoke-ReleaseStep([string]$Name, [scriptblock]$Action) {
 $pkg = Get-Content -Raw -Encoding UTF8 package.json | ConvertFrom-Json
 $version = [string]$pkg.version
 if (-not $pkg.scripts -or -not $pkg.build) { throw 'The source package.json is missing scripts or build.' }
-$studioPkg = Get-Content -Raw -Encoding UTF8 studio/package.json | ConvertFrom-Json
-$tool = $studioPkg.version
-$folder = "studio/dist/$tool"
-$studioApp = "$folder/Ybtianke-Offline-Studio/app"
-$zip = "$folder/Ybtianke-Offline-Studio-$tool.zip"
 $output = 'dist/candidate'
 $exe = "$output/Ybtianke-Setup-$version.exe"
 $unpacked = "$output/win-unpacked"
-Write-Host "Desktop $version with Studio $tool revision $($studioPkg.bundleRevision)"
+Write-Host "Desktop $version"
 
 if (-not $CheckCandidate) {
     $older = Get-ChildItem dist -Filter 'Ybtianke-Setup-*.exe' -ErrorAction SilentlyContinue | ForEach-Object {
@@ -36,26 +30,15 @@ if (-not $CheckCandidate) {
     if (-not ($env:WIN_CSC_LINK -or $env:CSC_LINK -or $env:MODEL3D_CERT_THUMBPRINT)) {
         throw 'Configure the Windows code-signing certificate in MODEL3D_CERT_THUMBPRINT, WIN_CSC_LINK or CSC_LINK before a public release.'
     }
-    # Rebuild directly from the current sources and pinned inputs. A commit
-    # marked +changes is not a Git ref and cannot establish bundle freshness.
-    Invoke-ReleaseStep 'Build pinned Studio' { python studio/build.py --zip }
 }
 
-$built = Get-Content -Raw -Encoding UTF8 "$studioApp/version.json" | ConvertFrom-Json
-if ($built.tool -ne $tool -or $built.bundleRevision -ne $studioPkg.bundleRevision) {
-    throw "Wrong Studio build in $studioApp. Run python studio/build.py --zip."
-}
 if (-not $CheckCandidate) {
     Invoke-ReleaseStep 'Desktop tests' { npm.cmd test --silent }
     Invoke-ReleaseStep 'Type check' { npm.cmd run typecheck --silent }
-    if (-not $SkipStudioTests) { Invoke-ReleaseStep 'Studio tests' { python studio/tests/run.py } }
-    Invoke-ReleaseStep 'Build Windows installer' { node scripts/build.js $Site --candidate --studio $studioApp }
+    Invoke-ReleaseStep 'Build Windows installer' { node scripts/build.js $Site --candidate }
     Invoke-ReleaseStep 'Smoke test' { node scripts/smoke.js --no-build }
 }
 
-Invoke-ReleaseStep 'Compare portable Studio with desktop resources' {
-    python studio/tests/verify_candidate.py $zip "$unpacked/resources/studio/app"
-}
 Invoke-ReleaseStep 'Verify complete and differential installer' { node scripts/check-upgrade.js dist $output }
 if ($CheckCandidate) {
     $trusted = $false

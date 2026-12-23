@@ -18,6 +18,12 @@ import { t as tr } from '../../shared/i18n/i18n';
 import { errorText } from '../../shared/lib/errorText';
 
 const ID = /^[A-Za-z0-9_.:-]{1,120}$/;
+/** No Studio on this PC that can be used: why, else ''. Every button that opens Studio is then switched off */
+export function studioMissing(state: { installed: boolean; installing: boolean; blender: boolean } | null | undefined) {
+    if (!state || state.installed || state.installing) return '';
+    return state.blender ? w().missing : w().noBlender;
+}
+
 /** The work group to ask under: the one given when it is an id, else the signed-in account's */
 const orgOr = (org: string) => (ID.test(org) ? org : account()?.orgId || '');
 
@@ -126,7 +132,8 @@ export function StudioButton({ org, taskId, code = '', name = '', own = false, u
     org: string; taskId: string; code?: string; name?: string; own?: boolean; url?: string; mode?: 'fix' | 'review'; primary?: boolean; className?: string;
 }) {
     const t = w();
-    const { list } = useStudio();
+    const { list, state } = useStudio();
+    const missing = studioMissing(state);
     const [busy, setBusy] = useState('');
     const mine = useTransfer(setBusy, () => w().fetchingToStudio);
 
@@ -160,8 +167,8 @@ export function StudioButton({ org, taskId, code = '', name = '', own = false, u
     };
     const label = mode === 'fix' ? t.fix : t.review;
     return (
-        <button type="button" className={cx('btn dk-studio-btn', primary && 'btn-primary', className)} disabled={Boolean(busy)} aria-busy={Boolean(busy) || undefined}
-            title={mode === 'fix' ? t.fixInStudio : t.reviewInStudio} onClick={() => void go()}>
+        <button type="button" className={cx('btn dk-studio-btn', primary && 'btn-primary', className)} disabled={Boolean(busy || missing)} aria-busy={Boolean(busy) || undefined}
+            title={missing || (mode === 'fix' ? t.fixInStudio : t.reviewInStudio)} onClick={() => void go()}>
             <Ic name={mode === 'fix' ? 'pencil' : 'eye'} />{busy || label}
         </button>
     );
@@ -192,8 +199,10 @@ export function NextStep({ r }: { r: Task }) {
         );
     }
     if (r.state === 'approved' || r.state === 'final') return <span className="dk-step is-done">✓ {t.done}</span>;
-    // no Studio on this PC and none coming (not bundled, not being set up): the website's buttons only
-    if (state && !state.installed && !state.installing && !state.bundled) return null;
+    const missing = studioMissing(state);
+    if (missing) {
+        return <button type="button" className="btn dk-next" disabled title={missing}><Ic name="pencil" />{t.fixInStudio}</button>;
+    }
 
     const act = async () => {
         if (busy) return;

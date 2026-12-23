@@ -23,6 +23,7 @@ const { createStudioPython, runFile } = require('./python');
 const { recoverRepairs } = require('./repairs');
 const { readJob, MARK_REQUEST } = require('./shots');
 const { install, installPlan, installed, relink } = require('./install');
+const { findBlender } = require('./blender');
 
 /** Studio's heartbeat older than this: Blender is not responding (it writes every ~3 s, a long render step can pause it) */
 const LIVE_STALE_MS = 45_000;
@@ -37,14 +38,14 @@ const MOST_FRAMES = 1_000_000;
 const SHA_KEEP = 500;
 
 /**
- * root: Documents\Ybtianke Studio; source: the Studio app folder the installer carries (resources/studio/app), '' when this
- * build has none; spawn / run: child processes (tests pass stubs); onChange(kind): the shots or now.json changed
+ * root: Documents\Ybtianke Studio; source: the Studio app folder inside the installed Ybtianke Studio (it may not be there);
+ * program: is Ybtianke Studio installed (a folder an older app set up counts without it); spawn / run: child processes (tests pass stubs); onChange(kind): the shots or now.json changed
  * @param {{root: string, source?: string, spawn?: typeof nodeSpawn, run?: typeof runFile,
- *   onChange?: (kind: string) => void, onExit?: (result: {code?: number | null, error?: boolean}) => void,
+ *   program?: () => boolean, onChange?: (kind: string) => void, onExit?: (result: {code?: number | null, error?: boolean}) => void,
  *   keep?: {get?: (key: string, fallback: number) => unknown, set?: (key: string, pid: number) => void, isBlender?: (pid: number) => boolean},
  *   window?: {id?: string, exe?: string, name?: string}, log?: (event: unknown) => void}} options
  */
-function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {}, window = {}, log = () => {} }) {
+function createStudio({ root, source = '', program = () => true, spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {}, window = {}, log = () => {} }) {
     const app = path.join(root, 'app');
     const settings = path.join(app, 'settings');
     const { python, pyEnv, helper, helperWith, studioPy } = createStudioPython({ root, run });
@@ -73,16 +74,18 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         try { installation = fs.readFileSync(path.join(settings, 'installation'), 'ascii').trim() || null; } catch (_) { installation = null; }
         return { tool: v.tool ? String(v.tool) : '', qc: v.qc !== undefined ? String(v.qc) : null, blender: v.blender ? String(v.blender) : '', installation };
     };
-    const blender = () => path.join(app, 'blender', 'blender.exe');
+    const ownBlender = () => isFile(path.join(app, 'blender', 'blender.exe'));
+    const blender = () => findBlender(app);
     const sourceVersion = () => (source && isFile(path.join(source, 'version.json')) ? fs.readFileSync(path.join(source, 'version.json'), 'utf8') : '');
 
     /** Is Studio there to use (installed in the folder, or about to be)? */
     function state() {
-        const installed = isFile(path.join(app, 'version.json')) && isFile(blender());
+        const tool = isFile(path.join(app, 'version.json'));
+        const installed = tool && Boolean(blender()) && (ownBlender() || program());
         const v = own();
         const bundled = sourceVersion();
         return {
-            root, installed, version: v.tool, installing: Boolean(installing), bundled: Boolean(bundled),
+            root, installed, blender: !tool || Boolean(blender()), version: v.tool, installing: Boolean(installing), bundled: Boolean(bundled),
             bundledVersion: bundled ? String((safeParse(bundled) || {}).tool || '') : '',
             running: running(), python: Boolean(python()), live: live()
         };
@@ -137,7 +140,7 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         const wants = safeParse(want) || {};
         const { have, big } = installed(app);
         let plan = installPlan(have, wants, big);
-        if (!plan && !isFile(blender())) plan = { parts: false, blender: true, ffmpeg: false };
+        if (!plan && !blender() && source && isFile(path.join(source, 'blender', 'blender.exe'))) plan = { parts: false, blender: true, ffmpeg: false };
         if (!plan) {
             // an older set-up's full copy of Blender and FFmpeg: linked to the installer's, once, while Studio is closed
             if (!running() && !relinked) {
@@ -334,7 +337,8 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
     async function open(pkg = '', at = null) {
         if (pkg && !NAME_RE.test(pkg) && !REVIEW_RE.test(pkg) && pkg !== 'practice') throw new StudioError('no-shot', '没有这个镜头。', 'There is no such shot.');
         if (installing) await installing;
-        if (!isFile(blender())) throw new StudioError('no-studio', '没有安装 Ybtianke Studio。', 'Ybtianke Studio is not installed.');
+        if (!isFile(path.join(app, 'version.json')) || !(ownBlender() || program())) throw new StudioError('no-studio', '没有安装 Ybtianke Studio。', 'Ybtianke Studio is not installed.');
+        if (!blender()) throw new StudioError('no-blender', '没有找到 Blender。请安装 Blender 后再试。', 'Blender was not found. Install Blender and try again.');
         if (pkg) {
             const where = NAME_RE.test(pkg) && at && typeof at === 'object' ? placeOf(at, pkg) : {};
             writeJsonAtomic(path.join(settings, 'open.json'), { package: pkg, at: new Date().toISOString(), ...where });

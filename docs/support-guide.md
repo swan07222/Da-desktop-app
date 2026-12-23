@@ -1,4 +1,4 @@
-# Model3D desktop app: support guide for team leaders / 组长支持指南
+# Ybtianke desktop app: support guide for team leaders / 组长支持指南
 
 One page. Five common problems first, then where things are on a tasker's PC.
 一页纸：先列最常见的五个问题，再说明文件在作业者电脑上的位置。
@@ -8,7 +8,7 @@ One page. Five common problems first, then where things are on a tasker's PC.
   Studio 页面镜头列表下方的红字说明原因。
 - **Most common cause:** the ZIP is broken or holds no shot. Ask the dispatcher for a new copy.
   最常见原因：文件损坏或不是镜头包。请分发人员重新发一份。
-- **To clear it:** delete the ZIP from `Documents\Model3D Studio\jobs` (open it with Studio → Open folder).
+- **To clear it:** delete the ZIP from `Documents\Ybtianke Studio\jobs` (open it with Studio → Open folder).
   删除方法：Studio → 打开文件夹，把它从 `jobs` 里删掉。
 
 ## 2. "Fix does nothing" / "Blender does not open" / "点修改没反应 / Blender 打不开"
@@ -50,8 +50,8 @@ One page. Five common problems first, then where things are on a tasker's PC.
   新作业者不能在应用里申请加入，请在网站上邀请。
 
 ## Where things are / 文件位置
-- **Shots / 镜头:** `Documents\Model3D Studio\jobs\<shot>`
-- **Passed ZIPs / 通过的 ZIP:** `Documents\Model3D Studio\finished`
+- **Shots / 镜头:** `Documents\Ybtianke Studio\jobs\<shot>`
+- **Passed ZIPs / 通过的 ZIP:** `Documents\Ybtianke Studio\finished`
 - **Downloads / 下载:** the folder in Settings (default: Downloads)
 - **App data / 应用数据:** `%APPDATA%\Ybtianke` (older profiles may use `%APPDATA%\Model3D`).
   - `desktop.sqlite` holds settings, transfer records and encrypted chat cache. 保存设置、传输记录和加密聊天缓存。
@@ -60,7 +60,7 @@ One page. Five common problems first, then where things are on a tasker's PC.
 
 ## Offline PCs (no internet) / 离线电脑
 - **Do not sign in.** Studio works fully offline. 不登录即可离线使用。
-- **Hand-in:** Studio → **Copy to USB** writes the passed ZIPs to a `Model3D-hand-in` folder on the stick.
+- **Hand-in:** Studio → **Copy to USB** writes the passed ZIPs to a `Ybtianke-hand-in` folder on the stick.
   交付：Studio → 复制到 U 盘。
 - **Set "This PC is for" in Settings** so the dispatcher knows whose USB files these are.
   请在设置里填写“这台电脑的使用者”。

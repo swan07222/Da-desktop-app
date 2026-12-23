@@ -8,6 +8,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { isFile } = require('../shared/fsutil');
 const { StudioError } = require('./errors');
+const { findBlender } = require('./blender');
 
 const HELPER = path.join(__dirname, 'studio-helper.py');
 /** How long each helper command may take: a hand-in copies many GB onto a slow stick */
@@ -34,7 +35,9 @@ function createStudioPython({ root, run = runFile }) {
 
     /** The python.exe inside the installed Blender, '' when there is none */
     const python = () => {
-        const dir = path.join(app, 'blender');
+        const blender = findBlender(app);
+        if (!blender) return '';
+        const dir = path.dirname(blender);
         let found = '';
         try {
             for (const d of fs.readdirSync(dir).sort()) {

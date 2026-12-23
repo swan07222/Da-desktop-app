@@ -98,23 +98,25 @@ if (!app.requestSingleInstanceLock()) {
     const notifyOn = () => settings.get('notify', true) !== false;
     const send = (channel, data) => { if (win && !win.isDestroyed()) win.webContents.send('m3d:event', channel, data); };
 
-    // Ybtianke Studio: Documents\Ybtianke Studio (MODEL3D_DOCUMENTS stands in for Documents, for tests), set up from the copy
-    // the installer carries (resources/studio/app; a development run uses studio/dist, or MODEL3D_STUDIO_APP). The two
+    // Ybtianke Studio: Documents\Ybtianke Studio (MODEL3D_DOCUMENTS stands in for Documents, for tests), set up from the installed
+    // Ybtianke Studio, which has its own installer (a development run uses the build in Studio's repository, or MODEL3D_STUDIO_APP). The two
     // variables are for development only: the installed app ignores them (no one else can point it at other files)
     const dev = (name) => (!app.isPackaged ? process.env[name] || '' : '');
     // (Documents\Model3D Studio up to 1.1.4: moved to the new name when nothing in it is open, backend/app/rename.js)
     const studioRoot = studioFolder(dev('MODEL3D_DOCUMENTS') || app.getPath('documents'), { move: app.isPackaged });
+    const studioProgram = path.join(process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local'), 'Programs', 'Ybtianke Studio');
     const studioSource = dev('MODEL3D_STUDIO_APP')
-        || (app.isPackaged ? path.join(process.resourcesPath, 'studio', 'app') : path.join(APP_DIR, 'studio', 'dist', 'Ybtianke-Offline-Studio', 'app'));
+        || (app.isPackaged ? path.join(studioProgram, 'resources', 'studio', 'app') : require('../scripts/studio-dir').built());
     let studioError = null;
     const isBlender = createBlenderCheck(() => send('studio', { changed: true }));
     const studio = createStudio({
         root: studioRoot,
-        source: fs.existsSync(path.join(studioSource, 'version.json')) ? studioSource : '',
+        source: studioSource,
+        program: () => !app.isPackaged || fs.existsSync(path.join(studioProgram, 'Ybtianke Studio.exe')),
         onChange: () => send('studio', { changed: true }),
         onExit: () => lookAtStudio(),
         log: (text) => log.write('studio', text),
-        // Studio's windows join the app's taskbar button (studio/addon/model3d_studio/taskbar.py)
+        // Studio's windows join the app's taskbar button (Da-ybstudio: addon/model3d_studio/taskbar.py)
         window: { id: APP_USER_MODEL_ID, exe: app.isPackaged ? process.execPath : '', name: 'Ybtianke' },
         keep: {
             get: (k, d) => settings.get(k, d),

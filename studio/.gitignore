@@ -1,8 +1,0 @@
-# Pinned binaries and everything built from them: never committed
-/inputs/
-/dist/
-/spike-out/
-__pycache__/
-*.pyc
-# The secret key that signs offline updates: never committed, never in the tool. Keep a copy somewhere safe.
-/signing/

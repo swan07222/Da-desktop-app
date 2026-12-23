@@ -1,6 +1,8 @@
 // The Studio home: the shots on this PC and what to do with them (open in Studio, add from a USB stick or a shared folder, copy
 // to a USB stick), practice, the guide and the self-test. The same page signed out (the offline tasker) and signed in (next to
 // the workbench), where it also says what the team leader can see.
+import { openOutside } from '../../app/router';
+import { studioMissing } from './StudioButtons';
 import { FestivalBanner } from '../../shared/ui/FestivalBanner';
 import { getLang } from '../../shared/i18n/i18n';
 import { Fragment, useEffect, useState } from 'react';
@@ -164,9 +166,10 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                 </div>
             </header>
             {state && !state.installed && (
-                <p className={cx('dk-banner', !state.bundled && !state.installing && 'is-bad')} role="status">
-                    {state.installing || (state.bundled && !state.error) ? t.installing : said(state.error) || t.missing}
-                </p>
+                <div className={cx('dk-banner', !state.installing && 'is-bad')} role="status">
+                    <span>{state.installing ? t.installing : said(state.error) || studioMissing(state)}</span>
+                    {!state.installing && <button type="button" className="btn btn-sm" onClick={() => openOutside('/app')}>{t.getStudio}</button>}
+                </div>
             )}
             {state?.running && state.live?.stale && (
                 <div className="dk-banner is-bad" role="alert">

@@ -36,13 +36,10 @@ Selected paths, excluding generated outputs, local inputs and caches.
 │       ├── app/                    Startup, navigation and page hosting
 │       ├── features/               Chat, calls, session, tasks, team and other screens
 │       └── shared/                 Bridge, UI, language resources and utilities
-├── studio/
-│   ├── addon/model3d_studio/       Blender integration, jobs and job_archive.py
-│   ├── shared/                     Pack validation
-│   ├── tests/                      Standard and real-shot suites
-│   └── build.py                    Portable build from pinned inputs
 └── test/                           Desktop unit and integration suites
 ```
+
+Studio moved to its own repository, Da-ybstudio, on 2026-12-23.
 
 ## 4. Major refactors
 
@@ -53,7 +50,7 @@ Selected paths, excluding generated outputs, local inputs and caches.
   request. Delivery retains message identifiers, progress callbacks and the existing IPC paths.
 - Moved call cleanup into the session feature to remove its reverse import of the application root.
   Broke the eager Studio editor/UI import cycle while keeping registration entry points.
-- Separated [archive planning](../studio/addon/model3d_studio/job_archive.py) from job state and extraction.
+- Separated [archive planning](https://github.com/swan07222/Da-ybstudio/blob/main/addon/model3d_studio/job_archive.py) from job state and extraction.
   Normal imports and preserved revisions share extraction logic. Status reads reuse a single state snapshot.
 
 ## 5. Cleanup and dependencies

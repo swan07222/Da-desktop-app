@@ -2,7 +2,7 @@
 
 // The app's copy of Studio's rules held next to Studio's own Python on the same folders: Job.status and upload.finished_zip
 // (jobs.py, upload.py) against backend/studio/shots.js, and studio-helper.py's swap and mark with the real modules. Runs with
-// the Python of a built Studio (studio/dist/…/python.exe); skipped where there is none.
+// the Python of a built Studio; skipped where Studio's repository (scripts/studio-dir.js) or its build is not there.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -12,10 +12,11 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { createStudio } = require('../backend/studio/studio');
+const studioRepo = require('../scripts/studio-dir');
 
-const ADDON = path.join(__dirname, '..', 'studio', 'addon');
+const ADDON = path.join(studioRepo.dir, 'addon');
 const pythonOf = () => {
-    const dir = path.join(__dirname, '..', 'studio', 'dist', 'Model3D-Offline-Studio', 'app', 'blender');
+    const dir = path.join(studioRepo.built(), 'blender');
     try {
         for (const d of fs.readdirSync(dir).sort()) {
             const p = path.join(dir, d, 'python', 'bin', 'python.exe');
@@ -25,7 +26,7 @@ const pythonOf = () => {
     return '';
 };
 const PY = pythonOf();
-const skip = !PY && 'no built Studio Python (studio/dist)';
+const skip = !PY && 'no built Studio Python (Da-ybstudio)';
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const pyJson = (v) => JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? `@@${x}@@` : x)).replace(/"@@(\d+)@@"/g, '$1');
@@ -147,7 +148,7 @@ test('golden: the upload mark goes into state.json when Studio does not hold the
     const { f } = passed(root, 'p1_t001-1');
     // the add-on the helper reads: the repo's, copied where an installed Studio has it
     fs.cpSync(path.join(ADDON, 'model3d_studio'), path.join(root, 'app', 'addon', 'model3d_studio'), { recursive: true, filter: (s) => !s.includes('__pycache__') });
-    // the source tree's packcheck.py stands in for studio/shared/packcheck.py (build.py copies it in)
+    // the source tree's packcheck.py stands in for Studio's shared/packcheck.py (build.py copies it in)
     fs.cpSync(path.join(ADDON, '..', 'shared'), path.join(root, 'app', 'shared'), { recursive: true, filter: (s) => !s.includes('__pycache__') });
     const studio = createStudio({ root, run: realRun });
     // Studio holds the shot: the lease of storage.writer, held by another Python

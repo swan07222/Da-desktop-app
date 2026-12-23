@@ -5,9 +5,8 @@ works by calling the website's API, the same way the phone app does. Nothing run
 
 What it does:
 
-- **Sign in** with a password or an email code (and the two-step code when the account has it on). **Join** from the app:
-  name, email, a note for the admin, then the emailed code; the account then waits for approval and the app opens by itself
-  once an admin approves it.
+- **Sign in** with a password or an email code (and the two-step code when the account has it on). Joining is done on the
+  website.
 - **Chats**: the conversation list with unread counts, messages that arrive live, sending text and files, downloading files,
   images, translation.
 - **Notices**: the site's notices, marked read when clicked.
@@ -83,8 +82,9 @@ in `session.bin`. Downloaded files and Studio projects stay in their existing fo
 
 Use Node.js 24.15.0 or a later 24.x release with npm on Windows for the packaging toolchain.
 Run the commands from the repository root. A fresh checkout can run
-the desktop without a Studio bundle. The Studio build also needs Python 3.12 and the local inputs listed
-in [studio/pins.json](studio/pins.json). See the [Studio guide](studio/README.md) before building it.
+the desktop without a Studio bundle. Ybtianke Studio has its own repository,
+[Da-ybstudio](https://github.com/swan07222/Da-ybstudio): clone it next to this one (or set `YBSTUDIO_DIR`), and see its
+guide before building it.
 
 ```powershell
 npm.cmd ci
@@ -105,11 +105,6 @@ npm.cmd test                     # desktop tests, including temporary databases 
 npm.cmd run benchmark            # synthetic conversation sorting and Studio directory scans
 npm.cmd audit --omit=dev         # installed runtime dependency advisories
 npm.cmd audit                    # include development and packaging tools
-python studio/build.py --check   # verify pinned inputs without rebuilding
-npm.cmd run studio:build         # local portable build
-npm.cmd run studio:test          # built add-on, standard suite
-npm.cmd run studio:test:source   # source add-on, using the built Python and tools
-npm.cmd run studio:test:source -- --full  # also pack and check real test shots in Blender
 ```
 
 Keep desktop IPC names synchronized across main, preload and the renderer bridge. Use four spaces,
@@ -120,7 +115,7 @@ The [engineering report](docs/engineering-audit.md) describes the module boundar
 
 ## Windows release
 
-The previous installer and feed stay in `dist`. The release script builds in `dist/candidate` and never publishes. It rebuilds Studio from the pinned inputs into `studio/dist/<version>`, then verifies the bundled version, revision and file contents against the portable ZIP.
+The previous installer and feed stay in `dist`. The release script builds in `dist/candidate` and never publishes. Ybtianke Studio is not part of the desktop installer: build and publish its own installer from its repository.
 
 Use a trusted Windows code-signing certificate. Set `MODEL3D_CERT_THUMBPRINT` for a certificate in the Windows store, or configure `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` for a PFX. Set `MODEL3D_PUBLISHER` to the certificate's publisher name. Keep credentials outside the repository. The separate Ed25519 update key is read from `../private/app-signing/release-key.secret.pem` or the path in `YBTIANKE_RELEASE_KEY`.
 

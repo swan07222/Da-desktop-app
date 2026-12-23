@@ -15,11 +15,7 @@
     "lint:python": "ruff check .",
     "format:check": "ruff format --check .",
     "check": "npm run typecheck && npm run build:renderer && npm test && npm run lint:python && npm run format:check",
-    "studio:test:source": "python studio/tests/run.py --source",
     "dist": "node scripts/build.js",
-    "studio:build": "python studio/build.py",
-    "studio:test": "python studio/tests/run.py",
-    "dist:full": "python studio/build.py && node scripts/build.js",
     "smoke": "node scripts/smoke.js",
     "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1"
   },

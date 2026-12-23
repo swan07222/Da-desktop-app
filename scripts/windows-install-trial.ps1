@@ -37,13 +37,9 @@ if ($TrialName) {
         if ($product -ne "$($buildInfo.version).0" -or $entry.DisplayVersion -ne $buildInfo.version) {
             throw "$stepName version mismatch, exe $product, registry $($entry.DisplayVersion)"
         }
-        $manifest = Get-Content -LiteralPath "$install\resources\studio\app\version.json" -Raw | ConvertFrom-Json
-        if ($manifest.tool -ne $buildInfo.studio -or ($buildInfo.revision -and $manifest.bundleRevision -ne $buildInfo.revision)) {
-            throw "$stepName Studio version mismatch"
-        }
         if ((Get-FileHash -LiteralPath "$install\resources\app.asar").Hash -ne $buildInfo.asar) { throw "$stepName app archive mismatch" }
         if ((Get-Content -LiteralPath $marker -Raw).Trim() -ne $TrialName) { throw 'Profile data lost' }
-        Add-Content -LiteralPath $record -Value "PASS $stepName Desktop $product Studio $($manifest.tool) registry archive profile"
+        Add-Content -LiteralPath $record -Value "PASS $stepName Desktop $product registry archive profile"
     }
     try {
         if ((Test-Path -LiteralPath $install) -or (Get-TrialEntry)) { throw 'Unexpected existing installation' }
@@ -76,10 +72,9 @@ function Get-TrialBuild([string]$output) {
     $data = & node "$PSScriptRoot\verify-release.js" $output
     if ($LASTEXITCODE) { throw 'Unsigned or inconsistent release' }
     $release = $data | ConvertFrom-Json
-    $studio = Get-Content "$output\win-unpacked\resources\studio\app\version.json" -Raw | ConvertFrom-Json
     Copy-Item -LiteralPath (Join-Path $output $release.file) -Destination $stage
     return @{ file = $release.file; version = $release.version; sha256 = $release.sha256
-        studio = $studio.tool; revision = $studio.bundleRevision; asar = (Get-FileHash "$output\win-unpacked\resources\app.asar").Hash }
+        asar = (Get-FileHash "$output\win-unpacked\resources\app.asar").Hash }
 }
 $user = $null
 try {

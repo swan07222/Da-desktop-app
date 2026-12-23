@@ -9,7 +9,7 @@ The client's idea: one desktop app that is the **fixing tool for tasks**, with *
 ## One app, two parts
 - **Ybtianke (Electron, formerly Model3D)** is the home window: sign-in, chats, calls, notices, workbench, briefs, transfers, settings, and
   the **Studio home** (local shots, open in Studio, check results, hand-in, upload). It looks like the website.
-- **Ybtianke Studio** (formerly Model3D Studio; source in `studio/`, formerly the Offline-tasker-tool repository: Blender 5.3 + the `model3d_studio` add-on + FFmpeg + the client's skills) is
+- **Ybtianke Studio** (formerly Model3D Studio; source in its own repository, Da-ybstudio, formerly the Offline-tasker-tool repository: Blender 5.3 + the `model3d_studio` add-on + FFmpeg + the client's skills) is
   where shots are fixed and checked. 3D editing cannot be done in Electron, so Studio stays a Blender add-on; the app
   installs it, opens shots in it and reads its results.
 - They talk **through files only** (no local server, no ports):
@@ -18,15 +18,16 @@ The client's idea: one desktop app that is the **fixing tool for tasks**, with *
   - Studio → app: `app/settings/now.json` (see below), the existing job status files, and the finished ZIP in `finished/`.
 
 ## Folders
-- The installer carries Studio in `resources/studio/` (read-only, replaced by every app update).
+- Since 2026-12-23 Studio has its own installer (Da-ybstudio, `%LOCALAPPDATA%\Programs\Ybtianke Studio`) and Blender is installed
+  apart. The desktop installer carries neither. Without them every button that opens Studio is switched off.
 - Studio's working root is `Documents\Ybtianke Studio\` (`Documents\Model3D Studio\` up to 1.1.4, moved once when nothing in it
   is open: `backend/app/rename.js`), holding `jobs/`, `finished/`, `tmp/`, `help/`, `models/`, and `app/` copied from resources.
-  On start the app installs from `resources/studio/app/` only when that Studio is newer than the installed one (its
+  On start the app (and Studio's own window) installs from the installed Studio's `resources/studio/app/` only when that Studio is newer than the installed one (its
   `tool` version or bundle revision), or when the Blender / FFmpeg pins differ (`backend/studio/install.js` installPlan):
   an update Studio installed itself is never taken back. `app/settings/` is kept and the parts replaced go to
   `app/previous` (what Studio's own "Go back" uses).
 - Offline PCs that can never reach the website still update with the signed `studio-update-<v>.zip` from a USB stick
-  (Studio's existing update.py: Ed25519, `signing/update-key.secret` never shipped), or with a full new installer.
+  (Studio's existing update.py: Ed25519, `signing/update-key.secret` never shipped), or with a new Studio installer.
 
 ## Modes
 | | Not signed in: offline tasker | Signed in |

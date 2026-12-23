@@ -12,7 +12,7 @@ import { useHandUpload, UploadNote, type HandUpload, type Target } from './Quick
 import { KIT_URL } from './Kit';
 import { askAboutShot } from '../chat/ask';
 import { QcButton, QcResult, useQcScore, type QcScore } from './QcScore';
-import { NextStep as StudioNext, StudioButton } from '../studio/StudioButtons';
+import { NextStep as StudioNext, StudioButton, studioMissing } from '../studio/StudioButtons';
 import { shotOfTask, useStudio } from '../studio/studio';
 import { w } from '../../shared/i18n/words';
 import { abandonText, dueOf, HOUR, isOverdue, memberOf, releaseFixText, releaseText } from './rowText';
@@ -153,7 +153,7 @@ function DueIn({ at }: { at: number }) {
 /**
  * ONE main button, and a ⋯ menu for the rest (B 32-40). The main button: my own shot's next step in Studio (NextStep), a free
  * shot's Take (claims only: nothing lands in the Downloads folder), someone else's shot Review (or Fix) in Studio. Without Studio
- * on this PC my own shot's main button is the plain download. Everything the server still offers stays in ⋯: the plain and
+ * on this PC my own shot's main button is the plain download, and Fix in Studio stands beside it switched off. Everything the server still offers stays in ⋯: the plain and
  * starter downloads, my last upload, comparison and .sha256, QC score, a ZIP by hand, Release, Cancel review, Appeal, Abandon,
  * Final abandon, the packing kit, Ask about this shot.
  */
@@ -166,8 +166,8 @@ function Actions({ p, base, hand, qc }: { p: RowProps; base: string; hand: HandU
     const own = r.claim === 'mine' && !r.trialOf;
     const free = r.state === 'todo' && r.claim === 'none' && !r.trialOf;
     const canRelease = open && r.claim === 'mine';
-    // no Studio on this PC and none coming (not bundled, not being set up): NextStep draws nothing, the plain download stands in
-    const noStudio = Boolean(studio && !studio.installed && !studio.installing && !studio.bundled);
+    // no Studio on this PC: the plain download is the main button, NextStep is drawn switched off
+    const noStudio = Boolean(studioMissing(studio));
     const dl = (href: string, name: string, cls: string, text: ReactNode, o: { task?: boolean; title?: string; role?: string } = {}) => (
         <a className={cx(cls, 'js-download')} href={gone ? undefined : href} download role={o.role} title={o.title} aria-disabled={gone || (o.task && !member) || undefined} data-task-download={o.task ? '1' : undefined}
             onClick={(e) => { e.preventDefault(); if (!gone) p.onDownload(r, href, name, Boolean(o.task)); }}>{text}</a>
@@ -180,7 +180,8 @@ function Actions({ p, base, hand, qc }: { p: RowProps; base: string; hand: HandU
     const otherMain = fixable ? (r.sub && r.state !== 'fix' ? 'review' : 'fix') : '';
     return (
         <div className="wk-actions">
-            {own && (noStudio ? (open && taskDl('btn btn-primary')) : <StudioNext r={r} />)}
+            {own && noStudio && open && taskDl('btn btn-primary')}
+            {own && <StudioNext r={r} />}
             {free && (
                 <Form action={claim} className="wk-claim wk-take-form" keep after={toTop}>
                     <input type="hidden" name="action" value="take" />
