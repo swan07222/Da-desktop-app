@@ -10,7 +10,8 @@ import { cx, Ic } from '../../shared/ui/bits';
 import { SeekContext, ShotHistory } from '../../shared/ui/review';
 import { askAboutShot } from '../chat/ask';
 import { NextStep, OnThisPc, StudioButton } from '../studio/StudioButtons';
-import { RowFacts, type RowData } from './Row';
+import { RowFacts } from './RowFacts';
+import type { RowData } from './rowTypes';
 
 /** The row of a task is on screen: its own main button is in view, so the panel does not draw a second one */
 function useRowInView(id: string, loaded: unknown) {

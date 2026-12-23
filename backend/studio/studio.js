@@ -11,14 +11,18 @@
 // modules (studio-helper.py, studio.py), never by a copy of that logic. Kept apart from Electron so it can be tested.
 
 const fs = require('fs');
-const fsp = require('fs/promises');
 const path = require('path');
-const { spawn: nodeSpawn, execFile } = require('child_process');
-const { parseJson, readJson, safeParse, same, writeJsonAtomic, isLink, isDir, isFile, fileStamp, sha256File } = require('./files');
+const { spawn: nodeSpawn } = require('child_process');
+const { isLink, isDir, isFile, sha256File } = require('../shared/fsutil');
+const { NAME_RE } = require('../shared/shots');
+const { addShots } = require('./addshots');
+const { StudioError, studioOpen } = require('./errors');
+const { parseJson, readJson, safeParse, same, writeJsonAtomic, fileStamp } = require('./files');
+const { cleanNow, createNowWatch } = require('./now');
+const { createStudioPython, runFile } = require('./python');
 const { recoverRepairs } = require('./repairs');
 const { readJob, MARK_REQUEST } = require('./shots');
 const { install, installPlan, installed, relink } = require('./install');
-const { NAME_RE } = require('../shared/shots');
 
 /** Studio's heartbeat older than this: Blender is not responding (it writes every ~3 s, a long render step can pause it) */
 const LIVE_STALE_MS = 45_000;
@@ -26,48 +30,11 @@ const LIVE_STALE_MS = 45_000;
 /** A read-only review copy (backend/studio/review.js): jobs/.incoming/review-<12 hex>/<shot>, which Studio lists apart and opens read-only */
 const REVIEW_RE = /^review-[0-9a-f]{12}\/[a-z0-9]+(?:_[a-z0-9]+)*-\d+$/;
 const FOLDERS = ['jobs', 'finished', 'tmp', 'help', 'models'];
-const STEPS = ['choose', 'prepare', 'work', 'check'];
 const BLENDER_ARGS = ['--app-template', 'Model3D', '--offline-mode', '--disable-autoexec', '--window-maximized'];
-const HELPER = path.join(__dirname, 'studio-helper.py');
 const FINDING_RE = /^[a-z0-9_]{1,60}$/;
 const MOST_FRAMES = 1_000_000;
-/** How long each helper command may take: a hand-in copies many GB onto a slow stick */
-const HELPER_TIMEOUTS = { drives: 60e3, mark: 2 * 60e3, swap: 15 * 60e3, unpack: 60 * 60e3, import: 60 * 60e3, 'hand-in': 8 * 60 * 60e3 };
 /** The finished ZIPs' digests kept (the oldest read goes first) */
 const SHA_KEEP = 500;
-
-class StudioError extends Error {
-    constructor(code, zh, en, details = '') {
-        super(en || code);
-        this.code = code;
-        this.zh = zh || en;
-        this.en = en;
-        this.details = details;
-    }
-}
-const studioOpen = () => new StudioError('studio-open', 'Ybtianke Studio 已打开，它会自己解压这些 ZIP。', 'Ybtianke Studio is open; it unpacks these ZIPs itself.');
-
-/** now.json, checked: only the agreed keys, in their agreed shapes (null when it is not a now.json) */
-function cleanNow(v) {
-    if (!v || typeof v !== 'object') return null;
-    const check = v.check && typeof v.check === 'object' ? {
-        outcome: typeof v.check.outcome === 'string' ? v.check.outcome.slice(0, 20) : null,
-        score: typeof v.check.score === 'number' && Number.isFinite(v.check.score) ? v.check.score : null,
-        parts: v.check.parts && typeof v.check.parts === 'object' ? { fail: Number(v.check.parts.fail) || 0, warn: Number(v.check.parts.warn) || 0 } : null,
-        at: typeof v.check.at === 'string' ? v.check.at.slice(0, 40) : null
-    } : null;
-    return {
-        package: typeof v.package === 'string' && NAME_RE.test(v.package) ? v.package : null,
-        step: STEPS.includes(v.step) ? v.step : 'choose',
-        checking: v.checking === true,
-        check,
-        active: v.active === true,
-        at: typeof v.at === 'string' ? v.at.slice(0, 40) : ''
-    };
-}
-
-/** The part of now.json the shot list depends on (not the time it was written) */
-const listKey = (n) => (n ? [n.package, n.checking, n.active, n.check && [n.check.outcome, n.check.score, n.check.at]] : null);
 
 /**
  * root: Documents\Ybtianke Studio; source: the Studio app folder the installer carries (resources/studio/app), '' when this
@@ -80,12 +47,11 @@ const listKey = (n) => (n ? [n.package, n.checking, n.active, n.check && [n.chec
 function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {}, window = {}, log = () => {} }) {
     const app = path.join(root, 'app');
     const settings = path.join(app, 'settings');
+    const { python, pyEnv, helper, helperWith, studioPy } = createStudioPython({ root, run });
+    const { readNow, watch, stopWatching } = createNowWatch({ root, onChange, log });
     let child = null;
     let installing = null;
     let relinked = false;
-    let lastNow; // undefined: the first look always tells
-    let watchers = [];
-    let poll = null;
     let words = null; // cards.json of the add-on, kept while the file is the same
 
     /** The words of Studio's problem cards (the installed add-on's, else the installer's copy): { cards, fallback, shared } or null */
@@ -106,17 +72,6 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         let installation = null;
         try { installation = fs.readFileSync(path.join(settings, 'installation'), 'ascii').trim() || null; } catch (_) { installation = null; }
         return { tool: v.tool ? String(v.tool) : '', qc: v.qc !== undefined ? String(v.qc) : null, blender: v.blender ? String(v.blender) : '', installation };
-    };
-    const python = () => {
-        const dir = path.join(app, 'blender');
-        let found = '';
-        try {
-            for (const d of fs.readdirSync(dir).sort()) {
-                const p = path.join(dir, d, 'python', 'bin', 'python.exe');
-                if (/^\d/.test(d) && isFile(p)) { found = p; break; }
-            }
-        } catch (_) { found = ''; }
-        return found;
     };
     const blender = () => path.join(app, 'blender', 'blender.exe');
     const sourceVersion = () => (source && isFile(path.join(source, 'version.json')) ? fs.readFileSync(path.join(source, 'version.json'), 'utf8') : '');
@@ -337,93 +292,11 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         writeJsonAtomic(path.join(root, 'jobs', pkg, 'work', 'site.json'), value);
     }
 
-    /**
-     * Shots from a USB stick or a shared folder: shot folders (copied whole, but never their work/ folder: local state comes
-     * from no one else), batch or shot ZIPs (copied into jobs/, Studio's unpacking then runs), or a folder holding those.
-     * → { added: [names], there: [names], skipped: [names] }
-     */
+    /** Shots from a USB stick or a shared folder (addshots.js) → { added, there, skipped, errors, waiting? } */
     async function add(paths) {
-        const jobs = path.join(root, 'jobs');
-        fs.mkdirSync(jobs, { recursive: true });
-        /** @type {{ added: string[], there: string[], skipped: string[], errors: string[], waiting?: boolean }} */
-        const out = { added: [], there: [], skipped: [], errors: [] };
-        /** @type {Array<[string, string]>} */
-        const todo = [];
-        for (const p of paths.map(String)) {
-            if (isLink(p)) { out.skipped.push(path.basename(p)); continue; }
-            if (isFile(p) && /\.zip$/i.test(p)) todo.push(['zip', p]);
-            else if (isDir(p) && NAME_RE.test(path.basename(p))) todo.push(['dir', p]);
-            else if (isDir(p)) {
-                // a folder of shots (Model3D-jobs on a stick)
-                const inner = fs.readdirSync(p).map((n) => path.join(p, n)).filter((q) => !isLink(q));
-                const found = inner.filter((q) => (isDir(q) && NAME_RE.test(path.basename(q))) || (isFile(q) && /\.zip$/i.test(q)));
-                if (!found.length) out.skipped.push(path.basename(p));
-                for (const q of found) todo.push([isDir(q) ? 'dir' : 'zip', q]);
-            } else out.skipped.push(path.basename(p));
-        }
-        let zips = 0;
-        for (const [kind, p] of todo) {
-            const name = path.basename(p);
-            const target = path.join(jobs, name);
-            if (kind === 'dir') {
-                if (fs.existsSync(target)) { out.there.push(name); continue; }
-                const part = path.join(jobs, `.${name}.part`);
-                await fsp.rm(part, { recursive: true, force: true });
-                await fsp.cp(p, part, {
-                    recursive: true, force: false, errorOnExist: true, preserveTimestamps: true,
-                    filter: (src) => {
-                        const rel = path.relative(p, src).split(path.sep);
-                        return !isLink(src) && !(rel[0] && rel[0].toLowerCase() === 'work');
-                    }
-                });
-                fs.renameSync(part, target);
-                out.added.push(name);
-            } else {
-                if (fs.existsSync(target) && fs.statSync(target).size === fs.statSync(p).size && await sha256File(target) === await sha256File(p)) { out.there.push(name); continue; }
-                const part = `${target}.part`;
-                await fsp.copyFile(p, part);
-                fs.renameSync(part, target);
-                out.added.push(name);
-                zips += 1;
-            }
-        }
-        // Studio open: the ZIPs wait in jobs/ for Studio's own list to unpack them
-        if (zips && running()) out.waiting = true;
-        else if (zips) out.errors = await unpack();
+        const out = await addShots(path.join(root, 'jobs'), paths, { running, unpack });
         onChange('shots');
         return out;
-    }
-
-    // ---------- Studio's own Python ----------
-
-    /** studio-helper.py with Studio's Python: one line of JSON back */
-    const helper = (command, ...args) => helperWith(command, args);
-    /** addon: another add-on folder to take Studio's modules from (the installer's, for swap) */
-    async function helperWith(command, args, { addon = '' } = {}) {
-        const py = python();
-        if (!py) throw new StudioError('no-studio', '没有安装 Ybtianke Studio。', 'Ybtianke Studio is not installed.');
-        const code = fs.readFileSync(HELPER, 'utf8');
-        const env = { ...pyEnv(), ...(addon ? { MODEL3D_HELPER_ADDON: addon } : {}) };
-        const { stdout } = await run(py, ['-I', '-s', '-c', code, root, command, ...args], { cwd: root, env, timeout: HELPER_TIMEOUTS[command] || 30 * 60e3 });
-        const line = String(stdout).trim().split(/\r?\n/).pop() || '';
-        try { return JSON.parse(line); } catch (_) { return { ok: false, zh: '出错了。', en: 'Something went wrong.', details: String(stdout).slice(-2000) }; }
-    }
-
-    /** studio.py COMMAND (selftest, update, go-back): its own words, line by line */
-    async function studioPy(...args) {
-        const py = python();
-        if (!py) throw new StudioError('no-studio', '没有安装 Ybtianke Studio。', 'Ybtianke Studio is not installed.');
-        const r = await run(py, ['-s', path.join(app, 'studio.py'), ...args], { cwd: root, env: pyEnv(), timeout: 30 * 60e3, okCodes: [0, 1] });
-        return { ok: r.code === 0, lines: String(r.stdout || '').split(/\r?\n/).filter((l) => l.trim()).slice(-200) };
-    }
-
-    function pyEnv() {
-        const keep = ['SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'OS', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'PROCESSOR_IDENTIFIER', 'USERNAME', 'USERPROFILE', 'COMPUTERNAME'];
-        /** @type {NodeJS.ProcessEnv} */
-        const env = {};
-        for (const [k, v] of Object.entries(process.env)) if (keep.includes(k.toUpperCase())) env[k] = v;
-        const sys = process.env.SystemRoot || 'C:\\Windows';
-        return { ...env, PATH: `${sys}\\System32;${sys}`, TEMP: path.join(root, 'tmp'), TMP: path.join(root, 'tmp'), PYTHONUTF8: '1', PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' };
     }
 
     // ---------- Opening Studio ----------
@@ -522,57 +395,6 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
         if (done) onChange('shots');
     }
 
-    // ---------- What Studio writes: now.json, the shots, the finished ZIPs ----------
-
-    function readNow() {
-        const v = readJson(path.join(settings, 'now.json'));
-        return v ? cleanNow(v) : null;
-    }
-
-    /** Watch now.json (and jobs/, finished/ for the list); fs.watch with a slow poll behind it, since watches can miss */
-    /** @type {{ now: NodeJS.Timeout | undefined, shots: NodeJS.Timeout | undefined }} */
-    let watchTimers = { now: undefined, shots: undefined };
-    function watch(onNow) {
-        stopWatching();
-        const t = watchTimers;
-        const look = () => {
-            clearTimeout(t.now);
-            t.now = setTimeout(() => {
-                const now = readNow();
-                if (same(now, lastNow)) return;
-                const before = lastNow;
-                lastNow = now;
-                onNow(now);
-                // what the shot list shows follows Studio, also one the app did not start: another shot, a check that began or
-                // ended, the tasker leaving (Studio writes it as it closes); not the heartbeat every minute
-                if (before !== undefined && !same(listKey(before), listKey(now))) shots();
-            }, 150);
-        };
-        const shots = () => { clearTimeout(t.shots); t.shots = setTimeout(() => onChange('shots'), 500); };
-        /** @type {Array<[string, import('node:fs').WatchListener<string>]>} */
-        const targets = [[settings, (_e, f) => { if (!f || String(f).startsWith('now.json')) look(); }], [path.join(root, 'jobs'), shots], [path.join(root, 'finished'), shots]];
-        for (const [dir, fn] of targets) {
-            try {
-                fs.mkdirSync(dir, { recursive: true });
-                const watcher = fs.watch(dir, { persistent: false }, fn);
-                watcher.on('error', err => { log(err); watcher.close(); });
-                watchers.push(watcher);
-            } catch (err) { log(err); }
-        }
-        poll = setInterval(look, 5000);
-        if (poll.unref) poll.unref();
-        look();
-    }
-    function stopWatching() {
-        for (const w of watchers) { try { w.close(); } catch (_) { /* gone */ } }
-        watchers = [];
-        clearInterval(poll);
-        poll = null;
-        clearTimeout(watchTimers.now);
-        clearTimeout(watchTimers.shots);
-        watchTimers = { now: undefined, shots: undefined };
-    }
-
     /** The shot, from shots (a list the caller read once, for one action) or a fresh list */
     const shotOf = (pkg, shots) => (pkg ? (shots || list().shots).find((s) => s.package === pkg) || null : null);
     return {
@@ -613,19 +435,4 @@ function createStudio({ root, source = '', spawn = nodeSpawn, run = runFile, onC
     };
 }
 
-/** A program, to its end: { code, stdout } (rejects when it cannot start, times out, or ends with a code not in okCodes) */
-/** @param {string} file @param {string[]} args @param {{ cwd?: string, env?: NodeJS.ProcessEnv, timeout?: number, okCodes?: number[] }} [options] */
-function runFile(file, args, { cwd = undefined, env = undefined, timeout = 60e3, okCodes = [0] } = {}) {
-    return new Promise((resolve, reject) => {
-        execFile(file, args, { cwd, env, timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' }, (err, stdout, stderr) => {
-            const code = err ? (typeof err.code === 'number' ? err.code : -1) : 0;
-            if (err && !okCodes.includes(code)) {
-                const e = new StudioError('python', '工具出错了。', 'Studio\'s tool stopped with an error.', `${String(stderr || err.message).slice(-2000)}`);
-                return reject(e);
-            }
-            resolve({ code, stdout, stderr });
-        });
-    });
-}
-
-module.exports = { createStudio, cleanNow, parseJson, same, NAME_RE, REVIEW_RE, StudioError, STEPS, HELPER_TIMEOUTS };
+module.exports = { createStudio, cleanNow, parseJson, same };

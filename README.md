@@ -26,18 +26,19 @@ Only the screens the account's roles allow are shown.
 
 ## How it is built
 
-- `backend/` — the main process does all network calls (Node fetch and a WebSocket). `index.js` starts the app (window,
-  tray, taskbar ID, crash log); the rest is in folders by job:
+- `backend/` — the main process does all network calls (Node fetch and a WebSocket). `index.js` starts the app, shares
+  what the parts use (`ctx`) and answers the window's calls; the rest is in folders by job:
   - `net/` — `api.js` (the website's API client: `X-M3D-Client: desktop/<version>`, no Origin, only the language cookie, one refresh for
     concurrent requests on a 401), response handling in `response.js`, `session-store.js` (the refresh token, encrypted with Windows safeStorage; the access token stays
     in memory) and `live.js` (the live socket `/live/ws`, reconnects by itself);
-  - `app/` — settings, the list of window channels, the `app://` protocol, alerts and badge, start at sign-in, error reports;
+  - `app/` — the window (`window.js`), the tray, whether the site is reached (`connection.js`), crash handling, settings, the list of window channels, the `app://` protocol, alerts and badge, start at sign-in, error reports;
   - `handlers/` — one file per group of window calls;
-  - `transfers/` — resumable uploads (`pieces.js`, the website's own protocol), downloads (`files.js`) and the transfer queue;
+  - `transfers/` — resumable uploads (`pieces.js`, the website's own protocol), downloads (`files.js`), the transfer queue and `track.js` (a download shown as a transfer);
   - `studio/` — sets up and opens Ybtianke Studio (Blender) and reads its results; Blender gets the app's taskbar ID
-    (`MODEL3D_APP_ID`) so Studio's windows group with the app on the Windows taskbar;
+    (`MODEL3D_APP_ID`) so Studio's windows group with the app on the Windows taskbar. `studio.js` holds the shot list and opens
+    Studio; `python.js` runs Studio's own Python, `now.js` follows what Studio writes, `addshots.js` copies shots in;
   - `work/`, `team/`, `chat/` — tasks, team status and message caches; `updates/` — app and Studio updates;
-    `shared/` — small helpers used by several folders.
+    `shared/` — small helpers used by several folders (`fsutil.js`: is it a file, a folder, a link; a file's sha256).
 - `backend/preload.js` — the window's only way out: `window.m3d.invoke(channel, …)` for the listed channels, and events.
 - `frontend/` — the window: React 19 + TypeScript, bundled by esbuild into `frontend/dist` (not in git) as an ES
   module: `app.js` starts the window and each screen's code loads in its own chunk (`dist/c/`) when first opened. Strict
@@ -47,12 +48,15 @@ Only the screens the account's roles allow are shown.
     dialogs, menus, the transfers dock; `shared/i18n/` — texts and the `locales/` files;
   - `features/` — one folder per part of the app: `session` (sign-in), `shell` (the rail and top bar), `chat`, `calls`
     (meetings), `notices`, `tasks` (Returned to fix, To do, Uploaded, Done and the picked task), `studio`, `team`
-    (Team now), `review` and `settings`. Directory lookups live in `chat/people.ts` and message submission in `chat/submitMessage.ts`.
+    (Team now), `review` and `settings`. The chat's state is split by concern (`state.ts`,
+    `conversations.ts`, `drafts.ts`, `sending.ts`, …) and the screens take all of it from `chat/store.ts`. Directory lookups live in
+    `chat/people.ts` and message submission in `chat/submitMessage.ts`.
     Other features can load the directory independently of the chat dialogs;
   - signed out: the Studio home and Settings, sign-in as a modal; signed in: the rail with Messages, Tasks, Studio,
     Meetings (when the site has them), Team now for leaders and admins, and Settings. Every other website page opens in
     the browser;
-  - styles: the website's colours and fonts (`css/base.css` and page CSS copied from the site) plus `css/desk.css`;
+  - styles: the website's colours and fonts (`css/base.css` and page CSS copied from the site, with the
+    rules no screen of the app uses taken out: a sheet copied again from the site brings them back) plus `css/desk.css`;
   - `shared/lib/bridge.ts` names exactly the channels and events of `backend/preload.js` (`test/bridge.test.js`).
 - `backend/updates/updates.js` — electron-updater (generic feed on the website) plus `GET /api/v1/app/release`.
 - `backend/app/settings.js` — the site address (built in, or entered on first start) and the app's settings.

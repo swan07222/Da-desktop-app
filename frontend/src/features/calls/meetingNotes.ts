@@ -1,4 +1,4 @@
-import type { Lang } from './callStore';
+import type { Lang } from './callTypes';
 
 /**
  * A past meeting's notes (its finished caption lines, kept when captions were on): read on the Meetings page, each line in the

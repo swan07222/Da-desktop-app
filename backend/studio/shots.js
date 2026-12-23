@@ -6,7 +6,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { readJson, same, inside, isLink, isDir, isFile, fileStamp, numbers, compareNumbers } = require('./files');
+const { isLink, isDir, isFile } = require('../shared/fsutil');
+const { readJson, same, inside, fileStamp, numbers, compareNumbers } = require('./files');
 
 const VIDEO_TYPES = ['.mp4', '.mov', '.mkv', '.avi', '.m4v'];
 const SHA_RE = /^[0-9a-f]{64}$/;

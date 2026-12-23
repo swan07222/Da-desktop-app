@@ -2,8 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { Avatar, cx, Ic } from '../../shared/ui/bits';
 import { confirm, Modal, toast } from '../../shared/ui/overlay';
-import { AddPeople, askAlerts, copyLink, Elapsed, errorKey, LiveCaptions } from './CallLayer';
-import { calls, unreadChat, useCalls, type CallPerson, type CallView, type ChatMessage, type Lang } from './callStore';
+import { AddPeople, askAlerts, copyLink, Elapsed, LiveCaptions } from './CallLayer';
+import { unreadChat } from './callRules';
+import { act, sayCallError } from './callErrors';
+import { calls, useCalls } from './callStore';
+import type { CallPerson, CallView, ChatMessage, Lang } from './callTypes';
 import { clock } from './meetingNotes';
 
 /**
@@ -44,7 +47,6 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
     const waiting = room.waiting || [];
     const screenBy = active.screen ? (active.sharing ? me : active.screen) : '';
     const presenter = call.people.find((p) => p.id === screenBy);
-    const act = (f: () => Promise<unknown>) => () => { f().catch((e: Error) => toast.error(t(`calls.error.${errorKey(e.message)}`))); };
     const langSelect = (
         <select value={lang} aria-label={t('calls.myLanguage')} onChange={(e) => { void store.setLang(e.target.value as Lang).catch(() => toast.error(t('common.thatDidNotWorkPlease'))); }}>
             <option value="zh">中文</option>
@@ -222,7 +224,7 @@ function MeetingChat({ list, me, onClose }: { list: ChatMessage[]; me: string; o
             await calls().sendChat(words);
             setText('');
         } catch (e) {
-            toast.error(t(`calls.error.${errorKey((e as Error).message)}`));
+            sayCallError(e);
         } finally {
             setBusy(false);
             input.current?.focus();

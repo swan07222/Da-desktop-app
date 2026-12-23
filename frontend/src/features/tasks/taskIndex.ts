@@ -1,7 +1,7 @@
 // The tasks the Tasks screen last loaded, by section: for Ctrl+K (find a task by its code from anywhere), the Tasks dot in
 // the rail (something changed in my tasks while I was on another screen), and "Link my offline shots" (names that match).
 import { createStore, useStore } from '../../shared/lib/store';
-import type { RowData } from './Row';
+import type { RowData } from './rowTypes';
 
 export type TaskHit = Pick<RowData, 'id' | 'code' | 'name' | 'file'>;
 type Index = { org: string; rows: Record<string, TaskHit[]> };

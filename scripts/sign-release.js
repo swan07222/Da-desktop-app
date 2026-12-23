@@ -11,7 +11,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('node:child_process');
-const { releaseMessage, signatureGood, sha256File } = require('../backend/updates/signature');
+const { sha256File } = require('../backend/shared/fsutil');
+const { releaseMessage, signatureGood } = require('../backend/updates/signature');
 
 const DEFAULT_KEY = path.resolve(__dirname, '..', '..', 'private', 'app-signing', 'release-key.secret.pem');
 

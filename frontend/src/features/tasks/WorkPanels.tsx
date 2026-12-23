@@ -4,11 +4,9 @@ import { t } from '../../shared/i18n/i18n';
 import { Ic, IconButton } from '../../shared/ui/bits';
 import { Dialog } from '../../shared/ui/overlay';
 import type { Head } from './parts';
-import type { RowData } from './Row';
+import type { RowData } from './rowTypes';
 
 export type Tab = RowData['state'];
-/** my open shots against the limit (max 0: no limit), fixes waiting, and the nearest clocks in ms (backend/src/app/pages/org-work.js) */
-export type Mine = { open: number; max: number; fixes: number; releaseAt: number | null; halfPayAt: number | null; fixAt: number | null };
 type TabProps = { tab: Tab; tabs: Head['tabs'] };
 export type Preview = { src: string; title: string; note: string; at?: number };
 

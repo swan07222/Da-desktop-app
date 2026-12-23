@@ -6,7 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
+const { isLink } = require('../shared/fsutil');
 
 /** JSON as Studio writes it (Python): whole numbers too big for JavaScript (file times in nanoseconds) stay exact, as BigInt */
 function parseJson(text) {
@@ -68,9 +68,6 @@ function writeDurable(file, text) {
 }
 const writeJsonAtomic = (file, value) => writeDurable(file, JSON.stringify(value, null, 2));
 
-function isLink(p) {
-    try { return fs.lstatSync(p).isSymbolicLink(); } catch (_) { return false; }
-}
 /** p when it is under folder and reached through no link (jobs.py inside) */
 function inside(folder, p) {
     let at = path.resolve(p);
@@ -82,9 +79,6 @@ function inside(folder, p) {
     }
     return fs.existsSync(p) ? p : null;
 }
-const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch (_) { return false; } };
-const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch (_) { return false; } };
-
 function fileStamp(p) {
     if (!p) return null;
     try {
@@ -93,14 +87,6 @@ function fileStamp(p) {
     } catch (_) {
         return null;
     }
-}
-
-/** sha256 of a file, read as a stream (a big ZIP never stops the app) */
-function sha256File(p) {
-    return new Promise((resolve, reject) => {
-        const h = crypto.createHash('sha256');
-        fs.createReadStream(p, { highWaterMark: 1 << 20 }).on('error', reject).on('data', (b) => h.update(b)).on('end', () => resolve(h.digest('hex')));
-    });
 }
 
 const numbers = (text) => (String(text || '').match(/\d+/g) || []).map(Number);
@@ -112,4 +98,4 @@ function compareNumbers(a, b) {
     return 0;
 }
 
-module.exports = { parseJson, readJson, safeParse, same, renameRetry, writeDurable, writeJsonAtomic, isLink, inside, isDir, isFile, fileStamp, sha256File, numbers, compareNumbers };
+module.exports = { parseJson, readJson, safeParse, same, renameRetry, writeDurable, writeJsonAtomic, inside, fileStamp, numbers, compareNumbers };

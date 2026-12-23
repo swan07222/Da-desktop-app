@@ -2,7 +2,7 @@
 'use strict';
 
 // The main process's own words (tray menu, notifications, dialogs), in the language chosen in Settings (default Chinese).
-// The window's words are in frontend/src/i18n.ts.
+// The window's words are in frontend/src/shared/i18n/.
 const TEXTS = {
     zh: {
         open: '打开 Ybtianke', checkUpdates: '检查更新', startAtLogin: '开机启动', quit: '退出',

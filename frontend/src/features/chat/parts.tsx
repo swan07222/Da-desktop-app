@@ -57,3 +57,6 @@ export function shortTime(iso: string) {
     if (Number.isNaN(d.getTime())) return '';
     return dayKey(d) === dayKey(new Date()) ? clock(d) : dayLabel(d);
 }
+
+/** What went wrong, said in a dialog or the box ('' says nothing) */
+export const Notice = ({ text }: { text: string }) => (text ? <p className="ch-notice" role="alert">{text}</p> : null);

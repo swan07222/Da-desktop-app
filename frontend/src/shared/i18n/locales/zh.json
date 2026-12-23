@@ -144,13 +144,7 @@
       "removeMemberQ": "将 {name} 移出群聊？",
       "invitePeople": "邀请成员",
       "invited": "已邀请",
-      "groupPickHint": "至少选择两个人，然后给群起个名字。",
-      "groupPicked": "已选 {n} 人",
       "members": "{n} 位成员",
-      "owner": "群主",
-      "removeFromGroup": "移出群聊",
-      "removeQ": "把 {name} 移出这个群？",
-      "renameGroup": "修改群名",
       "add": "添加"
     },
     "parts": {
@@ -203,7 +197,6 @@
     "play": "播放",
     "position": "播放位置",
     "previousFrame": "上一帧",
-    "project": "项目",
     "refresh": "刷新",
     "review": "检视",
     "test2": "测试",
@@ -218,7 +211,6 @@
     "upload": "上传",
     "weekdays": "周一,周二,周三,周四,周五,周六,周日",
     "whiteModel": "白模",
-    "pickADate": "选择日期",
     "tryAgain": "重试"
   },
   "core": {
@@ -340,7 +332,6 @@
       "qcRunning": "自检中…",
       "qcRunningHint": "正在读取交付包、比对视频并检查工程，大包可能要几分钟。",
       "qcStarting": "正在启动自检…",
-      "qcStartFailed": "自检启动失败，请稍后重试",
       "qcPassed": "通过",
       "qcNotPassed": "不通过",
       "qcIncomplete": "未完成",
@@ -369,16 +360,6 @@
       "startingUpload": "准备上传…",
       "transfers": "传输",
       "waitingForTheServer": "等待服务器…"
-    },
-    "bits": {
-      "needsYou": "需要你处理",
-      "next": "下一页",
-      "nothingRightNow": "没有待办",
-      "of": "第 {from}–{to} 条，共 {total} 条",
-      "pages": "分页",
-      "previous": "上一页",
-      "searchAndFiltersLookAt": "搜索和筛选只看这一页；要在全部里找，先点这里",
-      "showAll": "全部显示"
     },
     "overlay": {
       "continue": "确定",
@@ -430,7 +411,6 @@
     "Bell": {
       "announcements": "项目组通知",
       "title": "通知",
-      "titleUnread": "通知（{n} 条未读）",
       "otherNotices": "其他",
       "show": "显示",
       "filter": {
@@ -560,15 +540,7 @@
       "replacementRefusedAt": "{time} 上传的新版本未通过检查，正在检视的仍是之前的版本。"
     },
     "parts": {
-      "earliestDeadlineAmongUnfinishedShots": "未完成镜头里最早的截止日期",
-      "inReview": "检视中",
-      "inTotal": "总时长",
-      "nextDue": "最近截止 {date}",
-      "overdueSince": "已逾期（自 {date}）",
-      "taskStatus": "镜头状态",
-      "theEarliestDeadlineAmongUnfinished": "未完成镜头里最早的截止日期已经过了",
-      "workRules": "作业规则",
-      "workbench": "{org} 作业台"
+      "taskStatus": "镜头状态"
     },
     "useRows": {
       "anotherGroupMember": "组内另一位成员",

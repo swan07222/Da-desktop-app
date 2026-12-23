@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const { DATABASE } = require('./database');
+const { isDir } = require('../shared/fsutil');
 
 const OLD_NAME = 'Model3D';
 
@@ -54,9 +55,5 @@ function studioFolder(documents, { move = true } = {}) {
 
 /** The program file of the old name, where the installer put it (Start with Windows pointed at it) */
 const oldExe = (localAppData) => path.join(localAppData, 'Programs', OLD_NAME, `${OLD_NAME}.exe`);
-
-function isDir(p) {
-    try { return fs.statSync(p).isDirectory(); } catch (_) { return false; }
-}
 
 module.exports = { moveOldData, studioFolder, oldExe, OLD_NAME };

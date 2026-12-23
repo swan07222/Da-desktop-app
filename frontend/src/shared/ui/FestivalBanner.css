@@ -35,8 +35,3 @@
 .festival-caption strong:lang(zh) { font: 700 7.2cqi/1.2 "Songti SC", SimSun, serif; letter-spacing: .12em; }
 .festival-caption span { font-size: clamp(10px, 3.6cqi, 14px); color: #ffe9c3; letter-spacing: .06em; }
 .ch-list-scroll > .festival { margin: 4px 6px 8px; }
-.sb-nav > .festival { margin: 4px 0 10px; }
-@media (min-width: 901px) {
-    html.sb-rail .sb-nav > .festival { display: none; }
-}
-.hero-side > .festival + p { font-size: clamp(1.05rem, 1.3vw, 1.2rem); }

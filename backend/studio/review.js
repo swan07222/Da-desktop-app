@@ -18,11 +18,12 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 const { ApiError } = require('../net/api');
+const { isFile } = require('../shared/fsutil');
 const { said } = require('../shared/helpers');
 const { validId, sitePath } = require('../shared/rules');
+const { NAME_RE: SHOT_RE } = require('../shared/shots');
 
 const MODES = ['review', 'fix'];
-const { NAME_RE: SHOT_RE } = require('../shared/shots');
 const VIDEO_TYPES = ['.mp4', '.mov', '.mkv', '.avi', '.m4v'];
 /** A project id at the front of a task id (the site names shots <project id>-<code>) */
 const PROJECT_OF = /^(p-\d{8}-[0-9a-f]{6,16})-[^/]+$/;
@@ -31,8 +32,6 @@ const NEXT = new Set([400, 403, 404, 409, 410]);
 /** Answers to HEAD that mean "this address does not do HEAD": asked again with GET */
 const NO_HEAD = new Set([405, 501]);
 
-
-const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch (_) { return false; } };
 const hasVideo = (folder) => { try { return fs.readdirSync(path.join(folder, 'target')).some((n) => VIDEO_TYPES.includes(path.extname(n).toLowerCase())); } catch (_) { return false; } };
 const blendIn = (folder) => {
     if (isFile(path.join(folder, 'start.blend'))) return true;
@@ -41,10 +40,10 @@ const blendIn = (folder) => {
 
 /**
  * api: backend/net/api.js; studio: backend/studio/studio.js; root: Studio's folder (Documents\Ybtianke Studio); download: files.js
- * download (tests pass a stub); lang(): 'zh' | 'en'; track(name, work, signal): runs work(signal, onProgress) → file as a
- * transfer the window shows (index.js; without one the download just runs)
+ * download (tests pass a stub); track(name, work, signal): runs work(signal, onProgress) → file as a
+ * transfer the window shows (transfers/track.js; without one the download just runs)
  */
-function createReview({ api, studio, root, download, lang = () => 'zh', track = (_name, work, signal) => work(signal, () => {}) }) {
+function createReview({ api, studio, root, download, track = (_name, work, signal) => work(signal, () => {}) }) {
     const jobs = path.join(root, 'jobs');
     /** Work on jobs/ one at a time with Studio's unpack (studio.exclusive) */
     const exclusive = (work) => (typeof studio.exclusive === 'function' ? studio.exclusive(work) : work());

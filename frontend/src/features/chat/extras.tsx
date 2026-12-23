@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { cx, Ic } from '../../shared/ui/bits';
 import { Dialog } from '../../shared/ui/overlay';
-import { Face } from './parts';
+import { Face, Notice } from './parts';
 import { forwardMsg, isListed, reactMsg, reason, REACTIONS, useChat, type Reaction, type Reply } from './store';
 
 /** What a quote says when the message quoted has no words: its file, a photo or a voice message */
@@ -174,8 +174,6 @@ export function useRecorder(onDone: (file: File, ms: number) => void, onError: (
     return { on, ms, start: () => void start(), send: () => stop(true), cancel: () => stop(false) };
 }
 export const recClock = (ms: number) => clockOf(ms / 1000);
-
-const Notice = ({ text }: { text: string }) => (text ? <p className="ch-notice" role="alert">{text}</p> : null);
 
 /** Forward a message: up to 10 of one's chats (not project channels, not this one) */
 export function ForwardDialog({ conv, seq, onClose }: { conv: string; seq: number; onClose: () => void }) {

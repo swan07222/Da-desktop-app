@@ -16,19 +16,7 @@ body.dl-body {
     font: var(--fs)/1.6 var(--font);
 }
 .dl-wrap { width: 100%; max-width: 440px; margin: auto; padding: 24px 24px 56px; }
-.au-layout { min-height: 100vh; display: flex; }
-.au-showcase { display: none; }
 /* Sign in / join: examples from the public homepage beside the form */
-@media (min-width: 1000px) {
-    .au-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(480px, 1fr); }
-    .au-showcase { display: grid; place-items: center; padding: 24px; background: #15171b; }
-    .au-scenes { display: grid; gap: 12px; width: min(100%, 640px, max(300px, (100vh - 72px) * .59259)); }
-    .au-scene { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r); background: #26272a; }
-    .au-scene picture, .au-scene img { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .au-scene img { display: block; object-fit: cover; }
-    .au-clay { clip-path: inset(0 0 0 50%); }
-    .au-scene::after { content: ""; position: absolute; inset: 0 auto 0 50%; width: 1px; background: #fff9; }
-}
 .dl-brand { display: flex; width: fit-content; margin: 0 0 28px; }
 .dl-brand img { height: 40px; }
 .dl-back { display: inline-flex; align-items: center; gap: 6px; color: var(--c-muted); font-size: var(--fs-sm); font-weight: 500; }

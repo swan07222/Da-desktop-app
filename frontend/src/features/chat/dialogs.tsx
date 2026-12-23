@@ -5,7 +5,7 @@ import { confirm, Dialog } from '../../shared/ui/overlay';
 import { useMounted } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { Ic, IconButton } from '../../shared/ui/bits';
-import { Face, presence } from './parts';
+import { Face, Notice, presence } from './parts';
 import { hideConv, loadFailed, loadList, reason, type Conv } from './store';
 
 import { roleText, usePeopleList, type PersonRow, type Directory } from './people';
@@ -19,7 +19,6 @@ function PersonLine({ p, lead }: { p: PersonRow; lead?: boolean }) {
     return <small>{seen && <span className={p.online ? 'ch-online' : undefined}>{seen}</span>}{seen && rest ? ' · ' : ''}{rest}</small>;
 }
 
-const Notice = ({ text }: { text: string }) => (text ? <p className="ch-notice" role="alert">{text}</p> : null);
 function Head({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
     return <header><b id={id}>{title}</b><IconButton label={t('common.close')} onClick={onClose} /></header>;
 }

@@ -10,19 +10,21 @@
 // One app with Ybtianke Studio inside (MERGE.md): signed out it is the offline tasker (the Studio home, no network at all);
 // signed in it is also chat, calls and meetings, shots to and from Studio, and the live task situation (backend/studio/nowshare.js).
 
-// This file: start-up, the shared things the handlers use (ctx), the IPC loop, the window, the tray.
+// This file: start-up, the shared things the handlers use (ctx) and the IPC loop. The window, the tray, the connection's state and
+// crash handling are in backend/app/.
 
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
-const { app, nativeTheme, BrowserWindow, Tray, Notification, shell, ipcMain, nativeImage, dialog, protocol, safeStorage, session, desktopCapturer } = require('electron');
+const crypto = require('crypto');
+const { app, shell, ipcMain, nativeImage, dialog, protocol, safeStorage, session, desktopCapturer } = require('electron');
 const { createSettings, builtInSite, updateSite } = require('./app/settings');
 const { createLog } = require('./app/log');
+const { createConnection } = require('./app/connection');
+const { watchCrashes } = require('./app/crash');
+const { createAppTray } = require('./app/tray');
+const { createAppWindow } = require('./app/window');
 const { guarded, fromAppWindow } = require('./app/guard');
-const { isActive, pct } = require('./shared/shots');
-const { externalUrl } = require('./shared/rules');
 const { createUpdates } = require('./updates/updates');
-const { createTrayMenu } = require('./app/traymenu');
 const { keepStartMenuEntry } = require('./app/startmenu');
 const textsFor = require('./app/texts');
 const { createApi } = require('./net/api');
@@ -30,23 +32,24 @@ const { createSessionStore } = require('./net/session-store');
 const { createLive } = require('./net/live');
 const { createPresence } = require('./app/presence');
 const { createGrants, createCalls } = require('./net/upload');
-const { download, Stopped } = require('./transfers/files');
+const { download } = require('./transfers/files');
+const { trackTransfer } = require('./transfers/track');
 const { CHANNELS } = require('./app/channels');
 const { createStudio } = require('./studio/studio');
+const { createBlenderCheck } = require('./studio/blendercheck');
 const { createReview } = require('./studio/review');
 const { createTeamNow } = require('./team/teamnow');
 const { createChatCache } = require('./chat/chatcache');
 const { createReporter } = require('./app/reporter');
-const { need, str, said, failed } = require('./shared/helpers');
+const { need, str, said } = require('./shared/helpers');
 const { createStudioOpen } = require('./studio/studioopen');
 const { createAlerts } = require('./app/alerts');
 const { createTransferFlow } = require('./transfers/transferflow');
 const { createWorkFlow } = require('./work/workflow');
 const { MEDIA_ASKS, createProtocol } = require('./app/protocol');
-const { startAtLogin, setStartAtLogin } = require('./app/login');
+const { setStartAtLogin } = require('./app/login');
 const { pickShare } = require('./app/sharepick');
 const { appUserModelId } = require('./app/appid');
-const { keepNote } = require('./app/notes');
 const { moveOldData, studioFolder, oldExe } = require('./app/rename');
 
 // The window's calls, one file per area: each exports (ctx) => ({ 'channel.name': handler, … })
@@ -77,8 +80,6 @@ if (!app.requestSingleInstanceLock()) {
     let tray = null;
     let trayPopup = null; // the tray's menu window (made with the tray)
     let quitting = false;
-    let told = false;
-    let online = true;
     let updates = null;
     // the main process's log (logs/main.log): errors nothing caught, failed updates; scrubbed like error reports
     const log = createLog(path.join(app.getPath('userData'), 'logs', 'main.log'), { home: app.getPath('home') });
@@ -106,20 +107,7 @@ if (!app.requestSingleInstanceLock()) {
     const studioSource = dev('MODEL3D_STUDIO_APP')
         || (app.isPackaged ? path.join(process.resourcesPath, 'studio', 'app') : path.join(APP_DIR, 'studio', 'dist', 'Ybtianke-Offline-Studio', 'app'));
     let studioError = null;
-    // is a pid a running blender.exe? asked of tasklist in the background: the answer kept is used meanwhile, never waited for
-    let blenderSeen = { pid: 0, is: false, at: 0 };
-    let blenderAsking = false;
-    const askBlender = (pid) => {
-        if (blenderAsking) return;
-        blenderAsking = true;
-        execFile('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }, (err, out) => {
-            blenderAsking = false;
-            const is = !err && /blender\.exe/i.test(String(out));
-            const changed = blenderSeen.pid === pid && blenderSeen.is !== is;
-            blenderSeen = { pid, is, at: Date.now() };
-            if (changed) send('studio', { changed: true });
-        });
-    };
+    const isBlender = createBlenderCheck(() => send('studio', { changed: true }));
     const studio = createStudio({
         root: studioRoot,
         source: fs.existsSync(path.join(studioSource, 'version.json')) ? studioSource : '',
@@ -131,12 +119,7 @@ if (!app.requestSingleInstanceLock()) {
         keep: {
             get: (k, d) => settings.get(k, d),
             set: (k, v) => settings.set(k, v),
-            /** a Studio started by an app that has quit since: still there when its id is a running blender.exe */
-            isBlender: (pid) => {
-                if (blenderSeen.pid !== pid) blenderSeen = { pid, is: true, at: 0 };   // until tasklist says: the pid is alive
-                if (Date.now() - blenderSeen.at >= 10_000) askBlender(pid);
-                return blenderSeen.is;
-            }
+            isBlender // a Studio started by an app that has quit since
         }
     });
 
@@ -146,24 +129,9 @@ if (!app.requestSingleInstanceLock()) {
         os: process.platform === 'win32' ? 'Windows' : process.platform,
         onSignedOut: () => signedOut(),
         // any answer from the site (a cached chat list or a local call is not one) ends the offline banner
-        onReached: () => setOnline(true)
+        onReached: () => connection.setOnline(true)
     });
-    // a review's files as transfers the window shows (progress, Stop; an update waits for them)
-    const reviewTrack = async (name, work, signal) => {
-        const t = ctx.transferStart('down', name, { review: true });
-        try {
-            await t.turn();
-            const file = await work(signal ? AbortSignal.any([t.signal, signal]) : t.signal, (received, total) => t.update({ received, total, pct: pct(received, total), state: 'running' }));
-            t.update({ state: 'done', pct: 100, path: file });
-            return file;
-        } catch (err) {
-            t.update({ state: err instanceof Stopped || (err && err.stopped) ? 'stopped' : 'failed', ...failed(err) });
-            throw err;
-        } finally {
-            t.done();
-        }
-    };
-    const review = createReview({ api, studio: { ...studio, open: (pkg) => openShot(pkg) }, root: studioRoot, download, lang, track: reviewTrack });
+    const review = createReview({ api, studio: { ...studio, open: (pkg) => openShot(pkg) }, root: studioRoot, download, track: (name, work, signal) => trackTransfer(ctx.transferStart, name, work, signal) });
     const chatCache = createChatCache(app.getPath('userData'), safeStorage, {
         site: () => settings.site(),
         onError: (e) => log.write('chat-cache', e.code || e.name)
@@ -175,34 +143,13 @@ if (!app.requestSingleInstanceLock()) {
         version: app.getVersion(), os: process.platform === 'win32' ? 'Windows' : process.platform, home: app.getPath('home')
     });
     const activeAccountSafe = () => { try { return activeAccount(); } catch (_) { return false; } };
-    // an error nothing caught: written to logs/main.log (scrubbed), and reported when reporting is on. One that was thrown
-    // (not a rejected promise) may have left the app half broken: once nothing is busy the person is offered a restart
-    let offeredRestart = false;
-    const crashed = (kind) => (err) => {
-        log.write(kind, err);
-        reporter.report('main', err).catch(() => {});
-        if (kind === 'uncaught' && !offeredRestart && app.isReady()) offerRestart();
-    };
-    function offerRestart() {
-        offeredRestart = true;
-        const ask = () => {
-            if (busyNow()) { setTimeout(ask, 30_000).unref(); return; }
-            const en = lang() === 'en';
-            dialog.showMessageBox({
-                type: 'warning', title: 'Ybtianke', buttons: en ? ['Restart', 'Later'] : ['重新启动', '稍后'], defaultId: 0, cancelId: 1,
-                message: en ? 'Something went wrong inside Ybtianke.' : 'Ybtianke 内部出错了。',
-                detail: en ? 'Restart it so it works properly again. Your work in Studio is not affected.' : '请重新启动，让它恢复正常。Studio 里的工作不受影响。'
-            }).then(({ response }) => { if (response === 0) { quitting = true; app.relaunch(); app.quit(); } }, () => {});
-        };
-        ask();
-    }
-    process.on('uncaughtException', crashed('uncaught'));
-    process.on('unhandledRejection', crashed('unhandled-rejection'));
+    watchCrashes({ log, reporter, lang, busy: () => busyNow(), quitting: () => { quitting = true; } });
     const live = createLive({
         site: () => settings.site(), api,
         onEvent: (event, data) => { if (event === 'open') presence.opened(); liveEvent(event, data); },
-        onState: (up) => { send('live-state', up); if (up) setOnline(true); }
+        onState: (up) => { send('live-state', up); if (up) connection.setOnline(true); }
     });
+    const connection = createConnection({ api, live, onChange: (v) => { send('net', { online: v }); refreshTray(); } });
     // online for the others only while the window is in front (main/app/presence.js)
     const presence = createPresence({ send: (type, data) => live.send(type, data) });
 
@@ -219,7 +166,7 @@ if (!app.requestSingleInstanceLock()) {
         get win() { return win; },
         get tray() { return tray; },
         get updates() { return updates; },
-        get online() { return online; },
+        get online() { return connection.online(); },
         get unread() { return ctx.unreadNow(); },
         get studioError() { return studioError; },
         get quitting() { return quitting; },
@@ -233,32 +180,6 @@ if (!app.requestSingleInstanceLock()) {
     Object.assign(ctx, createWorkFlow(ctx));
     Object.assign(ctx, createProtocol(ctx));
     const { nowShare, sendNow, lookAtStudio, openShot, liveEvent, checkUnread, resetAlerts, transferList, resumePending } = ctx;
-
-    /**
-     * The site could not be reached while signed in: the window shows one quiet banner ('net' { online: false }) and works on
-     * from what it has (Studio, the chats kept here); the app looks again every 30 s (then every 2 min), and says when it is
-     * back. Signed out nothing is looked for (no network at all)
-     */
-    let netTimer = null;
-    let netTries = 0;
-    function setOnline(v) {
-        if (online === v) return;
-        online = v;
-        send('net', { online: v });
-        refreshTray();
-        clearTimeout(netTimer);
-        netTries = 0;
-        if (!v) lookForSite();
-    }
-    function lookForSite() {
-        clearTimeout(netTimer);
-        netTimer = setTimeout(async () => {
-            if (online || !api.signedIn()) return;
-            netTries++;
-            try { await api.get('/api/v1/auth/me', { timeoutMs: 10_000 }); setOnline(true); live.poke(); } catch (e) { if (e && e.status !== 0) setOnline(true); else lookForSite(); }
-        }, netTries < 4 ? 30_000 : 120_000);
-        if (netTimer.unref) netTimer.unref();
-    }
 
     /** The account now: active ones get the live connection, the unread count and notifications */
     function accountChanged(account) {
@@ -297,7 +218,7 @@ if (!app.requestSingleInstanceLock()) {
         if (!fn) throw new Error(`no handler for ${name}`);
         // only the app's own window, on its own page (backend/app/guard.js)
         ipcMain.handle(`m3d:${name}`, guarded(name, fn, () => win, (channel, err, answer) => {
-            if (answer.error.status === 0 && answer.error.code === 'network') setOnline(false);
+            if (answer.error.status === 0 && answer.error.code === 'network') connection.setOnline(false);
             if (answer.error.status >= 500 && answer.error.code === 'error') reporter.report(channel, err).catch(() => {});
         }));
     }
@@ -310,67 +231,7 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     // ---------- Window ----------
-    function createWindow() {
-        const bounds = settings.get('bounds', { width: 1280, height: 820 });
-        // the chosen theme (Settings) before the first paint: no light flash in the dark theme, and the title bar follows
-        const chosen = settings.get('theme', 'system');
-        nativeTheme.themeSource = chosen === 'light' || chosen === 'dark' ? chosen : 'system';
-        win = new BrowserWindow({
-            ...bounds, minWidth: 960, minHeight: 620, show: false, icon: icon(), title: 'Ybtianke', autoHideMenuBar: true,
-            backgroundColor: nativeTheme.shouldUseDarkColors ? '#121314' : '#f2f2f1', // the pages' own --c-bg (base.css)
-            webPreferences: {
-                preload: path.join(__dirname, 'preload.js'),
-                contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false,
-                webviewTag: false, navigateOnDragDrop: false, backgroundThrottling: false
-            }
-        });
-        win.removeMenu();
-        if (settings.get('maximized', false)) win.maximize();
-        const startHidden = process.argv.includes('--hidden') || settings.get('hiddenAfterUpdate', false) === true;
-        settings.set('hiddenAfterUpdate', false);
-        win.once('ready-to-show', () => { if (!startHidden) win.show(); });
-        const remember = () => {
-            if (!win.isMaximized() && !win.isMinimized()) settings.set('bounds', win.getBounds());
-            settings.set('maximized', win.isMaximized());
-        };
-        // dragging fires dozens of events a second: one write when it settles
-        let rememberTimer = null;
-        const rememberSoon = () => { clearTimeout(rememberTimer); rememberTimer = setTimeout(() => { try { remember(); } catch (_) { /* the file may be busy: next time */ } }, 500); };
-        win.on('resize', rememberSoon);
-        win.on('move', rememberSoon);
-        win.on('close', () => { clearTimeout(rememberTimer); try { remember(); } catch (_) { /* as above */ } });
-        win.on('focus', () => { win.flashFrame(false); checkUnread(); live.poke(); });
-        presence.watch(win);
-        // Closing hides it: messages keep coming. Quit from the tray
-        win.on('close', (e) => {
-            if (quitting) return;
-            e.preventDefault();
-            win.hide();
-            if (!told && Notification.isSupported()) {
-                told = true;
-                keepNote(new Notification({ title: T().stillRunning, body: T().stillRunningBody, icon: icon() })).show();
-            }
-        });
-        const wc = win.webContents;
-        // The window never goes anywhere: links open in the person's browser (the window asks: app.openExternal)
-        wc.on('will-navigate', (e, url) => { if (!url.startsWith('app://m3d/')) e.preventDefault(); });
-        wc.on('will-redirect', (e, url) => { if (!url.startsWith('app://m3d/')) e.preventDefault(); });
-        wc.setWindowOpenHandler(({ url }) => {
-            const href = externalUrl(url);
-            if (href && !url.startsWith('app:')) shell.openExternal(href).catch((e) => log.write('open', e));
-            return { action: 'deny' };
-        });
-        wc.on('will-attach-webview', (e) => e.preventDefault());
-        // the page crashed or was reloaded: whatever call it was in is over (an update may restart the app again), and a crashed
-        // page is loaded again
-        wc.on('render-process-gone', (_e, d) => {
-            ctx.inCall = false;
-            reporter.report('window', { message: `window gone: ${d && d.reason}` }).catch(() => {});
-            if (d && d.reason !== 'clean-exit' && !quitting && !win.isDestroyed()) setTimeout(() => { if (win && !win.isDestroyed()) win.loadURL('app://m3d/index.html'); }, 1000);
-        });
-        wc.on('did-start-navigation', (d) => { if (d && d.isMainFrame && !d.isSameDocument) ctx.inCall = false; });
-        win.loadURL('app://m3d/index.html');
-    }
+    const createWindow = () => { win = createAppWindow(ctx, presence); };
 
     function show() {
         if (!win || win.isDestroyed()) {
@@ -385,44 +246,11 @@ if (!app.requestSingleInstanceLock()) {
 
     /** Busy: Studio (Blender) is open, or a transfer is queued or moving (an update waits; quitting asks) */
     const busyNow = () => studio.running() || transferList.busy() || ctx.inCall === true;
-    /** One line for the tray: online or not, unread messages, transfers, Studio */
-    function statusLine() {
-        const t = T();
-        const moving = transferList.list().filter((i) => isActive(i.state)).length;
-        const parts = [!activeAccount() ? t.offlineTasker : online ? t.online : t.offline];
-        const unread = ctx.unreadNow();
-        if (unread) parts.push(t.unread(unread));
-        if (moving) parts.push(t.transfers(moving));
-        if (ctx.studioOpen()) parts.push(t.studioOpen);
-        return parts.join(' · ');
-    }
     /** A random ID of this install (32 hex), made once; it says nothing about the person or the computer */
     function installId() {
         let id = settings.get('installId', '');
-        if (!/^[0-9a-f]{32}$/.test(id)) { id = require('crypto').randomBytes(16).toString('hex'); settings.set('installId', id); }
+        if (!/^[0-9a-f]{32}$/.test(id)) { id = crypto.randomBytes(16).toString('hex'); settings.set('installId', id); }
         return id;
-    }
-    function quitApp() {
-        const moving = transferList.list().filter((i) => isActive(i.state)).length;
-        if (moving) {
-            const pick = dialog.showMessageBoxSync({ type: 'warning', buttons: [T().quitAnyway, T().keepRunning], defaultId: 1, cancelId: 1, title: 'Ybtianke', message: T().quitWhileMoving(moving) });
-            if (pick !== 0) return;
-        }
-        quitting = true;
-        app.quit();
-    }
-    /** The tray's right-click menu (backend/app/traymenu.js: the app's own small window, words not pushed right by Windows) */
-    function trayItems() {
-        return [
-            { label: T().open, click: show },
-            { label: statusLine(), click: show, muted: true },
-            { type: 'separator' },
-            ...(updates && updates.ready() ? [{ label: T().restartUpdate, click: () => { updates.install(); } }] : []),
-            { label: T().checkUpdates, click: () => { show(); send('open', { screen: 'settings' }); updates && updates.check(true); } },
-            { label: T().startAtLogin, checked: startAtLogin(), click: () => setStartAtLogin(!startAtLogin()) },
-            { type: 'separator' },
-            { label: T().quit, click: quitApp }
-        ];
     }
     // an open menu shows the new state (words, unread, update ready) when it changes
     function refreshTray() { if (trayPopup) trayPopup.refresh(); }
@@ -489,11 +317,7 @@ if (!app.requestSingleInstanceLock()) {
             idle: () => !win || win.isDestroyed() || !win.isVisible(),
             installFailed: () => { quitting = false; }
         });
-        tray = new Tray(nativeImage.createFromPath(path.join(APP_DIR, 'build', 'tray.png')));
-        tray.setToolTip('Ybtianke');
-        tray.on('click', show);
-        trayPopup = createTrayMenu({ items: trayItems });
-        tray.on('right-click', () => trayPopup.open());
+        ({ tray, popup: trayPopup } = createAppTray(ctx));
         updates.start();
         setInterval(() => checkUnread(), UNREAD_MS);
     }).catch((err) => {

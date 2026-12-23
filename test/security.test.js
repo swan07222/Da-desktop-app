@@ -50,7 +50,8 @@ test('publisher verification requires a trusted pair and honors the configured t
 });
 
 test('every window: sandboxed, no Node, isolated, no webview', () => {
-    const main = read('backend/index.js');
+    // the window's own file, and index.js (what holds for every web contents, and the permissions)
+    const main = read('backend/app/window.js') + read('backend/index.js');
     for (const flag of ['contextIsolation: true', 'sandbox: true', 'nodeIntegration: false', 'webSecurity: true', 'webviewTag: false', 'navigateOnDragDrop: false']) {
         assert.ok(main.includes(flag), flag);
     }

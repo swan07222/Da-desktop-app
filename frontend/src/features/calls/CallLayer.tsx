@@ -10,7 +10,11 @@ import { showDesktop } from './desktopNotify';
 import { confirm, Modal, toast } from '../../shared/ui/overlay';
 import { usePeopleList } from '../chat/people';
 import { loadFailed } from '../chat/store';
-import { CAPTIONS_GRACE_MS, calls, canAdd, captionsNote, newKnocks, useCalls, type Caption, type CallPerson, type CallView, type Lang } from './callStore';
+import { CAPTIONS_GRACE_MS, canAdd, captionsNote, newKnocks } from './callRules';
+import { act, sayCallError } from './callErrors';
+import { calls, useCalls } from './callStore';
+import type { Caption, CallPerson, CallView, Lang } from './callTypes';
+import { PersonPick } from './PersonPick';
 
 /**
  * Voice calls on every page (mounted once in App, in the top window): the ringing card, and the call bar in the corner that
@@ -188,7 +192,6 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
     useEffect(() => { if (asking) setOpen(true); }, [asking]);
     useEffect(() => { if (active.soundBlocked) setOpen(true); }, [active.soundBlocked]);
     const store = calls();
-    const act = (f: () => Promise<unknown>) => () => { f().catch((e: Error) => toast.error(t(`calls.error.${errorKey(e.message)}`))); };
 
     return (
         <section className={cx('call-dock', open && 'is-open')} aria-label={t('calls.voiceCall')}>
@@ -271,8 +274,6 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
     );
 }
 
-export const errorKey = (m: string) => (['presenting', 'device', 'full', 'captions busy', 'captions off', 'too many calls', 'busy', 'notfound', 'locked', 'nothost', 'notin', 'notwaiting', 'too many tries', 'too many rooms', 'toomanyrooms', 'not allowed', 'person not found', 'toolong', 'slowdown'].includes(m) ? m.replace(/ /g, '-') : 'failed');
-
 /** The meeting's link, copied for sharing */
 export function copyLink(code: string) {
     // the site's own address (the window's origin is app://m3d, which nobody else can open)
@@ -348,7 +349,7 @@ export function AddPeople({ call, me, onClose }: { call: CallView; me: string; o
             await calls().invite(picked);
             onClose();
         } catch (e) {
-            toast.error(t(`calls.error.${errorKey((e as Error).message)}`));
+            sayCallError(e);
         } finally { setBusy(false); }
     };
     return (
@@ -360,11 +361,7 @@ export function AddPeople({ call, me, onClose }: { call: CallView; me: string; o
                 {d && !rows.length && <li className="call-add-none">{q.trim() ? t('chat.dialogs.noOneMatchesThatName') : t('calls.nobodyToAdd')}</li>}
                 {rows.map((p) => (
                     <li key={p.id}>
-                        <label className="call-add-row">
-                            <input type="checkbox" checked={picked.includes(p.id)} onChange={() => flip(p.id)} />
-                            <Avatar person={p} className="call-av" />
-                            <span>{p.name}<small>{p.group}</small></span>
-                        </label>
+                        <PersonPick person={p} picked={picked.includes(p.id)} onFlip={() => flip(p.id)} />
                     </li>
                 ))}
             </ul>
@@ -391,7 +388,7 @@ export function CallButton({ conversationId, otherIsClient }: { conversationId: 
         try {
             if (here) await calls().join(here.id); else await calls().start(conversationId);
         } catch (e) {
-            toast.error(t(`calls.error.${errorKey((e as Error).message)}`));
+            sayCallError(e);
         } finally { setBusy(false); }
     };
     return (

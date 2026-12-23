@@ -144,13 +144,7 @@
       "removeMemberQ": "Remove {name} from the group?",
       "invitePeople": "Invite people",
       "invited": "Invitation sent",
-      "groupPickHint": "Pick at least two people, then name the group.",
-      "groupPicked": "{n} picked",
       "members": "{n} members",
-      "owner": "Owner",
-      "removeFromGroup": "Remove from group",
-      "removeQ": "Remove {name} from this group?",
-      "renameGroup": "Rename group",
       "add": "Add"
     },
     "parts": {
@@ -203,7 +197,6 @@
     "play": "Play",
     "position": "Position",
     "previousFrame": "Previous frame",
-    "project": "Project",
     "refresh": "Refresh",
     "review": "Review",
     "test2": "TEST",
@@ -218,7 +211,6 @@
     "upload": "Upload",
     "weekdays": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
     "whiteModel": "White model",
-    "pickADate": "Pick a date",
     "tryAgain": "Try again"
   },
   "core": {
@@ -340,7 +332,6 @@
       "qcRunning": "Checking…",
       "qcRunningHint": "Reading the delivery package, comparing the videos and checking the project; a large package can take a few minutes.",
       "qcStarting": "Starting the check…",
-      "qcStartFailed": "The check could not be started; please try again",
       "qcPassed": "Passed",
       "qcNotPassed": "Not passed",
       "qcIncomplete": "Incomplete",
@@ -369,16 +360,6 @@
       "startingUpload": "Starting upload…",
       "transfers": "Transfers",
       "waitingForTheServer": "Waiting for the server…"
-    },
-    "bits": {
-      "needsYou": "Needs you",
-      "next": "Next",
-      "nothingRightNow": "Nothing right now",
-      "of": "{from}–{to} of {total}",
-      "pages": "Pages",
-      "previous": "Previous",
-      "searchAndFiltersLookAt": "Search and filters look at this page only. Show all to search everything",
-      "showAll": "Show all"
     },
     "overlay": {
       "continue": "Continue",
@@ -430,7 +411,6 @@
     "Bell": {
       "announcements": "Announcements",
       "title": "Notifications",
-      "titleUnread": "Notifications ({n} unread)",
       "otherNotices": "Other",
       "show": "Show",
       "filter": {
@@ -560,15 +540,7 @@
       "replacementRefusedAt": "Your newer upload at {time} was not accepted. The earlier version is still the one in review."
     },
     "parts": {
-      "earliestDeadlineAmongUnfinishedShots": "Earliest deadline among unfinished shots",
-      "inReview": "in review",
-      "inTotal": "in total",
-      "nextDue": "Next due {date}",
-      "overdueSince": "Overdue since {date}",
-      "taskStatus": "Shot status",
-      "theEarliestDeadlineAmongUnfinished": "The earliest deadline among unfinished shots has passed",
-      "workRules": "Work rules",
-      "workbench": "{org} Workbench"
+      "taskStatus": "Shot status"
     },
     "useRows": {
       "anotherGroupMember": "Another group member",

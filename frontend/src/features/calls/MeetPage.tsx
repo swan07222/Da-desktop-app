@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Shell } from '../shell/Shell';
-import { calls, lobbyNext, useCalls, type Lang } from './callStore';
-import { askAlerts, copyLink, errorKey } from './CallLayer';
+import { lobbyNext } from './callRules';
+import { sayCallError } from './callErrors';
+import { calls, useCalls } from './callStore';
+import type { Lang } from './callTypes';
+import { PersonPick } from './PersonPick';
+import { askAlerts, copyLink } from './CallLayer';
 import { DevicePicker, MeetingScreen, SpeakerCheck } from './MeetingScreen';
 import { clock, downloadText, notesFileName, notesText, readLine, type MeetingNotes } from './meetingNotes';
 import { usePeopleList } from '../chat/people';
@@ -13,7 +17,7 @@ import { useShared } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { useConnected, useLive, usePoll } from '../../shared/lib/live';
 import { visit } from '../../app/router';
-import { Avatar, cx, Ic } from '../../shared/ui/bits';
+import { cx, Ic } from '../../shared/ui/bits';
 import { confirm, Modal, toast } from '../../shared/ui/overlay';
 import { codeOf, pickedFirst, roomState, shown, type History, type Room } from './rooms';
 import { joinedBefore, markJoined, MicCheck } from './MicCheck';
@@ -27,7 +31,6 @@ import { joinedBefore, markJoined, MicCheck } from './MicCheck';
  */
 type Props = { me: string; code: string; enabled: boolean; allowed: boolean };
 
-const fail = (e: unknown) => toast.error(t(`calls.error.${errorKey((e as Error).message)}`));
 // Beijing time, as everywhere on the site (the computer's own zone would show another hour)
 const when = (iso: string) => fmtTime(iso);
 
@@ -63,7 +66,7 @@ function Rooms() {
     };
     const remove = async (r: Room) => {
         if (!(await confirm(t('calls.meet.deleteConfirm'), { danger: true, ok: t('calls.meet.delete') }))) return;
-        try { await post(path`/meet/api/rooms/${r.id}/delete`); void load(); } catch (e) { fail(e); }
+        try { await post(path`/meet/api/rooms/${r.id}/delete`); void load(); } catch (e) { sayCallError(e); }
     };
 
     return (
@@ -157,7 +160,7 @@ function HistoryLine({ room, h }: { room: Room; h: History }) {
             const n = await getJson<MeetingNotes>(path`/meet/api/rooms/${room.id}/notes/${h.id}`);
             setNotes(n);
             return n;
-        } catch (e) { setFailed(true); fail(e); return null; }
+        } catch (e) { setFailed(true); sayCallError(e); return null; }
     };
     const download = async () => {
         const n = await load();
@@ -223,7 +226,7 @@ function RoomForm({ room, onClose, onDone }: { room?: Room; onClose: () => void;
             const body = { title, accounts: picked, cohosts: cohosts.filter((id) => picked.includes(id)) };
             const r = await postJson<{ room: Room }>(room ? path`/meet/api/rooms/${room.id}/edit` : '/meet/api/rooms', body);
             onDone(r.room);
-        } catch (err) { fail(err); } finally { setBusy(false); }
+        } catch (err) { sayCallError(err); } finally { setBusy(false); }
     };
     return (
         <Modal title={room ? t('calls.meet.edit') : t('calls.meet.newMeeting')} onClose={onClose} className="call-add">
@@ -253,11 +256,7 @@ function RoomForm({ room, onClose, onDone }: { room?: Room; onClose: () => void;
                         {rows.map((p) => (
                             <li key={p.id}>
                                 <div className="meet-pick-row">
-                                    <label className="call-add-row">
-                                        <input type="checkbox" checked={picked.includes(p.id)} onChange={() => flip(p.id)} />
-                                        <Avatar person={p} className="call-av" />
-                                        <span>{p.name}<small>{p.group}</small></span>
-                                    </label>
+                                    <PersonPick person={p} picked={picked.includes(p.id)} onFlip={() => flip(p.id)} />
                                     {/* always there (greyed until the person is invited), so the row doesn't jump when ticked */}
                                     <label className={cx('meet-cohost', !picked.includes(p.id) && 'is-off')}>
                                         <input type="checkbox" checked={cohosts.includes(p.id)} disabled={!picked.includes(p.id)} onChange={() => flipHost(p.id)} />
@@ -317,7 +316,7 @@ function JoinScreen({ code }: { code: string }) {
             await load();
         } catch (e) {
             setStep('');
-            fail(e);
+            sayCallError(e);
             void load();
         }
     }, [code, load]);

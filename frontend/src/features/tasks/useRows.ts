@@ -13,7 +13,7 @@ import { createFeeds, type Live, type LiveUpload, type Taker } from './liveFeed'
 import { reload } from '../../app/router';
 import { transfersBusy } from '../../shared/ui/Transfers';
 import { fmtBytes } from '../../shared/lib/format';
-import type { RowData, Strip } from './Row';
+import type { RowData, Strip } from './rowTypes';
 
 /** The window's live.json feeds (one per work group and project, shared by its sections) */
 const feeds = createFeeds((url) => getJson<Live>(url, { cache: 'no-store' }));

@@ -1,6 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { t } from '../../shared/i18n/i18n';
-import { fmtTime } from '../../shared/lib/format';
 import { cx } from '../../shared/ui/bits';
 
 export type Head = {
@@ -8,8 +7,6 @@ export type Head = {
     tabs: { key: string; href: string; label: string; n: number }[];
     summary: { approved: number; total: number; review: number; totalSec: number; nextDue: string; hasTest: boolean };
 };
-
-export const dayOf = (t: string | number) => fmtTime(t).split(' ')[0];
 
 /** Text with <b>, <span> and <br> in it (our own texts only) */
 function rich(text: string): ReactNode {

@@ -8,7 +8,7 @@
 // so a changed release.json, latest.yml or installer on the server cannot get an app to run it. No Electron here.
 
 const crypto = require('crypto');
-const fs = require('fs');
+const { sha256File } = require('../shared/fsutil');
 
 /** The public keys the app trusts (raw 32 bytes, base64); a new key is added here one release before it is used */
 const TRUSTED = ['A6w/WvOR8Nrf9QFQrcN9AEmzbZr4RtWwWoqifReloSI='];
@@ -36,14 +36,6 @@ function signatureGood(release, keys = TRUSTED) {
     });
 }
 
-/** The sha256 (hex) of a file, read as a stream */
-function sha256File(file) {
-    return new Promise((resolve, reject) => {
-        const h = crypto.createHash('sha256');
-        fs.createReadStream(file).on('error', reject).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex')));
-    });
-}
-
 /**
  * The downloaded installer may be installed: the release is signed, it is the version and file electron-updater got, and the
  * file's sha256 is the signed one. { ok } or { ok: false, why }
@@ -57,4 +49,4 @@ async function checkDownload(release, { file, version, keys = TRUSTED }) {
     return sum === String(release.sha256).toLowerCase() ? { ok: true } : { ok: false, why: 'sha256' };
 }
 
-module.exports = { TRUSTED, releaseMessage, signatureGood, sha256File, checkDownload, publicKeyOf };
+module.exports = { TRUSTED, releaseMessage, signatureGood, checkDownload, publicKeyOf };

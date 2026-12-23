@@ -210,7 +210,7 @@ test('chat: a pending message is shown once, as the message the site sent back',
 });
 
 test('call chat: two lists as one, each message once, in order', async () => {
-    const { mergeChat, unreadChat } = await load('features/calls/callStore.ts');
+    const { mergeChat, unreadChat } = await load('features/calls/callRules.ts');
     const m = (n, by = 'u1') => ({ n, by: { id: by, name: '', initials: '', photo: '' }, text: String(n), at: '' });
     assert.deepEqual(mergeChat([m(1), m(3)], [m(2), m(3)]).map((x) => x.n), [1, 2, 3]);
     assert.equal(unreadChat([m(1), m(2, 'me'), m(3)], 1, 'me'), 1);
@@ -284,7 +284,7 @@ test('word keys built from parts are there in English and in Chinese', () => {
     };
     const keys = [];
     // calls.error.<errorKey(message)> and the store's own error words
-    const errorKeys = listOf('features/calls/CallLayer.tsx', /export const errorKey = \(m: string\) => \(\[([^\]]*)\]/).map((x) => x.replace(/ /g, '-'));
+    const errorKeys = listOf('features/calls/callErrors.ts', /const errorKey = \(m: string\) => \(\[([^\]]*)\]/).map((x) => x.replace(/ /g, '-'));
     const storeErrors = [...read('features/calls/callStore.ts').matchAll(/error: '([a-z-]+)'/g)].map((x) => x[1]);
     for (const k of new Set([...errorKeys, 'failed', ...storeErrors])) keys.push(`calls.error.${k}`);
     for (const k of listOf('features/chat/ChatList.tsx', /const ORDER: Section\[\] = \[([^\]]*)\]/)) keys.push(`chat.ChatList.section.${k}`);
@@ -307,7 +307,8 @@ async function chatHarness(t, call, getJson) {
         stand.delete('shared/lib/bridge.ts');
         stand.delete('shared/lib/api.ts');
     });
-    const chat = await load('features/chat/store.ts', ['shared/lib/store.ts', 'features/chat/submitMessage.ts']);
+    const chat = await load('features/chat/store.ts', ['shared/lib/store.ts',
+        ...['conversations', 'drafts', 'errors', 'messageActions', 'pins', 'sending', 'shotCards', 'state', 'submitMessage'].map((n) => `features/chat/${n}.ts`)]);
     chat.start('first');
     return { chat, events };
 }

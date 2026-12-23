@@ -7,8 +7,6 @@ import { toast } from './overlay';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
-export type LinkTab = { key: string; href: string; text: ReactNode; n?: ReactNode };
-
 export const Ic = ({ name, className }: { name: string; className?: string }) => <span className={cx('ic', `ic-${name}`, className)} aria-hidden="true" />;
 
 /** The window's one icon-only button: an icon (default the cross) and the words a screen reader says. Close buttons everywhere use it. */
@@ -43,6 +41,3 @@ export function Flash({ ok, err, action, className = 'flash' }: { ok?: string | 
     }, [ok, err, page]);
     return err || kept ? <div ref={box} className={cx(className, 'bad')} role="alert">{err || kept}</div> : null;
 }
-
-/** Needs attention: only what is not zero (red = a problem, blue = waiting for you) */
-export type Need = { n: number; text: string; href: string; tone: 'red' | 'blue' };

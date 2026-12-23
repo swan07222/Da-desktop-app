@@ -2,106 +2,15 @@ import { useSyncExternalStore } from 'react';
 import { getJson, post, postJson } from '../../shared/lib/api';
 import { path } from '../../shared/lib/path';
 import { getLang } from '../../shared/i18n/i18n';
+import { mergeChat, speakersWithMe, speechGate } from './callRules';
+import type {
+    Active, CallState, CallView, Caption, ChatMessage, Devices, EnterResult, Lang, MicMeter, RoomLike, RoomMaker, ScreenTrack
+} from './callTypes';
+import { liveKit } from './liveKitRoom';
 
-/**
- * Voice calls in this tab. The store lives in the top window (App mounts the call layer there), so a call keeps going while
- * people move between pages; the chat window in the corner is an iframe and uses the top window's store (host()).
- * The voice goes through the LiveKit media server (livekit-client, loaded only when a call starts); the site's API decides
- * who may call, ring and join (modules/chat/routes/calls.js) and tells the page about changes over the live connection.
- */
-export type Lang = 'zh' | 'en';
-export type CallPerson = { id: string; name: string; initials: string; photo: string; state: 'ringing' | 'joined'; lang: Lang | '' };
-export type LobbyPerson = { id: string; name: string; initials: string; photo: string };
-/**
- * A meeting room's call (opened from a /meet link): its host, everyone with host powers (creator, co-hosts), the lobby (for
- * hosts), the lock, and who shares their screen
- */
-export type CallRoom = {
-    id: string; code: string; title: string; host: string; locked: boolean; amHost: boolean; waiting: LobbyPerson[];
-    hosts?: string[]; presenter?: string;
-};
-export type CallView = {
-    id: string; conversationId: string; startedBy: string; startedAt: string; answered: boolean;
-    captions: boolean; captionsAvailable: boolean; me: string;
-    /** the captions worker is in the call (the media server said so): captions on and this false means none will come */
-    captionsLive?: boolean; people: CallPerson[]; room?: CallRoom | null;
-};
-/** What joining from a meeting link answered: in (the voice connects), or waiting in the lobby, or the meeting not started yet */
-export type EnterResult = { state: 'joined' | 'waiting' | 'notstarted' };
-/** A chat message in the call (its number n orders them; the server keeps them while the call runs) */
-export type ChatMessage = { n: number; by: { id: string; name: string; initials: string; photo: string }; text: string; at: string };
-/** Messages from others after the last one I read */
-export const unreadChat = (list: readonly ChatMessage[], readN: number, me: string) => list.filter((m) => m.n > readN && m.by.id !== me).length;
-/** Two lists of messages as one, each once, in order (a message can arrive both as the answer to sending it and in a fetch) */
-export function mergeChat(a: readonly ChatMessage[], b: readonly ChatMessage[]): ChatMessage[] {
-    const byN = new Map<number, ChatMessage>();
-    for (const m of [...a, ...b]) byN.set(m.n, m);
-    return [...byN.values()].sort((x, y) => x.n - y.n);
-}
-export type Caption = { key: string; speaker: string; lang: Lang; text: string; translation: string; final: boolean; at: number };
-type Active = {
-    id: string; connecting: boolean; muted: boolean; deafened: boolean; speaking: string[]; joinedAt: number;
-    /** the browser blocked sound (joined again after a reload, with no click): a button turns it on */
-    soundBlocked?: boolean;
-    /** others whose microphone is off */
-    mutedIds?: string[];
-    /** who shares their screen now ('' nobody); sharing: it's me */
-    screen?: string; sharing?: boolean;
-};
-/** The microphone and speaker picked (device ids; '' the browser's default) */
-export type Devices = { mic: string; speaker: string };
-export type CallState = {
-    enabled: boolean; loaded: boolean; calls: CallView[]; active: Active | null; captions: Caption[];
-    error: string; lang: Lang; devices: Devices;
-    /** the call shown on its full meeting page (/meet/<code>): the corner dock hides meanwhile */
-    full: string;
-    /** the chat of the call I'm in, and the number of the last message I've read */
-    chat: ChatMessage[]; chatRead: number;
-};
 type Joined = { ok: boolean; call: CallView; url: string; token: string };
-// What the LiveKit room needs from us (a small part of livekit-client's Room, so tests can pass a fake one)
-export type RoomLike = {
-    connect(url: string, token: string): Promise<void>;
-    disconnect(): Promise<void> | void;
-    localParticipant: {
-        identity?: string;
-        setMicrophoneEnabled(on: boolean): Promise<unknown>;
-        setScreenShareEnabled?(on: boolean, options?: { audio?: boolean }): Promise<unknown>;
-    };
-    on(event: string, fn: (...args: never[]) => void): unknown;
-    canPlaybackAudio?: boolean;
-    startAudio?(): Promise<void>;
-    remoteParticipants?: Map<string, { identity: string; isMicrophoneEnabled: boolean }>;
-    switchActiveDevice?(kind: 'audioinput' | 'audiooutput', deviceId: string): Promise<unknown>;
-};
 // LiveKit's reasons for a disconnect that someone meant: I was taken out (4), or the meeting was ended (5)
 const ON_PURPOSE = [4, 5];
-/** A shared screen's video (livekit-client's track: attach to / detach from a <video>) */
-export type ScreenTrack = { attach(el: HTMLMediaElement): HTMLMediaElement; detach(el?: HTMLMediaElement): unknown };
-/** My microphone's loudness now (0 to 1; 0 while muted or with no microphone), and stop measuring */
-export type MicMeter = { level(): number; stop(): void };
-export type RoomMaker = () => Promise<{ room: RoomLike; events: Record<string, string>; meter?: (room: RoomLike) => MicMeter }>;
-
-/**
- * Am I speaking, from my own microphone's loudness (read every few hundredths of a second): on above ON, off once it has stayed
- * under OFF for HOLD_MS (short pauses between words keep it on). My own ring then lights in my own browser too, not only when the
- * media server's list of speakers names me
- */
-export function speechGate(on = 0.18, off = 0.1, holdMs = 500) {
-    let talking = false;
-    let quietSince = 0;
-    return (level: number, now: number): boolean => {
-        if (level >= on) { talking = true; quietSince = 0; return true; }
-        if (!talking) return false;
-        if (level >= off) { quietSince = 0; return true; }
-        if (!quietSince) quietSince = now;
-        if (now - quietSince >= holdMs) talking = false;
-        return talking;
-    };
-}
-/** Who is speaking: the media server's list, and me when my own microphone says so */
-export const speakersWithMe = (server: readonly string[], me: string, meTalking: boolean): string[] =>
-    meTalking && me && !server.includes(me) ? [...server, me] : [...server];
 
 const SAVED = 'm3d.call';
 const MAX_CAPTIONS = 40;
@@ -116,39 +25,12 @@ const savedDevices = (): Devices => {
 };
 const SCREEN = 'screen_share';
 
-/** Waiting-room alerts: the people who just asked to join (not those still waiting from before; asking again counts anew) */
-export function newKnocks(before: ReadonlySet<string>, now: readonly string[]): string[] {
-    return now.filter((id) => !before.has(id));
-}
-
 /**
- * A meeting's join screen while waiting (in the lobby, or for the meeting to start), told the room's news (my place in its
- * meeting, and whether it runs): join now, stop waiting (turned away, the lobby's wait ran out, the meeting ended), or keep on
+ * Voice calls in this tab. The store lives in the top window (App mounts the call layer there), so a call keeps going while
+ * people move between pages; the chat window in the corner is an iframe and uses the top window's store (host()).
+ * The voice goes through the LiveKit media server (livekit-client, loaded only when a call starts); the site's API decides
+ * who may call, ring and join (modules/chat/routes/calls.js) and tells the page about changes over the live connection.
  */
-export function lobbyNext(step: string, me: string, live: boolean): 'enter' | 'stop' | '' {
-    if (step === 'waiting') {
-        // let in, or a host rang me from the lobby
-        if (live && (me === 'admitted' || me === 'ringing')) return 'enter';
-        return live && me === 'waiting' ? '' : 'stop';
-    }
-    if (step === 'notstarted' && live) return 'enter';
-    return '';
-}
-
-/** How long captions may be on with no captions worker and no line before the panel says the service isn't running */
-export const CAPTIONS_GRACE_MS = 15_000;
-/**
- * What an empty captions panel says: '' (lines are there), waiting for someone to speak, or that no captions will come (no
- * captions worker in the call after CAPTIONS_GRACE_MS: the captions service isn't running on the server)
- */
-export function captionsNote(lines: number, live: boolean, onForMs: number): '' | 'waiting' | 'noService' {
-    if (lines > 0) return '';
-    return !live && onForMs >= CAPTIONS_GRACE_MS ? 'noService' : 'waiting';
-}
-
-/** May add people to the call: anyone in a direct call; in a room's meeting, its hosts (the server refuses anyone else) */
-export const canAdd = (c: CallView | null) => !c?.room || c.room.amHost;
-
 export function createCallStore(makeRoom: RoomMaker) {
     let state: CallState = { enabled: false, loaded: false, calls: [], active: null, captions: [], error: '', lang: savedLang(), devices: savedDevices(), full: '', chat: [], chatRead: 0 };
     const watchers = new Set<() => void>();
@@ -495,32 +377,6 @@ export function createCallStore(makeRoom: RoomMaker) {
 }
 
 export type CallStore = ReturnType<typeof createCallStore>;
-
-const liveKit: RoomMaker = async () => {
-    const lk = await import('livekit-client');
-    const room = new lk.Room({ adaptiveStream: false, dynacast: false, audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    // my microphone's loudness, from the track the call sends (a copy of it, so stopping the measure leaves the call's alone);
-    // measured again when the microphone changes (another one picked, or turned back on)
-    const meter = (): MicMeter => {
-        let src: MediaStreamTrack | undefined;
-        let an: ReturnType<typeof lk.createAudioAnalyser> | null = null;
-        const drop = () => { if (an) void an.cleanup(); an = null; };
-        return {
-            level() {
-                const track = room.localParticipant.getTrackPublication(lk.Track.Source.Microphone)?.audioTrack;
-                const now = track?.mediaStreamTrack;
-                if (now !== src) {
-                    drop();
-                    src = now;
-                    if (track && now) { try { an = lk.createAudioAnalyser(track, { cloneTrack: true }); } catch { an = null; } }
-                }
-                return an && track && !track.isMuted ? an.calculateVolume() : 0;
-            },
-            stop: drop
-        };
-    };
-    return { room: room as unknown as RoomLike, events: lk.RoomEvent as unknown as Record<string, string>, meter };
-};
 
 let local: CallStore | null = null;
 /** The window's one call store */

@@ -85,7 +85,8 @@ test('the preload grants file paths only from real drop, paste and file-input ev
 });
 
 test('the window is locked down: sandbox, context isolation, no node, strict CSP', () => {
-    const main = read('backend/index.js');
+    // the window's own flags are in app/window.js, its permissions and what it may load in index.js
+    const main = read('backend/app/window.js') + read('backend/index.js');
     // the app:// address, the content policy and what the window may load live in protocol.js
     const proto = read('backend/app/protocol.js');
     assert.match(main, /sandbox:\s*true/);

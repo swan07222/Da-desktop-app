@@ -344,8 +344,6 @@ a.ch-shot-chip:hover { border-color: var(--c-ink); }
 .ch-hint { display: flex; justify-content: space-between; gap: 10px; padding: 0 16px 6px; color: var(--c-faint); font-size: var(--fs-xs); }
 .ch-count { margin-left: auto; font-variant-numeric: tabular-nums; }
 .ch-count.is-low { color: var(--c-bad); font-weight: 600; }
-.ch-grow { flex: 1; }
-.ch-dlg-wide { width: min(520px, 94vw); }
 .ch-notices { display: flex; flex: 1; flex-direction: column; min-height: 0; background: var(--c-surface); }
 .ch-notices .nt-feed { flex: 1; }
 

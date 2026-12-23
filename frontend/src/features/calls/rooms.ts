@@ -1,6 +1,6 @@
 // Meeting rooms as the window holds them, and the plain rules about them (split from MeetPage.tsx, review item 176; tested in
 // test/window.test.js)
-import type { CallView, LobbyPerson } from './callStore';
+import type { CallView, LobbyPerson } from './callTypes';
 
 export type History = { id: string; startedAt: string; endedAt: string; minutes: number; people: number; notes: number };
 export type Room = {

@@ -68,7 +68,7 @@
 .dk-open-shot { max-width: min(52ch, 48vw); overflow: hidden; text-overflow: ellipsis; }
 .dk-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .dk-card-head h2 { margin: 0; }
-.dk-card-head h2 small, .dk-tools h2 small { margin-left: 6px; color: var(--c-muted); font-weight: 500; }
+.dk-card-head h2 small { margin-left: 6px; color: var(--c-muted); font-weight: 500; }
 .dk-note { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; color: var(--c-muted); font-size: var(--fs-sm); }
 .dk-note .ic { width: 14px; height: 14px; }
 .dk-note.is-error { color: var(--c-red); }
@@ -87,7 +87,7 @@
 .dk-pkg b { font-family: var(--mono, ui-monospace, monospace); font-weight: 600; }
 .dk-pkg small { display: block; margin-top: 2px; color: var(--c-muted); font-size: var(--fs-xs); }
 .dk-pkg small.dk-bad { color: var(--c-red); }
-.dk-score, .dk-hand { color: var(--c-muted); font-size: var(--fs-sm); white-space: nowrap; }
+.dk-score { color: var(--c-muted); font-size: var(--fs-sm); white-space: nowrap; }
 .dk-row-actions { text-align: right; white-space: nowrap; }
 .dk-row-actions .btn + .btn { margin-left: 6px; }
 .dk-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 8px; border: 1px solid var(--c-line); border-radius: var(--r); font: 600 var(--fs-xs)/1.5 var(--font); overflow-wrap: anywhere; }
@@ -96,7 +96,6 @@
 .dk-chip:is(.is-problems, .is-broken, .is-fix, .is-rejected) { border-color: var(--c-bad-line); background: var(--c-bad-soft); color: var(--c-bad); }
 .dk-chip.is-working { border-color: var(--c-work-line); background: var(--c-work-soft); color: var(--c-text-2); }
 .dk-lines { max-height: 60vh; overflow: auto; margin: 0; padding: 12px; border-radius: var(--r); background: var(--c-subtle); font-size: 12px; white-space: pre-wrap; }
-.dk-dot { width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; background: var(--c-act); box-shadow: 0 0 0 1px var(--c-ink); }
 
 .dk-settings h1 { margin: 0 0 20px; }
 .dk-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--c-line); }
@@ -183,11 +182,8 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-section { margin: 0 0 14px; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); }
 .dk-section > summary { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-weight: 700; cursor: pointer; list-style: none; }
 .dk-section > summary::-webkit-details-marker { display: none; }
-.dk-section-head { display: flex; align-items: center; gap: 8px; }
-.dk-section-n { min-width: 22px; padding: 0 7px; border-radius: 11px; background: var(--c-subtle); color: var(--c-text-2); font: 700 12px/22px var(--font); text-align: center; }
 .dk-section.is-fix { border-color: var(--c-bad-line); }
 .dk-section.is-fix > summary { color: var(--c-bad); }
-.dk-section.is-fix .dk-section-n { background: var(--c-bad); color: var(--c-on-ink); }
 .dk-section > :not(summary) { margin-left: 14px; margin-right: 14px; }
 .dk-section .dk-empty { margin-bottom: 12px; }
 /* Tasks as tabs, like the site's page: one list under the bar */
@@ -260,12 +256,6 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 }
 
 /* ---------- my weekly scores (Tasks), the team's day (Team now) ---------- */
-.dk-scores { margin: 16px 0; padding: 14px; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); }
-.dk-bar { fill: var(--c-line-strong); }
-.dk-bar.is-now { fill: var(--c-act); }
-.dk-bar-none { fill: var(--c-line); }
-.dk-bar-n { fill: var(--c-text); font: 600 10px var(--font); }
-.dk-bar-d { fill: var(--c-muted); font: 10px var(--font); }
 .dk-day { margin-top: 28px; }
 .dk-day caption { padding: 6px 8px; text-align: left; }
 .dk-day input[type="date"] { height: var(--ctl-h); margin-left: 6px; padding: 0 8px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); color: var(--c-text); }

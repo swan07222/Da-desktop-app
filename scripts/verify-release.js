@@ -6,7 +6,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load } = require('js-yaml');
-const { checkDownload, sha256File } = require('../backend/updates/signature');
+const { sha256File } = require('../backend/shared/fsutil');
+const { checkDownload } = require('../backend/updates/signature');
 
 async function verifyRelease(dir, expectedVersion) {
     const meta = load(fs.readFileSync(path.join(dir, 'latest.yml'), 'utf8'));
