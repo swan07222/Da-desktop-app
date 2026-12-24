@@ -656,7 +656,7 @@ test('history is isolated across accounts, omits file paths and preserves recove
 });
 
 test('returned shots stay available until publication and recover after a failed unpack', (t) => {
-    const { stageReplacement } = require('../backend/work/workflow');
+    const { stageReplacement } = require('../backend/studio/repairs');
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'repair-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const pkg = 'p1_t001-1';
@@ -727,4 +727,17 @@ test('report fields scrub quoted secrets, including short values and error locat
     const report = createReporter({ on: () => true, signedIn: () => true, post: async data => { sent = data; } });
     await report.report('https://example.test/private', new Error('{"password":"short value","refreshToken":"abc"}'));
     assert.doesNotMatch(JSON.stringify(sent), /example\.test|short value|abc/);
+});
+
+test('transfers: a tracked download stopped while waiting its turn reads stopped, not failed', async () => {
+    const { trackTransfer } = require('../backend/transfers/track');
+    const list = createTransfers({ max: 1 });
+    const first = list.start('down', 'first');
+    await first.turn();
+    const waiting = trackTransfer(list.start, 'second', async () => 'never', { studioUpdate: true });
+    const id = list.list()[1].id;
+    list.cancel(id);
+    await assert.rejects(waiting);
+    assert.equal(list.get(id).info.state, 'stopped');
+    first.done();
 });

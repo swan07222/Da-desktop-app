@@ -101,7 +101,6 @@
       "voiceMessage": "语音消息",
       "photo": "图片",
       "forwardTo": "转发给",
-      "forwarded": "已转发",
       "forwardPick": "最多选择 10 个会话",
       "play": "播放",
       "playFailed": "语音播放失败，请点击播放重试。",
@@ -143,9 +142,7 @@
       "leaveGroupQ": "退出“{title}”？之后将不再收到这个群的消息。",
       "removeMemberQ": "将 {name} 移出群聊？",
       "invitePeople": "邀请成员",
-      "invited": "已邀请",
-      "members": "{n} 位成员",
-      "add": "添加"
+      "invited": "已邀请"
     },
     "parts": {
       "today": "今天",
@@ -179,17 +176,13 @@
   "common": {
     "approved": "已通过",
     "approved2": "已通过",
-    "clientApproved": "终审通过",
     "cancel": "取消",
     "chat": "聊天",
     "close": "关闭",
-    "download": "下载",
     "email": "邮箱",
     "finalAbandon": "最终放弃",
     "fixedBy": "组内修改：",
-    "inReview": "检视中",
     "moreActions": "更多操作",
-    "needsFix": "待修改",
     "nextFrame": "下一帧",
     "original": "原片",
     "password": "密码",
@@ -198,7 +191,6 @@
     "position": "播放位置",
     "previousFrame": "上一帧",
     "refresh": "刷新",
-    "review": "检视",
     "test2": "测试",
     "thatDidNotWorkPlease": "没有成功，请重试。",
     "timeAgo": {
@@ -207,9 +199,7 @@
       "justNow": "刚刚",
       "minAgo": "{n} 分钟前"
     },
-    "toDo": "待做",
     "upload": "上传",
-    "weekdays": "周一,周二,周三,周四,周五,周六,周日",
     "whiteModel": "白模",
     "tryAgain": "重试"
   },
@@ -234,9 +224,6 @@
       "resendCode": "重新发送验证码",
       "sendCode": "发送验证码",
       "signIn": "登录",
-      "signInWithAnEmail": "改用邮箱验证码登录",
-      "signInWithEmailOr": "用邮箱或账号名 + 密码登录",
-      "signInWithYourEmail": "用邮箱或账号名和密码登录。",
       "weSentA6Digit": "我们已向 ",
       "show": "显示",
       "hide": "隐藏",
@@ -261,59 +248,20 @@
       "youHaveNoPasswordYet": "你还没有设置密码。请退出后用邮箱验证码重新登录，10 分钟内再做这个操作。"
     },
     "org-work": {
-      "allProjects": "全部项目",
-      "chooseProject": "选择项目",
-      "approvedOrSentBackWith": "通过；或被退回，原因显示在“待修改”里。",
-      "approvedWorkIsListedHere": "通过的成果会连同校验值和下载链接列在这里。",
-      "clientApprovedWorkIsListedHere": "客户终审通过的镜头会列在这里。",
-      "backToToDo": "回到“待做”",
-      "build": "制作",
-      "chooseTheWhiteModelVideo": "选择打包工具做好的 ZIP，再点“提交”。服务器只做检查，不会替你打包。",
       "closePreview": "关闭预览",
-      "downloadBlenderBaseModel": "下载基础模型",
       "downloadFailedTryAgain": "下载失败，请重试",
       "downloadNotPossible": "无法下载",
-      "export": "导出",
-      "hideThisGuide": "隐藏说明",
-      "howItWorks": "使用说明",
-      "matchTheShotInBlender": "在 Blender 里按原片制作。",
-      "messageTheDispatcher": "给分配台发消息",
       "n640PxPreviewStaysOn": "640 像素预览 · 播完停在最后一帧 · 按 Esc 或 ✕ 关闭",
-      "newAssignmentsAppearHereRejected": "新分配的镜头会出现在这里；被退回修改的会出现在“待修改”。",
-      "noApprovedTasksYet": "还没有通过的镜头",
-      "noClientApprovedTasksYet": "还没有客户终审通过的镜头",
-      "noFixesNeeded": "没有需要修改的镜头",
-      "nothingToDoRightNow": "暂时没有待做的镜头",
-      "nothingWaitingForReview": "没有等待检视的镜头",
       "newInThisTab": "有 {n} 个镜头新进入这个标签页。",
-      "openNeedsFix": "去处理“待修改”（{n}）",
-      "fixesWaiting": "有 {n} 个镜头被退回修改，请先处理。",
       "uploadedTeam": "{code} 已上传 ✓ — 接下来由组长检视",
       "uploadedSite": "{code} 已上传 ✓ — 接下来由网站检视",
       "technicalDetails": "技术详情",
       "originalVideoPreviewPausedAt": "原片预览。已停在 {time}，点播放即可观看。",
-      "packageRulesBlenderAddOn": "打包规则与 Blender 插件",
-      "packagesYouUploadAppearHere": "你上传的包会显示在这里，直到分配员通过或退回修改。",
       "readTheReply": "查看回复",
-      "renderTheWhiteModelVideo": "保存 .blend，用打包工具处理：它会做好 ZIP 并自检。",
-      "seeWhatIsInReview": "查看“检视中”（{n}）",
-      "selectClaimDownloadVideoTo": "点击“领取并下载原片”即可领取镜头。",
-      "takeANewTaskFrom": "到“待做”领一个新镜头（{n}）",
-      "tasksMarkedTestAreFor": "标有“测试”的镜头用于练习，不计报酬。",
       "theDispatcherRepliedToOf": "分配员回复了你的 {n} 个问题。",
       "theDispatcherRepliedToYour": "分配员回复了你的问题。",
-      "whenTheDispatcherRejectsA": "检视员退回修改的镜头会连同原因出现在这里。",
       "youAreNotSignedIn": "你当前登录的账号不是本组成员。请重新登录，或请管理员把你加入本组。",
-      "yourComparisonVideoOriginalOn": "你的对比视频：上方原片、下方白模。已停在 {time}，点播放即可观看。",
-      "myShots": "我的镜头",
-      "myShotsNow": "现在",
-      "myShotsOpenOf": "进行中 {n}/{max}",
-      "myShotsOpen": "进行中 {n} 个",
-      "myShotsFixes": "{n} 个待修改 · 最近一个截至 {time}（还剩 {left}）",
-      "myShotsFixesNoClock": "{n} 个待修改",
-      "myShotsFullPayAt": "最近一个全额报酬截至 {time}（还剩 {left}）",
-      "myShotsReleaseAt": "下一个自动释放 {time}（还剩 {left}）",
-      "myShotsFixesPast": "{n} 个待修改 · 有一个已于 {time} 到期"
+      "yourComparisonVideoOriginalOn": "你的对比视频：上方原片、下方白模。已停在 {time}，点播放即可观看。"
     },
     "two-factor": {
       "twoStepSignIn": "两步验证",
@@ -321,9 +269,6 @@
       "code": "验证码",
       "signIn": "登录",
       "lostYourPhone": "手机和恢复码都丢了？请联系管理员为你的账号关闭两步验证。"
-    },
-    "tutorials": {
-      "title": "教程"
     }
   },
   "review": {
@@ -555,12 +500,6 @@
       "waitingAhead": "文件已全部收到，排队等待检查：前面还有 {n} 个。",
       "waitingNext": "文件已全部收到，下一个就检查你的。",
       "yourUploadStopped": "你的上传停在 {pct}%。选同样的文件再点提交即可继续"
-    },
-    "Kit": {
-      "download": "下载打包工具",
-      "title": "打包工具：做好 ZIP 并自检",
-      "what": "在你自己的电脑上运行。把 .blend 拖给它，回答每个角色对应原片里的谁，它就会给你一个通过了同一套 QC 自检的 ZIP。",
-      "needs": "第一次使用：安装 Python、FFmpeg 和你制作用的同版本 Blender，再按工具里的 README.txt 操作。"
     },
     "Samples": {
       "tag": "试做",

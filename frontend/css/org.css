@@ -10,19 +10,8 @@ body.og-body {
 }
 
 @layer reset { a { color: inherit; text-decoration: none; } } /* layered: any area or page rule wins over it, whatever the sheet order */
-.small { font-size: var(--fs-xs); color: var(--c-muted); }
 
 /* ---------- Workbench ---------- */
-
-.og-empty {
-    padding: 46px 24px;
-    text-align: center;
-    border: 1px dashed var(--c-line-strong);
-    border-radius: var(--r-lg);
-    background: var(--c-subtle);
-}
-.og-empty h2, .og-empty h3 { margin: 0 0 8px; font-size: 17px; color: var(--c-text); }
-.og-empty p { margin: 0; color: var(--c-muted); font-size: 13.5px; }
 
 /* Preview popup */
 .og-modal {
@@ -85,10 +74,6 @@ body.og-body {
 /* =====================================================================
    Workbench v3: four status tabs / toolbar / task rows / precheck list / transfer panel
    ===================================================================== */
-
-.og-rules-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 10px; padding: 14px 16px; border: 1px solid var(--c-line); border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--c-subtle); }
-.og-rules-body h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 13px; color: var(--c-text); }
-.og-rules-body ul { margin: 10px 0 0; padding: 0 0 0 18px; border: 0; background: none; }
 
 /* Tabs */
 .wk-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--c-line);}
@@ -189,7 +174,7 @@ body.og-body {
 @media (prefers-reduced-motion: reduce) { .wk-status.is-progress::before { animation: none; } }
 
 .wk-due { color: var(--c-muted); font-size: 12px; white-space: nowrap; }
-.wk-due.is-soon { color: var(--c-warn); }
+
 .wk-due.is-late { color: var(--c-bad); font-weight: 600; }
 
 .wk-note { margin-top: 2px; padding: 8px 12px; border-radius: var(--r-lg); font-size: 12.5px; }
@@ -201,7 +186,7 @@ body.og-body {
 .wk-upload, .wk-quick { grid-column: 1 / -1; }
 .wk-upload { scroll-margin-top: calc(var(--bar-h) + 12px); }
 .wk-upload { margin-top: 4px; padding: 10px 12px; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-subtle); }
-.wk-upload.is-valid { border-color: var(--c-ok-line); background: var(--c-ok-soft); }
+
 .wk-upload .og-upload-msg { margin-top: 6px; }
 .wk-upload .og-progress { margin-top: 8px; }
 
@@ -291,31 +276,7 @@ body.og-body {
     .wk-claim button { width: 100%; padding: 8px 12px; }
 }
 
-/* ---------- Blender export add-on ---------- */
-.og-addon {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px 24px;
-    margin-top: 0;
-    padding: 16px 18px;
-    border-radius: 0 0 var(--r-lg) var(--r-lg);
-    border: 1px solid var(--c-line);
-    border-top: 0;
-    background: var(--c-subtle);
-}
-/* the packing kit: a card of its own (package rules, work guide) */
-.og-kit { margin-top: 12px; border-top: 1px solid var(--c-line); border-radius: var(--r-lg); }
-.og-addon h3 { margin: 0 0 6px; font-size: 14px; color: var(--c-text); }
-.og-addon p { margin: 0; font-size: 12.5px; color: var(--c-text-2); max-width: 760px; }
-.og-addon ol { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--c-text-2); }
-@media (max-width: 640px) { .og-addon-btn { width: 100%; text-align: center; } }
-
 /* The "Claimed by someone else" notice fills the row like the upload area; the top bar may wrap on narrow screens */
-
-.og-empty-link { display: inline-block; margin-top: 14px; color: var(--c-brand); font-weight: 600; }
-.og-empty-link:hover { text-decoration: underline; }
 
 /* Someone else in the group is uploading: progress bar + this row's upload locked */
 .wk-live { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--c-brand-line); border-radius: var(--r); background: var(--c-brand-soft); color: var(--c-brand); font-size: var(--fs-sm); font-weight: 600; }
@@ -354,24 +315,9 @@ body.og-body {
 .tt-pay.is-test { color: #8a4b00; }
 
 /* ---------- Inquiries (shared by workbench ↔ dispatch) ---------- */
-.wk-tab .wk-count.is-new { border-color: var(--c-brand); color: var(--c-act-ink);}
+
 .wk-qnote { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--c-brand-line); border-radius: var(--r-lg); background: var(--c-brand-soft); color: var(--c-text); font-size: var(--fs-sm); }
 .wk-qnote a { color: var(--c-brand); font-weight: 600; }
-
-/* ---------- Beginner guide ---------- */
-.wk-guide { margin: 0 0 16px; border-radius: var(--r-lg);}
-.wk-guide[hidden] { display: none; }
-.wk-guide-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.wk-guide-head h2 { margin: 0; color: var(--c-text);}
-.wk-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 10px 0 0; padding: 0; list-style: none; counter-reset: wkstep;}
-.wk-steps li { display: grid; gap: 2px; border-radius: var(--r); font-size: 12.5px; line-height: 1.45; color: var(--c-text-2); counter-increment: wkstep;}
-.wk-steps b { display: flex; align-items: center; color: var(--c-text); font-size: 13px; line-height: 1.3; }
-.wk-steps b::before { content: counter(wkstep); display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: none; margin-right: 7px; background: var(--c-brand); color: var(--c-on-ink); line-height: 1;}
-.wk-guide-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin: 10px 0 0; font-size: var(--fs-sm); color: var(--c-text-2); }
-.wk-guide-foot a { color: var(--c-brand); font-weight: 600; }
-.wk-guide-test { display: inline-flex; align-items: center; gap: 2px; }
-@media (max-width: 900px) { .wk-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 480px) { .wk-steps { grid-template-columns: minmax(0, 1fr); } }
 
 /* Expanded upload area and upload status note fill the whole row (before, they took only half) */
 .wk-row > .wk-upnote { grid-column: 1 / -1; }
@@ -392,13 +338,6 @@ body.og-body {
 .wk-tab { padding: 10px 14px; font-size: var(--fs); font-weight: 600; }
 .wk-count { border: 0; background: var(--c-hover); }
 
-/* Beginner guide: white card + numbered steps */
-.wk-guide { padding: 18px 20px; border: 1px solid var(--c-line); background: var(--c-surface); box-shadow: var(--shadow-card); }
-.wk-guide-head h2 { font-size: 15px; font-weight: 650; }
-.wk-steps { gap: 12px; margin-top: 14px; }
-.wk-steps li { padding: 12px 14px; border: 1px solid var(--c-line); background: var(--c-subtle); }
-.wk-guide-foot { margin-top: 14px; }
-
 /* Toolbar: search + bulk actions + filters in one card */
 .wk-search input { height: var(--ctl-h); border-radius: var(--r); }
 
@@ -412,15 +351,11 @@ body.og-body {
 .wk-row.is-review:hover { border-left-color: var(--c-warn); }
 .wk-row.is-approved:hover { border-left-color: var(--c-ok); }
 
-@media (max-width: 760px) {
-    .wk-steps { grid-template-columns: 1fr; }
-}
-
 /* ================= Visual identity layer (blockout grey + ink + signal red/blue) ================= */
 .wk-tab.is-active { color: var(--c-ink); border-bottom-color: var(--c-ink); }
 .wk-tab.is-active .wk-count { background: var(--c-ink); color: var(--c-on-ink); }
 .wk-tab.is-alert .wk-count { background: var(--c-red); }
-.wk-tab .wk-count.is-new { background: var(--c-act); }
+
 .wk-count { font-family: inherit; font-weight: 600; font-variant-numeric: tabular-nums; }
 .wk-row.is-review, .wk-row.is-review:hover { border-left-color: var(--c-ink); }
 .wk-row.is-todo:hover { border-left-color: var(--c-ink); }
@@ -436,7 +371,6 @@ body.og-body {
 .wk-row.is-phase-approved:hover { border-left-color: var(--c-ok); }
 .wk-row.is-phase-rejected:hover { border-left-color: var(--c-bad); }
 .og-modal-close:hover { background: var(--c-red); }
-.wk-steps b::before { border-radius: 2px; font-family: var(--font); font-size: var(--fs-xs); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* L2 tasker self-check cards */
 
@@ -499,7 +433,6 @@ body.og-body main { flex: 1 0 auto; }
 .wk-row.is-phase-approved { background: var(--c-surface); border-left-color: var(--c-line-strong); }
 .wk-row.is-approved, .wk-row.is-approved:hover, .wk-row.is-phase-approved:hover { border-left-color: var(--c-line-strong); }
 .wk-note.is-ok, .wk-live.is-done { background: var(--c-surface); border-color: var(--c-line-strong); color: var(--c-text); }
-.wk-upload.is-valid { background: var(--c-surface); border-color: var(--c-line-strong); }
 
 /* Workbench row ⋯ menu (styled in base.css, only adjusted here) */
 .wk-more > summary { min-width: 34px; justify-content: center; }
@@ -510,7 +443,6 @@ body.og-body main { flex: 1 0 auto; }
 .wk-row { scroll-margin-top: calc(var(--bar-h) + 16px); }
 
 /* Tasker interface (redone 2026-11-25) */
-/* Guide link under the title: a quiet text link that does not compete with action buttons */
 /* Shots I own: white + yellow left edge (downloaded), no longer an all-yellow card */
 .wk-row.is-phase-taken, .wk-row.is-phase-taken:hover { background: var(--c-surface); border-left-color: var(--c-work); }
 /* Claim time limit: one line with a clock; red once past the full-pay limit */
@@ -535,21 +467,8 @@ body.og-body main { flex: 1 0 auto; }
 /* Compact list: shots with no in-row action take one line (density.js) */
 @media (min-width: 761px) {
     .wk-list.is-compact { gap: 4px; }
-    .is-compact .wk-row.is-slim:not(.is-open) { align-items: center; padding: 6px 10px 6px 12px; }
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-body { flex-direction: row; align-items: center; gap: 16px; overflow: hidden; }
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-title-line { flex: none; flex-wrap: nowrap; max-width: 62%; }
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: normal; flex: 0 1 auto; min-width: 4em; max-width: 18em; display: flex; }
     /* the film title gives way; the shot code (T001) always stays visible */
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-film { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-code { flex: none; }
     /* the shot name stays readable: the status and owner badges give way first */
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-title-line > :not(.wk-name) { min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-title-line > .wk-due { flex: none; }
-    .is-compact .wk-row.is-slim:not(.is-open) :is(.wk-where, .wk-sub, .wk-next, .wk-note, .wk-claim-deadline) { display: none; }
-    .is-compact .wk-row.is-slim:not(.is-open) > :is(.wk-upnote, .wk-taken, .wk-replace, .wk-upwrap.is-folded) { display: none; }
-    .is-compact .wk-row.is-slim:not(.is-open) > .wk-upnote.is-bad { display: block; }
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-actions { flex-wrap: nowrap; align-items: center; }
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-actions .btn { min-height: 32px; padding: 0 10px; font-size: var(--fs-xs); }
 }
 
 /* Upload just the video and the .blend */
@@ -570,7 +489,6 @@ body.og-body main { flex: 1 0 auto; }
 /* Phones: the offline, preview and empty-state buttons, mark times and frames are finger sized */
 @media (max-width: 760px) {
     .og-modal-close {  width: 40px; height: 40px; }
-    .is-compact .wk-row.is-slim:not(.is-open) .wk-actions .btn { min-height: 40px; }
 }
 /* half pay and back-to-pool times of a batch, one per line */
 .wk-more > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; cursor: pointer; }

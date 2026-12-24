@@ -56,6 +56,8 @@ const { moveOldData, studioFolder, oldExe } = require('./app/rename');
 const HANDLERS = ['app', 'settings', 'auth', 'chat', 'work', 'studio', 'team', 'briefs', 'site', 'transfer'].map((n) => require(`./handlers/${n}`));
 
 const APP_DIR = path.join(__dirname, '..');
+/** The system's name, as the site is told it */
+const OS = process.platform === 'win32' ? 'Windows' : process.platform;
 const UNREAD_MS = 60_000;
 // Windows groups taskbar buttons by this ID: the installer's shortcuts, the app and Studio share it; a development run has its
 // own (backend/app/appid.js)
@@ -128,12 +130,12 @@ if (!app.requestSingleInstanceLock()) {
     const store = createSessionStore(app.getPath('userData'), safeStorage);
     const api = createApi({
         site: () => settings.site(), version: app.getVersion(), lang, store,
-        os: process.platform === 'win32' ? 'Windows' : process.platform,
+        os: OS,
         onSignedOut: () => signedOut(),
         // any answer from the site (a cached chat list or a local call is not one) ends the offline banner
         onReached: () => connection.setOnline(true)
     });
-    const review = createReview({ api, studio: { ...studio, open: (pkg) => openShot(pkg) }, root: studioRoot, download, track: (name, work, signal) => trackTransfer(ctx.transferStart, name, work, signal) });
+    const review = createReview({ api, studio: { ...studio, open: (pkg) => openShot(pkg) }, root: studioRoot, download, track: (name, work, signal) => trackTransfer(ctx.transferStart, name, work, { review: true }, signal) });
     const chatCache = createChatCache(app.getPath('userData'), safeStorage, {
         site: () => settings.site(),
         onError: (e) => log.write('chat-cache', e.code || e.name)
@@ -142,7 +144,7 @@ if (!app.requestSingleInstanceLock()) {
     const reporter = createReporter({
         on: () => settings.get('reportErrors', false) === true, signedIn: () => activeAccountSafe(),
         post: (body) => api.post('/api/v1/app/errors', body, { timeoutMs: 15_000 }),
-        version: app.getVersion(), os: process.platform === 'win32' ? 'Windows' : process.platform, home: app.getPath('home')
+        version: app.getVersion(), os: OS, home: app.getPath('home')
     });
     const activeAccountSafe = () => { try { return activeAccount(); } catch (_) { return false; } };
     watchCrashes({ log, reporter, lang, busy: () => busyNow(), quitting: () => { quitting = true; } });
@@ -152,7 +154,7 @@ if (!app.requestSingleInstanceLock()) {
         onState: (up) => { send('live-state', up); if (up) connection.setOnline(true); }
     });
     const connection = createConnection({ api, live, onChange: (v) => { send('net', { online: v }); refreshTray(); } });
-    // online for the others only while the window is in front (main/app/presence.js)
+    // online for the others only while the window is in front (backend/app/presence.js)
     const presence = createPresence({ send: (type, data) => live.send(type, data) });
 
     const activeAccount = () => { const a = api.account(); return Boolean(a && a.status === 'active' && api.signedIn()); };
@@ -169,7 +171,6 @@ if (!app.requestSingleInstanceLock()) {
         get tray() { return tray; },
         get updates() { return updates; },
         get online() { return connection.online(); },
-        get unread() { return ctx.unreadNow(); },
         get studioError() { return studioError; },
         get quitting() { return quitting; },
         set quitting(v) { quitting = v; },

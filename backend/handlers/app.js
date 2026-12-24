@@ -26,7 +26,7 @@ module.exports = (ctx) => {
         },
         'app.info': () => ({
             transferLimit: transferList.limit(), version: app.getVersion(), site: settings.site(), builtIn: Boolean(builtInSite(APP_DIR).siteUrl), lang: lang(), notify: notifyOn(),
-            startAtLogin: startAtLogin(), packaged: app.isPackaged, online: ctx.online, unread: ctx.unread, live: live.online(),
+            startAtLogin: startAtLogin(), packaged: app.isPackaged, online: ctx.online, unread: ctx.unreadNow(), live: live.online(),
             update: ctx.updates ? ctx.updates.status() : null, signedIn: activeAccount(), kept: api.signedIn(),
             last: settings.get('last', { screen: '', id: '' }), pcName: settings.get('pcName', ''), reportErrors: settings.get('reportErrors', false) === true
         }),

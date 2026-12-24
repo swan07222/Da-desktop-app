@@ -18,6 +18,7 @@
 // (goBack) runs the newest one older than this version. The very first version installed has no installer kept: going back
 // from it means installing the older version from the site's download page by hand.
 
+const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { app, Notification } = require('electron');
@@ -59,17 +60,23 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
     autoUpdater.on('update-available', (info) => set({ state: 'downloading', percent: 0, latest: { ...(status.latest || {}), version: info.version } }));
     autoUpdater.on('download-progress', (p) => set({ state: 'downloading', percent: Math.floor(p.percent || 0) }));
     let installing = false;
+    /** quitAndInstall did not happen: the app goes on as before (closing the window hides it again) */
+    const notInstalled = () => {
+        installing = false;
+        started = false;
+        autoUpdater.autoInstallOnAppQuit = Boolean(downloaded) && !busy();
+        installFailed();
+    };
     autoUpdater.on('error', (err) => {
         set({ state: 'error', error: short(err) });
-        // quitAndInstall did not happen: the app goes on as before (closing the window hides it again)
-        if (installing) { installing = false; started = false; autoUpdater.autoInstallOnAppQuit = Boolean(downloaded) && !busy(); installFailed(); }
+        if (installing) notInstalled();
     });
     autoUpdater.on('update-downloaded', async (info) => {
         const ok = await checkDownload(offered, { file: info.downloadedFile, version: info.version, keys: trusted });
         if (!ok.ok) {
             log(new Error(`update ${info.version} refused: ${ok.why}`));
             set({ state: 'error', error: texts().updateUnsafe || 'The update failed its safety check and was not installed.' });
-            require('fs').promises.rm(info.downloadedFile, { force: true }).catch(() => {});
+            fs.promises.rm(info.downloadedFile, { force: true }).catch(() => {});
             return;
         }
         downloaded = info.version;
@@ -114,7 +121,7 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         setImmediate(() => {
             // silent (no installer pages: a closed or cancelled installer left the old version, and the update came again),
             // and the app started again after it, hidden if it was (hiddenAfterUpdate)
-            try { autoUpdater.quitAndInstall(true, true); } catch (err) { set({ state: 'error', error: short(err) }); installing = false; started = false; autoUpdater.autoInstallOnAppQuit = Boolean(downloaded) && !busy(); installFailed(); }
+            try { autoUpdater.quitAndInstall(true, true); } catch (err) { set({ state: 'error', error: short(err) }); notInstalled(); }
         });
         return true;
     }

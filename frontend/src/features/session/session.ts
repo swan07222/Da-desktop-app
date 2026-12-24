@@ -1,6 +1,6 @@
 // The app's own state around the site's pages: signed in or not (offline tasker), the language, signing out. App.tsx listens.
 import { call, type Account } from '../../shared/lib/bridge';
-import { getLang, loadLocale, setLang, type Lang } from '../../shared/i18n/i18n';
+import { loadLocale, setLang, type Lang } from '../../shared/i18n/i18n';
 import { createStore } from '../../shared/lib/store';
 
 export type Session =
@@ -37,8 +37,6 @@ export async function changeLang(next: Lang) {
         void reload({ quiet: false }).catch(() => {});
     }
 }
-
-export const lang = () => getLang();
 
 /**
  * Sign out, the careful way: shots of my tasks worked on in Studio and not uploaded yet are named first (nothing on this PC

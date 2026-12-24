@@ -10,7 +10,7 @@ const { sitePath } = require('../shared/rules');
 const { keepNote } = require('../app/notes');
 const { isActive, pct } = require('../shared/shots');
 const { ApiError } = require('../net/api');
-const { download, uploadResult, finishVerdict, safeName, Stopped, PieceError } = require('./files');
+const { download, uploadResult, finishVerdict, safeName, isStopped, PieceError } = require('./files');
 const { createHistory } = require('./history');
 const { createTransfers } = require('./transfers');
 const { hintOf } = require('../shared/hints');
@@ -31,7 +31,6 @@ function createTransferFlow(ctx, electron = require('electron')) {
             ctx.refreshTray();
         }
     });
-    const transfers = { values: () => transferList.values() };
     /**
      * A transfer (see transfers.js); its work runs once it has its turn, and frees it when it ends. again(): starts it afresh
      * the same way (for "Retry" on a failed one; kept in memory here, never sent to the window)
@@ -104,7 +103,7 @@ function createTransferFlow(ctx, electron = require('electron')) {
             t.update({ state: 'done', pct: 100, path: file, name: path.basename(file) });
             transferNote(true, T().downloaded, path.basename(file), file);
         }, (err) => {
-            const stopped = t.signal.aborted || err instanceof Stopped || (err && err.stopped);
+            const stopped = t.signal.aborted || isStopped(err);
             // stopped because the session ended (not by the person): kept, and carried on at this account's next sign-in
             const kept = keepOnStop.delete(t.id);
             // stopped by the person: forgotten; cut off by quitting or by the network: tried again at the next sign-in
@@ -182,7 +181,7 @@ function createTransferFlow(ctx, electron = require('electron')) {
      * its checks included (see uploadPicked, uploadFromStudio), for "Retry"
      */
     function startUpload(group, taskId, file, after = async () => {}, fields = {}, again = null, studioPackage = '') {
-        const busy = [...transfers.values()].some((t) => t.info.taskId === taskId && t.info.kind === 'up' && isActive(t.info.state));
+        const busy = [...transferList.values()].some((t) => t.info.taskId === taskId && t.info.kind === 'up' && isActive(t.info.state));
         if (busy) throw said(409, 'already-uploading', '这个镜头正在上传。', 'This shot is being uploaded already.');
         const original = fs.statSync(file, { throwIfNoEntry: false });
         if (!original?.isFile()) throw said(404, 'no-file', '要上传的 ZIP 已经不在了，请重新选择。', 'The ZIP to upload is not there any more: choose it again.');
@@ -206,7 +205,7 @@ function createTransferFlow(ctx, electron = require('electron')) {
             // said on it (afterFailed), never an unhandled rejection
             try { await after(); } catch (err) { t.update({ afterFailed: true, text: err && (err.said || err.en || err.message) || 'error', hint: hintOf(err) }); }
         }, (err) => {
-            const stopped = t.signal.aborted || err instanceof Stopped || (err && err.stopped);
+            const stopped = t.signal.aborted || isStopped(err);
             const status = err instanceof PieceError || err instanceof ApiError ? err.status : 0;
             t.update({ state: stopped ? 'stopped' : 'failed', status, text: stopped ? '' : err.said || (err instanceof ApiError && err.status ? err.message : ''), ...(stopped ? {} : { hint: hintOf(err) }) });
             if (!stopped) transferNote(false, T().uploadFailed, t.info.name);
@@ -222,7 +221,7 @@ function createTransferFlow(ctx, electron = require('electron')) {
         return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
     }
 
-    return { transferList, transferHistory: history, pauseTransfer, transfers, transferStart, transferNote, startDownload, runDownload, forgetPending, resumePending, stopForSignOut, startUpload, pickFile };
+    return { transferList, transferHistory: history, pauseTransfer, transferStart, transferNote, startDownload, runDownload, forgetPending, resumePending, stopForSignOut, startUpload, pickFile };
 }
 
 module.exports = { createTransferFlow };

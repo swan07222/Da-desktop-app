@@ -29,9 +29,6 @@ export function loadStudio(): Promise<void> {
     return loading;
 }
 
-/** The task last sent to Studio from the app (the main process itself names the task when Blender closes: 'open' { screen: 'tasks' }) */
-export const lookAt = (_taskId: string) => {};
-
 let users = 0;
 let timers: ReturnType<typeof setInterval>[] = [];
 let setup = 0; // asked for at most 5 minutes: a PC without Studio in the app does not keep asking

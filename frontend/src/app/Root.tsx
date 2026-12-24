@@ -29,7 +29,6 @@ async function forgetAccountState() {
     await leaveCall();
 }
 
-export { leaveCall } from '../features/session/session';
 
 let routerOn = false;
 function router() {

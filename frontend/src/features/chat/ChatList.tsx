@@ -2,11 +2,12 @@ import { FestivalBanner } from '../../shared/ui/FestivalBanner';
 import { getLang } from '../../shared/i18n/i18n';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useMounted } from '../../shared/lib/hooks';
-import { ApiError, getJson, post } from '../../shared/lib/api';
+import { ApiError, getJson } from '../../shared/lib/api';
 import { t } from '../../shared/i18n/i18n';
 import { cx, Ic } from '../../shared/ui/bits';
 import { Menu } from '../../shared/ui/overlay';
 import { roleTag, usePeopleList, type Directory, type PersonRow } from './dialogs';
+import { directChat } from './directChat';
 import { Face, peerOf, shortTime, Typing } from './parts';
 import { w } from '../../shared/i18n/words';
 import { isListed, loadFailed, loadList, reason, togglePin, useChat, type Conv, type Last } from './store';
@@ -143,8 +144,8 @@ function Suggest({ people, onOpen }: { people: Directory | null; onOpen: (id: st
         setBusy(id);
         setError('');
         try {
-            const d = await post<{ id: string }>('/chat/api/direct', JSON.stringify({ with: id }), { headers: { 'content-type': 'application/json' } });
-            onOpen(d.id);
+            const chat = await directChat(id);
+            onOpen(chat);
             void loadList().catch(() => {});
         } catch (err) {
             if (alive()) setError(reason(err));

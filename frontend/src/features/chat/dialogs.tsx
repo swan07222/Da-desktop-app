@@ -6,6 +6,7 @@ import { useMounted } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { Ic, IconButton } from '../../shared/ui/bits';
 import { Face, Notice, presence } from './parts';
+import { directChat } from './directChat';
 import { hideConv, loadFailed, leaveGroup, loadList, reason, type Conv } from './store';
 
 import { roleText, usePeopleList, type PersonRow, type Directory } from './people';
@@ -55,8 +56,8 @@ export function PeopleDialog({ admin, onClose, onPick, onGroup }: { admin: boole
         setBusy(id);
         setError('');
         try {
-            const d = await post<{ id: string }>('/chat/api/direct', JSON.stringify({ with: id }), { headers: { 'content-type': 'application/json' } });
-            onPick(d.id);
+            const chat = await directChat(id);
+            onPick(chat);
             void loadList().catch(() => {});
         } catch (err) {
             setError(reason(err));

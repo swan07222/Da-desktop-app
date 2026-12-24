@@ -10,8 +10,11 @@
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
+const crypto = require('crypto');
+const { sha256File } = require('../shared/fsutil');
+const { taskPath } = require('../shared/rules');
 const { ApiError, bodyOf, errorOf, discard } = require('../net/response');
-const { sendPieces, sleep, sha256Hex, Stopped, PieceError, WAITS, MAX_TRIES, HEAD_BYTES } = require('./pieces');
+const { sendPieces, sleep, sha256Hex, Stopped, isStopped, PieceError, WAITS, MAX_TRIES, HEAD_BYTES } = require('./pieces');
 
 const ZIP_RE = /\.zip$/i;
 const IDLE_MS = 60_000;
@@ -43,7 +46,7 @@ function safeName(name, fallback = 'file') {
  * (two chats' "image.png") never write or resume the same part
  */
 function partPath(dir, name, urlPath) {
-    const tag = require('crypto').createHash('sha256').update(String(urlPath || '')).digest('hex').slice(0, 10);
+    const tag = crypto.createHash('sha256').update(String(urlPath || '')).digest('hex').slice(0, 10);
     return path.join(dir, `${name}.${tag}.part`);
 }
 
@@ -135,7 +138,7 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
         if (r && r.status === 416 && have > 0) {
             signal?.removeEventListener('abort', stop);
             await discard(r);
-            if (pinned && await fileSha256(part) === pinned) break;
+            if (pinned && await sha256File(part) === pinned) break;
             have = 0;
             await retry();
             continue;
@@ -252,7 +255,7 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
         await retry();
     }
     if (signal?.aborted) throw new Stopped();
-    if (expect && await fileSha256(part) !== expect) {
+    if (expect && await sha256File(part) !== expect) {
         await fsp.rm(part, { force: true });
         await fsp.rm(part + '.json', { force: true });
         throw new ApiError(422, 'bad-checksum', 'The file did not arrive whole');
@@ -273,12 +276,6 @@ function digestOf(headers) {
     if (!m) return '';
     const b = Buffer.from(m[1], 'base64');
     return b.length === 32 ? b.toString('hex') : '';
-}
-
-async function fileSha256(file) {
-    const h = require('crypto').createHash('sha256');
-    for await (const chunk of fs.createReadStream(file)) h.update(chunk);
-    return h.digest('hex');
 }
 
 /**
@@ -303,10 +300,10 @@ async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fie
     if (original && (stat.size !== original.size || stat.mtimeMs !== original.mtimeMs || stat.ino !== original.ino)) {
         throw new ApiError(409, 'file-changed', 'The ZIP changed. Check it again before uploading.');
     }
-    if (fields.expectedZip && await fileSha256(file) !== fields.expectedZip) {
+    if (fields.expectedZip && await sha256File(file) !== fields.expectedZip) {
         throw new ApiError(409, 'file-changed', 'The ZIP differs from the approved copy. Check it again.');
     }
-    const url = `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/uploads`;
+    const url = `${taskPath(org, taskId)}/uploads`;
     const form = new URLSearchParams();
     form.set('packName', name);
     form.set('packSize', String(stat.size));
@@ -392,4 +389,4 @@ function finishVerdict(end) {
     return { waiting, good };
 }
 
-module.exports = { finishWithRetry, download, partPath, digestOf, fileSha256, uploadResult, headHash, safeName, freePath, dispositionName, finishVerdict, Stopped, PieceError, ZIP_RE };
+module.exports = { finishWithRetry, download, partPath, digestOf, uploadResult, headHash, safeName, freePath, dispositionName, finishVerdict, Stopped, isStopped, PieceError, ZIP_RE };

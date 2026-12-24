@@ -10,8 +10,6 @@ function parts(value: Time) {
     const [year, month, dd] = day.split('-');
     return { year, day: `${month}/${dd}`, time: time.slice(0, 5) };
 }
-/** The weekday names, Monday first (common.weekdays) */
-export const weekdays = () => t('common.weekdays').split(',');
 /** 11/16 04:18 this year, otherwise the date */
 export function fmtTime(v: Time) {
     const p = parts(v);

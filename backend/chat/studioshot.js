@@ -6,6 +6,7 @@
 // merely has "blender" in its name (a browser tab on the Blender manual). No Electron here, for tests.
 
 const { execFile } = require('child_process');
+const crypto = require('crypto');
 
 /** Blender's own window titles: "Blender", "Blender 5.3", "[*]<file> - Blender 5.3[.1]" (Blender adds the version) */
 const BLENDER_TITLE = /^(?:\*?\s*\S.* - )?Blender(?: \d+\.\d+(?:\.\d+)?)?(?: \[[^\]]*\])?$/;
@@ -56,7 +57,7 @@ function createPreviews() {
                 session.addEventListener('abort', clear, { once: true });
             }
             drop(id);
-            const token = require('node:crypto').randomBytes(12).toString('hex');
+            const token = crypto.randomBytes(12).toString('hex');
             const timer = setTimeout(() => drop(id), SHOT_KEEP_MS);
             timer.unref();
             shots.set(id, { token, png, name, timer, expires: Date.now() + SHOT_KEEP_MS });

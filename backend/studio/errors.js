@@ -14,4 +14,6 @@ class StudioError extends Error {
 }
 const studioOpen = () => new StudioError('studio-open', 'Ybtianke Studio 已打开，它会自己解压这些 ZIP。', 'Ybtianke Studio is open; it unpacks these ZIPs itself.');
 
-module.exports = { StudioError, studioOpen };
+const noStudio = () => new StudioError('no-studio', '没有安装 Ybtianke Studio。', 'Ybtianke Studio is not installed.');
+
+module.exports = { StudioError, studioOpen, noStudio };

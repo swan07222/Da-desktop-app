@@ -6,7 +6,6 @@
 const fs = require('fs');
 const path = require('path');
 const { nativeTheme } = require('electron');
-const { cleanSite } = require('../app/settings');
 const { validId } = require('../shared/rules');
 const { setStartAtLogin } = require('../app/login');
 const { ApiError } = require('../net/api');
@@ -41,7 +40,7 @@ module.exports = (ctx) => {
         /** A new site address: kept when a Ybtianke site answers there */
         'app.setSite': async (value) => {
             // an installed app takes https, or http only on this computer (settings.clean)
-            const site = settings.clean ? settings.clean(value) : cleanSite(value);
+            const site = settings.clean(value);
             need(site, 'not an address (https only)');
             let ok = false;
             try {

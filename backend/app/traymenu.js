@@ -40,6 +40,10 @@ hr{border:0;border-top:1px solid ${c.line};margin:4px 0}
 </style></head><body>${rows}</body></html>`;
     }
 
+    const heightOf = (list) => PAD * 2 + list.reduce((h, it) => h + (it.type === 'separator' ? LINE : ROW), 0);
+    /** The items shown, drawn into the menu's window */
+    const show = (w) => { w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page(shown, nativeTheme.shouldUseDarkColors))}`); };
+
     function close() {
         if (win && !win.isDestroyed()) win.destroy();
         win = null;
@@ -49,7 +53,7 @@ hr{border:0;border-top:1px solid ${c.line};margin:4px 0}
     function open() {
         close();
         shown = items();
-        const height = PAD * 2 + shown.reduce((h, it) => h + (it.type === 'separator' ? LINE : ROW), 0);
+        const height = heightOf(shown);
         const at = screen.getCursorScreenPoint();
         const area = screen.getDisplayNearestPoint(at).workArea;
         const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
@@ -73,17 +77,17 @@ hr{border:0;border-top:1px solid ${c.line};margin:4px 0}
         me.webContents.on('before-input-event', (e, input) => { if (input.type === 'keyDown' && input.key === 'Escape') close(); });
         me.on('blur', () => { if (win === me) close(); });
         me.once('ready-to-show', () => { if (win === me) { me.show(); me.focus(); } });
-        me.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page(shown, nativeTheme.shouldUseDarkColors))}`);
+        show(me);
     }
 
     /** New words or state while it is open: redrawn where it is (its bottom edge stays put) */
     function refresh() {
         if (!win || win.isDestroyed()) return;
         shown = items();
-        const height = PAD * 2 + shown.reduce((h, it) => h + (it.type === 'separator' ? LINE : ROW), 0);
+        const height = heightOf(shown);
         const b = win.getBounds();
         win.setBounds({ x: b.x, y: b.y + b.height - height, width: WIDTH, height });
-        win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page(shown, nativeTheme.shouldUseDarkColors))}`);
+        show(win);
     }
 
     return { open, close, refresh, isOpen: () => Boolean(win && !win.isDestroyed()) };

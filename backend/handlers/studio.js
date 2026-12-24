@@ -6,10 +6,10 @@
 const fs = require('fs');
 const path = require('path');
 const { dialog, shell } = require('electron');
-const { compareVersions, validId } = require('../shared/rules');
-const { download, Stopped } = require('../transfers/files');
-const { NAME_RE, pct } = require('../shared/shots');
-const { failed, opened } = require('../shared/helpers');
+const { validId } = require('../shared/rules');
+const { checkStudioUpdate, updateStudioFromSite } = require('../studio/siteupdate');
+const { NAME_RE } = require('../shared/shots');
+const { opened } = require('../shared/helpers');
 
 module.exports = (ctx) => {
     const { api, settings, studio, studioRoot, review, send, T, lang, openShot, lookAtStudio, nowState, org, transferStart, need, str, said } = ctx;
@@ -46,7 +46,7 @@ module.exports = (ctx) => {
          */
         'studio.remove': async (pkg) => {
             need(NAME_RE.test(String(pkg || '')), 'bad shot');
-            if (studio.running()) throw said(409, 'studio-open', '请先关闭 Ybtianke Studio。', 'Close Ybtianke Studio first.');
+            closed();
             const jobs = path.join(studioRoot, 'jobs');
             const dir = path.join(jobs, String(pkg));
             const st = await fs.promises.lstat(dir).catch(() => null);
@@ -144,41 +144,17 @@ module.exports = (ctx) => {
         /** A newer Studio on the site? { current, latest: { version, size } | null, available } (signed in only) */
         'studio.updateCheck': async () => {
             need(api.signedIn(), 'sign in first');
-            const current = studio.state().version || '0.0.0';
-            const out = await api.get(`/api/v1/app/release?platform=studio&version=${encodeURIComponent(current)}`);
-            const latest = out && out.latest && /^\d+\.\d+\.\d+$/.test(String(out.latest.version)) ? { version: String(out.latest.version), size: Number(out.latest.size) || 0 } : null;
-            return { current, latest, available: Boolean(latest && compareVersions(latest.version, current) > 0) };
+            return checkStudioUpdate(api, studio);
         },
         /**
-         * Download the newer Studio from the site (studio-update-x.y.z.zip, its SHA-256 checked) and install it with Studio's own
-         * update (which checks its signature and keeps the version before for going back). Studio must be closed
+         * Download the newer Studio from the site and install it (studio/siteupdate.js). Studio must be closed
          */
         'studio.updateFromSite': async () => {
             need(api.signedIn(), 'sign in first');
-            if (studio.running()) throw said(409, 'studio-open', '请先关闭 Ybtianke Studio。', 'Close Ybtianke Studio first.');
-            const current = studio.state().version || '0.0.0';
-            const out = await api.get(`/api/v1/app/release?platform=studio&version=${encodeURIComponent(current)}`);
-            const l = out && out.latest;
-            const version = l ? String(l.version || '') : '';
-            const url = l ? String(l.url || '') : '';
-            if (!l || !/^\d+\.\d+\.\d+$/.test(version) || compareVersions(version, current) <= 0) return { updated: false, current };
-            need(/^\/app\/download\/studio\/studio-update-\d+\.\d+\.\d+\.zip$/.test(url), 'not a Studio update');
-            const name = `studio-update-${version}.zip`;
-            const t = transferStart('down', name, { studioUpdate: true });
-            try {
-                await t.turn();
-                const file = await download(api, {
-                    path: url, dir: studioRoot, name, signal: t.signal, sha256: String(l.sha256 || ''),
-                    onProgress: (received, total) => t.update({ received, total, pct: pct(received, total), state: 'running' })
-                });
-                t.update({ state: 'done', pct: 100, path: file });
-            } catch (err) {
-                t.update({ state: err instanceof Stopped ? 'stopped' : 'failed', ...failed(err) });
-                throw err;
-            } finally { t.done(); }
-            const done = await studio.studioPy('update');
-            send('studio', { changed: true });
-            return { updated: true, version, result: done };
+            closed();
+            const out = await updateStudioFromSite({ api, studio, studioRoot, transferStart, need });
+            if (out.updated) send('studio', { changed: true });
+            return out;
         },
     };
 };

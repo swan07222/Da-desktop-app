@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const { isFile } = require('../shared/fsutil');
-const { StudioError } = require('./errors');
+const { StudioError, noStudio } = require('./errors');
 const { findBlender } = require('./blender');
 
 const HELPER = path.join(__dirname, 'studio-helper.py');
@@ -53,7 +53,7 @@ function createStudioPython({ root, run = runFile }) {
     /** addon: another add-on folder to take Studio's modules from (the installer's, for swap) */
     async function helperWith(command, args, { addon = '' } = {}) {
         const py = python();
-        if (!py) throw new StudioError('no-studio', '没有安装 Ybtianke Studio。', 'Ybtianke Studio is not installed.');
+        if (!py) throw noStudio();
         const code = fs.readFileSync(HELPER, 'utf8');
         const env = { ...pyEnv(), ...(addon ? { MODEL3D_HELPER_ADDON: addon } : {}) };
         const { stdout } = await run(py, ['-I', '-s', '-c', code, root, command, ...args], { cwd: root, env, timeout: HELPER_TIMEOUTS[command] || 30 * 60e3 });
@@ -64,7 +64,7 @@ function createStudioPython({ root, run = runFile }) {
     /** studio.py COMMAND (selftest, update, go-back): its own words, line by line */
     async function studioPy(...args) {
         const py = python();
-        if (!py) throw new StudioError('no-studio', '没有安装 Ybtianke Studio。', 'Ybtianke Studio is not installed.');
+        if (!py) throw noStudio();
         const r = await run(py, ['-s', path.join(app, 'studio.py'), ...args], { cwd: root, env: pyEnv(), timeout: 30 * 60e3, okCodes: [0, 1] });
         return { ok: r.code === 0, lines: String(r.stdout || '').split(/\r?\n/).filter((l) => l.trim()).slice(-200) };
     }

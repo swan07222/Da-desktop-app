@@ -5,7 +5,7 @@
 
 const crypto = require('crypto');
 const path = require('path');
-const { validId } = require('../shared/rules');
+const { validId, taskPath } = require('../shared/rules');
 const { safeName } = require('../transfers/files');
 const { NAME_RE } = require('../shared/shots');
 
@@ -24,12 +24,12 @@ module.exports = (ctx) => {
         'work.claim': (taskId, action) => {
             need(validId(taskId) && (action === 'take' || action === 'release'));
             const form = new URLSearchParams({ action });
-            return api.form(`/${encodeURIComponent(org())}/work/tasks/${encodeURIComponent(taskId)}/claim`, form);
+            return api.form(`${taskPath(org(), taskId)}/claim`, form);
         },
         /** Download a shot's ZIP (downloading claims a free shot, as on the site): asks the site first whether it may */
         'work.download': async (taskId, name, ask) => {
             need(validId(taskId));
-            const base = `/${encodeURIComponent(org())}/work/tasks/${encodeURIComponent(taskId)}`;
+            const base = taskPath(org(), taskId);
             await mayDownload(base);
             return startDownload({ urlPath: `${base}/download`, name: '', fallbackName: safeName(str(name, 200), `${taskId}.zip`), ask: Boolean(ask), meta: { taskId } });
         },
@@ -94,7 +94,7 @@ module.exports = (ctx) => {
         /** A task's download size in bytes before downloading: { size (null when the site does not say), exact (false: about) } */
         'work.size': async (taskId) => {
             need(validId(taskId));
-            const base = `/${encodeURIComponent(org())}/work/tasks/${encodeURIComponent(taskId)}`;
+            const base = taskPath(org(), taskId);
             // the site's can-download.json says { size, exact } (the row's size can be 0)
             let size = null;
             let exact = false;

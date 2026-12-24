@@ -25,6 +25,8 @@ const MAX_SHOTS = 5;
 const MAX_MENTIONS = 20;
 const TYPE_RE = /^[a-z0-9][\w.+-]{0,60}\/[\w.+-]{1,100}$/i;
 
+/** A time as a file name takes it: 2026-12-23T10-20-30 */
+const timeName = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const bad = (what) => new ApiError(400, 'bad-request', what);
 
 /** bytes from the window (Uint8Array, ArrayBuffer, Buffer) → Buffer, or null */
@@ -61,7 +63,7 @@ function chatDataForm(cid, o, file = null, max = CHAT_FILE_MAX) {
     const type = typeof o.type === 'string' && TYPE_RE.test(o.type) ? o.type : 'application/octet-stream';
     const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp' }[type] || 'bin';
     const given = file && file.name ? file.name : o.name;
-    const name = safeName(typeof given === 'string' ? given.slice(0, 200) : '', `pasted-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.${ext}`);
+    const name = safeName(typeof given === 'string' ? given.slice(0, 200) : '', `pasted-${timeName()}.${ext}`);
     const text = typeof o.text === 'string' ? o.text.slice(0, MAX_TEXT) : '';
     const shots = idsOf(o.shots, MAX_SHOTS, 'bad shots');
     const mentions = idsOf(o.mentions, MAX_MENTIONS, 'bad mentions');
@@ -93,4 +95,4 @@ function partsOf(form) {
     return parts;
 }
 
-module.exports = { chatDataForm, partsOf, bytesOf, noteFileLimit, fileLimit, CHAT_FILE_MAX };
+module.exports = { chatDataForm, partsOf, bytesOf, noteFileLimit, fileLimit, timeName, TYPE_RE, CHAT_FILE_MAX };

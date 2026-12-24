@@ -7,9 +7,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
-const { createApi, ApiError } = require('../backend/net/api');
+const { createApi, ApiError } = require('../../backend/net/api');
 const { setTimeout: pause } = require('node:timers/promises');
-const { version } = require('../package.json');
+const { version } = require('../../package.json');
 const results = process.env.TRIAL_RESULTS || '';
 const admin = new URL(process.env.MODEL3D_TEST_DATABASE_URL || '');
 assert(admin.hostname === '127.0.0.1' && admin.username === 'trial' && admin.port && admin.pathname === '/postgres');
@@ -105,6 +105,9 @@ async function seed(pool, folder) {
     fs.writeFileSync(path.join(folder, 'secrets.json'), JSON.stringify({ sessionSecret: crypto.randomBytes(32).toString('hex'), workers: [] }));
 }
 
+/** Nearest-rank percentile (0 < q <= 1) of samples already sorted ascending */
+const percentile = (sorted, q) => Math.round(sorted[Math.ceil(sorted.length * q) - 1]);
+
 async function sampleServer(peak) {
     const r = await fetch(base + '/metrics', { signal: AbortSignal.timeout(5000), redirect: 'error' });
     assert.equal(r.status, 200);
@@ -149,9 +152,8 @@ async function phase(name, users, fn, repetitions = 1, width = users.length) {
         }
     }
     times.sort((a,b) => a-b);
-    const percentile = q => Math.round(times[Math.ceil(times.length * q) - 1]);
-    report.phases[name] = { actions: times.length, requests: report.requests - before, failed, p50ms: percentile(.5),
-        p95ms: percentile(.95), maxMs: percentile(1), elapsedMs: Math.round(performance.now() - t) };
+    report.phases[name] = { actions: times.length, requests: report.requests - before, failed, p50ms: percentile(times, .5),
+        p95ms: percentile(times, .95), maxMs: percentile(times, 1), elapsedMs: Math.round(performance.now() - t) };
     running = false;
     if (observation) {
         await observation;
@@ -348,7 +350,7 @@ async function exercise(pool, folder) {
     await verifyClaims();
     report.uploadsVerified = crew.length;
     report.largeUploadsVerified = slowWorkers.size;
-    const p95 = samples => Math.round(samples.sort((a,b) => a-b)[Math.ceil(.95 * samples.length) - 1]);
+    const p95 = samples => percentile(samples.sort((a,b) => a-b), .95);
     report.uploadP95ms = Object.fromEntries(Object.entries(times).map(([key, samples]) =>
         [key, p95(samples)]));
     console.log('upload p95', JSON.stringify(report.uploadP95ms));
@@ -414,8 +416,8 @@ async function sustained() {
     const done = await Promise.allSettled([observe(), ...loops]);
     for (const result of done) if (result.status === 'rejected') throw result.reason;
     samples.sort((a,b) => a-b);
-    report.sustained = { seconds, requests: report.requests - before, p50ms: Math.round(samples[Math.ceil(samples.length * .5) - 1]),
-        p95ms: Math.round(samples[Math.ceil(samples.length * .95) - 1]), maxMs: Math.round(samples.at(-1)), peak };
+    report.sustained = { seconds, requests: report.requests - before, p50ms: percentile(samples, .5),
+        p95ms: percentile(samples, .95), maxMs: percentile(samples, 1), peak };
     console.log('sustained', JSON.stringify(report.sustained));
     assert(!report.errors.length);
 }

@@ -9,7 +9,6 @@ import { confirm, Menu } from '../../shared/ui/overlay';
 import type { PageObject } from '../../shared/lib/types';
 import type { Compare } from './Overlay';
 import { useHandUpload, UploadNote, type HandUpload, type Target } from './QuickUpload';
-import { KIT_URL } from './Kit';
 import { askAboutShot } from '../chat/ask';
 import { QcButton, QcResult, useQcScore, type QcScore } from './QcScore';
 import { NextStep as StudioNext, StudioButton, studioMissing } from '../studio/StudioButtons';
@@ -17,6 +16,9 @@ import { shotOfTask, useStudio } from '../studio/studio';
 import { w } from '../../shared/i18n/words';
 import { abandonText, dueOf, HOUR, isOverdue, memberOf, releaseFixText, releaseText } from './rowText';
 import type { RowData, Strip } from './rowTypes';
+
+/** The packing kit (the site's workbench/routes/index.js): signed-in workers and staff, whatever their group */
+const KIT_URL = '/work/tasker-kit.zip';
 
 const targetOf = (org: string, r: RowData): Target => ({ org, task: r.id, zip: r.zip, state: r.state, code: r.code });
 

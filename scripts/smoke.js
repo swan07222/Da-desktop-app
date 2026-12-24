@@ -12,6 +12,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { buildRenderer } = require('./build-renderer');
 
 const root = path.join(__dirname, '..');
 const args = process.argv.slice(2);
@@ -139,7 +140,7 @@ async function run(lang) {
 (async () => {
     if (!exe && flag('--no-build') === null) {
         // the window as it ships (minified), not the development bundle
-        require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'build-renderer.js')], { cwd: root, stdio: 'inherit' });
+        await buildRenderer();
     }
     let failed = false;
     for (const lang of ['en-US', 'zh-CN']) {

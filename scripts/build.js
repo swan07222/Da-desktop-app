@@ -23,9 +23,8 @@ const { builderConfig, builderCommand, certOf, certThere } = require('./builder'
 const root = path.join(__dirname, '..');
 const file = path.join(root, 'build', 'site.json');
 const args = process.argv.slice(2);
-const flag = (name) => { const i = args.indexOf(name); if (i < 0) return null; const v = args[i + 1]; args.splice(i, v && !v.startsWith('--') ? 2 : 1); return v && !v.startsWith('--') ? v : ''; };
-const candidate = flag('--candidate') !== null;
-const given = args[0] || process.env.MODEL3D_SITE_URL || '';
+const candidate = args.includes('--candidate');
+const given = args.find((a) => a !== '--candidate') || process.env.MODEL3D_SITE_URL || '';
 // the installed app takes https only (plain http only for a site on this computer: a test build)
 const site = cleanSite(given, { http: false });
 if (given && !site) {
@@ -38,7 +37,6 @@ let built = '';
 try { built = cleanSite(JSON.parse(fs.readFileSync(file, 'utf8')).siteUrl || ''); } catch (_) { built = ''; }
 // the address itself is not printed (build logs get shared)
 console.log(built ? 'build: the site address is built in (build/site.json)' : 'build: no site address: the app asks on first start');
-
 
 (async () => {
     await buildRenderer();

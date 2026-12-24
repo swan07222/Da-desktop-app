@@ -10,13 +10,12 @@ const { validId } = require('../shared/rules');
 const { ApiError, discard, limitedBytes } = require('../net/response');
 const { safeName } = require('../transfers/files');
 const { sortConversations } = require('../chat/chatcache');
-const { chatDataForm, partsOf, noteFileLimit, fileLimit } = require('../chat/chatform');
+const { chatDataForm, partsOf, noteFileLimit, fileLimit, timeName, TYPE_RE } = require('../chat/chatform');
 const { fileForm } = require('../shared/helpers');
 const { studioWindow, windowOf, createPreviews } = require('../chat/studioshot');
 const { checkUploadPath, tooLarge, multipart, streamed } = require('../net/upload');
 
 const IMAGE_MAX = 8 * 1024 * 1024;
-const TYPE_RE = /^[a-z0-9][\w.+-]{0,60}\/[\w.+-]{1,100}$/i;
 
 module.exports = (ctx) => {
     const { api, settings, live, chatCache, send, pins, checkUnread, pickFile, startDownload, need, str, said, grants, calls } = ctx;
@@ -49,7 +48,7 @@ module.exports = (ctx) => {
         const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 1920, height: 1200 }, fetchWindowIcons: false });
         const src = studioWindow(sources, hwnd);
         if (!src) throw said(404, 'no-studio-window', '找不到 Studio 的窗口：请先打开 Studio（不要最小化）。', 'Studio\'s window is not there: open Studio first (not minimised).');
-        const name = `studio-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+        const name = `studio-${timeName()}.png`;
         return { image: src.thumbnail, png: src.thumbnail.toPNG(), name };
     }
     return {

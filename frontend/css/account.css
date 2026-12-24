@@ -44,7 +44,7 @@ body.ac-body { margin: 0; min-height: 100vh; background: var(--c-bg); color: var
 .ac-card b.is-bad { color: var(--c-bad); }
 
 /* second lines in lists and cards: the browser's "smaller" made them 10–11px. :where so any class rule still wins */
-:where(.ac-main, .aa-dlg) small { font-size: var(--fs-xs); }
+:where(.ac-main) small { font-size: var(--fs-xs); }
 
 /* A password box with its Show / Hide button (areas/account/auth.tsx) */
 .pw-wrap { position: relative; display: flex; }

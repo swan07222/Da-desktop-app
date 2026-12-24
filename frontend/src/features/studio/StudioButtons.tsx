@@ -12,7 +12,7 @@ import { openOutside } from '../../app/router';
 import { cx, Ic } from '../../shared/ui/bits';
 import { confirm, toast } from '../../shared/ui/overlay';
 import { account } from '../session/session';
-import { loadStudio, lookAt, shotOfTask, useStudio } from './studio';
+import { loadStudio, shotOfTask, useStudio } from './studio';
 import { said, w } from '../../shared/i18n/words';
 import { t as tr } from '../../shared/i18n/i18n';
 import { errorText } from '../../shared/lib/errorText';
@@ -65,8 +65,7 @@ async function askSwitch(out: Switch | null | undefined, pkg: string) {
 }
 
 /** Open a shot that is already in Studio, with the question and the waiting above */
-export async function openInStudio(pkg: string, taskId: string, set: (s: string) => void) {
-    lookAt(taskId);
+async function openInStudio(pkg: string, set: (s: string) => void) {
     let out = await call<Switch>('studio.open', pkg);
     if (out?.askSwitch) {
         if (!(await askSwitch(out, pkg))) return;
@@ -142,19 +141,17 @@ export function StudioButton({ org, taskId, code = '', name = '', own = false, u
         try {
             if (own && mode === 'fix') {
                 const there = shotOfTask(list, taskId);
-                if (there) { await openInStudio(there.package, taskId, setBusy); return; }
+                if (there) { await openInStudio(there.package, setBusy); return; }
                 setBusy(t.fetchingToStudio);
-                lookAt(taskId);
                 const out = await call<{ id?: string }>('work.toStudio', taskId, `${(name || taskId).replace(/\.zip$/i, '')}.zip`, code);
                 if (out?.id) mine.current = out.id; else setBusy('');
                 return;
             }
             setBusy(t.fetchingToStudio);
-            lookAt(taskId);
             const out = await call<Out & Switch>('studio.review', { org: orgOr(org), taskId, ...(url ? { url } : {}), mode, code });
             if (out?.askSwitch) {
                 setBusy('');
-                if (await askSwitch(out, out.package || code)) await openInStudio(out.package, taskId, setBusy);
+                if (await askSwitch(out, out.package || code)) await openInStudio(out.package, setBusy);
                 return;
             }
             toast(out?.kept ? said(out) : t.reviewOpened(out?.package || code || taskId));
@@ -210,7 +207,6 @@ export function NextStep({ r }: { r: Task }) {
             if (!shot) {
                 uploading.current = false;
                 setBusy(t.fetchingToStudio);
-                lookAt(r.id);
                 const out = await call<{ id?: string }>('work.toStudio', r.id, `${(r.pkg || r.id).replace(/\.zip$/i, '')}.zip`, r.code);
                 if (out?.id) mine.current = out.id; else setBusy('');
                 return;
@@ -222,7 +218,7 @@ export function NextStep({ r }: { r: Task }) {
                 if (out?.id) mine.current = out.id; else setBusy('');
                 return;
             }
-            await openInStudio(shot.package, r.id, setBusy);
+            await openInStudio(shot.package, setBusy);
         } catch (e) {
             mine.current = '';
             setBusy('');

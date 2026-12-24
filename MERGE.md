@@ -21,7 +21,7 @@ The client's idea: one desktop app that is the **fixing tool for tasks**, with *
 - Since 2026-12-23 Studio has its own installer (Da-ybstudio, `%LOCALAPPDATA%\Programs\Ybtianke Studio`) and Blender is installed
   apart. The desktop installer carries neither. Without them every button that opens Studio is switched off.
 - Studio's working root is `Documents\Ybtianke Studio\` (`Documents\Model3D Studio\` up to 1.1.4, moved once when nothing in it
-  is open: `backend/app/rename.js`), holding `jobs/`, `finished/`, `tmp/`, `help/`, `models/`, and `app/` copied from resources.
+  is open: `backend/app/rename.js`), holding `jobs/`, `finished/`, `tmp/`, `help/`, `models/`, and `app/` copied from the installed Studio.
   On start the app (and Studio's own window) installs from the installed Studio's `resources/studio/app/` only when that Studio is newer than the installed one (its
   `tool` version or bundle revision), or when the Blender / FFmpeg pins differ (`backend/studio/install.js` installPlan):
   an update Studio installed itself is never taken back. `app/settings/` is kept and the parts replaced go to

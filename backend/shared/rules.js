@@ -16,6 +16,9 @@ function externalUrl(url, site = '') {
 const ID_RE = /^[A-Za-z0-9_.:-]{1,120}$/;
 const validId = (v) => typeof v === 'string' && ID_RE.test(v) && v !== '.' && v !== '..';
 
+/** The workbench address of one task: what is done with it (claim, download, uploads) goes under this */
+const taskPath = (org, taskId) => `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}`;
+
 /** The tray's text for an unread count */
 const badgeText = (n) => (n > 99 ? '99+' : n > 0 ? String(n) : '');
 
@@ -126,5 +129,5 @@ function sitePath(kind, url) {
     return list.some((r) => r.test(p)) ? p + u.search : '';
 }
 
-module.exports = { externalUrl, validId, badgeText, compareVersions, sitePath };
+module.exports = { externalUrl, validId, taskPath, badgeText, compareVersions, sitePath };
 

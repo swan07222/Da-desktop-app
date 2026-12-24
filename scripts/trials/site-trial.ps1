@@ -12,7 +12,7 @@ param(
     [switch]$ProfileDatabase
 )
 $ErrorActionPreference = 'Stop'
-$repo = Split-Path -Parent $PSScriptRoot
+$repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $site = (Resolve-Path (Join-Path $repo '../website')).Path
 $nodeExe = (Get-Command $Node).Source
 if ((& $nodeExe -p 'process.versions.node.split(".")[0]') -ne '26') { throw 'Use Node 26 for the website.' }

@@ -101,7 +101,6 @@
       "voiceMessage": "Voice message",
       "photo": "Photo",
       "forwardTo": "Forward to",
-      "forwarded": "Forwarded",
       "forwardPick": "Pick up to 10 chats",
       "play": "Play",
       "playFailed": "Couldn’t play audio. Press play to retry.",
@@ -143,9 +142,7 @@
       "leaveGroupQ": "Leave “{title}”? You will no longer get its messages.",
       "removeMemberQ": "Remove {name} from the group?",
       "invitePeople": "Invite people",
-      "invited": "Invitation sent",
-      "members": "{n} members",
-      "add": "Add"
+      "invited": "Invitation sent"
     },
     "parts": {
       "today": "Today",
@@ -179,17 +176,13 @@
   "common": {
     "approved": "approved",
     "approved2": "Approved",
-    "clientApproved": "Client approved",
     "cancel": "Cancel",
     "chat": "Chat",
     "close": "Close",
-    "download": "Download",
     "email": "Email",
     "finalAbandon": "Final abandon",
     "fixedBy": "Fixed by ",
-    "inReview": "In review",
     "moreActions": "More actions",
-    "needsFix": "Needs fix",
     "nextFrame": "Next frame",
     "original": "Original",
     "password": "Password",
@@ -198,7 +191,6 @@
     "position": "Position",
     "previousFrame": "Previous frame",
     "refresh": "Refresh",
-    "review": "Review",
     "test2": "TEST",
     "thatDidNotWorkPlease": "That did not work. Please try again.",
     "timeAgo": {
@@ -207,9 +199,7 @@
       "justNow": "just now",
       "minAgo": "{n} min ago"
     },
-    "toDo": "To do",
     "upload": "Upload",
-    "weekdays": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
     "whiteModel": "White model",
     "tryAgain": "Try again"
   },
@@ -234,9 +224,6 @@
       "resendCode": "Resend code",
       "sendCode": "Send code",
       "signIn": "Sign in",
-      "signInWithAnEmail": "Sign in with an email code instead",
-      "signInWithEmailOr": "Sign in with email or account name + password",
-      "signInWithYourEmail": "Sign in with your email or account name and your password.",
       "weSentA6Digit": "We sent a 6-digit code to ",
       "show": "Show",
       "hide": "Hide",
@@ -261,59 +248,20 @@
       "youHaveNoPasswordYet": "You have no password yet. Sign out, sign in again with an email code, then do this within 10 minutes."
     },
     "org-work": {
-      "allProjects": "All projects",
-      "chooseProject": "Choose a project",
-      "approvedOrSentBackWith": "Approved, or sent back with the reason under “Needs fix”.",
-      "approvedWorkIsListedHere": "Approved work is listed here with its checksum and downloads.",
-      "clientApprovedWorkIsListedHere": "Shots the client finally approved are listed here.",
-      "backToToDo": "Back to “To do”",
-      "build": "Build",
-      "chooseTheWhiteModelVideo": "Choose the ZIP the packing kit made, then Submit. The server checks it; it never makes a package for you.",
       "closePreview": "Close preview",
-      "downloadBlenderBaseModel": "Download Blender base model",
       "downloadFailedTryAgain": "Download failed — try again",
       "downloadNotPossible": "Download not possible",
-      "export": "Export",
-      "hideThisGuide": "Hide this guide",
-      "howItWorks": "How it works",
-      "matchTheShotInBlender": "Match the shot in Blender.",
-      "messageTheDispatcher": "Message the dispatcher",
       "n640PxPreviewStaysOn": "640 px preview · stays on the last frame when it ends · Esc or ✕ to close",
-      "newAssignmentsAppearHereRejected": "New assignments appear here. Shots sent back for fixes show under “Needs fix”.",
-      "noApprovedTasksYet": "No approved shots yet",
-      "noClientApprovedTasksYet": "No client-approved shots yet",
-      "noFixesNeeded": "No fixes needed",
-      "nothingToDoRightNow": "Nothing to do right now",
-      "nothingWaitingForReview": "Nothing waiting for review",
       "newInThisTab": "{n, plural, one {# shot} other {# shots}} moved into this tab.",
-      "openNeedsFix": "Open “Needs fix” ({n})",
-      "fixesWaiting": "{n, plural, one {# shot was} other {# shots were}} sent back for fixes. Fixes come first.",
       "uploadedTeam": "{code} uploaded ✓ — your team leader reviews it next",
       "uploadedSite": "{code} uploaded ✓ — the site reviewers check it next",
       "technicalDetails": "Technical details",
       "originalVideoPreviewPausedAt": "Original video preview. Paused at {time}; press play to watch.",
-      "packageRulesBlenderAddOn": "Package rules & Blender add-on",
-      "packagesYouUploadAppearHere": "Packages you upload appear here until the dispatcher approves them or sends them back for fixes.",
       "readTheReply": "Read the reply",
-      "renderTheWhiteModelVideo": "Save the .blend and run the packing kit on it: it makes the ZIP and checks it.",
-      "seeWhatIsInReview": "See what is in review ({n})",
-      "selectClaimDownloadVideoTo": "Select “Take & download” to take the shot.",
-      "takeANewTaskFrom": "Take a new shot from “To do” ({n})",
-      "tasksMarkedTestAreFor": "Shots marked TEST are for practice and are not paid.",
       "theDispatcherRepliedToOf": "The dispatcher replied to {n} of your questions.",
       "theDispatcherRepliedToYour": "The dispatcher replied to your question.",
-      "whenTheDispatcherRejectsA": "When a reviewer sends a shot back, it appears here with the reason.",
       "youAreNotSignedIn": "You are not signed in as a member of this group. Sign in again, or ask an admin to add you to the group.",
-      "yourComparisonVideoOriginalOn": "Your comparison video — original on top, white model below. Paused at {time}; press play to watch.",
-      "myShots": "My shots now",
-      "myShotsNow": "now",
-      "myShotsOpenOf": "{n} of {max} open",
-      "myShotsOpen": "{n} open",
-      "myShotsFixes": "{n, plural, one {# fix} other {# fixes}} waiting · next due {time} ({left} left)",
-      "myShotsFixesNoClock": "{n, plural, one {# fix} other {# fixes}} waiting",
-      "myShotsFullPayAt": "Next full pay ends {time} ({left} left)",
-      "myShotsReleaseAt": "Next release {time} ({left} left)",
-      "myShotsFixesPast": "{n, plural, one {# fix} other {# fixes}} waiting · one was due {time}"
+      "yourComparisonVideoOriginalOn": "Your comparison video — original on top, white model below. Paused at {time}; press play to watch."
     },
     "two-factor": {
       "twoStepSignIn": "Two-step sign-in",
@@ -321,9 +269,6 @@
       "code": "Code",
       "signIn": "Sign in",
       "lostYourPhone": "Lost your phone and your recovery codes? Ask an admin to turn off two-step sign-in for your account."
-    },
-    "tutorials": {
-      "title": "Tutorials"
     }
   },
   "review": {
@@ -555,12 +500,6 @@
       "waitingAhead": "All files arrived. Waiting to be checked: {n} ahead of yours.",
       "waitingNext": "All files arrived. Yours is checked next.",
       "yourUploadStopped": "Your upload stopped at {pct}%. Choose the same files and press Submit to continue"
-    },
-    "Kit": {
-      "download": "Download the packing kit",
-      "title": "Packing kit: makes and checks your ZIP",
-      "what": "Runs on your computer. Drop your .blend on it, answer who each character is in the original video, and it gives you a ZIP that has passed the same QC the site runs.",
-      "needs": "First time: install Python, FFmpeg and the Blender version you work in, then follow README.txt in the kit."
     },
     "Samples": {
       "tag": "Trial",

@@ -1,20 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { call, type AppInfo } from '../../shared/lib/bridge';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { useShared } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { useLive, useReconnect } from '../../shared/lib/live';
 import { visit } from '../../app/router';
 import { Avatar, cx, Ic } from '../../shared/ui/bits';
-import { showDesktop } from './desktopNotify';
-import { confirm, Modal, toast } from '../../shared/ui/overlay';
-import { usePeopleList } from '../chat/people';
-import { loadFailed } from '../chat/store';
-import { CAPTIONS_GRACE_MS, canAdd, captionsNote, newKnocks } from './callRules';
+import { confirm, toast } from '../../shared/ui/overlay';
+import { AddPeople } from './AddPeople';
+import { LobbyAlerts, useRing } from './callAlerts';
+import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelect, MuteButtons } from './callControls';
 import { act, sayCallError } from './callErrors';
+import { canAdd } from './callRules';
 import { calls, useCalls } from './callStore';
-import type { Caption, CallPerson, CallView, Lang } from './callTypes';
-import { PersonPick } from './PersonPick';
+import type { CallPerson, CallView } from './callTypes';
+import { LiveCaptions } from './Captions';
+import { showDesktop } from './desktopNotify';
 
 /**
  * Voice calls on every page (mounted once in App, in the top window): the ringing card, and the call bar in the corner that
@@ -56,76 +56,6 @@ export function CallLayer() {
 const others = (c: CallView, me: string) => c.people.filter((p) => p.id !== me);
 const caller = (c: CallView) => c.people.find((p) => p.id === c.startedBy) || c.people[0];
 
-/** Notes on Web Audio (no sound file): [start s, Hz] each, peak volume, length of one note */
-function playTones(ctx: AudioContext, notes: readonly (readonly [number, number])[], peak: number, len: number) {
-    const now = ctx.currentTime;
-    for (const [i, f] of notes) {
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.frequency.value = f;
-        g.gain.setValueAtTime(0.0001, now + i);
-        g.gain.exponentialRampToValueAtTime(peak, now + i + (len > 0.28 ? 0.03 : 0.02));
-        g.gain.exponentialRampToValueAtTime(0.0001, now + i + len);
-        o.connect(g).connect(ctx.destination);
-        o.start(now + i);
-        o.stop(now + i + len + 0.02);
-    }
-}
-
-/** A short two-tone ring while a call rings here; stops when answered or gone */
-function useRing(on: boolean) {
-    useEffect(() => {
-        if (!on) return;
-        let ctx: AudioContext | null = null;
-        try { ctx = new AudioContext(); } catch { return; }
-        const beep = () => { if (ctx && ctx.state !== 'closed') playTones(ctx, [[0, 660], [0.35, 880]], 0.08, 0.3); };
-        beep();
-        const timer = setInterval(beep, 2200);
-        return () => { clearInterval(timer); void ctx?.close(); };
-    }, [on]);
-}
-
-/** A short two-note chime: someone asks to join the meeting (hosts) */
-function chime() {
-    let ctx: AudioContext | null = null;
-    try { ctx = new AudioContext(); } catch { return; }
-    playTones(ctx, [[0, 880], [0.18, 1175]], 0.07, 0.25);
-    setTimeout(() => void ctx?.close(), 800);
-}
-
-/** Ask the browser for notifications (call from a click): hosts hear about people asking to join while in another tab */
-export function askAlerts() {
-    try {
-        if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission();
-    } catch { /* not supported */ }
-}
-
-/**
- * Waiting-room alerts for hosts: a short sound and (if the browser allows) a notification, once for each person each time
- * they ask to join (asking again after leaving the lobby counts anew)
- */
-function LobbyAlerts({ call }: { call: CallView }) {
-    const before = useRef<Set<string>>(new Set((call.room?.waiting || []).map((p) => p.id)));
-    const waiting = call.room?.waiting || [];
-    const ids = waiting.map((p) => p.id).join(',');
-    // biome-ignore lint/correctness/useExhaustiveDependencies: ids (the waiting people as a string) stands for waiting, which is a new array each render
-    useEffect(() => {
-        const now = waiting.map((p) => p.id);
-        const fresh = newKnocks(before.current, now);
-        before.current = new Set(now);
-        if (!fresh.length) return;
-        chime();
-        for (const id of fresh) {
-            const p = waiting.find((x) => x.id === id);
-            showDesktop(t('calls.meet.alertTitle'), t('calls.meet.alertBody', { name: p?.name || '—', title: call.room?.title || t('calls.meet.untitled') }), `m3d-knock-${call.id}-${id}-${Date.now()}`, () => {
-                window.focus();
-                if (call.room?.code) void visit(path`/meet/${call.room.code}`);
-            });
-        }
-    }, [ids]);
-    return null;
-}
-
 function Incoming({ call, me, busy }: { call: CallView; me: string; busy: boolean }) {
     useRing(true);
     const from = caller(call);
@@ -161,22 +91,6 @@ function Incoming({ call, me, busy }: { call: CallView; me: string; busy: boolea
     );
 }
 
-export function useElapsed(since: number) {
-    const [now, setNow] = useState(Date.now());
-    useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
-    const s = Math.max(0, Math.floor((now - since) / 1000));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-/** The call's time (m:ss): its own small part, so the second ticking re-renders only these few characters, not the dock */
-export function Elapsed({ since }: { since: number }) {
-    return <>{useElapsed(since)}</>;
-}
-/** Captions of the call I'm in, read from the store here: a new line re-renders this panel only */
-export function LiveCaptions(p: Omit<Parameters<typeof Captions>[0], 'captions'>) {
-    const captions = useCalls((x) => x.captions);
-    return <Captions captions={captions} {...p} />;
-}
-
 function Dock({ call, me }: { call: CallView | null; me: string }) {
     const active = useCalls((x) => x.active)!;
     const lang = useCalls((x) => x.lang);
@@ -201,8 +115,7 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
                     <span className="call-bar-text"><b>{title}</b><small>{active.connecting ? t('calls.connecting') : <>{room ? t('calls.meet.meeting') : t('calls.voiceCall')} · <Elapsed since={active.joinedAt} /></>}</small></span>
                     {asking > 0 && <span className="call-asking" title={t('calls.meet.asking', { n: asking })}>{asking}</span>}
                 </button>
-                <button type="button" className={cx('call-btn', active.muted && 'is-off')} onClick={act(store.toggleMute)} aria-pressed={active.muted} aria-label={active.muted ? t('calls.unmute') : t('calls.mute')} title={active.muted ? t('calls.unmute') : t('calls.mute')}><Ic name={active.muted ? 'mic-off' : 'mic'} /></button>
-                <button type="button" className={cx('call-btn', active.deafened && 'is-off')} onClick={act(store.toggleDeafen)} aria-pressed={active.deafened} aria-label={active.deafened ? t('calls.undeafen') : t('calls.deafen')} title={active.deafened ? t('calls.undeafen') : t('calls.deafen')}><Ic name="headphones" /></button>
+                <MuteButtons active={active} />
                 <button type="button" className="call-btn is-end" onClick={act(store.leave)} aria-label={t('calls.leave')} title={t('calls.leave')}><Ic name="phone-off" /></button>
             </header>
             {open && (
@@ -218,8 +131,7 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
                                 <li key={p.id} className="call-person">
                                     <Avatar person={p} className="call-av" />
                                     <span className="call-person-name">{p.name}<small> · {t('calls.meet.wantsToJoin')}</small></span>
-                                    <button type="button" className="call-tool is-primary" onClick={act(() => store.host('admit', { account: p.id, allow: true }))}>{t('calls.meet.admit')}</button>
-                                    <button type="button" className="call-tool" onClick={act(() => store.host('admit', { account: p.id, allow: false }))}>{t('calls.meet.deny')}</button>
+                                    <AdmitButtons account={p.id} />
                                 </li>
                             ))}
                         </ul>
@@ -228,12 +140,7 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
                         {people.map((p) => (
                             <PersonRow key={p.id} p={p} talking={talking.has(p.id)} me={p.id === me} muted={p.id === me && active.muted}
                                 host={Boolean(room && (room.hosts || [room.host]).includes(p.id))}
-                                actions={room?.amHost && p.id !== me && p.state === 'joined' && !(room.hosts || [room.host]).includes(p.id) ? (
-                                    <>
-                                        <button type="button" className="call-mini" onClick={act(() => store.host('mute', { account: p.id }))} title={t('calls.meet.muteThem')} aria-label={t('calls.meet.muteThem')}><Ic name="mic-off" /></button>
-                                        <button type="button" className="call-mini" onClick={act(async () => { if (await confirm(t('calls.meet.removeConfirm', { name: p.name }), { danger: true, ok: t('calls.meet.remove') })) await store.host('remove', { account: p.id }); })} title={t('calls.meet.remove')} aria-label={t('calls.meet.remove')}><Ic name="x" /></button>
-                                    </>
-                                ) : null} />
+                                actions={room?.amHost && p.id !== me && p.state === 'joined' && !(room.hosts || [room.host]).includes(p.id) ? <HostActions account={p.id} name={p.name} /> : null} />
                         ))}
                     </ul>
                     <div className="call-tools">
@@ -241,15 +148,10 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
                         {canAdd(call) && <button type="button" className="call-tool" onClick={() => setAdding(true)} disabled={!call}><Ic name="user-plus" />{t('calls.addPeople')}</button>}
                         <label className="call-tool call-lang" title={t('calls.myLanguageHint')}>
                             <span>{t('calls.myLanguage')}</span>
-                            <select value={lang} onChange={(e) => { void store.setLang(e.target.value as Lang).catch(() => toast.error(t('common.thatDidNotWorkPlease'))); }}>
-                                <option value="zh">中文</option>
-                                <option value="en">English</option>
-                            </select>
+                            <LangSelect lang={lang} />
                         </label>
                         {call?.captionsAvailable && (
-                            <button type="button" className={cx('call-tool', call.captions && 'is-on')} aria-pressed={call.captions} onClick={act(() => store.setCaptions(!call.captions))}>
-                                <Ic name="captions" />{call.captions ? t('calls.captionsOn') : t('calls.captionsOff')}
-                            </button>
+                            <CaptionsButton call={call} />
                         )}
                     </div>
                     {room && (
@@ -274,16 +176,6 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
     );
 }
 
-/** The meeting's link, copied for sharing */
-export function copyLink(code: string) {
-    // the site's own address (the window's origin is app://m3d, which nobody else can open)
-    void call<AppInfo>('app.info').then((info) => (info?.site || '').replace(/\/+$/, ''), () => '').then((site) => {
-        if (!site) { toast.error(t('common.thatDidNotWorkPlease')); return; }
-        const url = `${site}/meet/${encodeURIComponent(code)}`;
-        navigator.clipboard?.writeText(url).then(() => toast(t('calls.meet.linkCopied')), () => toast.error(t('common.thatDidNotWorkPlease')));
-    });
-}
-
 function PersonRow({ p, talking, me, muted, host, actions }: { p: CallPerson; talking: boolean; me: boolean; muted: boolean; host?: boolean; actions?: ReactNode }) {
     return (
         <li className={cx('call-person', talking && 'is-talking', p.state === 'ringing' && 'is-ringing')}>
@@ -295,81 +187,6 @@ function PersonRow({ p, talking, me, muted, host, actions }: { p: CallPerson; ta
             </small>
             {actions}
         </li>
-    );
-}
-
-/** Captions: newest at the bottom; each line in the reader's language (the translation), the speaker's own words beneath */
-export function Captions({ captions, people, lang, live, className }: { captions: Caption[]; people: CallPerson[]; lang: Lang; live: boolean; className?: string }) {
-    const box = useRef<HTMLDivElement>(null);
-    // shown while captions are on: after a while with no captions worker and no line, say none will come
-    const [shownAt] = useState(() => Date.now());
-    const [now, setNow] = useState(shownAt);
-    useEffect(() => {
-        if (live || captions.length) return;
-        const id = setTimeout(() => setNow(Date.now()), CAPTIONS_GRACE_MS - (Date.now() - shownAt) + 50);
-        return () => clearTimeout(id);
-    }, [live, captions.length, shownAt]);
-    const note = captionsNote(captions.length, live, now - shownAt);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: scrolls down when new captions arrive (a trigger, not read)
-    useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [captions]);
-    const names = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
-    return (
-        <div className={cx('call-captions', className)} ref={box} aria-live="polite">
-            {note === 'waiting' && <p className="call-captions-none">{t('calls.captionsWaitingIn', { lang: t(lang === 'en' ? 'calls.langEn' : 'calls.langZh') })}</p>}
-            {note === 'noService' && <p className="call-captions-none is-bad" role="status">{t('calls.captionsNoService')}</p>}
-            {captions.map((c) => {
-                const mine = c.lang === lang;
-                const main = mine || !c.translation ? c.text : c.translation;
-                return (
-                    <p key={c.key} className={cx('call-caption', !c.final && 'is-partial')}>
-                        <b>{names.get(c.speaker) || '—'}</b>
-                        <span>{main}</span>
-                        {!mine && c.translation && <small>{c.text}</small>}
-                    </p>
-                );
-            })}
-        </div>
-    );
-}
-
-/** Add people to the call: studio people from the chat directory (the server checks again who may be added) */
-export function AddPeople({ call, me, onClose }: { call: CallView; me: string; onClose: () => void }) {
-    const { people: d, failed, retry } = usePeopleList();
-    const [q, setQ] = useState('');
-    const [picked, setPicked] = useState<string[]>([]);
-    const [busy, setBusy] = useState(false);
-    const inCall = new Set(call.people.map((p) => p.id));
-    const rows = (d?.people || [])
-        .filter((p) => p.id !== me && !inCall.has(p.id) && !p.groups.some((g) => g.kind === 'client'))
-        .filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()));
-    const flip = (id: string) => setPicked((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
-    const add = async () => {
-        setBusy(true);
-        try {
-            await calls().invite(picked);
-            onClose();
-        } catch (e) {
-            sayCallError(e);
-        } finally { setBusy(false); }
-    };
-    return (
-        <Modal title={t('calls.addPeople')} onClose={onClose} className="call-add">
-            <input type="search" className="call-add-search" autoFocus value={q} placeholder={t('calls.searchPeople')} aria-label={t('calls.searchPeople')} onChange={(e) => setQ(e.target.value)} />
-            <ul className="call-add-list">
-                {!d && !failed && <li className="call-add-none">{t('calls.loading')}</li>}
-                {failed && <li className="call-add-none" role="alert">{loadFailed()} <button type="button" className="call-tool" onClick={retry}>{t('chat.dialogs.retryLoadingContacts')}</button></li>}
-                {d && !rows.length && <li className="call-add-none">{q.trim() ? t('chat.dialogs.noOneMatchesThatName') : t('calls.nobodyToAdd')}</li>}
-                {rows.map((p) => (
-                    <li key={p.id}>
-                        <PersonPick person={p} picked={picked.includes(p.id)} onFlip={() => flip(p.id)} />
-                    </li>
-                ))}
-            </ul>
-            <div className="call-add-foot">
-                <button type="button" className="call-tool" onClick={onClose}>{t('common.cancel')}</button>
-                <button type="button" className="call-tool is-primary" disabled={!picked.length || busy} onClick={add}>{t('calls.ringThem', { n: picked.length })}</button>
-            </div>
-        </Modal>
     );
 }
 

@@ -6,9 +6,11 @@ import { sayCallError } from './callErrors';
 import { calls, useCalls } from './callStore';
 import type { Lang } from './callTypes';
 import { PersonPick } from './PersonPick';
-import { askAlerts, copyLink } from './CallLayer';
+import { askAlerts } from './callAlerts';
+import { copyLink } from './callControls';
 import { DevicePicker, MeetingScreen, SpeakerCheck } from './MeetingScreen';
-import { clock, downloadText, notesFileName, notesText, readLine, type MeetingNotes } from './meetingNotes';
+import { clock, notesFileName, notesText, readLine, type MeetingNotes } from './meetingNotes';
+import { saveText } from '../../shared/lib/saveText';
 import { usePeopleList } from '../chat/people';
 import { loadFailed } from '../chat/store';
 import { ApiError, getJson, post, postJson } from '../../shared/lib/api';
@@ -165,7 +167,7 @@ function HistoryLine({ room, h }: { room: Room; h: History }) {
     };
     const download = async () => {
         const n = await load();
-        if (n) downloadText(notesFileName(n), notesText(n, lang, `${n.title || t('calls.meet.untitled')} · ${when(n.startedAt)}`));
+        if (n) saveText(notesFileName(n), notesText(n, lang, `${n.title || t('calls.meet.untitled')} · ${when(n.startedAt)}`));
     };
     return (
         <li className="meet-history-item">

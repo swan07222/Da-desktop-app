@@ -18,27 +18,7 @@ and results through files. This keeps the existing deployment model and limits c
 
 ## 3. Source layout
 
-Selected paths, excluding generated outputs, local inputs and caches.
-
-```text
-.
-├── build/                          Installer assets and configuration
-├── docs/                           Design reviews, trial records and support notes
-├── scripts/                        Builds, release checks, smoke tests and benchmarks
-├── src/
-│   ├── main/
-│   │   ├── app/  handlers/         Lifecycle, policy and IPC entry points
-│   │   ├── net/  transfers/        API, responses, sockets and resumable files
-│   │   ├── chat/  team/  work/     Domain services and local caches
-│   │   └── studio/  updates/  shared/
-│   ├── preload.js
-│   └── renderer/src/
-│       ├── app/                    Startup, navigation and page hosting
-│       ├── features/               Chat, calls, session, tasks, team and other screens
-│       └── shared/                 Bridge, UI, language resources and utilities
-└── test/                           Desktop unit and integration suites
-```
-
+The folders have changed since this audit. See [How it is built](../README.md#how-it-is-built) for the current layout.
 Studio moved to its own repository, Da-ybstudio, on 2026-12-23.
 
 ## 4. Major refactors

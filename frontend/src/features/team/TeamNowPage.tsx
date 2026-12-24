@@ -4,8 +4,8 @@
 // event; without the live connection it is asked again every 30 s, and the time of the last update is shown. Each person:
 // details (open the row), a message, a call, and their shot in Studio (Review / Fix). The list exports as CSV.
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { post } from '../../shared/lib/api';
 import { fmtAgo } from '../../shared/lib/format';
+import { saveText } from '../../shared/lib/saveText';
 import { useConnected, usePoll } from '../../shared/lib/live';
 import { go } from '../../app/router';
 import { EmptyState, Loading } from '../../shared/ui/ScreenState';
@@ -16,22 +16,19 @@ import { toast } from '../../shared/ui/overlay';
 import { showError, StudioButton } from '../studio/StudioButtons';
 import { TeamDay } from './TeamDay';
 import { usePeopleList } from '../chat/people';
+import { directChat } from '../chat/directChat';
 import { attention, loadTeamNow, useTeamNow, type Tasker } from './teamNow';
 import { account } from '../session/session';
 import { w } from '../../shared/i18n/words';
 import { t as tr } from '../../shared/i18n/i18n';
 
-async function directWith(id: string) {
-    const d = await post<{ id: string }>('/chat/api/direct', JSON.stringify({ with: id }), { headers: { 'content-type': 'application/json' } });
-    return d.id;
-}
 async function chatWith(id: string) {
-    try { void go(`/chat/c/${encodeURIComponent(await directWith(id))}`); } catch (e) { showError(e); }
+    try { void go(`/chat/c/${encodeURIComponent(await directChat(id))}`); } catch (e) { showError(e); }
 }
 /** One click: a call in the direct conversation with that person (audio first; the camera is theirs to turn on) */
 async function callWith(id: string) {
     try {
-        const conv = await directWith(id);
+        const conv = await directChat(id);
         await calls().start(conv);
         void go(`/chat/c/${encodeURIComponent(conv)}`);
     } catch (e) { showError(e); }
@@ -69,12 +66,8 @@ function exportCsv(list: Tasker[], now: number) {
     const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const head = [t.who, t.shot, t.step, t.checkingNow, t.score, t.idle, t.lastSeen];
     const rows = list.map((x) => [x.name, x.code || x.taskId, t.teamSteps[x.step] || x.step, x.checking ? '1' : '', x.score ?? '', idleFor(x, now), x.at]);
-    const text = `﻿${[head, ...rows].map((r) => r.map(q).join(',')).join('\r\n')}`;
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-    a.download = `team-now-${new Date(now).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    const text = [head, ...rows].map((r) => r.map(q).join(',')).join('\r\n');
+    saveText(`team-now-${new Date(now).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`, text, 'text/csv');
     toast(t.exported);
 }
 

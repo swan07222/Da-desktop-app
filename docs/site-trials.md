@@ -3,19 +3,19 @@
 Run from the desktop repository in PowerShell 7. Use the adjacent website checkout with its dependencies and frontend already built. These tests use Node 26, PostgreSQL 16, FFmpeg, 7-Zip and Edge or the matching Playwright browser. If Node 26 is not on PATH, add `-Node "C:\path\to\node.exe"` to each command.
 
 ```powershell
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite load -Users 20 -Rounds 5
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite load -Users 120 -Rounds 5 -Seconds 60
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite load -Users 120 -Rounds 5 -ProfileDatabase
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite load -Users 300 -Rounds 5 -Seconds 90 -LargeUploads
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite load -Users 500 -Rounds 5 -Seconds 120 -LargeUploads
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite load -Users 1000 -Rounds 2 -Seconds 30 -LargeUploads -PoolMax 10 -DesktopPages
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite sessions
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite performance
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite release
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite browser
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite smoke
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite routes
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite benchmark
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite load -Users 20 -Rounds 5
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite load -Users 120 -Rounds 5 -Seconds 60
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite load -Users 120 -Rounds 5 -ProfileDatabase
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite load -Users 300 -Rounds 5 -Seconds 90 -LargeUploads
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite load -Users 500 -Rounds 5 -Seconds 120 -LargeUploads
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite load -Users 1000 -Rounds 2 -Seconds 30 -LargeUploads -PoolMax 10 -DesktopPages
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite sessions
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite performance
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite release
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite browser
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite smoke
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite routes
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite benchmark
 ```
 
 Each run starts a separate PostgreSQL cluster bound to loopback, creates disposable data and stops its server. The harness takes no site address or production login. Run timed comparisons one at a time. Reports go under `dist/site-trials`. Keep Playwright traces local because they can contain session data. Inspect skipped tests as well as failures. The archives suite reruns ZIP and team review coverage when 7-Zip was previously missing.
@@ -39,7 +39,7 @@ With `-LargeUploads`, four workers each stream a 32 MiB synthetic file in four 8
 
 The report includes separate refresh and identity timings. During page, upload and refresh bursts the driver samples the site's metrics with a 100 ms pause between responses. The paced period uses a one-second pause. A sampled peak can miss brief spikes. The reported desktop request count excludes metric reads.
 
-Use `-ProfileDatabase` for diagnosis. It loads `scripts/site-profile.js` only in the local website child and writes `profile.json` with counts, total elapsed time and 95th percentiles for PostgreSQL pool acquisition and query execution. The profiler groups calls by request context, operation and table. It records no SQL text, parameters, account IDs or tokens. Shared work counts against the request that started it. Background callbacks can inherit that request's category. Concurrent durations overlap and profiling adds overhead, so compare counts across equivalent workloads. The `sessions` suite covers upload storage, identity lookups and live notifications.
+Use `-ProfileDatabase` for diagnosis. It loads `scripts/trials/site-profile.js` only in the local website child and writes `profile.json` with counts, total elapsed time and 95th percentiles for PostgreSQL pool acquisition and query execution. The profiler groups calls by request context, operation and table. It records no SQL text, parameters, account IDs or tokens. Shared work counts against the request that started it. Background callbacks can inherit that request's category. Concurrent durations overlap and profiling adds overhead, so compare counts across equivalent workloads. The `sessions` suite covers upload storage, identity lookups and live notifications.
 
 ## Local release rehearsal
 

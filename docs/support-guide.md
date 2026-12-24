@@ -46,8 +46,8 @@ One page. Five common problems first, then where things are on a tasker's PC.
   共享内容只有：镜头、步骤、分数。
 - **Team now shows "last seen":** an old time means the PC is offline or Studio is closed.
   “Team now”显示最后在线时间；时间很久说明电脑离线或 Studio 已关闭。
-- **New taskers cannot join in the app.** Invite them on the website; the app has no join form.
-  新作业者不能在应用里申请加入，请在网站上邀请。
+- **New taskers** can choose **Join** on the sign-in screen; an administrator approves the account.
+  新作业者可在登录页选择“加入”提交申请，由管理员审批。
 
 ## Where things are / 文件位置
 - **Shots / 镜头:** `Documents\Ybtianke Studio\jobs\<shot>`

@@ -5,8 +5,8 @@ works by calling the website's API, the same way the phone app does. Nothing run
 
 What it does:
 
-- **Sign in** with a password or an email code (and the two-step code when the account has it on). Joining is done on the
-  website.
+- **Sign in** with a password or an email code (and the two-step code when the account has it on), or ask to **Join**
+  (an administrator approves the account).
 - **Chats**: the conversation list with unread counts, messages that arrive live, sending text and files, downloading files,
   images, translation.
 - **Notices**: the site's notices, marked read when clicked.
@@ -17,9 +17,10 @@ What it does:
   the signed-in account. Advanced settings controls simultaneous transfers (1–4, default 2). After a restart, standard downloads
   resume on the same site and account. Interrupted task uploads require confirmation or a fresh file selection.
 - **Briefs** (team leads): the list and each brief with its files, feedback and sample upload.
-- **Me**: account, language (中文 / English), notifications, start with Windows, server address, version and updates, sign out.
+- **Settings**: account, language (中文 / English), notifications, start with Windows, server address, version and updates,
+  sign out.
 - **Tray**: closing the window keeps the app running for notifications. Unread count on the taskbar and tray.
-- **Updates** from the website (no app store): checked at start, every 4 hours and from Me → Check for updates.
+- **Updates** from the website (no app store): checked at start, every 4 hours and from Settings → Check for updates.
 
 Only the screens the account's roles allow are shown.
 
@@ -34,13 +35,13 @@ Only the screens the account's roles allow are shown.
   - `handlers/` — one file per group of window calls;
   - `transfers/` — resumable uploads (`pieces.js`, the website's own protocol), downloads (`files.js`), the transfer queue and `track.js` (a download shown as a transfer);
   - `studio/` — sets up and opens Ybtianke Studio (Blender) and reads its results; Blender gets the app's taskbar ID
-    (`MODEL3D_APP_ID`) so Studio's windows group with the app on the Windows taskbar. `studio.js` holds the shot list and opens
-    Studio; `python.js` runs Studio's own Python, `now.js` follows what Studio writes, `addshots.js` copies shots in;
-  - `work/`, `team/`, `chat/` — tasks, team status and message caches; `updates/` — app and Studio updates;
+    (`MODEL3D_APP_ID`) so Studio's windows group with the app on the Windows taskbar. `studio.js` sets Studio up and keeps its state, `shotlist.js` keeps the shot list, `launch.js`
+    opens and closes Studio, `siteupdate.js` updates it from the website; `python.js` runs Studio's own Python, `now.js` follows what Studio writes, `addshots.js` copies shots in;
+  - `work/`, `team/`, `chat/` — tasks (`work/tostudio.js`: download into Studio), team status and message caches; `updates/` — app and Studio updates;
     `shared/` — small helpers used by several folders (`fsutil.js`: is it a file, a folder, a link; a file's sha256).
 - `backend/preload.js` — the window's only way out: `window.m3d.invoke(channel, …)` for the listed channels, and events.
 - `frontend/` — the window: React 19 + TypeScript, bundled by esbuild into `frontend/dist` (not in git) as an ES
-  module: `app.js` starts the window and each screen's code loads in its own chunk (`dist/c/`) when first opened. Strict
+  module: `app.js` starts the window holds the screens; the heavy parts (calls, GIFs, language files) load on demand from `dist/c/`. Strict
   CSP: the window loads nothing from the network; it runs sandboxed with context isolation and no Node. `frontend/src/`:
   - `app/` — start-up (`Root.tsx`), the page host and router (`router.ts` lists the pages drawn in the app), offline state;
   - `shared/lib/` — the bridge to main, API calls, stores, hooks, live events, formatting; `shared/ui/` — buttons, forms,
@@ -62,7 +63,17 @@ Only the screens the account's roles allow are shown.
 - Development: `npm start`. Set `MODEL3D_USER_DATA` to another folder to run it beside the installed app (packaged builds
   ignore it).
 
-`DESIGN.md` has the design notes and the list of website routes the app uses.
+`DESIGN.md` has the design notes and the list of website routes the app uses. `MERGE.md` describes how the app and
+Ybtianke Studio work together (files only, offline and signed-in modes, live status).
+
+Other folders:
+
+- `scripts/`: build and release (`build.js`, `builder.js`, `release.ps1`, `sign-release.js`, `verify-release.js`,
+  `verify-publisher.ps1`, `check-upgrade.js`), checks (`smoke.js`, `benchmark.js`), `studio-dir.js` (finds the Studio
+  repository) and the two art generators below. `scripts/trials/` holds the website and Windows installation trials.
+- `build/`: installer icons, bitmaps and `installer.nsh`.
+- `test/`: desktop tests (`node --test`).
+- `docs/`: the [support guide for team leaders](docs/support-guide.md), trial instructions and results, and dated reviews.
 
 ## Local storage
 
@@ -111,7 +122,15 @@ Keep desktop IPC names synchronized across main, preload and the renderer bridge
 single quotes and explicit error paths. Keep Node services independent of Electron where practical.
 Capture the session before asynchronous file or account work and check it before publishing a result.
 Run `ruff format .` for Python. Commit source files and the lockfile together when changing dependencies.
-The [engineering report](docs/engineering-audit.md) describes the module boundaries and validation scope.
+The [engineering report](docs/engineering-audit.md) records an earlier audit and its validation scope.
+
+The installer pictures and the chat's GIF pack are generated and committed. Run these only after changing their
+drawings (both need Pillow; the installer art also needs the Windows fonts):
+
+```powershell
+python scripts/installer-art.py   # build/*.bmp
+python scripts/chat-art.py        # frontend/src/features/chat/gifs.json; an extra path writes a second copy
+```
 
 ## Windows release
 
@@ -131,13 +150,13 @@ For an existing candidate with a detached updater signature, run the checks belo
 
 ```powershell
 npm.cmd run release -- -CheckCandidate
-pwsh -NoProfile -File scripts/site-trial.ps1 -Suite release
+pwsh -NoProfile -File scripts/trials/site-trial.ps1 -Suite release
 ```
 
 For a Windows installation trial, close the desktop app and run the following from an elevated shell on a test PC. The script creates an expiring non-administrator account, verifies both releases, installs the old version, upgrades, rolls back, uninstalls and removes the account and its profile. The log goes to `dist/candidate/windows-install.log`. Use `-CleanCandidateOnly` to test a direct clean install and uninstall of the candidate in a fresh account. Its log goes to `dist/candidate/windows-clean-install.log`.
 
 ```powershell
-powershell.exe -NoProfile -File scripts/windows-install-trial.ps1
+powershell.exe -NoProfile -File scripts/trials/windows-install-trial.ps1
 ```
 
 Before public rollout, repeat the signed feed checks on the designated staging host and validate a clean install, upgrade and rollback of the final publisher-signed bytes. On the server, use `backend/scripts/app-release.js windows` with the installer and matching `--version`, `--sig`, `--also latest.yml`, `--also <installer>.blockmap`, `--percent` and release notes. The server supports `--set-percent` and `--pull <version>`. See [multi-user tests](docs/site-trials.md) for the other suites.

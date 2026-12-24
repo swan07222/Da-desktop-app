@@ -1,11 +1,11 @@
 // Ctrl+K from any signed-in screen: find a task by its code or name (the tasks the Tasks screen has), a person (message them),
 // or a chat (by its name or last message). Enter opens the first; the arrows move.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { post } from '../../shared/lib/api';
 import { chatPath, go } from '../../app/router';
 import { Ic } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
 import { errorText } from '../../shared/lib/errorText';
+import { directChat } from '../chat/directChat';
 import { usePeopleList } from '../chat/people';
 import { useChat } from '../chat/store';
 import { allTasks } from '../tasks/taskIndex';
@@ -15,8 +15,7 @@ type Hit = { key: string; kind: 'task' | 'person' | 'chat'; title: string; sub: 
 
 async function messagePerson(id: string) {
     try {
-        const d = await post<{ id: string }>('/chat/api/direct', JSON.stringify({ with: id }), { headers: { 'content-type': 'application/json' } });
-        void go(chatPath(d.id));
+        void go(chatPath(await directChat(id)));
     } catch (e) { toast.error(errorText(e)); }
 }
 

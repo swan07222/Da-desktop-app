@@ -62,14 +62,14 @@ if ($TrialName) {
     }
     exit 0
 }
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $stage = Join-Path $env:ProgramData ('YbtTrial-' + [guid]::NewGuid().ToString('N'))
 $name = 'YbtQA' + [guid]::NewGuid().ToString('N').Substring(0,10)
 $profilePath = "C:\Users\$name"
 if (Test-Path -LiteralPath $profilePath) { throw 'Existing profile' }
 if (Get-Process -Name Ybtianke,Model3D -ErrorAction SilentlyContinue) { throw 'Another desktop app is running' }
 function Get-TrialBuild([string]$output) {
-    $data = & node "$PSScriptRoot\verify-release.js" $output
+    $data = & node "$root\scripts\verify-release.js" $output
     if ($LASTEXITCODE) { throw 'Unsigned or inconsistent release' }
     $release = $data | ConvertFrom-Json
     Copy-Item -LiteralPath (Join-Path $output $release.file) -Destination $stage

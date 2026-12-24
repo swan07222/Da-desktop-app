@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// Setting up Studio's app folder from the installer's copy (resources/studio/app): what to install (installPlan), Blender and
+// Setting up Studio's app folder from the installed Ybtianke Studio's copy (resources/studio/app): what to install (installPlan), Blender and
 // FFmpeg copied beside the old ones and swapped in, and the parts Studio's own update replaces swapped by Studio's own
 // update._replace (studio-helper.py swap), with this file's copy of it (swapParts) only for a Studio whose helper cannot.
 

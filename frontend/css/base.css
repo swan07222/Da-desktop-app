@@ -86,7 +86,7 @@ body { margin: 0; min-height: 100vh; background: var(--c-bg); color: var(--c-tex
 ::selection { background: #f7e48a; color: #0a0a0a; }
 :focus-visible { outline: 3px solid var(--c-ink); outline-offset: 2px; }
 /* ink would vanish on the dark panels and video viewers */
-:is(.wk-dock, .br-modal-box, .og-modal-box, .ch-lightbox, .ovl-stage) :focus-visible { outline-color: #fff; }
+:is(.wk-dock, .og-modal-box, .ch-lightbox, .ovl-stage) :focus-visible { outline-color: #fff; }
 /* text fields show their own ring (below); checkboxes, radios, sliders and file fields keep the outline */
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus,
@@ -152,22 +152,20 @@ b, strong { font-variant-numeric: tabular-nums; }
 .ic-chat { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5.5h16v10.5H10l-4.5 3.5V16H4z'/%3E%3C/svg%3E"); }
 .ic-logout { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14M10 8l-4 4 4 4M6 12h9'/%3E%3C/svg%3E"); }
 .ic-undo { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-4'/%3E%3C/svg%3E"); }
-.ic-users { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='9' r='3.2'/%3E%3Cpath d='M3 19.5c.6-3 2.9-4.7 6-4.7s5.4 1.7 6 4.7M16 6.2a3 3 0 0 1 0 5.6M17.5 15.2c1.8.6 3 2 3.5 4.3'/%3E%3C/svg%3E"); }
+
 .ic-shield { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 5 6v5.5c0 4.3 2.9 7.6 7 9 4.1-1.4 7-4.7 7-9V6z'/%3E%3Cpath d='m9.2 12 2 2 3.6-4'/%3E%3C/svg%3E"); }
 .ic-send { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.5 3.5 10 14M20.5 3.5 14 20.5 10 14 3.5 10z'/%3E%3C/svg%3E"); }
-.ic-truck { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6.5h11v10H3zM14 10h4l3 3v3.5h-7'/%3E%3Ccircle cx='7' cy='18' r='1.8'/%3E%3Ccircle cx='17.5' cy='18' r='1.8'/%3E%3C/svg%3E"); }
 
 .ic-translate { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 6 6'/%3E%3Cpath d='m4 14 6-6 2-3'/%3E%3Cpath d='M2 5h12'/%3E%3Cpath d='M7 2h1'/%3E%3Cpath d='m22 22-5-10-5 10'/%3E%3Cpath d='M14 18h6'/%3E%3C/svg%3E"); }
-.ic-moon { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/%3E%3C/svg%3E"); }
+
 .ic-help { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E"); }
 .ic-plus { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
 .ic-arrow-left { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12H5M11 6l-6 6 6 6'/%3E%3C/svg%3E"); }
 .ic-lock { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='10.5' width='14' height='10' rx='2'/%3E%3Cpath d='M8 10.5V7.5a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E"); }
 .ic-list { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'/%3E%3C/svg%3E"); }
 
-.ic-sb { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='4.5' width='17' height='15' rx='2'/%3E%3Cpath d='M9.5 4.5v15M5.8 8.5h1.4M5.8 11.5h1.4'/%3E%3C/svg%3E"); }
 .ic-x { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
-.ic-eraser { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 20H20M4.6 15.4l9.9-9.9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 19.1a3 3 0 0 1-2.1.9H8.6a3 3 0 0 1-2.1-.9l-1.9-1.9a1.3 1.3 0 0 1 0-1.8zM9 11l5.5 5.5'/%3E%3C/svg%3E"); }
+
 /* Icon-only buttons (text goes in title / aria-label): square, icon centered */
 .ic-only { display: inline-flex; align-items: center; justify-content: center; aspect-ratio: 1; padding-inline: 0 !important; gap: 0; }
 .ic-only > .ic { width: 18px; height: 18px; }
@@ -212,7 +210,6 @@ b, strong { font-variant-numeric: tabular-nums; }
 
 /* ---------- Test marker (trial projects / shots for work groups, unpaid) ---------- */
 .test-tag { display: inline-flex; align-items: center; margin-right: 6px; padding: 0 6px; border: 1px solid #f5c26b; border-radius: 2px; background: #fff4dc; color: #8a4b00; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .04em; line-height: 18px; vertical-align: 2px; white-space: nowrap; }
-.test-tag.is-big { font-size: 12px; line-height: 22px; padding: 0 8px; vertical-align: 4px; }
 
 /* ---------- Brand mark: company logo public/img/logo.png (favicon, notifications), logo-64.webp / logo-wordmark.webp on pages ---------- */
 .brand { display: inline-flex; flex: none; align-items: center; text-decoration: none; }
@@ -235,9 +232,9 @@ main[tabindex="-1"]:focus { outline: none; }
 
 /* ---------- Workspace shell: left sidebar (views/partials/shell.ejs + public/shell.js) ---------- */
 :root { --sb-w: 248px; }
-body:has(.sb) { padding-left: var(--sb-w); }
+
 /* Content does not jump sideways when the scrollbar appears / disappears between long and short pages */
-html:has(.sb) { scrollbar-gutter: stable; }
+
 /* Thin red | blue strip across the whole window top (sidebar and content joined) */
 .m3d-confirm { width: min(420px, 92vw); padding: 20px; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-surface); color: var(--c-text); }
 .m3d-confirm:has(.btn-danger) { border-top: 6px solid var(--c-bad); }
@@ -253,7 +250,6 @@ html:has(.sb) { scrollbar-gutter: stable; }
 .site-bar.shell-top .site-bar-right { margin-left: auto; }
 
 @media (max-width: 900px) {
-    body:has(.sb) { padding-left: 0; }
     .site-bar.shell-top { flex-wrap: nowrap; padding: 3px 12px 0; }
 }
 
@@ -278,7 +274,7 @@ input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
 
 /* The sidebar top and top bar dividers must line up: both fixed at 3px strip + 56px + 1px border (unaffected by page box-sizing) */
 /* the bars are the same size on every page: some pages make everything border-box and others do not, and the tabs grew with it */
-.site-bar.shell-top, .site-bar.shell-top *, .sec-tabs, .sec-tabs * { box-sizing: border-box; }
+.site-bar.shell-top, .site-bar.shell-top * { box-sizing: border-box; }
 .site-bar.shell-top { height: calc(var(--bar-h) + 4px); min-height: 0; }
 
 /* Dropdown panels (add member, manage, account menu, row menu): close on outside click or Esc — public/shell.js / acct.js */
@@ -293,25 +289,13 @@ input[type="search"]::-webkit-search-cancel-button { cursor: pointer; }
 /* Buttons: one set, .btn and its modifiers, in desk.css */
 
 /* Tags */
-html .badge {
-    display: inline-flex;
-    align-items: center;
-    min-height: 22px;
-    padding: 0 8px;
-    border-radius: var(--r-sm);
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    line-height: 1;
-    white-space: nowrap;
-}
 
 /* Page container and title */
 html .ac-main:not(.ac-narrow), html .dk-main { max-width: 1280px; margin: 0 auto; padding: 28px 32px 72px; }
 /* 项目是页面所在的上下文（菜单点进来），只用标签标出，不再是筛选下拉 */
 html .ac-main.ac-narrow { padding: 28px 32px 72px; }
 /* Narrow pages with a sidebar (profile, render settings): left edge aligned with other pages, only content width limited */
-html body:has(.sb) .ac-main.ac-narrow { max-width: 1280px; margin: 0 auto; }
-html body:has(.sb) .ac-main.ac-narrow > * { max-width: 680px; }
+
 html :is(.dk-head, .meet-head, .dk-settings) h1 {
     margin-top: 0;
     font-family: var(--display);
@@ -331,11 +315,9 @@ html :is(.dk-head, .meet-head, .dk-settings) h1 {
    Top bar right: group buttons (multiple roles) · chat · language · avatar; with only one group the page buttons sit in the top bar and there is no sidebar.
    Sidebar: lists only the current group's pages, with icons; the current page has a grey background (no longer blue strip + blue fill); can collapse to an icon-only rail.
    ========================================================================== */
-.ic-coin { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M14.6 9.6c-.4-.9-1.4-1.5-2.6-1.5-1.4 0-2.5.8-2.5 1.9 0 1.2 1.1 1.7 2.5 2s2.6.8 2.6 2c0 1.1-1.2 1.9-2.6 1.9-1.2 0-2.2-.6-2.6-1.5M12 6.6v1.5M12 15.9v1.5'/%3E%3C/svg%3E"); }
+
 .ic-database { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='6' rx='7' ry='2.8'/%3E%3Cpath d='M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6'/%3E%3C/svg%3E"); }
 .ic-mail { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5.5' width='17' height='13' rx='1.5'/%3E%3Cpath d='m4 7 8 6 8-6'/%3E%3C/svg%3E"); }
-.ic-book { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 5.5c2.5-1 5-1 7.5.5 2.5-1.5 5-1.5 7.5-.5v13c-2.5-1-5-1-7.5.5-2.5-1.5-5-1.5-7.5-.5z'/%3E%3Cpath d='M12 6v13'/%3E%3C/svg%3E"); }
-.ic-inbox { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13.5 6.5 5.5h11l2.5 8v5h-16z'/%3E%3Cpath d='M4 13.5h4.5l1 2h5l1-2H20'/%3E%3C/svg%3E"); }
 
 :root { --sb-rail: 64px; }
 
@@ -367,7 +349,6 @@ html :is(.dk-head, .meet-head, .dk-settings) h1 {
 .rm-modal-title { overflow: hidden; font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
 .rm-modal-image { display: block; width: 100%; height: auto; max-height: calc(100vh - 90px); object-fit: contain; background: #000; }
 /* Profile window: sections on the left (profile, email, password…), the section's content on the right */
-.pm-body { position: relative; min-width: 0; padding: 20px 24px; overflow-y: auto; }
 
 /* Phones: group buttons move into the sidebar drawer; the collapsed-rail setting has no effect */
 @media (max-width: 900px) {
@@ -380,7 +361,7 @@ html :is(.dk-head, .meet-head, .dk-settings) h1 {
 }
 
 /* Sidebar bottom: sign-out button right of the avatar; in the collapsed rail it sits above the avatar (avatar does not move) */
-.ic-calendar { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='5' width='17' height='15.5' rx='1.5'/%3E%3Cpath d='M3.5 9.5h17M8 3v4M16 3v4M7.5 13h2M11 13h2M14.5 13h2M7.5 16.5h2M11 16.5h2'/%3E%3C/svg%3E"); }
+
 /* phone: the rules and the language switch move from the top bar into the drawer, so the project picker has room */
 @media (max-width: 600px) {
     .site-bar.shell-top .site-bar-right .pub-lang { display: none; }
@@ -401,42 +382,18 @@ html :is(.dk-head, .meet-head, .dk-settings) h1 {
 /* ---------- Touch / phones: checkboxes and text links large enough ---------- */
 input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; flex: none; accent-color: var(--c-ink); }
 @media (max-width: 760px) {
-    :where(main) :is(.dp-link, .rp-link, .og-empty-link, .pub-foot a) { display: inline-flex; align-items: center; min-height: 36px; }
     :where(main) input[type="file"] { min-height: 40px; }
     input[type="range"] { min-height: 32px; }
 }
 
-/* One badge for every shot and project status (the same words everywhere, one colour each) */
-/* solid ink = done, yellow = in review, grey = being worked on, red = sent back, outline = nobody yet */
-html body :is(.dp-pill, .cl-state, .dp-pill.warn) { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 0; line-height: 20px; border: 0; border-radius: 0; background: none; color: var(--c-text); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
-html body :is(.dp-pill, .cl-state)::before { content: ""; box-sizing: border-box; flex: none; width: 10px; height: 10px; border: 1px solid var(--c-line-strong); }
-html body :is(.dp-pill.ok, .cl-state.is-ink)::before { border-color: var(--c-ink); background: var(--c-ink); }
-html body :is(.dp-pill.info, .cl-state.is-blue)::before { border-color: var(--c-ink); background: var(--c-act); }
-html body :is(.dp-pill.bad, .cl-state.is-red)::before { border-color: var(--c-bad); background: var(--c-bad); }
-html body :is(.dp-pill.bad, .cl-state.is-red) { color: var(--c-bad); }
-html body :is(.dp-pill.wait, .dp-pill.idle) { color: var(--c-muted); }
-
 /* One tab style for every list: underline tabs, a grey count, the open tab dark with a dark count */
-html body :is(.aa-tabs, .rv-tabs, .rp-tabs, .dpl-tabs) { display: flex; flex-wrap: wrap; gap: 2px; padding: 0; border: 0; border-bottom: 1px solid var(--c-ink); border-radius: 0; background: none; box-shadow: none; }
-html body :is(.aa-tabs > a, .rv-tab, .rp-tab, .dpl-tab, .wk-tab) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 12px; margin: 0 0 -1px; border: 0; border-bottom: 4px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--c-muted); font-weight: 600; text-decoration: none; }
-html body :is(.aa-tabs > a, .rv-tab, .rp-tab, .dpl-tab, .wk-tab):hover { color: var(--c-text); background: none; }
-html body :is(.aa-tabs > a.is-on, .rv-tab.active, .rp-tab.active, .dpl-tab.is-active, .wk-tab.is-active) { color: var(--c-text); border-bottom-color: var(--c-act); background: none; }
-html body :is(.aa-count, .rv-tab > b, .rp-tab > b, .dpl-tab > b, .wk-count) { border: 0; background: var(--c-hover); color: var(--c-text-2); font-size: 12px; font-weight: 600; }
-html body :is(.aa-tabs > a.is-on .aa-count, .rv-tab.active > b, .rp-tab.active > b, .dpl-tab.is-active > b, .wk-tab.is-active .wk-count) { background: var(--c-ink); color: var(--c-on-ink); }
-html body .wk-tab.is-alert .wk-count { background: var(--c-bad); color: #fff; }
-/* Phones: list tabs stay one row that scrolls sideways instead of wrapping onto two or three rows */
-@media (max-width: 760px) {
-    html body :is(.aa-tabs, .rv-tabs, .rp-tabs, .dpl-tabs) { flex-wrap: nowrap; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-    html body :is(.aa-tabs, .rv-tabs, .rp-tabs, .dpl-tabs)::-webkit-scrollbar { display: none; }
-    html body :is(.aa-tabs > a, .rv-tab, .rp-tab, .dpl-tab) { flex: 0 0 auto; white-space: nowrap; }
-}
 
-/* One empty state for every list: a dashed box, a title, one line, then the next step. Every page-level "nothing here" box
-   shares it (roadmap 2026-12-15 U-08: account, work group, delivery, client review and tutorial pages had their own sizes and
-   borders); one-line hints inside a list (tp-, nt-, ss-, stl-, br-empty) stay plain text */
-html body :is(.dp-empty, .rp-empty, .ac-empty, .og-empty, .dl-empty, .cr-empty, .tu-empty) { padding: 36px 20px; border: 1px dashed var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-subtle); text-align: center; color: var(--c-muted); }
-html body :is(.dp-empty, .rp-empty, .ac-empty, .og-empty, .dl-empty, .cr-empty, .tu-empty) :is(h2, h3) { margin: 0 0 6px; color: var(--c-text); font-size: var(--fs-md); font-weight: 650; }
-html body :is(.dp-empty, .rp-empty, .ac-empty, .og-empty, .dl-empty, .cr-empty, .tu-empty) p { margin: 0; color: var(--c-muted); font-size: var(--fs-sm); }
+html body button.wk-tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 12px; margin: 0 0 -1px; border: 0; border-bottom: 4px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--c-muted); font-weight: 600; text-decoration: none; }
+html body button.wk-tab:hover { color: var(--c-text); background: none; }
+html body button.wk-tab.is-active { color: var(--c-text); border-bottom-color: var(--c-act); background: none; }
+html body span.wk-count { border: 0; background: var(--c-hover); color: var(--c-text-2); font-size: 12px; font-weight: 600; }
+html body button.wk-tab.is-active .wk-count { background: var(--c-ink); color: var(--c-on-ink); }
+html body .wk-tab.is-alert .wk-count { background: var(--c-bad); color: #fff; }
 
 /* Page loading: a thin moving bar at the top of the window */
 .m3d-progress { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; height: 3px; overflow: hidden; background: var(--c-brand-soft); pointer-events: none; }
@@ -502,7 +459,7 @@ html body :is(.dp-empty, .rp-empty, .ac-empty, .og-empty, .dl-empty, .cr-empty, 
 /* Every number badge (tab counts, menu counts, unread counts) has one shape: a rounded rectangle of a fixed height with the
    number in its middle. Each keeps its own colours. Without a fixed height an inline badge took its height from the font, and
    the display font's digits sit low, so a "1" looked like a lopsided oval or square, different from badge to badge */
-html body :is(.aa-count, .rv-tab > b, .rp-tab > b, .dpl-tab > b, .wk-count, .tp-count, .dp-count, .ch-unread, .sb-badge, .top-badge, .acct-badge) {
+html body span:is(.wk-count, .ch-unread) {
     display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 22px; height: 20px; padding: 0 6px;
     border-radius: 2px; font-variant-numeric: tabular-nums; line-height: 1; text-align: center; white-space: nowrap;
 }
@@ -737,16 +694,12 @@ html body :is(.aa-count, .rv-tab > b, .rp-tab > b, .dpl-tab > b, .wk-count, .tp-
 .call-tool.is-primary { border-color: var(--c-act); background: var(--c-act); color: var(--c-act-ink); }
 .call-tool.is-primary:hover { filter: brightness(1.15); }
 
-/* ---------- Searchable select for long lists (ui/SearchSelect.tsx): earnings "view a member", client shot choice ---------- */
-.ss { position: relative; min-width: 0; width: min(100%, 360px); font-weight: 400; }
-
 /* ---------- Sidebar menu (backend nav.js sideNav, areas/shell/Shell.tsx): icons, sections, project picker, phone drawer ---------- */
 /* Admin menu: one shape per kind of page */
-.ic-briefcase { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3.5' y='7.5' width='17' height='12' rx='2'/%3E%3Cpath d='M9 7.5V5.5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5.5v2'/%3E%3Cpath d='M3.5 12.5h17'/%3E%3C/svg%3E"); }
-.ic-idcard { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Ccircle cx='9' cy='11' r='2.2'/%3E%3Cpath d='M5.8 16.2c.5-1.6 1.7-2.4 3.2-2.4s2.7.8 3.2 2.4'/%3E%3Cpath d='M14.5 10h4M14.5 13.5h3'/%3E%3C/svg%3E"); }
+
 .ic-file { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z'/%3E%3Cpath d='M14 3.5v5h5'/%3E%3Cpath d='M8.5 13h7M8.5 16.5h5'/%3E%3C/svg%3E"); }
 .ic-tag { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.2 6.2a1.5 1.5 0 0 1-2.1 0z'/%3E%3Ccircle cx='8' cy='8' r='1.4'/%3E%3C/svg%3E"); }
-.ic-megaphone { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10v4a1 1 0 0 0 1 1h2l8 4.5v-15L7 9H5a1 1 0 0 0-1 1z'/%3E%3Cpath d='M8 15l1.2 4.5'/%3E%3Cpath d='M18.5 9.5a3.5 3.5 0 0 1 0 5'/%3E%3C/svg%3E"); }
+
 .ic-gauge { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 17a8 8 0 1 1 15 0'/%3E%3Cpath d='M12 13l3.5-4'/%3E%3Ccircle cx='12' cy='13.5' r='1.2'/%3E%3C/svg%3E"); }
 .ic-user { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8.5' r='3.6'/%3E%3Cpath d='M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6'/%3E%3C/svg%3E"); }
 /* a long project name is cut short; the page name gives way first; the buttons on the right are never covered */
@@ -764,30 +717,13 @@ html body :is(.aa-count, .rv-tab > b, .rp-tab > b, .dpl-tab > b, .wk-count, .tp-
     .nb-banner { top: calc(var(--bar-h) + 6px) !important; bottom: auto !important; max-width: calc(100vw - 24px); }
     body:has(.nb-banner) main { padding-top: 64px; }
     /* below the section's tabs, not over them */
-    body:has(.sec-tabs) .nb-banner { top: calc(var(--bar-h) + 50px) !important; }
     /* a full-screen sheet (Edit teams) is not covered by it */
-    body:has(.aa-teams[open]) .nb-banner { display: none; }
 }
 /* calls and marked frames: finger-sized on narrow screens */
 @media (max-width: 760px) {
     .call-lobby .call-tool { min-height: 40px; }
     .call-dock .call-mini { width: 40px; height: 40px; }
 }
-
-/* The open section's pages, as tabs above the page (areas/shell/sections.ts) */
-.sec-tabs { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0 14px; padding: 0 24px; border-bottom: 1px solid var(--c-line); background: var(--c-surface); }
-.sec-list, .sec-groups { display: flex; min-width: 0; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.sec-list::-webkit-scrollbar, .sec-groups::-webkit-scrollbar { display: none; }
-.sec-groups { align-items: center; padding: 6px 0; }
-.sec-group { flex: none; padding: 4px 10px; line-height: 20px; border: 1px solid var(--c-line); border-radius: var(--r); color: var(--c-text-2); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; text-decoration: none; }
-.sec-group.is-on { border-color: var(--c-ink); background: var(--c-brand-soft); color: var(--c-ink); }
-.sec-tab { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 42px; padding: 0 12px; border-bottom: 4px solid transparent; color: var(--c-text-2); font-size: var(--fs); font-weight: 600; white-space: nowrap; text-decoration: none; }
-.sec-tab:hover { color: var(--c-ink); background: var(--c-hover); text-decoration: none; }
-.sec-tab.is-on { border-bottom-color: var(--c-act); color: var(--c-ink); }
-.sec-tab.is-apart { margin-left: 10px; box-shadow: -7px 0 0 -6px var(--c-line-strong); }
-.sec-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-sm); background: var(--c-hover); color: var(--c-text); font: 600 11.5px/20px var(--display); text-align: center; }
-.sec-badge.is-hot { background: var(--c-red); color: #fff; }
-@media (max-width: 900px) { .sec-tabs { padding: 0 8px; } }
 
 /* a newcomer's sample clip (shots/samples.js): on the workbench and in the review queue */
 .test-tag.is-sample { border-color: #9cc3f0; background: #e8f1fc; color: #164f8f; }
@@ -846,7 +782,6 @@ html[data-theme="dark"] .brand::before {
 /* fills an area sheet fixes in light colours, behind text that follows the theme: themed fills in dark */
 html[data-theme="dark"] .ch-main { background: var(--c-bg); }
 html[data-theme="dark"] .wk-row.is-overdue { background: var(--c-bad-soft); }
-html[data-theme="dark"] :is(.wk-samples, .th-trials) { background: var(--c-surface); }
+
 html[data-theme="dark"] .ch-found-text mark { color: #0a0a0a; }
-html[data-theme="dark"] :is(.dp-pv-testnote, .tt-pay.is-test) { color: var(--c-warn); }
-html[data-theme="dark"] :is(.tp-badge.is-sample, .th-trials-n) { color: #8ab8f0; }
+html[data-theme="dark"] :is(.tt-pay.is-test) { color: var(--c-warn); }

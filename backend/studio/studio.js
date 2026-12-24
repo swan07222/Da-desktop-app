@@ -1,8 +1,8 @@
 'use strict';
 
-// Ybtianke Studio inside the app (MERGE.md): the Blender add-on where shots are fixed and checked, carried by the installer in
-// resources/studio/app and set up in Documents\Ybtianke Studio (jobs, finished, tmp, help, models, app). The app and Studio talk
-// through files only: the shots in jobs/ (and jobs/<package>/work/site.json for shots from the website), app/settings/open.json
+// Ybtianke Studio as the app sees it (MERGE.md): the Blender add-on where shots are fixed and checked. It has its own installer;
+// its app folder (resources/studio/app there) is set up in Documents\Ybtianke Studio (jobs, finished, tmp, help, models, app). The
+// app and Studio talk through files only: the shots in jobs/ (and jobs/<package>/work/site.json for shots from the website), app/settings/open.json
 // (the app asks Studio to open a shot), app/settings/now.json (what the tasker is doing, written by Studio), the job state files
 // and the finished ZIPs. No server, no port.
 //
@@ -13,29 +13,18 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn: nodeSpawn } = require('child_process');
-const { isLink, isDir, isFile, sha256File } = require('../shared/fsutil');
-const { NAME_RE } = require('../shared/shots');
-const { addShots } = require('./addshots');
-const { StudioError, studioOpen } = require('./errors');
-const { parseJson, readJson, safeParse, same, writeJsonAtomic, fileStamp } = require('./files');
+const { isFile } = require('../shared/fsutil');
+const { StudioError } = require('./errors');
+const { parseJson, readJson, safeParse, same } = require('./files');
 const { cleanNow, createNowWatch } = require('./now');
 const { createStudioPython, runFile } = require('./python');
 const { recoverRepairs } = require('./repairs');
-const { readJob, MARK_REQUEST } = require('./shots');
 const { install, installPlan, installed, relink } = require('./install');
 const { findBlender } = require('./blender');
+const { createShotList } = require('./shotlist');
+const { createLauncher } = require('./launch');
 
-/** Studio's heartbeat older than this: Blender is not responding (it writes every ~3 s, a long render step can pause it) */
-const LIVE_STALE_MS = 45_000;
-
-/** A read-only review copy (backend/studio/review.js): jobs/.incoming/review-<12 hex>/<shot>, which Studio lists apart and opens read-only */
-const REVIEW_RE = /^review-[0-9a-f]{12}\/[a-z0-9]+(?:_[a-z0-9]+)*-\d+$/;
 const FOLDERS = ['jobs', 'finished', 'tmp', 'help', 'models'];
-const BLENDER_ARGS = ['--app-template', 'Model3D', '--offline-mode', '--disable-autoexec', '--window-maximized'];
-const FINDING_RE = /^[a-z0-9_]{1,60}$/;
-const MOST_FRAMES = 1_000_000;
-/** The finished ZIPs' digests kept (the oldest read goes first) */
-const SHA_KEEP = 500;
 
 /**
  * root: Documents\Ybtianke Studio; source: the Studio app folder inside the installed Ybtianke Studio (it may not be there);
@@ -50,23 +39,8 @@ function createStudio({ root, source = '', program = () => true, spawn = nodeSpa
     const settings = path.join(app, 'settings');
     const { python, pyEnv, helper, helperWith, studioPy } = createStudioPython({ root, run });
     const { readNow, watch, stopWatching } = createNowWatch({ root, onChange, log });
-    let child = null;
     let installing = null;
     let relinked = false;
-    let words = null; // cards.json of the add-on, kept while the file is the same
-
-    /** The words of Studio's problem cards (the installed add-on's, else the installer's copy): { cards, fallback, shared } or null */
-    const cardWords = () => {
-        for (const base of [app, source]) {
-            const file = base ? path.join(base, 'addon', 'model3d_studio', 'cards.json') : '';
-            const stamp = file ? fileStamp(file) : null;
-            if (!stamp) continue;
-            if (words && words.file === file && same(words.stamp, stamp)) return words.data;
-            const data = readJson(file);
-            if (data && data.cards && typeof data.cards === 'object') { words = { file, stamp, data }; return data; }
-        }
-        return null;
-    };
 
     const own = () => {
         const v = readJson(path.join(app, 'version.json'), {});
@@ -78,47 +52,20 @@ function createStudio({ root, source = '', program = () => true, spawn = nodeSpa
     const blender = () => findBlender(app);
     const sourceVersion = () => (source && isFile(path.join(source, 'version.json')) ? fs.readFileSync(path.join(source, 'version.json'), 'utf8') : '');
 
+    /** Studio's parts are in the folder, and they bring Blender or an installed Ybtianke Studio does */
+    const usable = () => isFile(path.join(app, 'version.json')) && (ownBlender() || program());
+
     /** Is Studio there to use (installed in the folder, or about to be)? */
     function state() {
         const tool = isFile(path.join(app, 'version.json'));
-        const installed = tool && Boolean(blender()) && (ownBlender() || program());
+        const found = Boolean(blender());
         const v = own();
         const bundled = sourceVersion();
         return {
-            root, installed, blender: !tool || Boolean(blender()), version: v.tool, installing: Boolean(installing), bundled: Boolean(bundled),
+            root, installed: found && usable(), blender: !tool || found, version: v.tool, installing: Boolean(installing), bundled: Boolean(bundled),
             bundledVersion: bundled ? String((safeParse(bundled) || {}).tool || '') : '',
             running: running(), python: Boolean(python()), live: live()
         };
-    }
-
-    /**
-     * What the open Studio says of itself (tmp/studio-status.json, written every few seconds while Blender runs: studio.py
-     * heartbeat): a long task and how far it is, and stale: true when it stopped writing (Blender not responding). null when
-     * Studio is closed or is a version that does not write it.
-     */
-    function live() {
-        const p = pid();
-        if (!p) return null;
-        const s = readJson(path.join(root, 'tmp', 'studio-status.json'), null);
-        if (!s || typeof s !== 'object' || Number(s.pid) !== p) return null;
-        const at = Date.parse(String(s.at || ''));
-        const words = (w) => (w && typeof w === 'object' ? { zh: String(w.zh || '').slice(0, 300), en: String(w.en || '').slice(0, 300) } : null);
-        return {
-            busy: s.busy ? String(s.busy).slice(0, 80) : null,
-            progress: typeof s.progress === 'number' && s.progress >= 0 && s.progress <= 1 ? s.progress : null,
-            error: words(s.error),
-            stale: Number.isFinite(at) && Date.now() - at > LIVE_STALE_MS
-        };
-    }
-
-    /** Close a Studio that stopped responding (Blender ended at once: what was not saved is lost). → true when it was open */
-    function forceClose() {
-        const p = pid();
-        if (!p) return false;
-        try { process.kill(p); } catch (_) { return false; }
-        if (keep.set) keep.set('studioPid', 0);
-        onChange('state');
-        return true;
     }
 
     // ---------- Setting up the folder ----------
@@ -158,284 +105,25 @@ function createStudio({ root, source = '', program = () => true, spawn = nodeSpa
         return installing;
     }
 
-    // ---------- The shots ----------
+    // ---------- The shots and Blender ----------
 
-    /**
-     * The finished ZIPs' digests (upload.finished_zip): read as a stream beside the app, never while it waits; the list shows a
-     * ZIP being read with verifying: true and is told again ('shots') once all are known
-     */
-    const shas = new Map();
-    const hashing = new Map();
-    function zipSha(p, key) {
-        if (shas.has(key)) { const v = shas.get(key); shas.delete(key); shas.set(key, v); return v; }
-        if (!hashing.has(key)) {
-            hashing.set(key, sha256File(p).catch(() => '').then((v) => {
-                shas.set(key, v);
-                while (shas.size > SHA_KEEP) shas.delete(shas.keys().next().value);
-            }).finally(() => {
-                hashing.delete(key);
-                if (!hashing.size) onChange('shots');
-            }));
-        }
-        return null;
-    }
-    /** The list once every finished ZIP in it is read: for what must be sure (an upload, its checks) */
-    async function listVerified() {
-        for (let i = 0; i < 5; i++) {
-            const now = list();
-            if (!hashing.size) return now;
-            await Promise.all([...hashing.values()]);
-        }
-        return list();
-    }
+    // The shot list (shotlist.js) and Blender as a process (launch.js) need each other: the closures are only called later
+    const shots = createShotList({ root, source, own, running: () => running(), python, helper, onChange, log });
+    const { running, pid, live, forceClose, open } = createLauncher({
+        root, installing: () => installing, installed: usable, blender, python, pyEnv, run, spawn, keep, window, onChange, onExit,
+        problemOf: shots.problemOf,
+        closed: () => { shots.applyMarks().catch(() => {}); }
+    });
 
-    function jobNames(jobs) {
-        try { return fs.readdirSync(jobs).sort(); } catch (err) {
-            if (err.code !== 'ENOENT') log(err);
-            return [];
-        }
-    }
-
-    /** A single stat identifies a regular file and its exact stamp, even when Studio is replacing ZIPs. */
-    function pendingZips(jobs, names) {
-        const done = readJson(path.join(jobs, '.unpacked.json'), {});
-        const pending = new Map();
-        for (const name of names) {
-            if (!/\.zip$/i.test(name)) continue;
-            try {
-                const info = fs.statSync(path.join(jobs, name), { bigint: true });
-                if (!info.isFile()) continue;
-                const stamp = [Number(info.size), info.mtimeNs];
-                if (!same(done[name], stamp)) pending.set(name, stamp);
-            } catch (err) {
-                if (err.code !== 'ENOENT') log(err);
-            }
-        }
-        return pending;
-    }
-
-    /** The shots in jobs/, as Studio sees them; ZIPs not unpacked yet are listed apart (Studio unpacks them when it lists) */
-    function list() {
-        const jobs = path.join(root, 'jobs');
-        const names = jobNames(jobs);
-        const v = own();
-        const cards = cardWords();
-        const shots = names.filter((n) => NAME_RE.test(n) && !isLink(path.join(jobs, n)) && isDir(path.join(jobs, n)))
-            .map((n) => readJob(root, path.join(jobs, n), v, zipSha, cards));
-        const pending = pendingZips(jobs, names);
-        const zips = [...pending.keys()];
-        const zipErrors = {};
-        for (const [name, stamp] of pending) {
-            const e = unpackErrors.get(name);
-            if (e && same(e.stamp, stamp)) zipErrors[name] = { zh: e.zh, en: e.en };
-        }
-        return { shots, zips, zipErrors, finished: path.join(root, 'finished'), jobs };
-    }
-
-    /**
-     * Unpack the ZIPs waiting in jobs/ with Studio's own rules (never while Studio is open: it unpacks them itself),
-     * keeping why one could not be used so the list can say it instead of "waiting"
-     */
-    const unpackErrors = new Map();
-    let unpacking = null;
-    /** @type {Promise<void>} */
-    let lock = Promise.resolve();
-    /**
-     * Serialize changes to jobs/. Two simultaneous imports could both see a new shot.
-     * @template T
-     * @param {() => Promise<T>} work
-     */
-    function exclusive(work) {
-        const run = lock.then(work, work);
-        lock = run.then(() => {}, () => {});
-        return run;
-    }
-    /**
-     * Studio's unpack, now: the helper's whole answer, with errors for every ZIP it could not take. Call it inside exclusive().
-     * Never while Studio is open (its own lists unpack them, and the two would race): { ok: false, code: 'studio-open' }
-     */
-    async function unpackNow() {
-        if (running()) return { ok: false, code: 'studio-open', zh: studioOpen().zh, en: studioOpen().en, errors: [] };
-        const jobs = path.join(root, 'jobs');
-        const stamps = pendingZips(jobs, jobNames(jobs));
-        const r = await helper('unpack');
-        const errors = r.ok ? r.errors || [] : [...stamps.keys()].map((zip) => ({ zip, ...r }));
-        for (const name of stamps.keys()) unpackErrors.delete(name);
-        for (const e of errors) {
-            const stamp = stamps.get(e.zip);
-            if (stamp) unpackErrors.set(e.zip, { zh: e.zh, en: e.en, stamp });
-        }
-        return { ...r, errors };
-    }
-    function unpack() {
-        if (running()) return Promise.resolve([]);
-        if (unpacking) return unpacking;
-        unpacking = exclusive(unpackNow).then((r) => r.errors).finally(() => { unpacking = null; });
-        return unpacking;
-    }
-
-    /** The list, after unpacking any ZIP not tried yet (so a ZIP never just waits) */
-    async function listFresh() {
-        const now = list();
-        if (!running() && python() && now.zips.some((n) => !now.zipErrors[n])) {
-            await unpack().catch(() => {});
-            return list();
-        }
-        return now;
-    }
-
-    /** One shot's facts the app keeps for it: jobs/<package>/work/site.json */
-    function siteOf(pkg) {
-        if (!NAME_RE.test(String(pkg || ''))) return null;
-        const v = readJson(path.join(root, 'jobs', pkg, 'work', 'site.json'));
-        return v && typeof v.taskId === 'string' ? v : null;
-    }
-    function setSite(pkg, value) {
-        if (!NAME_RE.test(pkg) || !isDir(path.join(root, 'jobs', pkg))) throw new StudioError('no-shot', '没有这个镜头。', 'There is no such shot.');
-        writeJsonAtomic(path.join(root, 'jobs', pkg, 'work', 'site.json'), value);
-    }
-
-    /** Shots from a USB stick or a shared folder (addshots.js) → { added, there, skipped, errors, waiting? } */
-    async function add(paths) {
-        const out = await addShots(path.join(root, 'jobs'), paths, { running, unpack });
-        onChange('shots');
-        return out;
-    }
-
-    // ---------- Opening Studio ----------
-
-    function running() {
-        if (child && child.exitCode === null && !child.killed) return true;
-        const pid = Number(keep.get ? keep.get('studioPid', 0) : 0);
-        if (!pid) return false;
-        let alive = true;
-        try { process.kill(pid, 0); } catch (_) { alive = false; }
-        if (alive && keep.isBlender) alive = keep.isBlender(pid);
-        if (!alive && keep.set) keep.set('studioPid', 0);
-        return alive;
-    }
-
-    /** Blender's process id while Studio is open, else 0 (the "Send Studio screenshot" finds its window by it) */
-    function pid() {
-        if (!running()) return 0;
-        if (child && child.exitCode === null && !child.killed) return child.pid || 0;
-        return Number(keep.get ? keep.get('studioPid', 0) : 0) || 0;
-    }
-
-    /** The problem Studio shows first for a shot's last check, or null (see topProblem) */
-    function problemOf(pkg) {
-        const folder = path.join(root, 'jobs', String(pkg || ''));
-        if (!NAME_RE.test(String(pkg || '')) || !isDir(folder) || isLink(folder)) return null;
-        return readJob(root, folder, own(), zipSha, cardWords()).top;
-    }
-
-    /**
-     * Open Studio; with a shot, Studio opens that shot (app/settings/open.json; also when it is open already). A review key
-     * (REVIEW_RE) opens that review copy read-only. at: where in the shot to stand, only for a real shot: { problem: true } (the first
-     * problem of its last check, from its result.json) or { card: finding id, frame: number }; Studio decides what it can do
-     */
-    async function open(pkg = '', at = null) {
-        if (pkg && !NAME_RE.test(pkg) && !REVIEW_RE.test(pkg) && pkg !== 'practice') throw new StudioError('no-shot', '没有这个镜头。', 'There is no such shot.');
-        if (installing) await installing;
-        if (!isFile(path.join(app, 'version.json')) || !(ownBlender() || program())) throw new StudioError('no-studio', '没有安装 Ybtianke Studio。', 'Ybtianke Studio is not installed.');
-        if (!blender()) throw new StudioError('no-blender', '没有找到 Blender。请安装 Blender 后再试。', 'Blender was not found. Install Blender and try again.');
-        if (pkg) {
-            const where = NAME_RE.test(pkg) && at && typeof at === 'object' ? placeOf(at, pkg) : {};
-            writeJsonAtomic(path.join(settings, 'open.json'), { package: pkg, at: new Date().toISOString(), ...where });
-        }
-        if (running()) return { started: false };
-        // an update that was cut off is finished or undone first, as Start Model3D.bat does
-        if (fs.existsSync(path.join(app, '.update-journal'))) {
-            const py = python();
-            if (py) { try { await run(py, ['-I', path.join(app, 'recover.py')], { cwd: root, env: pyEnv(), timeout: 10 * 60e3, okCodes: [0, 1] }); } catch (_) { /* below */ } }
-            if (fs.existsSync(path.join(app, '.update-journal'))) throw new StudioError('interrupted', '上次更新没有完成，请联系分发人员。', 'The last Studio update did not finish. Contact your coordinator.');
-        }
-        fs.mkdirSync(path.join(root, 'tmp'), { recursive: true });
-        /** @type {NodeJS.ProcessEnv} */
-        const env = {};
-        for (const [k, v] of Object.entries(process.env)) if (!/^(ELECTRON_|NODE_|PYTHONHOME$|PYTHONPATH$|MODEL3D_SAMPLE$)/i.test(k)) env[k] = v;
-        Object.assign(env, {
-            BLENDER_SYSTEM_SCRIPTS: path.join(app, 'scripts'), BLENDER_USER_RESOURCES: path.join(settings, 'blender'),
-            PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', TEMP: path.join(root, 'tmp'), TMP: path.join(root, 'tmp')
-        });
-        if (window.id) Object.assign(env, { MODEL3D_APP_ID: window.id, MODEL3D_APP_EXE: window.exe || '', MODEL3D_APP_NAME: window.name || '' });
-        const c = spawn(blender(), BLENDER_ARGS, { cwd: root, env, stdio: 'ignore', windowsHide: false, detached: false });
-        child = c;
-        if (keep.set && c.pid) keep.set('studioPid', c.pid);
-        c.on('error', () => { if (child === c) child = null; onExit({ error: true }); });
-        c.on('exit', (code) => {
-            if (child === c) child = null;
-            if (keep.set) keep.set('studioPid', 0);
-            onExit({ code });
-            onChange('shots');
-            applyMarks().catch(() => {});
-        });
-        return { started: true, pid: c.pid };
-    }
-
-    /** { card, frame } of the request, in the shapes Studio takes (nowfile.py read_request); nothing that is not one of them */
-    function placeOf(at, pkg) {
-        const where = {};
-        const card = at.problem === true ? (problemOf(pkg) || {}).id : at.card;
-        if (typeof card === 'string' && FINDING_RE.test(card)) where.card = card;
-        if (Number.isInteger(at.frame) && at.frame >= 0 && at.frame <= MOST_FRAMES) where.frame = at.frame;
-        return where;
-    }
-
-    /**
-     * The upload marks asked for while Studio held a shot (work/mark-request.json, see studio-helper.py mark), written into
-     * Studio's state once it is closed (the helper drops a request whose ZIP was made again since)
-     */
-    async function applyMarks() {
-        if (running() || !python()) return;
-        const jobs = path.join(root, 'jobs');
-        let names = [];
-        try { names = fs.readdirSync(jobs).filter((n) => NAME_RE.test(n) && isFile(path.join(jobs, n, 'work', MARK_REQUEST))); } catch (_) { names = []; }
-        let done = 0;
-        for (const n of names) {
-            const ask = readJson(path.join(jobs, n, 'work', MARK_REQUEST), {});
-            try { if ((await helper('mark', n, String(ask.to || 'website'), 'request')).ok) done += 1; } catch (_) { /* tried at the next close */ }
-        }
-        if (done) onChange('shots');
-    }
-
-    /** The shot, from shots (a list the caller read once, for one action) or a fresh list */
-    const shotOf = (pkg, shots) => (pkg ? (shots || list().shots).find((s) => s.package === pkg) || null : null);
+    const guide = (lang) => {
+        const p = path.join(app, 'guide', `guide-${lang === 'en' ? 'en' : 'zh'}.html`);
+        return isFile(p) ? p : '';
+    };
+    const { problemOf: _, ...shotCalls } = shots;
     return {
-        root, app, settings, state, setup, list, listFresh, listVerified, unpack, unpackNow, exclusive, add, siteOf, setSite, open, running, pid, readNow, watch, stopWatching,
-        helper, studioPy, applyMarks, forceClose,
-        /** The shot's passed ZIP in finished/ ('' when none, or while it is still being read: pass shots from listVerified()) */
-        finishedZip(pkg, shots) {
-            const shot = shotOf(pkg, shots);
-            return shot && shot.zip && !shot.zip.verifying ? path.join(root, 'finished', shot.zip.name) : '';
-        },
-        /**
-         * What Studio's last check of a shot said, as the site's upload fields: studioScore, studioOutcome (passed | failed |
-         * unfinished | unchecked), studioChecker (Studio's QC version), studioVersion (Studio's own version). {} for no shot
-         */
-        checkFields(pkg, shots) {
-            const shot = shotOf(pkg, shots);
-            if (!shot) return {};
-            const v = own();
-            const c = shot.check;
-            const outcome = !c ? 'unchecked' : c.outcome === 'passed' ? 'passed' : c.outcome === 'problems' ? 'failed' : 'unfinished';
-            return {
-                studioOutcome: outcome,
-                ...(c && typeof c.score === 'number' ? { studioScore: c.score } : {}),
-                ...(v.qc ? { studioChecker: v.qc } : {}),
-                ...(v.tool ? { studioVersion: v.tool } : {})
-            };
-        },
-        /** The shot whose finished (and read) ZIP this is ('' when none) */
-        packageOfZip(file, shots) {
-            const p = path.resolve(String(file || '')).toLowerCase();
-            const shot = (shots || list().shots).find((x) => x.zip && !x.zip.verifying && path.resolve(path.join(root, 'finished', x.zip.name)).toLowerCase() === p);
-            return shot ? shot.package : '';
-        },
-        guide: (lang) => {
-            const p = path.join(app, 'guide', `guide-${lang === 'en' ? 'en' : 'zh'}.html`);
-            return isFile(p) ? p : '';
-        }
+        root, app, settings, state, setup, open, running, pid, readNow, watch, stopWatching,
+        helper, studioPy, forceClose, guide,
+        ...shotCalls
     };
 }
 

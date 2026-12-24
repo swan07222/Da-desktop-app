@@ -154,7 +154,6 @@ function createTransfers({ send = (_transfer) => {}, onBusy = (_busy) => {}, onC
         get: (id) => all.get(String(id)),
         list: () => [...all.values()].map((t) => ({ ...t.info })),
         cancel(id) { const t = all.get(String(id)); if (t) t.ctrl.abort(); return Boolean(t); },
-        cancelAll() { for (const t of all.values()) t.ctrl.abort(); },
         reset() {
             // Running work still releases its slot in done(). Ignore all later updates from it.
             for (const t of all.values()) t.ctrl.abort();

@@ -4,7 +4,6 @@ build/site.json
 *.log
 frontend/dist/
 
-.pytest_cache/
 build/builder-config.json
 /app/settings/installation
 

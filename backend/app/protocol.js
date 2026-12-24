@@ -18,6 +18,8 @@ const MEDIA_ASKS = ['media', 'display-capture', 'speaker-selection'];
 const HEADERS = { 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' };
 // audio: voice messages in chat
 const MEDIA_TYPE = /^(image\/(png|jpeg|gif|webp|avif|bmp)|video\/(mp4|webm|quicktime)|audio\/(mp4|webm|ogg|wav|mpeg))(;|$)/i;
+/** The content types of the window's own files */
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const UI_FILE = /^\/(index\.html|app\.js|styles\.css|window\.css|icon\.png|c\/|fonts\/|img\/|static\/(img|fonts|css)\/|desk\/)/;
 
 function createProtocol(ctx) {
@@ -78,8 +80,7 @@ function createProtocol(ctx) {
             // a picture of the site's the app does not carry (examples on the workbench): from the site, signed in only
             return media ? serveMedia(request, media) : new Response('Not found', { status: 404 });
         }
-        const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
-        return new Response(await readUi(file, st), { headers: { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', ...HEADERS } });
+        return new Response(await readUi(file, st), { headers: { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', ...HEADERS } });
     }
     async function serveMedia(request, p) {
         if (!api.account() && !api.accessToken()) return new Response('', { status: 404 });

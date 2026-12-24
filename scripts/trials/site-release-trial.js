@@ -8,8 +8,8 @@ const path = require('node:path');
 const os = require('node:os');
 const { createRequire } = require('node:module');
 const { pipeline } = require('node:stream/promises');
-const { verifyRelease } = require('./verify-release');
-const { checkDownload } = require('../backend/updates/signature');
+const { verifyRelease } = require('../verify-release');
+const { checkDownload } = require('../../backend/updates/signature');
 const admin = new URL(process.env.MODEL3D_TEST_DATABASE_URL || '');
 assert(admin.hostname === '127.0.0.1' && admin.username === 'trial' && admin.port && admin.pathname === '/postgres');
 assert(process.env.NODE_ENV === 'test' && process.env.TRIAL_RESULTS);
@@ -20,12 +20,12 @@ const db = website('./backend/src/core/db');
 const { insertAll } = website('./backend/src/core/db/document');
 const { release, pull, setPercent } = website('./backend/scripts/app-release');
 const { bucketOf } = website('./backend/src/modules/apps/releases');
-const output = path.resolve(__dirname, '../dist');
+const output = path.resolve(__dirname, '../../dist');
 const candidate = path.join(output, 'candidate');
 
 async function test() {
     const old = await verifyRelease(output);
-    const next = await verifyRelease(candidate, require('../package.json').version);
+    const next = await verifyRelease(candidate, require('../../package.json').version);
     const made = await createDatabase({ migrated: true });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yb-release-'));
     const dataDir = path.join(dir, 'data');

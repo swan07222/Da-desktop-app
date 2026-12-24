@@ -10,13 +10,13 @@ const path = require('path');
 const certOf = (env) => env.WIN_CSC_LINK || env.CSC_LINK || '';
 
 /**
- * package.json's build config for this build: Studio's resources added and the signing settings. Signing only when a
+ * package.json's build config for this build, with the signing settings added. Signing only when a
  * certificate is set; then MODEL3D_PUBLISHER (the certificate's subject name) is checked by the updater against the new
  * installer's signature (win.signtoolOptions.publisherName), so a correctly signed update from someone else is refused.
  * Without a certificate nothing of signing is set: an unsigned build must not ask for a signed update.
  */
-function builderConfig(base, env, extraResources = []) {
-    const config = { ...base, extraResources };
+function builderConfig(base, env) {
+    const config = { ...base };
     const cert = certOf(env);
     const thumbprint = String(env.MODEL3D_CERT_THUMBPRINT || '').replace(/\s/g, '').toUpperCase();
     if (thumbprint && !/^[A-F0-9]{40}$/.test(thumbprint)) throw new Error('Invalid Windows certificate thumbprint');

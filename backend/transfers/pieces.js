@@ -17,6 +17,8 @@ const HEAD_BYTES = 1024 * 1024;
 
 /** The upload was cancelled (the signal was aborted) */
 class Stopped extends Error {}
+/** Ended because it was stopped, not because it failed (Stopped, or a transfer stopped while waiting its turn) */
+const isStopped = (err) => err instanceof Stopped || Boolean(err && err.stopped);
 /** The pieces could not go up: status is the server's refusal, or 0 when the connection stayed lost; said: the server's own
  *  reason ({ error } in its answer) */
 class PieceError extends Error {
@@ -111,4 +113,4 @@ async function sendPieces(o) {
     return done;
 }
 
-module.exports = { sendPieces, finalStatus, sha256Hex, sleep, Stopped, PieceError, WAITS, MAX_TRIES, HEAD_BYTES };
+module.exports = { sendPieces, finalStatus, sha256Hex, sleep, Stopped, isStopped, PieceError, WAITS, MAX_TRIES, HEAD_BYTES };

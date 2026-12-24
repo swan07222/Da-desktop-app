@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { Avatar, cx, Ic } from '../../shared/ui/bits';
-import { confirm, Modal, toast } from '../../shared/ui/overlay';
-import { AddPeople, askAlerts, copyLink, Elapsed, LiveCaptions } from './CallLayer';
+import { Modal, toast } from '../../shared/ui/overlay';
+import { AddPeople } from './AddPeople';
+import { askAlerts } from './callAlerts';
+import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelect, MuteButtons } from './callControls';
+import { LiveCaptions } from './Captions';
 import { unreadChat } from './callRules';
 import { act, sayCallError } from './callErrors';
 import { calls, useCalls } from './callStore';
-import type { CallPerson, CallView, ChatMessage, Lang } from './callTypes';
+import type { CallPerson, CallView, ChatMessage } from './callTypes';
 import { clock } from './meetingNotes';
 
 /**
@@ -47,12 +50,7 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
     const waiting = room.waiting || [];
     const screenBy = active.screen ? (active.sharing ? me : active.screen) : '';
     const presenter = call.people.find((p) => p.id === screenBy);
-    const langSelect = (
-        <select value={lang} aria-label={t('calls.myLanguage')} onChange={(e) => { void store.setLang(e.target.value as Lang).catch(() => toast.error(t('common.thatDidNotWorkPlease'))); }}>
-            <option value="zh">中文</option>
-            <option value="en">English</option>
-        </select>
-    );
+    const langSelect = <LangSelect lang={lang} named />;
     // phones and tablets can't share a screen (the browser has no screen picker there): no button that can only fail
     const share = room.amHost && canShareScreen() ? (
         <button type="button" className={cx('call-tool', active.sharing && 'is-on')} aria-pressed={Boolean(active.sharing)} onClick={act(store.toggleScreen)}
@@ -96,12 +94,7 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
                             <Tile key={p.id} p={p} me={p.id === me} host={hosts.has(p.id)} talking={talking.has(p.id)}
                                 muted={p.id === me ? active.muted : p.state === 'joined' && mutedOthers.has(p.id)}
                                 presenting={p.id === screenBy}
-                                actions={room.amHost && p.id !== me && p.state === 'joined' && !hosts.has(p.id) ? (
-                                    <>
-                                        <button type="button" className="call-mini" onClick={act(() => store.host('mute', { account: p.id }))} title={t('calls.meet.muteThem')} aria-label={t('calls.meet.muteThem')}><Ic name="mic-off" /></button>
-                                        <button type="button" className="call-mini" onClick={act(async () => { if (await confirm(t('calls.meet.removeConfirm', { name: p.name }), { danger: true, ok: t('calls.meet.remove') })) await store.host('remove', { account: p.id }); })} title={t('calls.meet.remove')} aria-label={t('calls.meet.remove')}><Ic name="x" /></button>
-                                    </>
-                                ) : null} />
+                                actions={room.amHost && p.id !== me && p.state === 'joined' && !hosts.has(p.id) ? <HostActions account={p.id} name={p.name} /> : null} />
                         ))}
                     </ul>
                 </div>
@@ -115,8 +108,7 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
                                         <li key={p.id} className="call-person">
                                             <Avatar person={p} className="call-av" />
                                             <span className="call-person-name">{p.name}</span>
-                                            <button type="button" className="call-tool is-primary" onClick={act(() => store.host('admit', { account: p.id, allow: true }))}>{t('calls.meet.admit')}</button>
-                                            <button type="button" className="call-tool" onClick={act(() => store.host('admit', { account: p.id, allow: false }))}>{t('calls.meet.deny')}</button>
+                                            <AdmitButtons account={p.id} />
                                         </li>
                                     ))}
                                 </ul>
@@ -132,12 +124,9 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
             </div>
 
             <footer className="meet-controls">
-                <button type="button" className={cx('call-btn', active.muted && 'is-off')} onClick={act(store.toggleMute)} aria-pressed={active.muted} aria-label={active.muted ? t('calls.unmute') : t('calls.mute')} title={active.muted ? t('calls.unmute') : t('calls.mute')}><Ic name={active.muted ? 'mic-off' : 'mic'} /></button>
-                <button type="button" className={cx('call-btn', active.deafened && 'is-off')} onClick={act(store.toggleDeafen)} aria-pressed={active.deafened} aria-label={active.deafened ? t('calls.undeafen') : t('calls.deafen')} title={active.deafened ? t('calls.undeafen') : t('calls.deafen')}><Ic name="headphones" /></button>
+                <MuteButtons active={active} />
                 {call.captionsAvailable && (
-                    <button type="button" className={cx('call-tool', call.captions && 'is-on')} aria-pressed={call.captions} onClick={act(() => store.setCaptions(!call.captions))}>
-                        <Ic name="captions" />{call.captions ? t('calls.captionsOn') : t('calls.captionsOff')}
-                    </button>
+                    <CaptionsButton call={call} />
                 )}
                 <button type="button" className={cx('call-tool', chatOpen && 'is-on')} aria-pressed={chatOpen} onClick={() => setChatOpen(!chatOpen)}
                     aria-label={unread ? `${t('calls.meet.chat')} · ${t('calls.meet.unreadN', { n: unread })}` : t('calls.meet.chat')}>

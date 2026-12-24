@@ -1,0 +1,140 @@
+'use strict';
+
+// Studio's Blender as a process: opening it (on a shot), whether it is still open (also one started by an app that has quit
+// since), what it says of itself while it runs, and ending one that stopped responding. studio.js puts it together.
+
+const fs = require('fs');
+const path = require('path');
+const { NAME_RE } = require('../shared/shots');
+const { StudioError, noStudio } = require('./errors');
+const { readJson, writeJsonAtomic } = require('./files');
+
+/** Studio's heartbeat older than this: Blender is not responding (it writes every ~3 s, a long render step can pause it) */
+const LIVE_STALE_MS = 45_000;
+
+/** A read-only review copy (backend/studio/review.js): jobs/.incoming/review-<12 hex>/<shot>, which Studio lists apart and opens read-only */
+const REVIEW_RE = /^review-[0-9a-f]{12}\/[a-z0-9]+(?:_[a-z0-9]+)*-\d+$/;
+const BLENDER_ARGS = ['--app-template', 'Model3D', '--offline-mode', '--disable-autoexec', '--window-maximized'];
+const FINDING_RE = /^[a-z0-9_]{1,60}$/;
+const MOST_FRAMES = 1_000_000;
+
+/**
+ * root: Studio's folder; installing(): the set-up under way (or null); installed(): Studio is there to open; blender(): the
+ * blender.exe to run ('' when none); python(), pyEnv(), run: Studio's Python; problemOf(pkg): the shot's first problem;
+ * closed(): after Blender ended; keep, spawn, window, onChange, onExit: as createStudio's
+ */
+function createLauncher({ root, installing, installed, blender, python, pyEnv, run, spawn, problemOf, closed, keep, window, onChange, onExit }) {
+    const app = path.join(root, 'app');
+    const settings = path.join(app, 'settings');
+    let child = null;
+
+    /** The Blender this app started, while it runs */
+    const own = () => (child && child.exitCode === null && !child.killed ? child : null);
+    const keptPid = () => Number(keep.get ? keep.get('studioPid', 0) : 0) || 0;
+
+    function running() {
+        if (own()) return true;
+        const pid = keptPid();
+        if (!pid) return false;
+        let alive = true;
+        try { process.kill(pid, 0); } catch (_) { alive = false; }
+        if (alive && keep.isBlender) alive = keep.isBlender(pid);
+        if (!alive && keep.set) keep.set('studioPid', 0);
+        return alive;
+    }
+
+    /** Blender's process id while Studio is open, else 0 (the "Send Studio screenshot" finds its window by it) */
+    function pid() {
+        if (!running()) return 0;
+        const c = own();
+        return c ? c.pid || 0 : keptPid();
+    }
+
+    /**
+     * What the open Studio says of itself (tmp/studio-status.json, written every few seconds while Blender runs: studio.py
+     * heartbeat): a long task and how far it is, and stale: true when it stopped writing (Blender not responding). null when
+     * Studio is closed or is a version that does not write it.
+     */
+    function live() {
+        const p = pid();
+        if (!p) return null;
+        const s = readJson(path.join(root, 'tmp', 'studio-status.json'), null);
+        if (!s || typeof s !== 'object' || Number(s.pid) !== p) return null;
+        const at = Date.parse(String(s.at || ''));
+        const words = (w) => (w && typeof w === 'object' ? { zh: String(w.zh || '').slice(0, 300), en: String(w.en || '').slice(0, 300) } : null);
+        return {
+            busy: s.busy ? String(s.busy).slice(0, 80) : null,
+            progress: typeof s.progress === 'number' && s.progress >= 0 && s.progress <= 1 ? s.progress : null,
+            error: words(s.error),
+            stale: Number.isFinite(at) && Date.now() - at > LIVE_STALE_MS
+        };
+    }
+
+    /** Close a Studio that stopped responding (Blender ended at once: what was not saved is lost). → true when it was open */
+    function forceClose() {
+        const p = pid();
+        if (!p) return false;
+        try { process.kill(p); } catch (_) { return false; }
+        if (keep.set) keep.set('studioPid', 0);
+        onChange('state');
+        return true;
+    }
+
+    /**
+     * Open Studio; with a shot, Studio opens that shot (app/settings/open.json; also when it is open already). A review key
+     * (REVIEW_RE) opens that review copy read-only. at: where in the shot to stand, only for a real shot: { problem: true } (the first
+     * problem of its last check, from its result.json) or { card: finding id, frame: number }; Studio decides what it can do
+     */
+    async function open(pkg = '', at = null) {
+        if (pkg && !NAME_RE.test(pkg) && !REVIEW_RE.test(pkg) && pkg !== 'practice') throw new StudioError('no-shot', '没有这个镜头。', 'There is no such shot.');
+        const setup = installing();
+        if (setup) await setup;
+        if (!installed()) throw noStudio();
+        if (!blender()) throw new StudioError('no-blender', '没有找到 Blender。请安装 Blender 后再试。', 'Blender was not found. Install Blender and try again.');
+        if (pkg) {
+            const where = NAME_RE.test(pkg) && at && typeof at === 'object' ? placeOf(at, pkg) : {};
+            writeJsonAtomic(path.join(settings, 'open.json'), { package: pkg, at: new Date().toISOString(), ...where });
+        }
+        if (running()) return { started: false };
+        // an update that was cut off is finished or undone first, as Start Model3D.bat does
+        if (fs.existsSync(path.join(app, '.update-journal'))) {
+            const py = python();
+            if (py) { try { await run(py, ['-I', path.join(app, 'recover.py')], { cwd: root, env: pyEnv(), timeout: 10 * 60e3, okCodes: [0, 1] }); } catch (_) { /* below */ } }
+            if (fs.existsSync(path.join(app, '.update-journal'))) throw new StudioError('interrupted', '上次更新没有完成，请联系分发人员。', 'The last Studio update did not finish. Contact your coordinator.');
+        }
+        fs.mkdirSync(path.join(root, 'tmp'), { recursive: true });
+        /** @type {NodeJS.ProcessEnv} */
+        const env = {};
+        for (const [k, v] of Object.entries(process.env)) if (!/^(ELECTRON_|NODE_|PYTHONHOME$|PYTHONPATH$|MODEL3D_SAMPLE$)/i.test(k)) env[k] = v;
+        Object.assign(env, {
+            BLENDER_SYSTEM_SCRIPTS: path.join(app, 'scripts'), BLENDER_USER_RESOURCES: path.join(settings, 'blender'),
+            PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', TEMP: path.join(root, 'tmp'), TMP: path.join(root, 'tmp')
+        });
+        if (window.id) Object.assign(env, { MODEL3D_APP_ID: window.id, MODEL3D_APP_EXE: window.exe || '', MODEL3D_APP_NAME: window.name || '' });
+        const c = spawn(blender(), BLENDER_ARGS, { cwd: root, env, stdio: 'ignore', windowsHide: false, detached: false });
+        child = c;
+        if (keep.set && c.pid) keep.set('studioPid', c.pid);
+        c.on('error', () => { if (child === c) child = null; onExit({ error: true }); });
+        c.on('exit', (code) => {
+            if (child === c) child = null;
+            if (keep.set) keep.set('studioPid', 0);
+            onExit({ code });
+            onChange('shots');
+            closed();
+        });
+        return { started: true, pid: c.pid };
+    }
+
+    /** { card, frame } of the request, in the shapes Studio takes (nowfile.py read_request); nothing that is not one of them */
+    function placeOf(at, pkg) {
+        const where = {};
+        const card = at.problem === true ? (problemOf(pkg) || {}).id : at.card;
+        if (typeof card === 'string' && FINDING_RE.test(card)) where.card = card;
+        if (Number.isInteger(at.frame) && at.frame >= 0 && at.frame <= MOST_FRAMES) where.frame = at.frame;
+        return where;
+    }
+
+    return { running, pid, live, forceClose, open };
+}
+
+module.exports = { createLauncher };

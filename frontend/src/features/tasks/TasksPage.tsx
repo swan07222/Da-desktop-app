@@ -26,7 +26,7 @@ import { Row } from './Row';
 import type { RowData } from './rowTypes';
 import { useRows } from './useRows';
 import { tabRequests, type TaskTab as Tab } from './tabRequests';
-import { PreviewDialog, type Preview } from './WorkPanels';
+import { PreviewDialog, type Preview } from './PreviewDialog';
 import { showError } from '../studio/StudioButtons';
 import { shotOfTask, useStudio } from '../studio/studio';
 import { putTasks, tasksDot, type TaskHit } from './taskIndex';
