@@ -157,6 +157,15 @@ function createChatCache(dir, safeStorage, { saveMs = SAVE_MS, site = () => '', 
             save();
             return out;
         },
+        /** No longer in this conversation: its copy goes, also what is still being read from disk */
+        async remove(accountId, id) {
+            const d = load(accountId);
+            await reading;
+            if (d !== data) return;
+            delete d.messages[id];
+            if (d.conversations) d.conversations = d.conversations.filter((c) => c.id !== id);
+            save();
+        },
         messages(accountId, id) { return load(accountId).messages[id] || []; },
         /** Signed out: the copy goes */
         clear() {

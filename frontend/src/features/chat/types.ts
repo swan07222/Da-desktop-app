@@ -69,4 +69,6 @@ export type State = {
     pins: string[];
     /** the message being answered, per conversation */
     replying: Record<string, Reply>;
+    /** the largest file this person may attach, in bytes */
+    maxFile: number;
 };

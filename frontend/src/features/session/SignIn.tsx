@@ -82,7 +82,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
         if (step.kind !== 'code' || wait > 0) return;
         void run(async () => { const s = await call<CodeStep>('auth.resend', step.verifyToken); setStep({ ...step, ...s }); setWait(60); });
     };
-    const Submit = ({ children }: { children: string }) => <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>{children}</button>;
+    // plain markup, not a component made here: that would be a new button on every tick of the resend countdown (its focus lost)
+    const submitButton = (label: string) => <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>{label}</button>;
     const joining = step.kind === 'join' || (step.kind === 'code' && step.joining);
     const title = step.kind === 'two-factor' ? t('page.two-factor.twoStepSignIn')
         : step.kind === 'code' ? t('page.auth.enterYourCode')
@@ -124,7 +125,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
                                 <label>{words.joinNote}
                                     <textarea name="note" value={note} onChange={e => setNote(e.target.value)} maxLength={500} rows={2} />
                                 </label>
-                                <Submit>{t('page.auth.sendCode')}</Submit>
+                                {submitButton(t('page.auth.sendCode'))}
                             </form>
                         </>}
                         {step.kind === 'password' && <>
@@ -135,7 +136,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
                                 <label>{t('common.password')}
                                     <PasswordInput name="password" aria-label={t('common.password')} autoComplete="current-password" maxLength={200} required autoFocus={Boolean(email)} />
                                 </label>
-                                <Submit>{t('page.auth.signIn')}</Submit>
+                                {submitButton(t('page.auth.signIn'))}
                             </form>
                             <button type="button" className="btn entry-alt" disabled={busy} onClick={() => switchTo('code-email')}><Ic name="mail" />{words.useCode}</button>
                         </>}
@@ -145,7 +146,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
                                 <label>{t('common.email')}
                                     <input type="email" name="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" inputMode="email" required autoFocus maxLength={200} />
                                 </label>
-                                <Submit>{t('page.auth.sendCode')}</Submit>
+                                {submitButton(t('page.auth.sendCode'))}
                             </form>
                             <button type="button" className="btn entry-alt" disabled={busy} onClick={() => switchTo('password')}><Ic name="lock" />{words.usePassword}</button>
                         </>}
@@ -153,7 +154,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
                             <p className="dl-sub">{t('page.auth.weSentA6Digit')}<b>{step.sentTo}</b>{t('page.auth.itWorksFor10Minutes')}</p>
                             <form key="verify" className="dl-form" onSubmit={submit}>
                                 <label>{t('page.auth.code')}<CodeInput pattern="[0-9]{6}" maxLength={20} title={t('page.auth.enterThe6DigitCode')} /></label>
-                                <Submit>{joining ? words.verifyJoin : words.signIn}</Submit>
+                                {submitButton(joining ? words.verifyJoin : words.signIn)}
                             </form>
                             <div className="au-row">
                                 <button type="button" className="au-link" disabled={wait > 0 || busy} onClick={resend}>{t('page.auth.resendCode')}{wait > 0 ? ` (${wait})` : ''}</button>
@@ -165,7 +166,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
                             <p className="dl-sub">{t('page.two-factor.enterTheCodeFromYourApp')}</p>
                             <form key="two" className="dl-form" onSubmit={submit}>
                                 <label>{t('page.two-factor.code')}<input className="au-code" type="text" name="code" autoComplete="one-time-code" required autoFocus maxLength={20} /></label>
-                                <Submit>{t('page.two-factor.signIn')}</Submit>
+                                {submitButton(t('page.two-factor.signIn'))}
                             </form>
                             <p className="dl-note">{t('page.two-factor.lostYourPhone')}</p>
                         </>}

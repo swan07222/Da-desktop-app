@@ -7,6 +7,7 @@
 const { app, Notification, nativeImage } = require('electron');
 const { badgeText, validId } = require('../shared/rules');
 const { sortConversations } = require('../chat/chatcache');
+const { noteFileLimit } = require('../chat/chatform');
 const { str } = require('../shared/helpers');
 const { keepNote } = require('./notes');
 
@@ -25,6 +26,8 @@ function createAlerts(ctx) {
     // Before the first snapshot, only alert for chats that received a live hint.
     const incoming = new Set();
     const latest = new Map();
+    // groups this person is out of: a late answer about one is not kept
+    const left = new Set();
     let initialized = false;
     let noticeTimer = null;
     function liveEvent(event, data) {
@@ -39,7 +42,9 @@ function createAlerts(ctx) {
         }
         if (event === 'chat' && data.typing === undefined) {
             const id = String(data.id || '');
-            if (validId(id)) {
+            if (validId(id) && data.gone === true) leftChat(id);
+            else if (validId(id)) {
+                left.delete(id);
                 if (!initialized && !data.change) incoming.add(id);
                 chatSoon(id);
             }
@@ -86,6 +91,16 @@ function createAlerts(ctx) {
         if (t.unref) t.unref();
         chatTimers.set(id, t);
     }
+    /** Removed from a group (chat { id, gone: true }): its messages are not asked for (the site refuses) and its copy goes */
+    function leftChat(id) {
+        left.add(id);
+        clearTimeout(chatTimers.get(id));
+        chatTimers.delete(id);
+        incoming.delete(id);
+        latest.delete(id);
+        const a = api.account();
+        if (a) chatCache.remove(a.id, id).catch(() => {});
+    }
     // One list for every chat in the burst. Keep fetching during continuous traffic.
     function scheduleList() {
         if (fetchingList) { listChanged = true; return; }
@@ -106,11 +121,13 @@ function createAlerts(ctx) {
         const a = api.account();
         if (!a || a.status !== 'active') return;
         const started = generation;
+        const session = api.sessionSignal?.();
         const out = await api.get('/chat/api/conversations');
         if (started !== generation || api.account()?.id !== a.id) return;
+        noteFileLimit(session, out);
         observeChats(a.id, out);
         chatCache.putList(a.id, out);
-        send('chat-list', { conversations: sortConversations(out.conversations || [], pins()) });
+        send('chat-list', { conversations: sortConversations(out.conversations || [], pins()), maxAttachmentBytes: out.maxAttachmentBytes });
     }
     async function chatChanged(id) {
         const a = api.account();
@@ -121,7 +138,7 @@ function createAlerts(ctx) {
         const have = chatCache.messages(a.id, id);
         const after = have.length ? Number(have[have.length - 1].seq) || 0 : 0;
         const out = await api.get(`/chat/api/c/${encodeURIComponent(id)}/messages${after ? `?after=${after}` : ''}`);
-        if (!same()) return;
+        if (!same() || left.has(id)) return;
         chatCache.putMessages(a.id, id, out);
         send('chat-messages', { id, messages: Array.isArray(out.messages) ? out.messages : [], after });
     }
@@ -205,6 +222,7 @@ function createAlerts(ctx) {
         fetchingList = false;
         listChanged = false;
         latest.clear();
+        left.clear();
         incoming.clear();
         initialized = false;
         clearTimeout(noticeTimer);

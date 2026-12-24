@@ -4,9 +4,10 @@
 // The app's one window: locked down (sandbox, no Node, never leaves app://m3d), its size kept, closing it hides it to the tray
 
 const path = require('path');
-const { nativeTheme, BrowserWindow, Notification, shell } = require('electron');
+const { nativeTheme, BrowserWindow, Notification, screen, shell } = require('electron');
 const { externalUrl } = require('../shared/rules');
 const { keepNote } = require('./notes');
+const { placeOn } = require('./bounds');
 
 /** "Still running" is said once, the first time the window is closed to the tray */
 let told = false;
@@ -14,7 +15,7 @@ let told = false;
 /** The app's window, on its own page. ctx: what index.js shares; presence: online for the others while it is in front */
 function createAppWindow(ctx, presence) {
     const { settings, icon, T, log, live, reporter } = ctx;
-    const bounds = settings.get('bounds', { width: 1280, height: 820 });
+    const bounds = placeOn(settings.get('bounds', null), screen.getAllDisplays().map((d) => d.workArea));
     // the chosen theme (Settings) before the first paint: no light flash in the dark theme, and the title bar follows
     const chosen = settings.get('theme', 'system');
     nativeTheme.themeSource = chosen === 'light' || chosen === 'dark' ? chosen : 'system';

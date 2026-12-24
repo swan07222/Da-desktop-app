@@ -168,6 +168,24 @@ test('chat copy: encrypted, per account, merged by number, gone at sign-out; pin
     assert.equal(plain.list('a1').length, 1, 'kept in memory');
 });
 
+test('chat copy: a group this person is out of goes from it, also from what is on disk', async (t) => {
+    const dir = tmp(t);
+    const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(`enc:${s}`), decryptString: (b) => String(b).slice(4) };
+    const first = createChatCache(dir, safe);
+    first.putList('a1', { conversations: [{ id: 'g1' }, { id: 'g2' }] });
+    for (const id of ['g1', 'g2']) first.putMessages('a1', id, { messages: [{ seq: 1, text: id }] });
+    await first.flush();
+    const next = createChatCache(dir, safe);
+    await next.remove('a1', 'g1');
+    await next.remove('a1', 'nobody');
+    await next.flush();
+    const last = createChatCache(dir, safe);
+    await last.ready('a1');
+    assert.deepEqual(last.list('a1').map((c) => c.id), ['g2']);
+    assert.deepEqual(last.messages('a1', 'g1'), []);
+    assert.equal(last.messages('a1', 'g2').length, 1);
+});
+
 test('error reports: off by default, only signed in, scrubbed, each once, at most 10 a hour', async () => {
     const posted = [];
     let on = false;
@@ -191,6 +209,10 @@ test('every error says what to do next', () => {
         assert.ok(h.zh && h.en, JSON.stringify(e));
     }
     assert.match(hintOf(new ApiError(0, 'network')).en, /Retry/);
+    // the limit the site gave with a refused chat file; Studio is not part of this app's installer
+    assert.match(hintOf(new ApiError(413, 'http-413', 'file too large', { max: 20 * 1048576 })).en, /20 MB/);
+    assert.match(hintOf(new ApiError(413, 'http-413', 'file too large', { max: 20 * 1048576 })).zh, /20 MB/);
+    assert.match(hintOf(new ApiError(409, 'no-studio')).en, /own installer/);
 });
 
 test('installers kept for going back: the two newest, and the newest older than this version', async (t) => {
@@ -566,6 +588,18 @@ test('pending transfers survive other sites and accounts and resume only once fo
         assert.equal(pending.task.account, 'A');
         assert.deepEqual(flow.transferList.list(), []);
     } finally { fs.rmdirSync(dir); }
+});
+
+test('a pending list that is not one (a damaged settings value) never stops a sign-in', () => {
+    const { createTransferFlow } = require('../backend/transfers/transferflow');
+    for (const kept of ['x', 5, [1], null, true]) {
+        const flow = createTransferFlow({
+            settings: { site: () => 'https://one.test', get: () => kept, set: () => {} },
+            api: { account: () => ({ id: 'A' }) }, send() {}, refreshTray() {}
+        }, { powerSaveBlocker: { start: () => 1, stop() {} }, Notification: { isSupported: () => false } });
+        assert.doesNotThrow(() => flow.resumePending(), JSON.stringify(kept));
+        assert.equal(flow.transferList.list().length, 0);
+    }
 });
 
 test('pause frees the slot, resume respects the new limit and cancellation ends a paused transfer', async () => {

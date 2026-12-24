@@ -361,3 +361,46 @@ test('oversized images are cancelled during the read even without a size header'
     await assert.rejects(bodyOf(invalid(200)), { code: 'bad-answer' });
     assert.equal(await bodyOf(invalid(403)), '');
 });
+
+test('logout sends the refresh token too: with a valid, an expired and no access token; nothing kept, nothing sent', async () => {
+    const account = ACCOUNT;
+    const routes = (status = 200) => ({
+        'POST /api/v1/auth/login': () => json(200, { ok: true, accessToken: 'A', refreshToken: 'R', account }),
+        'POST /api/v1/auth/logout': () => json(status, { ok: status === 200 })
+    });
+    // valid, and one the site refuses as expired: told once, never refreshed or sent again
+    for (const status of [200, 401]) {
+        const { api, fetch, store } = make(routes(status));
+        await api.login('t', 'p');
+        await api.logout();
+        const out = fetch.calls.filter((c) => !c.path.endsWith('/login'));
+        assert.equal(out.length, 1);
+        assert.equal(out[0].path, '/api/v1/auth/logout', 'no token in the address');
+        assert.equal(out[0].headers.Authorization, 'Bearer A');
+        assert.deepEqual(JSON.parse(out[0].body), { refreshToken: 'R' });
+        assert.equal(store.peek(), null);
+    }
+    const only = make(routes(), { store: memoryStore({ refresh: 'R0', account }) });
+    await only.api.logout();
+    assert.equal(only.fetch.calls.length, 1, 'the refresh token alone is enough');
+    assert.equal(only.fetch.calls[0].headers.Authorization, undefined);
+    assert.equal(only.fetch.calls[0].headers['Content-Type'], 'application/json');
+    assert.deepEqual(JSON.parse(only.fetch.calls[0].body), { refreshToken: 'R0' });
+    assert.equal(only.store.peek(), null);
+    const none = make(routes());
+    await none.api.logout();
+    assert.equal(none.fetch.calls.length, 0);
+    const offline = make({ 'POST /api/v1/auth/logout': () => { throw new TypeError('down'); } }, { store: memoryStore({ refresh: 'R0', account }) });
+    await offline.api.logout();
+    assert.equal(offline.store.peek(), null, 'no network: signed out here anyway');
+});
+
+test('logout tells the site the session belongs to, even when the address changes right after', async () => {
+    let site = SITE;
+    const fetch = stubFetch({ 'POST /api/v1/auth/logout': () => json(200, { ok: true }) });
+    const api = createApi({ fetch, site: () => site, version: '1', store: memoryStore({ refresh: 'R0', account: ACCOUNT }) });
+    const out = api.logout();
+    site = 'https://other.test';
+    await out;
+    assert.deepEqual(fetch.calls.map((c) => new URL(c.url).origin), [SITE]);
+});

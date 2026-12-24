@@ -312,13 +312,25 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
                 throw e;
             }
         },
-        /** Sign out: the site voids the session at once; signed out here in any case */
+        /**
+         * Sign out: the site voids the session at once; signed out here in any case. The refresh token goes along, so the
+         * session also ends when the access token has expired or was never fetched (an older site ignores the field)
+         */
         async logout() {
             // signed out here first, so nothing still on its way (a refresh) can sign back in; then the site is told
             const token = access;
+            let kept = '';
+            try { kept = store.load()?.refresh || ''; } catch (_) { /* unreadable: the access token alone */ }
             forget();
             try {
-                if (token) await discard(await raw('/api/v1/auth/logout', { method: 'POST', timeoutMs: 8000, auth: false, anyway: true, headers: { Authorization: `Bearer ${token}` } }));
+                // raw() takes the site's address before anything is awaited: a new address set right after gets no old token
+                if (token || kept) {
+                    await discard(await raw('/api/v1/auth/logout', {
+                        method: 'POST', timeoutMs: 8000, auth: false, anyway: true,
+                        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(kept ? { 'Content-Type': 'application/json' } : {}) },
+                        body: kept ? JSON.stringify({ refreshToken: kept }) : undefined
+                    }));
+                }
             } catch (_) { /* signed out here anyway */ }
         },
         forget

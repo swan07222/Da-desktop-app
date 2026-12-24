@@ -5,11 +5,11 @@ import { me, resetChat, set, setAccount } from './state';
 /** The chat's state and what can be done with it, for the screens: each part is in its own file, all of it is taken from here */
 export type { Conv, Last, Member, Msg, Pending, Reaction, ReadMark, Reply, Shot } from './types';
 export { chatState, useChat } from './state';
-export { loadFailed, reason, tooBig } from './errors';
+export { loadFailed, reason } from './errors';
 export { togglePin } from './pins';
 export { attachShot, cancelEdit, cancelReply, detachShot, MAX_SHOTS, setDraft, stageFile, startEdit, startReply, useDraft } from './drafts';
 export {
-    closeConv, hideConv, isListed, loadList, loadOlder, loadReplies, markRead, mentioned, openConv, poll, typingHint
+    closeConv, hideConv, isListed, leaveGroup, loadList, loadOlder, loadReplies, markRead, mentioned, openConv, poll, typingHint
 } from './conversations';
 export { forwardMsg, reactMsg, REACTIONS, recallMsg, refreshMsg, saveEdit } from './messageActions';
 export { SHOT_CODE, wantShots } from './shotCards';

@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createSettings, cleanSite, updateSite } = require('../backend/app/settings');
+const { placeOn } = require('../backend/app/bounds');
 const { withDatabase, transaction } = require('../backend/app/database');
 const { createLog } = require('../backend/app/log');
 const { fromAppWindow, guarded, FORBIDDEN } = require('../backend/app/guard');
@@ -92,6 +93,45 @@ test('SQLite rolls back an interrupted write and refuses to overwrite a newer sc
     assert.equal(createSettings(dir).get('lang'), 'zh');
     withDatabase(dir, db => db.exec('PRAGMA user_version = 99'));
     assert.throws(() => createSettings(dir), /Unsupported desktop database version/);
+});
+
+test('a broken profile database is put aside with the kept sign-in, and one unreadable value does not stop the app', t => {
+    const dir = tmp(t);
+    const errors = [];
+    const onError = (e) => errors.push(e);
+    createSettings(dir).set('siteUrl', 'https://mine.test');
+    withDatabase(dir, db => db.exec("INSERT INTO settings (key, value) VALUES ('notify', '{broken')"));
+    const s = createSettings(dir, {}, { onError });
+    assert.equal(s.site(), 'https://mine.test');
+    assert.equal(s.get('notify', true), true);
+    assert.equal(errors.length, 1);
+
+    // the site's address is lost: the token kept for it must not go to the built-in one
+    const token = path.join(dir, 'session.bin');
+    for (const spoil of [
+        () => withDatabase(dir, db => db.exec("UPDATE settings SET value = '{broken' WHERE key = 'siteUrl'")),
+        () => fs.writeFileSync(path.join(dir, 'desktop.sqlite'), Buffer.alloc(8192, 7))
+    ]) {
+        fs.writeFileSync(token, 'sealed');
+        spoil();
+        const fresh = createSettings(dir, { siteUrl: 'https://built.test' }, { onError });
+        assert.equal(fresh.site(), 'https://built.test');
+        assert.equal(fs.existsSync(token), false);
+        assert.ok(fs.existsSync(path.join(dir, 'desktop.sqlite.bad')));
+        fresh.set('siteUrl', 'https://mine.test');
+        assert.equal(createSettings(dir).site(), 'https://mine.test');
+    }
+});
+
+test('the window opens where it was, but never off every screen or at a size that is not one', () => {
+    const areas = [{ x: 0, y: 0, width: 1920, height: 1032 }, { x: -1280, y: 100, width: 1280, height: 984 }];
+    const at = { x: -1200, y: 120, width: 1000, height: 700 };
+    assert.deepEqual(placeOn(at, areas), at);
+    assert.deepEqual(placeOn({ x: -8, y: -8, width: 1936, height: 1048 }, areas), { x: -8, y: -8, width: 1936, height: 1048 });
+    // the second monitor is gone
+    assert.deepEqual(placeOn(at, areas.slice(0, 1)), { width: 1000, height: 700 });
+    assert.deepEqual(placeOn({ x: 1900, y: 10, width: 1000, height: 700 }, areas), { width: 1000, height: 700 });
+    for (const bad of [null, 'text', {}, { x: 'a', width: 'wide' }, { width: 1e30, height: 5 }, []]) assert.deepEqual(placeOn(bad, areas), { width: 1280, height: 820 });
 });
 
 test('main log: scrubbed (home folder, addresses, tokens), kept to its size', (t) => {

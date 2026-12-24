@@ -53,3 +53,23 @@ test('an older full copy is relinked file by file; a file that differs is left a
     assert.equal((await relink(path.join(dir, 'resources'), app)).linked, 0, 'once');
     assert.equal(fs.existsSync(src), true);
 });
+
+test('Add asks for the shots at once: the first set-up of Studio waits until something was chosen', async (t) => {
+    const electron = require.resolve('electron');
+    const handler = require.resolve('../backend/handlers/studio');
+    const saved = require.cache[electron];
+    t.after(() => { if (saved) require.cache[electron] = saved; else delete require.cache[electron]; delete require.cache[handler]; });
+    const steps = [];
+    let answer = { canceled: true, filePaths: [] };
+    require.cache[electron] = /** @type {any} */ ({ id: electron, filename: electron, loaded: true, exports: {
+        shell: {}, dialog: { showOpenDialog: async () => { steps.push('dialog'); return answer; } }
+    } });
+    const handlers = require(handler)({
+        T: () => ({}), studio: { setup: async () => { steps.push('setup'); throw new Error('no Studio'); }, add: async (paths) => { steps.push('add'); return { added: paths }; } }
+    });
+    assert.equal((await handlers['studio.add']('zip')).cancelled, true);
+    assert.deepEqual(steps, ['dialog']);
+    answer = { canceled: false, filePaths: ['a.zip'] };
+    assert.deepEqual(await handlers['studio.add']('zip'), { added: ['a.zip'] });
+    assert.deepEqual(steps, ['dialog', 'dialog', 'setup', 'add']);
+});

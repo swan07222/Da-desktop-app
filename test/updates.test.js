@@ -120,6 +120,25 @@ test('an unsigned, wrongly signed or changed download is never installed, not ev
     }
 });
 
+test('an installed app that cannot ask the site downloads nothing it could not check', async (t) => {
+    let asked = 0;
+    updater.setFeedURL = () => {};
+    updater.checkForUpdates = async () => { asked += 1; };
+    fakes.electron.app.isPackaged = true;
+    t.after(() => { delete fakes.electron.app.isPackaged; delete updater.setFeedURL; delete updater.checkForUpdates; });
+    let answer = () => { throw new Error('HTTP 502'); };
+    const u = createUpdates({
+        site: () => 'https://platform.test', release: async () => answer(), trusted: [PUB], texts: () => ({}), icon: () => null,
+        onChange() {}, beforeInstall() {}, installers: path.join(os.tmpdir(), 'm3d-test-installers')
+    });
+    assert.equal((await u.check(true)).state, 'error');
+    assert.equal(u.status().error, 'HTTP 502');
+    assert.equal(asked, 0);
+    answer = () => signedRelease('1.0.7').out;
+    await u.check(true);
+    assert.equal(asked, 1);
+});
+
 test('a version the site pulled may go back to the one before', async () => {
     const r = signedRelease('1.0.6');
     const u = createUpdates({

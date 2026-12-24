@@ -13,12 +13,12 @@ const { failed, opened } = require('../shared/helpers');
 
 module.exports = (ctx) => {
     const { api, settings, studio, studioRoot, review, send, T, lang, openShot, lookAtStudio, nowState, org, transferStart, need, str, said } = ctx;
+    const closed = () => { if (studio.running()) throw said(409, 'studio-open', '请先关闭 Ybtianke Studio。', 'Close Ybtianke Studio first.'); };
     return {
         'studio.state': () => ({ ...studio.state(), error: ctx.studioError }),
         'studio.list': () => studio.listFresh(),
         /** Add shots: kind 'folder' (shot folders, or a folder of them, on a USB stick or a shared folder) or 'zip' */
         'studio.add': async (kind) => {
-            await studio.setup().catch(() => {});
             const folders = kind === 'folder';
             const r = await dialog.showOpenDialog(ctx.win, {
                 title: folders ? T().chooseShots : T().chooseShotZips,
@@ -26,6 +26,8 @@ module.exports = (ctx) => {
                 ...(folders ? {} : { filters: [{ name: T().zip, extensions: ['zip'] }] })
             });
             if (r.canceled || !r.filePaths.length) return { cancelled: true, added: [], there: [], skipped: [], errors: [] };
+            // after the choice: the first set-up takes many seconds, and a button that shows nothing looks broken
+            await studio.setup().catch(() => {});
             return studio.add(r.filePaths);
         },
         /** Open Studio, on this shot ('' for the shot list, 'practice' for the practice shot); { problem: true }: on the shot's first problem */
@@ -60,18 +62,18 @@ module.exports = (ctx) => {
         'studio.selftest': () => studio.studioPy('selftest'),
         /** A signed Studio update (studio-update-x.y.z.zip from the coordinator): Studio checks its signature and installs it */
         'studio.update': async () => {
-            need(!studio.running(), 'close Studio first');
+            closed();
             const r = await dialog.showOpenDialog(ctx.win, { title: T().chooseStudioUpdate, properties: ['openFile'], filters: [{ name: T().zip, extensions: ['zip'] }] });
             const file = r.canceled ? '' : r.filePaths[0] || '';
             if (!file) return { cancelled: true };
-            need(/^studio-update-\d+\.\d+\.\d+\.zip$/i.test(path.basename(file)), 'not a studio-update ZIP');
+            if (!/^studio-update-\d+\.\d+\.\d+\.zip$/i.test(path.basename(file))) throw said(400, 'not-an-update', '这不是 Studio 更新包（studio-update-x.y.z.zip）。', 'This is not a Studio update (studio-update-x.y.z.zip).');
             const to = path.join(studioRoot, path.basename(file));
             if (path.resolve(file).toLowerCase() !== path.resolve(to).toLowerCase()) await fs.promises.copyFile(file, to);
             const out = await studio.studioPy('update');
             send('studio', { changed: true });
             return out;
         },
-        'studio.goBack': async () => { need(!studio.running(), 'close Studio first'); return studio.studioPy('go-back'); },
+        'studio.goBack': async () => { closed(); return studio.studioPy('go-back'); },
         'studio.guide': async () => {
             const p = studio.guide(lang());
             need(p, 'no guide');

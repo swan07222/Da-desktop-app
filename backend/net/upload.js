@@ -59,6 +59,13 @@ function createGrants({ now = () => Date.now() } = {}) {
     };
 }
 
+/** 413 'file-too-large' for a limit of max bytes, naming that limit in both languages */
+function tooLarge(max) {
+    const mb = Math.floor(max / 1048576 * 100) / 100;
+    const size = mb >= 1 ? `${mb} MB` : `${Math.floor(max / 1024 * 100) / 100} KB`;
+    return Object.assign(new ApiError(413, 'file-too-large', `The file is larger than ${size}.`), { zh: `文件超过 ${size}，不能发送。`, en: `The file is larger than ${size}, so it cannot be sent.` });
+}
+
 /**
  * The file at p, if the window may send it: granted, a regular file (no link, no folder), at most max bytes. → { path, size,
  * name }. Throws 403 'not-granted', 404 'no-file', 413 'file-too-large' (with zh/en)
@@ -71,10 +78,7 @@ function checkUploadPath(p, grants, max) {
     if (!st || !st.isFile()) {
         throw Object.assign(new ApiError(404, 'no-file', 'The file is not there any more'), { zh: '文件已经不在了。', en: 'The file is not there any more.' });
     }
-    if (st.size > max) {
-        const mb = Math.round(max / 1024 / 1024);
-        throw Object.assign(new ApiError(413, 'file-too-large', `The file is larger than ${mb} MB.`), { zh: `文件超过 ${mb} MB，不能发送。`, en: `The file is larger than ${mb} MB, so it cannot be sent.` });
-    }
+    if (st.size > max) throw tooLarge(max);
     return { path: c, size: st.size, name: path.basename(c) };
 }
 
@@ -157,4 +161,4 @@ function createCalls() {
     };
 }
 
-module.exports = { cleanPath, createGrants, checkUploadPath, multipart, counted, streamed, createCalls, GRANT_MS };
+module.exports = { cleanPath, createGrants, tooLarge, checkUploadPath, multipart, counted, streamed, createCalls, GRANT_MS };

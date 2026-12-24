@@ -9,7 +9,7 @@ const BY_CODE = {
     timeout: ['网络太慢。稍后再试，下载会从断开的地方继续。', 'The network is too slow. Try again later; downloads continue where they stopped.'],
     'password-needed': ['请先在浏览器里为账号设置密码，然后回来重试。', 'Set a password for your account in the browser first, then try again.'],
     'two-factor-needed': ['管理员账号需要先开启两步验证（在浏览器里打开账号页）。', 'Admin accounts need two-step sign-in first (open your account page in the browser).'],
-    'no-studio': ['在“设置”里重新安装本应用，Studio 会一起装好。', 'Reinstall the app from Settings; Studio comes with it.'],
+    'no-studio': ['Studio 有自己的安装程序：请从网站下载并安装，然后再试。', 'Studio has its own installer: download it from the website, install it, then try again.'],
     'studio-open': ['先关闭 Ybtianke Studio，再试一次。', 'Close Ybtianke Studio first, then try again.'],
     'no-zip': ['在 Studio 里检查这个镜头，通过后再上传。', 'Check this shot in Studio; upload it once the check passes.'],
     'not-checked': ['在 Studio 里检查这个镜头，或确认要上传未检查的文件。', 'Check this shot in Studio, or confirm you want to upload it unchecked.'],
@@ -19,6 +19,7 @@ const BY_CODE = {
     'not-a-shot': ['这个文件不是一个镜头包。请联系分发人员。', 'This file is not a shot pack. Contact your coordinator.'],
     'bad-checksum': ['文件下载不完整，已删除。请再下载一次。', 'The file did not arrive whole and was removed. Download it again.'],
     'disk-full': ['磁盘空间不够。清理一些文件后再试。', 'The disk is full. Free some space, then try again.'],
+    'file-too-large': ['请压缩，或分成几个小文件再发。', 'Compress it, or split it into smaller files, then send it.'],
     moved: ['网站把这个下载转到了别处。请在浏览器里打开网站试试。', 'The site sent this download elsewhere. Try it on the website in the browser.'],
     'no-site': ['在“设置”里填写网站地址。', 'Enter the site address in Settings.'],
     'switch-shot': ['Blender 正在打开另一个镜头。先保存，再确认切换。', 'Blender has another shot open. Save it, then confirm the switch.'],
@@ -44,6 +45,9 @@ function hintOf(err) {
     if (code === 'ENOSPC') return words(BY_CODE['disk-full']);
     if (code && BY_CODE[code]) return words(BY_CODE[code]);
     const status = Number(err && err.status);
+    // the site says how large a file may be (chat: it depends on the account)
+    const max = status === 413 ? Math.floor(Number(err.data && err.data.max) / 1048576) : 0;
+    if (max > 0) return words([`文件太大，最大 ${max} MB。`, `The file is too large: the limit is ${max} MB.`]);
     if (Number.isFinite(status) && BY_STATUS[status]) return words(BY_STATUS[status]);
     if (status >= 500) return words(SERVER);
     return words(['再试一次；还不行请联系组长。', 'Try again; if it still fails, ask your team leader.']);

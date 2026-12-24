@@ -28,7 +28,8 @@ export function SharedLine({ now }: { now: NowShared | null }) {
     if (!now.signedIn) return <p className="dk-shared is-off">{t.sharedOff}</p>;
     if (now.shared.missing) return <p className="dk-shared is-off">{t.sharedMissing}</p>;
     const b = now.shared.body ?? now.shared.pending;
-    if (!b || !b.studioOpen) return <p className="dk-shared is-off">{t.sharedNothing}</p>;
+    // what was sent last can be a minute old: Studio may have opened since
+    if (!b?.studioOpen) return <p className="dk-shared is-off">{now.shared.pending?.studioOpen ? t.sharedSoon : t.sharedNothing}</p>;
     const parts = [
         b.code ? `${t.shots} ${b.code}` : b.taskId ? b.taskId : t.sharedLocal,
         t.steps[b.step || 'choose'] || b.step,

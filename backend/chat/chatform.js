@@ -6,9 +6,20 @@
 const { ApiError } = require('../net/api');
 const { validId } = require('../shared/rules');
 const { safeName } = require('../transfers/files');
+const { tooLarge } = require('../net/upload');
 
-/** The largest file a chat message may carry (the site's own cap, chat.js MAX_FILE) */
+/** The largest file a chat message may carry when the site does not say (an older one, or not asked yet) */
 const CHAT_FILE_MAX = 50 * 1024 * 1024;
+/** What the site said this person may attach (maxAttachmentBytes), per session: a sign-out or another account starts anew */
+const limits = new WeakMap();
+/** Keep the limit in an answer of the site's chat API; one without it (an older site) goes back to the default */
+function noteFileLimit(session, out) {
+    if (!session) return;
+    const max = out?.maxAttachmentBytes;
+    if (Number.isSafeInteger(max) && max > 0) limits.set(session, max);
+    else limits.delete(session);
+}
+const fileLimit = (session) => limits.get(session) ?? CHAT_FILE_MAX;
 const MAX_TEXT = 4000;
 const MAX_SHOTS = 5;
 const MAX_MENTIONS = 20;
@@ -37,18 +48,16 @@ function idsOf(v, max, what) {
 /**
  * { name, type, bytes, text, shots, mentions, replyTo, voice } → { form, name, size }. Refuses a missing or empty file, one over the
  * size limit (413 file-too-large, with zh/en), bad ids. file: the file on disk instead of bytes ({ blob, size, name }: a path
- * the window named, already checked by net/upload.js checkUploadPath), read only as it is sent
+ * the window named, already checked by net/upload.js checkUploadPath), read only as it is sent. max: the size limit in bytes
  */
 /** @param {{ blob: Blob, size: number, name: string } | null} [file] */
-function chatDataForm(cid, o, file = null) {
+function chatDataForm(cid, o, file = null, max = CHAT_FILE_MAX) {
     if (!o || typeof o !== 'object') throw bad('no file');
     if (!validId(cid || 'x')) throw bad('bad cid');
     const buf = file ? null : bytesOf(o.bytes);
     const length = file ? file.size : buf ? buf.length : 0;
     if (!length) throw bad('no file');
-    if (length > CHAT_FILE_MAX) {
-        throw Object.assign(new ApiError(413, 'file-too-large', 'The file is larger than 50 MB.'), { zh: '文件超过 50 MB，不能发送。', en: 'The file is larger than 50 MB, so it cannot be sent.' });
-    }
+    if (length > max) throw tooLarge(max);
     const type = typeof o.type === 'string' && TYPE_RE.test(o.type) ? o.type : 'application/octet-stream';
     const ext = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/bmp': 'bmp' }[type] || 'bin';
     const given = file && file.name ? file.name : o.name;
@@ -84,4 +93,4 @@ function partsOf(form) {
     return parts;
 }
 
-module.exports = { chatDataForm, partsOf, bytesOf, CHAT_FILE_MAX };
+module.exports = { chatDataForm, partsOf, bytesOf, noteFileLimit, fileLimit, CHAT_FILE_MAX };

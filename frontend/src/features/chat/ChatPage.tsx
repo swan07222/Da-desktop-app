@@ -95,6 +95,7 @@ export default function Chat({ me, admin, open }: Props) {
     const lastSeq = useChat((s) => { const l = s.msgs[s.current]; return l && l.length ? l[l.length - 1].seq : 0; });
     const connected = useConnected();
     const [dlg, setDlg] = useState<Dlg>(null);
+    const closeDlgOf = (id: string) => setDlg((x) => (x && 'conv' in x && x.conv.id === id ? null : x));
     const [noticesOn, setNoticesOn] = useState(false); // the notifications in place of a conversation
     const [find, setFind] = useState(false);
     const [drop, setDrop] = useState(false);
@@ -147,6 +148,8 @@ export default function Chat({ me, admin, open }: Props) {
     // ---------- news: pushed over the live socket (or /live)
     const soon = useRef<ReturnType<typeof setTimeout>>(undefined);
     useLive('chat', (d) => {
+        // out of a group (the store drops it): a dialog about it closes too
+        if (d.gone) closeDlgOf(String(d.id));
         if (d.change && d.seq) void refreshMsg(String(d.id), Number(d.seq));
         // someone typing changes no message: shown at once, nothing to fetch
         if (d.typing !== undefined) return typingHint(String(d.id || ''), Boolean(d.typing));
@@ -208,7 +211,7 @@ export default function Chat({ me, admin, open }: Props) {
             {dlg?.kind === 'people' && <PeopleDialog admin={admin} onClose={() => setDlg(null)} onPick={(id) => { setDlg(null); go(id); }} onGroup={() => setDlg({ kind: 'group' })} />}
             {dlg?.kind === 'group' && <GroupDialog onClose={() => setDlg(null)} onDone={(id) => { setDlg(null); go(id); }} />}
             {dlg?.kind === 'invite' && <GroupDialog convId={dlg.conv.id} have={dlg.conv.members.map((m) => m.id)} onClose={() => setDlg(null)} onDone={() => { setDlg(null); toast(t('chat.dialogs.invited')); }} />}
-            {dlg?.kind === 'info' && <GroupInfoDialog conv={convs.find((c) => c.id === dlg.conv.id) || dlg.conv} me={me} onClose={() => setDlg(null)} onInvite={() => setDlg({ kind: 'invite', conv: dlg.conv })} onLeft={() => { setDlg(null); go(''); }} />}
+            {dlg?.kind === 'info' && <GroupInfoDialog conv={convs.find((c) => c.id === dlg.conv.id) || dlg.conv} me={me} onClose={() => setDlg(null)} onInvite={() => setDlg({ kind: 'invite', conv: dlg.conv })} onLeft={() => closeDlgOf(dlg.conv.id)} />}
             {dlg?.kind === 'hide' && (
                 <HideDialog conv={dlg.conv} onClose={() => setDlg(null)} onDone={() => {
                     setDlg(null);

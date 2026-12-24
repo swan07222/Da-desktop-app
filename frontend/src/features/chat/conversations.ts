@@ -1,10 +1,12 @@
 import { getJson, post } from '../../shared/lib/api';
 import { call, on } from '../../shared/lib/bridge';
+import { t } from '../../shared/i18n/i18n';
+import { chatIdOf } from '../../app/router';
 import { path } from '../../shared/lib/path';
 import { cancelEdit, NO_DRAFT, savedText, setDraft, takeAttach } from './drafts';
 import { reason } from './errors';
 import { togglePin } from './pins';
-import { conv, forgetConv, generation, lastSeq, me, merge, onReset, resetChat, set, state, version, withConv } from './state';
+import { conv, forgetConv, generation, lastSeq, me, merge, noteLimit, onReset, resetChat, set, state, version, withConv } from './state';
 import type { Conv, Msg } from './types';
 
 /** Project channels are not listed on the chat page or counted there; a link to one still opens it */
@@ -15,8 +17,10 @@ let listVersion = 0;
 export async function loadList() {
     const mine = (listVersion += 1);
     // through the main process: the site's list, or the copy kept on this PC when the site is out of reach ({ cached })
-    const d = await call<{ conversations: Conv[]; cached?: boolean }>('chat.list');
-    if (mine === listVersion) set({ convs: d.conversations || [], ready: true });
+    const d = await call<{ conversations: Conv[]; cached?: boolean; maxAttachmentBytes?: number }>('chat.list');
+    if (mine !== listVersion) return;
+    noteLimit(d);
+    set({ convs: d.conversations || [], ready: true });
 }
 
 // live from the main process: the list after each change (pins first), and new messages fetched at once on every push
@@ -26,19 +30,31 @@ export function hookChatEvents() {
     if (hooked) return;
     hooked = true;
     on('signed-out', resetChat);
-    on('chat-list', (d: { conversations?: Conv[] }) => { if (me && Array.isArray(d?.conversations)) { listVersion += 1; set({ convs: d.conversations, ready: true }); } });
+    on('live', (m: { event?: string; data?: { id?: unknown; gone?: unknown } }) => {
+        if (m?.event === 'chat' && m.data?.gone === true && typeof m.data.id === 'string') leftConv(m.data.id);
+    });
+    on('chat-list', (d: { conversations?: Conv[]; maxAttachmentBytes?: number }) => {
+        if (!me || !Array.isArray(d?.conversations)) return;
+        listVersion += 1;
+        noteLimit(d);
+        set({ convs: d.conversations, ready: true });
+    });
     on('chat-messages', (d: { id?: string; messages?: Msg[] }) => {
         if (!d?.id || !Array.isArray(d.messages) || !state().msgs[d.id]) return;
         set({ msgs: { ...state().msgs, [d.id]: merge(state().msgs[d.id] || [], d.messages) } });
     });
 }
 
-type Answer = { conversation: Conv; messages: Msg[]; hasMore: boolean };
+type Answer = { conversation: Conv; messages: Msg[]; hasMore: boolean; maxAttachmentBytes?: number; cached?: boolean };
 
 // through the main process (its copy on this PC answers when the site is out of reach)
 const messages = (id: string, query = '') => {
     const m = /^\?(after|before)=(\d+)$/.exec(query);
-    return call<Answer>('chat.messages', id, m ? { [m[1]]: Number(m[2]) } : undefined).then((d) => ({ ...d, messages: d.messages || [], hasMore: Boolean(d.hasMore) }));
+    const started = generation;
+    return call<Answer>('chat.messages', id, m ? { [m[1]]: Number(m[2]) } : undefined).then((d) => {
+        if (started === generation) noteLimit(d);
+        return { ...d, messages: d.messages || [], hasMore: Boolean(d.hasMore) };
+    });
 };
 
 /** seq: a message to show (from search); older pages are loaded around it */
@@ -166,13 +182,50 @@ export async function hideConv(id: string) {
     const v = version(id);
     await post(path`/chat/api/c/${id}/hide`);
     if (v !== version(id)) return;
+    dropConv(id);
+    void loadList().catch(() => {});
+}
+
+/** Off this window: its messages, what was being sent, its pin and its draft */
+function dropConv(id: string) {
     forgetConv(id);
     const { [id]: _m, ...msgs } = state().msgs;
     const { [id]: _o, ...more } = state().more;
     set({ msgs, more, pending: state().pending.filter((p) => p.conv !== id), convs: state().convs.filter((c) => c.id !== id) });
     if (state().pins.includes(id)) togglePin(id);
     setDraft(id, NO_DRAFT);
-    void loadList().catch(() => {});
+}
+
+/** Groups being left from this window: nobody needs to be told about their own click */
+const leaving = new Set<string>();
+
+/** Leave a group. The live event may come before the answer, or not at all: either way it goes without a message */
+export async function leaveGroup(id: string) {
+    const started = generation;
+    leaving.add(id);
+    try {
+        await post(path`/chat/api/c/${id}/leave`);
+        if (started === generation) leftConv(id);
+    } finally {
+        if (started === generation) leaving.delete(id);
+    }
+}
+
+/** No longer in this group (removed, or left on another device): nothing of it stays to be sent. An id not known here changes nothing */
+function leftConv(id: string) {
+    const c = conv(id);
+    const open = state().current === id;
+    if (!me || !(c || open || Object.hasOwn(state().msgs, id) || Object.hasOwn(state().drafts, id) || state().pending.some((p) => p.conv === id) || savedText(id))) return;
+    for (const p of state().pending) if (p.conv === id && p.file && !p.failed) void call('site.cancel', p.cid).catch(() => {});
+    if (state().editing?.conv === id) cancelEdit();
+    const { [id]: _r, ...replying } = state().replying;
+    const { [id]: _a, ...mentions } = state().mentions;
+    set({ replying, mentions });
+    dropConv(id);
+    listVersion += 1; // a list asked for before this still holds the group
+    if (!open) return;
+    set({ current: '', notice: leaving.has(id) ? '' : t('chat.store.noLongerInGroup', { title: c?.title || '' }) });
+    if (chatIdOf(location.pathname) === id) history.replaceState(history.state, '', `/chat${location.search}`);
 }
 
 let repliesAsked = false;
@@ -192,5 +245,6 @@ onReset(() => {
     typingTimers.clear();
     older.clear();
     reading.clear();
+    leaving.clear();
     repliesAsked = false;
 });

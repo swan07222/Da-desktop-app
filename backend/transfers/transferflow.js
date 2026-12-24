@@ -14,7 +14,7 @@ const { download, uploadResult, finishVerdict, safeName, Stopped, PieceError } =
 const { createHistory } = require('./history');
 const { createTransfers } = require('./transfers');
 const { hintOf } = require('../shared/hints');
-const { need, failed, errorText } = require('../shared/helpers');
+const { said, failed, errorText } = require('../shared/helpers');
 
 function createTransferFlow(ctx, electron = require('electron')) {
     const { app, Notification, shell, dialog, powerSaveBlocker } = electron;
@@ -127,16 +127,21 @@ function createTransferFlow(ctx, electron = require('electron')) {
         transferList.reset();
         taskbarProgress();
     }
+    /** The downloads to carry on, by key (anything else found in the settings counts as none: it must not stop a sign-in) */
+    const pendingNow = () => {
+        const all = settings.get('pendingDownloads', {});
+        return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+    };
     const accountId = () => { try { const a = api.account(); return a && a.id ? String(a.id) : ''; } catch (_) { return ''; } };
     function rememberPending(key, v) {
-        const all = settings.get('pendingDownloads', {});
+        const all = pendingNow();
         all[key] = { ...v, site: settings.site(), account: accountId(), at: Date.now() };
         settings.set('pendingDownloads', all);
     }
     function pauseTransfer(id, paused) {
         if (!transferList.pause(id, paused)) return false;
         const key = transferList.get(id).info.pendingKey;
-        const all = settings.get('pendingDownloads', {});
+        const all = pendingNow();
         if (key && all[key]) {
             all[key].paused = paused;
             settings.set('pendingDownloads', all);
@@ -144,13 +149,13 @@ function createTransferFlow(ctx, electron = require('electron')) {
         return true;
     }
     function forgetPending(key) {
-        const all = settings.get('pendingDownloads', {});
+        const all = pendingNow();
         if (!all[key]) return;
         delete all[key];
         settings.set('pendingDownloads', all);
     }
     // Older entries have an account but no site. Bind them before the user can switch sites.
-    const legacy = settings.get('pendingDownloads', {});
+    const legacy = pendingNow();
     let migrated = false;
     for (const entry of Object.values(legacy)) {
         if (entry?.account && !entry.site) { entry.site = settings.site(); migrated = true; }
@@ -159,7 +164,7 @@ function createTransferFlow(ctx, electron = require('electron')) {
 
     /** Downloads cut off last time (quit, crash, the network): on again from their part files, at most a week old */
     function resumePending() {
-        const all = settings.get('pendingDownloads', {});
+        const all = pendingNow();
         for (const [key, v] of Object.entries(all)) {
             if (!v?.account || !v.site || !sitePath('file', String(v.urlPath || '')) || typeof v.dir !== 'string'
                 || !(Date.now() - Number(v.at) < 7 * 86400e3)) {
@@ -178,8 +183,9 @@ function createTransferFlow(ctx, electron = require('electron')) {
      */
     function startUpload(group, taskId, file, after = async () => {}, fields = {}, again = null, studioPackage = '') {
         const busy = [...transfers.values()].some((t) => t.info.taskId === taskId && t.info.kind === 'up' && isActive(t.info.state));
-        need(!busy, 'already uploading');
-        const original = fs.statSync(file);
+        if (busy) throw said(409, 'already-uploading', '这个镜头正在上传。', 'This shot is being uploaded already.');
+        const original = fs.statSync(file, { throwIfNoEntry: false });
+        if (!original?.isFile()) throw said(404, 'no-file', '要上传的 ZIP 已经不在了，请重新选择。', 'The ZIP to upload is not there any more: choose it again.');
         const t = transferStart('up', path.basename(file), { taskId, studioPackage, ...(fields.unchecked ? { unchecked: true } : {}) }, again);
         t.run((signal, finishing) => uploadResult(api, {
             org: group, taskId, file, signal, fields, original,

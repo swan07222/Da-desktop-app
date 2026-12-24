@@ -147,7 +147,8 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
             }
         } catch (err) {
             set({ state: 'error', error: short(err) });
-            if (!app.isPackaged) return status;
+            // without the site's answer a download could not be checked: it would be fetched whole and then refused as unsafe
+            if (!app.isPackaged || (!offered && !downloaded)) return status;
         }
         if (downloaded) { set({ state: 'ready' }); return status; }
         autoUpdater.setFeedURL({ provider: 'generic', url: `${base}/app/download/windows/` });

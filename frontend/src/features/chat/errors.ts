@@ -1,21 +1,20 @@
 import { ApiError } from '../../shared/lib/api';
 import { fmtBytes } from '../../shared/lib/format';
 import { t } from '../../shared/i18n/i18n';
+import { state } from './state';
 
-export const tooBig = () => t('chat.store.fileTooLargeMax50');
 const actionFailed = () => t('chat.store.theActionFailedTryAgain');
 export const loadFailed = () => t('chat.store.couldNotLoadContactsTry');
 
 /** The server's error code in the reader's language; data: the rest of its answer (max: a size limit in bytes) */
 export function errorText(code: string, data?: unknown) {
     const max = Number((data as { max?: unknown } | null)?.max) || 0;
-    if (code === 'file too large' && max) return t('chat.store.fileTooLargeMax', { size: fmtBytes(max, { trim: true }) });
+    if (code === 'file too large') return t('chat.store.fileTooLargeMax', { size: fmtBytes(max || state().maxFile, { trim: true }) });
     if (code === 'daily file quota') return t('chat.store.dailyFileQuota', { size: max ? fmtBytes(max, { trim: true }) : '' });
     const known: Record<string, string> = {
         'not found': t('chat.store.thisConversationIsGoneOr'),
         'not allowed': t('chat.store.youAreNotAllowedTo'),
         'person not found': t('chat.store.thatPersonCouldNotBe'),
-        'file too large': tooBig(),
         empty: t('chat.store.typeAMessageOrChoose'),
         'too many messages': t('chat.store.youAreSendingTooFast'),
         'too many searches': t('chat.store.tooManySearches'),

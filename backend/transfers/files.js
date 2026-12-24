@@ -66,6 +66,8 @@ function dispositionName(header) {
 }
 
 const strongTag = (value) => typeof value === 'string' && /^"[\x21\x23-\x7e\x80-\xff]*"$/.test(value);
+/** A partial file is only carried on when a header of its first answer can prove the file has not changed since */
+const provable = (x) => Boolean(strongTag(x.etag) || x.version || x.digest || x.modified);
 const retryable = (status) => status === 0 || status === 408 || status === 429 || status >= 500;
 
 /**
@@ -93,11 +95,14 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
             have = (await fsp.stat(part)).size;
             previous = JSON.parse(await fsp.readFile(part + '.json', 'utf8')) || {};
         } catch (_) { previous = {}; }
-        if (!pinned && !strongTag(previous.etag) && !previous.version && !previous.digest) have = 0;
+        if (!pinned && !provable(previous)) have = 0;
     }
     let tries = 0;
+    let furthest = have;
     async function retry() {
         if (signal?.aborted) throw new Stopped();
+        // The limit is for a connection that brings nothing. One that drops often but moves on may finish.
+        if (have > furthest) { furthest = have; tries = 0; }
         if (++tries > MAX_TRIES) throw new ApiError(0, 'network', 'connection lost');
         const seconds = WAITS[Math.min(tries - 1, WAITS.length - 1)];
         onRetry(seconds, have);
@@ -112,7 +117,9 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
         const headers = { 'Accept-Encoding': 'identity' };
         if (have) {
             headers.Range = `bytes=${have}-`;
+            // stored files come with a weak ETag (size and time) and their date: the date is the validator then
             if (strongTag(previous.etag)) headers['If-Range'] = previous.etag;
+            else if (previous.modified) headers['If-Range'] = previous.modified;
         }
         const timer = setTimeout(stop, headerTimeout);
         try {
@@ -161,12 +168,13 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
             if (!part) { part = partPath(dir, finalName, key); onName(finalName); onPart(part); }
             const resumed = r.status === 206;
             const version = r.headers.get('x-m3d-version')?.trim() || '';
-            const etag = r.headers.get('etag');
+            const etag = r.headers.get('etag') || '';
+            const modified = r.headers.get('last-modified') || '';
             const length = Number(r.headers.get('content-length')) || 0;
             const range = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(r.headers.get('content-range') || '');
             const total = resumed && range ? Number(range[3]) : length;
             const current = {
-                total, digest: digestOf(r.headers), etag: strongTag(etag) ? etag : '',
+                total, digest: digestOf(r.headers), etag, modified: Number.isFinite(Date.parse(modified)) ? modified : '',
                 version: /^[\w.:-]{1,60}$/.test(version) ? version : ''
             };
             // A byte offset alone cannot identify the representation that produced a partial file.
@@ -174,6 +182,7 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
                 || total <= have || (length && length !== total - have)
                 || (previous.total && previous.total !== total)
                 || (previous.etag && previous.etag !== current.etag)
+                || (previous.modified && previous.modified !== current.modified)
                 || (previous.version && previous.version !== current.version)
                 || (previous.digest && current.digest && previous.digest !== current.digest))) {
                 signal?.removeEventListener('abort', stop);
@@ -236,7 +245,7 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
                 // the disk is full: waiting does not help
                 if (e && e.code === 'ENOSPC') throw new ApiError(507, 'disk-full', 'The disk is full');
                 if (['EPERM', 'EACCES', 'EROFS', 'EISDIR'].includes(e?.code)) throw new ApiError(500, 'file-write', 'Could not save the download');
-                if (!pinned && !current.digest && !current.etag && !current.version) have = 0;
+                if (!pinned && !provable(current)) have = 0;
                 else have = (await fsp.stat(part)).size;
             }
         }

@@ -1,10 +1,13 @@
 import { createStore, useStore } from '../../shared/lib/store';
 import type { Conv, Msg, State } from './types';
 
+/** The largest attachment when the site does not say (an older one, or not asked yet) */
+const MAX_FILE = 50 * 1024 * 1024;
+
 /** Chat state for the whole tab: messages being sent and drafts survive moving to another page. */
 const empty = (): State => ({
     convs: [], ready: false, current: '', msgs: {}, more: {}, pending: [], mentions: {}, drafts: {}, notice: '', toEnd: 0, opened: 0,
-    editing: null, focus: null, shots: {}, codes: {}, replies: null, pins: [], replying: {}
+    editing: null, focus: null, shots: {}, codes: {}, replies: null, pins: [], replying: {}, maxFile: MAX_FILE
 });
 
 const store = createStore(empty());
@@ -12,6 +15,8 @@ export let me = '';
 export const set = store.patch;
 export const useChat = <T>(pick: (s: State) => T) => useStore(store, pick);
 export const state = store.get;
+/** The largest file this person may attach, as the site says with its chats; a copy kept on this PC (cached) says nothing */
+export const noteLimit = (d: { maxAttachmentBytes?: number; cached?: boolean }) => { if (!d.cached) set({ maxFile: d.maxAttachmentBytes || MAX_FILE }); };
 export const chatState = state;
 
 // A fresh generation also invalidates delayed work when the same account signs in again.

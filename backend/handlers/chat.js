@@ -10,10 +10,10 @@ const { validId } = require('../shared/rules');
 const { ApiError, discard, limitedBytes } = require('../net/response');
 const { safeName } = require('../transfers/files');
 const { sortConversations } = require('../chat/chatcache');
-const { chatDataForm, partsOf, CHAT_FILE_MAX } = require('../chat/chatform');
+const { chatDataForm, partsOf, noteFileLimit, fileLimit } = require('../chat/chatform');
 const { fileForm } = require('../shared/helpers');
 const { studioWindow, windowOf, createPreviews } = require('../chat/studioshot');
-const { checkUploadPath, multipart, streamed } = require('../net/upload');
+const { checkUploadPath, tooLarge, multipart, streamed } = require('../net/upload');
 
 const IMAGE_MAX = 8 * 1024 * 1024;
 const TYPE_RE = /^[a-z0-9][\w.+-]{0,60}\/[\w.+-]{1,100}$/i;
@@ -62,6 +62,7 @@ module.exports = (ctx) => {
             const session = api.sessionSignal();
             try {
                 const out = await api.get('/chat/api/conversations');
+                noteFileLimit(session, out);
                 if (a && !session.aborted) {
                     ctx.observeChats(a.id, out);
                     chatCache.putList(a.id, out);
@@ -81,6 +82,7 @@ module.exports = (ctx) => {
             const session = api.sessionSignal();
             try {
                 const out = await api.get(`/chat/api/c/${encodeURIComponent(id)}/messages${query}`);
+                noteFileLimit(session, out);
                 if (a && !session.aborted) chatCache.putMessages(a.id, id, out);
                 return out;
             } catch (e) {
@@ -128,6 +130,8 @@ module.exports = (ctx) => {
                 ({ png, name } = await captureStudio());
                 session.throwIfAborted();
             }
+            const max = fileLimit(session);
+            if (png.length > max) throw tooLarge(max);
             send('chat-file', { id, cid, name, size: png.length });
             const form = new FormData();
             if (cid) form.append('cid', cid);
@@ -163,7 +167,8 @@ module.exports = (ctx) => {
             const file = await pickFile();
             if (!file || session.aborted) return { cancelled: true };
             const stat = fs.statSync(file);
-            if (stat.size > CHAT_FILE_MAX) throw said(413, 'file-too-large', '文件超过 50 MB，不能发送。', 'The file is larger than 50 MB, so it cannot be sent.');
+            const max = fileLimit(session);
+            if (stat.size > max) throw tooLarge(max);
             const form = await fileForm({ cid }, 'file', file);
             if (session.aborted) return { cancelled: true };
             send('chat-file', { id, cid, name: path.basename(file), size: stat.size });
@@ -173,19 +178,20 @@ module.exports = (ctx) => {
          * A recording or pasted/dropped file, with optional replyTo (sequence) and voice (milliseconds):
          * { name, type, bytes (Uint8Array | ArrayBuffer), text?, shots?: [task ids] (≤5), mentions?: [account ids] (≤20) }.
          * A dropped or pasted file that is on disk comes as { path } instead of bytes: only a path the person gave the app
-         * (net/upload.js grants), read from disk as it is sent. Larger than 50 MB: 413 file-too-large
+         * (net/upload.js grants), read from disk as it is sent. Larger than the account's limit: 413 file-too-large
          */
         'chat.sendData': async (id, cid, o) => {
             need(validId(id));
             const session = api.sessionSignal();
+            const max = fileLimit(session);
             let file = null;
             if (o && typeof o === 'object' && o.path !== undefined) {
-                const f = checkUploadPath(o.path, grants, CHAT_FILE_MAX);
+                const f = checkUploadPath(o.path, grants, max);
                 const type = typeof o.type === 'string' && TYPE_RE.test(o.type) ? o.type : '';
                 file = { blob: await fs.openAsBlob(f.path, type ? { type } : {}), size: f.size, name: f.name };
             }
             if (session.aborted) return { cancelled: true };
-            const { form, name, size } = chatDataForm(cid, o, file);
+            const { form, name, size } = chatDataForm(cid, o, file, max);
             send('chat-file', { id, cid, name, size });
             return postForm(id, cid, form);
         },

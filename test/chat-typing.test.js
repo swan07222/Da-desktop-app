@@ -125,3 +125,49 @@ test('screenshot previews expire, are single-use and cannot cross sign-ins', t =
     account.abort();
     assert.equal(previews.take(account.signal, 'c1', last), null);
 });
+
+test('every way to attach refuses over the account\'s limit before anything is uploaded; a new sign-in starts from the default', async (t) => {
+    const fs = require('fs');
+    const dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'm3d-limit-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const MAX = 1024 * 1024;
+    const ok = `${dir}/ok.bin`, over = `${dir}/over.bin`;
+    fs.writeFileSync(ok, Buffer.alloc(MAX));
+    fs.writeFileSync(over, Buffer.alloc(MAX + 1));
+    let session = new AbortController(), picked = '', posts = 0, answer = { conversations: [], maxAttachmentBytes: MAX };
+    const { createGrants } = require('../backend/net/upload');
+    const grants = createGrants();
+    grants.grant([ok, over]);
+    const h = handlers({
+        need: assert.ok, grants, calls: createCalls(), send() {}, pins: () => [], observeChats() {}, chatCache: { putList() {}, putMessages() {} },
+        pickFile: async () => picked,
+        api: { sessionSignal: () => session.signal, account: () => ({ id: 'a' }), get: async () => answer, call: async () => { posts++; return { ok: true }; } }
+    });
+    const ways = {
+        picker: (f) => { picked = f; return h['chat.sendFile']('c1', 'cid'); },
+        drop: (f) => h['chat.sendData']('c1', 'cid', { path: f }),
+        paste: (f) => h['chat.sendData']('c1', 'cid', { bytes: new Uint8Array(fs.readFileSync(f)) })
+    };
+    const refused = (e) => e.status === 413 && e.code === 'file-too-large' && /1 MB/.test(e.zh) && /1 MB/.test(e.en);
+    for (const ask of ['chat.list', 'chat.messages']) {
+        session = new AbortController();
+        for (const [name, way] of Object.entries(ways)) {
+            await h[ask]('c1');
+            posts = 0;
+            await way(ok);
+            assert.equal(posts, 1, `${name}: at the limit`);
+            await assert.rejects(way(over), refused, `${name}: one byte over`);
+            assert.equal(posts, 1, `${name}: nothing sent`);
+        }
+    }
+    session.abort();
+    session = new AbortController();
+    await ways.drop(over);
+    assert.equal(posts, 2, 'another account: the default until its own limit is known');
+    await h['chat.list']();
+    await assert.rejects(ways.drop(over), refused);
+    answer = { conversations: [] };
+    await h['chat.list']();
+    await ways.drop(over);
+    assert.equal(posts, 3, 'an older site does not say: the default');
+});

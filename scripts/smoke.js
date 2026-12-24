@@ -78,6 +78,12 @@ async function run(lang) {
                 if (!get('.dk-signin input[name=password]') || get('.dk-studio, .dk-tasks')) return 'Wrong first screen';
                 if (!get('.entry-scene img')?.naturalWidth || !get('.dk-start img')?.naturalWidth) return 'Missing entry artwork';
                 if (get('.dk-start').getBoundingClientRect().height) return 'Startup screen still visible';
+                const submit = get('.dk-signin button[type=submit]');
+                const email = get('.dk-signin input[name=email]');
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(email, 'someone');
+                email.dispatchEvent(new Event('input', { bubbles: true }));
+                await paint();
+                if (!submit.isConnected) return 'The sign-in button is made again on every change (it loses focus and clicks)';
                 get('.entry-options button:last-child').click();
                 await paint();
                 if (!get('input[name=name]') || !get('textarea[name=note]') || !get('input[type=email]')) return 'Join form unavailable';

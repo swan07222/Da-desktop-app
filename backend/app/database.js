@@ -63,4 +63,18 @@ function withDatabase(dir, use, onError = (_err) => {}) {
     }
 }
 
-module.exports = { DATABASE, withDatabase, transaction };
+/** The file itself is broken (SQLITE_CORRUPT, SQLITE_NOTADB): opening it again will never work. Not a lock or a full disk */
+const damaged = (err) => err?.code === 'ERR_SQLITE_ERROR' && [11, 26].includes(err.errcode & 0xff);
+
+/**
+ * Put a broken profile aside (.bad, one kept) so the app can start with a new one. The kept sign-in goes aside too: without the
+ * settings the app no longer knows which site its token belongs to, and must not send it to another
+ */
+function setAside(dir) {
+    for (const name of [DATABASE, `${DATABASE}-journal`, `${DATABASE}-wal`, `${DATABASE}-shm`, 'session.bin']) {
+        const file = path.join(dir, name);
+        if (fs.existsSync(file)) fs.renameSync(file, `${file}.bad`);
+    }
+}
+
+module.exports = { DATABASE, withDatabase, transaction, damaged, setAside };

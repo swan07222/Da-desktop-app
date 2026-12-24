@@ -120,27 +120,50 @@ function recordType() {
 }
 export const canRecord = () => Boolean(recordType() && navigator.mediaDevices?.getUserMedia);
 const MAX_VOICE_MS = 5 * 60000;
+/** The recorder hands over what it has this often */
+const VOICE_PART_MS = 400;
+/** A recording no larger than this is the file's header alone: the microphone gave no sound (blocked, or not started yet) */
+const VOICE_EMPTY = 300;
 
 /** Records a voice message from the microphone; send() hands over the file and its length (ms) */
 export function useRecorder(onDone: (file: File, ms: number) => void, onError: (text: string) => void) {
     const [on, setOn] = useState(false);
     const [ms, setMs] = useState(0);
-    const rec = useRef<{ r: MediaRecorder; stream: MediaStream; started: number; keep: boolean; timer: ReturnType<typeof setInterval> } | null>(null);
+    const rec = useRef<{ r: MediaRecorder; stream: MediaStream; keep: boolean; timer: ReturnType<typeof setInterval> } | null>(null);
     const done = useRef(onDone);
     done.current = onDone;
+    // waiting for the microphone: a second press does not ask (and record) twice
+    const asking = useRef(false);
+    const here = useRef(false);
     // leaving the chat drops a recording that was not sent
-    useEffect(() => () => {
-        const cur = rec.current;
-        if (cur && cur.r.state !== 'inactive') cur.r.stop();
+    useEffect(() => {
+        here.current = true;
+        return () => {
+            here.current = false;
+            const cur = rec.current;
+            if (cur && cur.r.state !== 'inactive') cur.r.stop();
+        };
     }, []);
     async function start() {
         const type = recordType();
-        if (!type || rec.current) return;
+        if (!type || rec.current || asking.current) return;
         let stream: MediaStream;
-        try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { onError(t('chat.Composer.micDenied')); return; }
+        asking.current = true;
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { if (here.current) onError(t('chat.Composer.micDenied')); return; } finally { asking.current = false; }
+        // the chat was left before the answer: nothing is recorded, the microphone goes off
+        if (!here.current) { for (const x of stream.getTracks()) x.stop(); return; }
         const r = new MediaRecorder(stream, { mimeType: type.mime });
         const parts: Blob[] = [];
-        r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+        // the clock runs from the first sound: a microphone can take seconds to start, and what is said until then is not recorded
+        let started = 0;
+        let size = 0;
+        const pressed = Date.now();
+        r.ondataavailable = (e) => {
+            if (!e.data.size) return;
+            parts.push(e.data);
+            size += e.data.size;
+            if (!started && size > VOICE_EMPTY) started = Math.max(pressed, Date.now() - VOICE_PART_MS);
+        };
         r.onstop = () => {
             const cur = rec.current;
             rec.current = null;
@@ -148,22 +171,22 @@ export function useRecorder(onDone: (file: File, ms: number) => void, onError: (
             if (!cur) return;
             clearInterval(cur.timer);
             setOn(false);
-            const length = Math.min(Date.now() - cur.started, MAX_VOICE_MS);
             if (!cur.keep) return;
+            if (!started && Date.now() - pressed >= 800) { onError(t('chat.Composer.voiceEmpty')); return; }
+            const length = started ? Math.min(Date.now() - started, MAX_VOICE_MS) : 0;
             if (length < 800) { onError(t('chat.Composer.voiceTooShort')); return; }
-            if (!parts.length) { onError(t('chat.Composer.voiceEmpty')); return; }
             done.current(new File(parts, `voice-${Date.now()}.${type.ext}`, { type: type.mime.split(';')[0] }), length);
         };
-        const started = Date.now();
         const timer = setInterval(() => {
+            if (!started) return;
             const n = Date.now() - started;
             setMs(n);
             if (n >= MAX_VOICE_MS) stop(true);
         }, 200);
-        rec.current = { r, stream, started, keep: false, timer };
+        rec.current = { r, stream, keep: false, timer };
         setMs(0);
         setOn(true);
-        r.start();
+        r.start(VOICE_PART_MS);
     }
     function stop(keep: boolean) {
         const cur = rec.current;

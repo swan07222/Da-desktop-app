@@ -7,7 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { withDatabase, transaction } = require('./database');
+const { withDatabase, transaction, damaged, setAside } = require('./database');
 
 /** A host on this computer (a site run for testing): the only place plain http is taken from in an installed app */
 const LOCAL_RE = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|[a-z0-9-]+\.localhost)$/i;
@@ -32,17 +32,28 @@ const SAVE_WAITS = [1000, 5000, 30_000, 120_000];
 
 /**
  * dir: the app-data folder; builtIn: build/site.json; packaged: an installed app (plain http only for this computer).
- * Read the profile before resuming a session. Never guess the server if the profile cannot be read.
+ * Read the profile before resuming a session. Never guess the server if the profile cannot be read: a broken database is put
+ * aside with the kept sign-in, so the person signs in again instead of having an app that never opens.
  * Failed writes stay in memory and are retried together, including changes to other keys.
  */
 function createSettings(dir, builtIn = {}, { packaged = false, onError = (_err) => {} } = {}) {
     const http = !packaged;
     const data = Object.create(null);
-    withDatabase(dir, db => {
+    const read = () => withDatabase(dir, db => {
         for (const row of db.prepare('SELECT key, value FROM settings').all()) {
-            data[row.key] = JSON.parse(row.value);
+            try { data[row.key] = JSON.parse(row.value); } catch (err) {
+                if (row.key === 'siteUrl') throw Object.assign(err, { unreadable: true });
+                onError(new Error(`setting ${row.key} was not readable: left at its default`));
+            }
         }
     }, onError);
+    try { read(); } catch (err) {
+        if (!damaged(err) && !err.unreadable) throw err;
+        onError(err);
+        setAside(dir);
+        for (const key of Object.keys(data)) delete data[key];
+        read();
+    }
     const pending = new Set();
     let failures = 0;
     let again = null;

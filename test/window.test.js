@@ -296,18 +296,18 @@ test('word keys built from parts are there in English and in Chinese', () => {
     }
 });
 
-async function chatHarness(t, call, getJson) {
+async function chatHarness(t, call, getJson, post = () => dummy) {
     const events = {};
     stand.set('shared/lib/bridge.ts', { call, pathOf: () => '', on: (event, fn) => {
         events[event] = fn;
         return () => { delete events[event]; };
     } });
-    stand.set('shared/lib/api.ts', { getJson });
+    stand.set('shared/lib/api.ts', { getJson, post });
     t.after(() => {
         stand.delete('shared/lib/bridge.ts');
         stand.delete('shared/lib/api.ts');
     });
-    const chat = await load('features/chat/store.ts', ['shared/lib/store.ts',
+    const chat = await load('features/chat/store.ts', ['shared/lib/store.ts', 'shared/lib/format.ts',
         ...['conversations', 'drafts', 'errors', 'messageActions', 'pins', 'sending', 'shotCards', 'state', 'submitMessage'].map((n) => `features/chat/${n}.ts`)]);
     chat.start('first');
     return { chat, events };
@@ -474,4 +474,289 @@ test('an upload cancelled while the window reads a blob never reaches IPC', asyn
     bytes.resolve(new ArrayBuffer(4));
     await assert.rejects(request, { name: 'AbortError' });
     assert.deepEqual(calls, []);
+});
+
+test('Studio page: while Studio is open the line never says it is closed, even before the site was told', async () => {
+    const { SharedLine } = await load('features/studio/StudioPage.tsx', ['shared/i18n/words.ts']);
+    const line = (body, pending) => SharedLine({ now: { signedIn: true, shared: { missing: false, body, pending } } }).props.children;
+    const closed = { studioOpen: false };
+    const open = { studioOpen: true, step: 'choose', checking: false };
+    assert.match(line(closed, open), /is open/);
+    assert.match(line(closed, closed), /is closed/);
+    assert.match(line(null, closed), /is closed/);
+});
+
+test('the transfer dock never counts a failed transfer as finished', async () => {
+    const { dockSummary } = await load('shared/ui/Transfers.tsx');
+    const of = (...states) => dockSummary(states.map((state) => ({ state })));
+    assert.equal(of('done', 'failed'), 'ui.Transfers.finished {"itemsCount":1} · ui.Transfers.failed {"failed":1}');
+    assert.equal(of('failed'), 'ui.Transfers.failed {"failed":1}');
+    assert.equal(of('done', 'done'), 'ui.Transfers.finished {"itemsCount":2}');
+    assert.equal(of('failed', 'queued', 'running'), 'ui.Transfers.active {"active":2}');
+});
+
+test('a running transfer never keeps the window from closing (quit, reload): it lives in the main process', async t => {
+    const saved = globalThis.window;
+    t.after(() => { globalThis.window = saved; });
+    globalThis.window = new EventTarget();
+    const { addTransfer, transfersBusy } = await load('shared/ui/Transfers.tsx', ['shared/lib/store.ts']);
+    addTransfer('down', 'shot.zip');
+    assert.equal(transfersBusy(), true);
+    // Electron silently drops a quit or a reload when the page cancels this event
+    const leave = new Event('beforeunload', { cancelable: true });
+    globalThis.window.dispatchEvent(leave);
+    assert.equal(leave.defaultPrevented, false);
+});
+
+test('chat: a file is refused by the limit the site gave this account, and the next account starts from the default', async t => {
+    const MB = 1024 * 1024;
+    let answer = { conversations: [], maxAttachmentBytes: 20 * MB };
+    const { chat, events } = await chatHarness(t, () => Promise.resolve(answer));
+    const file = (size) => ({ name: 'a.zip', size });
+    const taken = (size) => {
+        chat.stageFile('c1', null);
+        chat.stageFile('c1', file(size));
+        return Boolean(chat.chatState().drafts.c1.file);
+    };
+    assert.equal(taken(50 * MB), true, 'not asked yet: the default');
+    await chat.loadList();
+    assert.equal(taken(20 * MB), true, 'at the limit');
+    assert.equal(taken(20 * MB + 1), false, 'one byte over');
+    assert.match(chat.chatState().notice, /fileIsTooLarge.*"size":"20 MB"/);
+    answer = { conversations: [], cached: true };
+    await chat.loadList();
+    assert.equal(taken(20 * MB + 1), false, 'the copy on this PC says nothing about it');
+    events['chat-list']({ conversations: [], maxAttachmentBytes: 30 * MB });
+    assert.equal(taken(30 * MB), true);
+    assert.equal(taken(30 * MB + 1), false);
+    answer = { messages: [], maxAttachmentBytes: 10 * MB };
+    await chat.openConv('c1');
+    assert.equal(taken(10 * MB + 1), false, 'the messages say it too');
+    const late = Promise.withResolvers();
+    answer = late.promise;
+    const [list, thread] = [chat.loadList(), chat.openConv('c1')];
+    chat.start('second');
+    late.resolve({ conversations: [], messages: [], maxAttachmentBytes: 10 * MB });
+    await Promise.all([list, thread]);
+    assert.equal(taken(50 * MB), true, 'another account: the first one\'s limit is gone');
+    assert.equal(taken(50 * MB + 1), false);
+    answer = { conversations: [], maxAttachmentBytes: 20 * MB };
+    await chat.loadList();
+    answer = { conversations: [] };
+    await chat.loadList();
+    assert.equal(taken(50 * MB), true, 'an older site: the default');
+});
+
+test('chat: the too-large words carry the limit in both languages', () => {
+    for (const l of ['en', 'zh']) {
+        const words = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'shared', 'i18n', 'locales', `${l}.json`), 'utf8')).chat.store;
+        for (const k of ['fileIsTooLarge', 'fileTooLargeMax']) assert.ok(words[k].includes('{size}') && !/50/.test(words[k]), `${l} ${k}`);
+    }
+});
+
+/** React's hooks for one component drawn by hand: state kept between draws, effects only collected */
+function fakeHooks(t) {
+    const React = require('react');
+    const slots = [];
+    const effects = [];
+    let at = 0;
+    const slot = (first) => { const i = at++; if (!(i in slots)) slots[i] = first(); return i; };
+    t.mock.method(React, 'useState', (first) => { const i = slot(() => first); return [slots[i], (v) => { slots[i] = typeof v === 'function' ? v(slots[i]) : v; }]; });
+    t.mock.method(React, 'useRef', (first) => slots[slot(() => ({ current: first }))]);
+    t.mock.method(React, 'useEffect', (run) => { effects.push(run); });
+    t.mock.method(React, 'useLayoutEffect', () => {});
+    return { effects, draw: (run) => { at = 0; effects.length = 0; return run(); } };
+}
+
+/** useRecorder outside a page: its state kept between draws, its effects run by mount() and leave(); a microphone and a recorder made by hand */
+async function recorderHarness(t) {
+    const hooks = fakeHooks(t);
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+    const seen = { asked: 0, made: 0, micOff: 0, sent: [], said: [], last: null, allow: () => {}, refuse: () => {} };
+    const { MediaRecorder: hadRecorder } = globalThis;
+    const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    globalThis.MediaRecorder = class {
+        static isTypeSupported() { return true; }
+        constructor() { this.state = 'inactive'; seen.made++; seen.last = this; }
+        start() { this.state = 'recording'; }
+        // what a real one hands over when the microphone gave no sound: the file's header alone
+        stop() { this.state = 'inactive'; this.ondataavailable({ data: new Blob(['x'.repeat(110)]) }); this.onstop(); }
+    };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaDevices: { getUserMedia: () => {
+        seen.asked++;
+        return new Promise((ok, no) => { seen.allow = () => ok({ getTracks: () => [{ stop: () => { seen.micOff++; } }] }); seen.refuse = no; });
+    } } } });
+    t.after(() => {
+        globalThis.MediaRecorder = hadRecorder;
+        if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete globalThis.navigator;
+    });
+    const { useRecorder } = await load('features/chat/extras.tsx');
+    const draw = () => hooks.draw(() => useRecorder((file, ms) => seen.sent.push([file.size, ms]), (text) => seen.said.push(text)));
+    draw();
+    const ends = hooks.effects.map((run) => run());
+    return { seen, draw, leave: () => ends.forEach((end) => end?.()), settle: () => new Promise((r) => setImmediate(r)) };
+}
+
+test('voice: the chat left before the microphone was allowed: nothing is recorded and the microphone goes off', async (t) => {
+    const { seen, draw, leave, settle } = await recorderHarness(t);
+    draw().start();
+    leave();
+    seen.allow();
+    await settle();
+    assert.deepEqual([seen.made, seen.micOff], [0, 1]);
+});
+
+test('voice: two presses ask for the microphone once; a refusal can be tried again', async (t) => {
+    const { seen, draw, settle } = await recorderHarness(t);
+    draw().start();
+    draw().start();
+    assert.equal(seen.asked, 1);
+    seen.refuse(new Error('no'));
+    await settle();
+    assert.deepEqual(seen.said, ['chat.Composer.micDenied']);
+    draw().start();
+    seen.allow();
+    await settle();
+    assert.deepEqual([seen.asked, seen.made, draw().on], [2, 1, true]);
+    draw().cancel();
+    assert.deepEqual([seen.micOff, seen.sent], [1, []]);
+});
+
+test('voice: a microphone that has not started sends nothing and its clock stands still; the length runs from the first sound', async (t) => {
+    const { seen, draw, settle } = await recorderHarness(t);
+    draw().start();
+    seen.allow();
+    await settle();
+    t.mock.timers.tick(3000);
+    assert.equal(draw().ms, 0);
+    draw().send();
+    assert.deepEqual(seen.sent, []);
+    assert.deepEqual(seen.said, ['chat.Composer.voiceEmpty']);
+    draw().start();
+    seen.allow();
+    await settle();
+    t.mock.timers.tick(2000);
+    seen.last.ondataavailable({ data: new Blob(['x'.repeat(2000)]) });
+    t.mock.timers.tick(1000);
+    draw().send();
+    assert.deepEqual(seen.sent, [[2110, 1400]]);
+    assert.equal(seen.micOff, 2);
+});
+
+test('chat: out of a group, it leaves the list and closes, with nothing of it left to send; an unknown id changes nothing', async (t) => {
+    const saved = new Map([['m3d.chat.draft.first.g3', 'kept from before']]);
+    const had = { sessionStorage: Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage'), location: globalThis.location, history: globalThis.history, window: globalThis.window, document: globalThis.document };
+    globalThis.document = { hidden: true };
+    globalThis.window = { dispatchEvent() {} };
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: (k) => saved.delete(k) } });
+    globalThis.location = { pathname: '/chat/c/g1', search: '' };
+    const moved = [];
+    globalThis.history = { state: null, replaceState: (_s, _t, to) => moved.push(to) };
+    stand.set('app/router.ts', { chatIdOf: (p) => p.split('/')[3] || '' });
+    t.after(() => {
+        stand.delete('app/router.ts');
+        if (had.sessionStorage) Object.defineProperty(globalThis, 'sessionStorage', had.sessionStorage); else delete globalThis.sessionStorage;
+        for (const k of ['location', 'history', 'window', 'document']) if (had[k] === undefined) delete globalThis[k]; else globalThis[k] = had[k];
+    });
+    const group = (id) => ({ id, title: id, type: 'group', members: [], typing: [], unread: 0, seq: 1 });
+    const calls = [];
+    const late = Promise.withResolvers();
+    let list = Promise.resolve({ conversations: [group('g1'), group('g2')] });
+    const { chat, events } = await chatHarness(t, (channel, ...args) => {
+        calls.push([channel, ...args]);
+        if (channel === 'chat.list') return list;
+        if (channel === 'chat.messages') return Promise.resolve({ messages: [{ seq: 1 }], conversation: group(args[0]) });
+        if (channel === 'chat.sendData') return late.promise;
+        if (channel === 'chat.send') return Promise.reject({ status: 0 });
+        return Promise.resolve(true);
+    });
+    await chat.loadList();
+    await chat.openConv('g1');
+    chat.togglePin('g1');
+    chat.send('g1', 'failed', null, [], 'cid-text');
+    chat.send('g1', '', { name: 'a', size: 1, arrayBuffer: async () => new ArrayBuffer(1) }, [], 'cid-file');
+    await new Promise((r) => setImmediate(r));
+    assert.equal(chat.chatState().pending.length, 2);
+    chat.setDraft('g1', { text: 'not sent yet' });
+    chat.startReply('g1', { seq: 1, from: 'x', text: 'q' });
+    await new Promise((r) => setTimeout(r, 10));
+    const gone = (id) => events.live({ event: 'chat', data: { id, gone: true } });
+    const before = chat.chatState();
+    for (const id of ['nobody', '', undefined, 7, '__proto__']) gone(id);
+    events.live({ event: 'chat', data: { id: 'g1' } });
+    assert.equal(chat.chatState(), before, 'an unknown id, or a plain change');
+
+    const slow = Promise.withResolvers();
+    list = slow.promise;
+    const asked = chat.loadList();
+    gone('g1');
+    slow.resolve({ conversations: [group('g1'), group('g2')] });
+    await asked;
+    const s = chat.chatState();
+    assert.deepEqual(s.convs.map((c) => c.id), ['g2'], 'also when a list asked for before comes in late');
+    assert.deepEqual([s.current, s.pending, s.pins, s.msgs.g1, s.replying.g1, s.drafts.g1.text], ['', [], [], undefined, undefined, '']);
+    assert.match(s.notice, /noLongerInGroup.*g1/);
+    assert.deepEqual(moved, ['/chat']);
+    assert.equal(saved.has('m3d.chat.draft.first.g1'), false);
+    assert.ok(calls.some(([c, id]) => c === 'site.cancel' && id === 'cid-file'), 'the upload stops');
+    late.reject({ status: 0, code: 'aborted' });
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(chat.chatState().pending, [], 'the stopped upload does not come back');
+    assert.match(chat.chatState().notice, /noLongerInGroup/);
+
+    await chat.openConv('g2');
+    gone('g3');
+    assert.equal(saved.has('m3d.chat.draft.first.g3'), false, 'a draft kept for a group not open now');
+    assert.equal(chat.chatState().current, 'g2', 'the open chat stays');
+});
+
+test('chat: a group left by one\'s own click goes without a message; removed by somebody else, it says so', async (t) => {
+    const had = { location: globalThis.location, history: globalThis.history };
+    globalThis.location = { pathname: '/chat', search: '' };
+    globalThis.history = { state: null, replaceState() {} };
+    t.after(() => { for (const k of ['location', 'history']) if (had[k] === undefined) delete globalThis[k]; else globalThis[k] = had[k]; });
+    let answer;
+    const { chat, events } = await chatHarness(t, async (channel) => (channel === 'chat.messages'
+        ? { messages: [], conversation: { id: 'g1', title: 'g1', type: 'group', members: [], typing: [] } } : { conversations: [] }), undefined, () => answer());
+    const gone = () => events.live({ event: 'chat', data: { id: 'g1', gone: true } });
+    const shown = () => [chat.chatState().current, chat.chatState().convs.length, chat.chatState().notice];
+    // the event before the answer, after it, and never
+    for (const order of ['before', 'after', 'never']) {
+        await chat.openConv('g1');
+        answer = async () => { if (order === 'before') gone(); };
+        await chat.leaveGroup('g1');
+        if (order === 'after') gone();
+        assert.deepEqual(shown(), ['', 0, ''], order);
+    }
+    // a leave the site refused: still in it, and a later removal by somebody else is told
+    await chat.openConv('g1');
+    answer = async () => { throw new Error('refused'); };
+    await assert.rejects(chat.leaveGroup('g1'));
+    assert.equal(chat.chatState().current, 'g1');
+    gone();
+    assert.match(chat.chatState().notice, /noLongerInGroup/);
+});
+
+test('chat: the open dialog about a group closes when this person is out of it, not for another group', async (t) => {
+    const hooks = fakeHooks(t);
+    const conv = { id: 'g1', title: 'g1', type: 'group', members: [], typing: [] };
+    const state = { convs: [conv], current: 'g1', msgs: {}, pins: [], notice: '' };
+    let live;
+    const GroupInfoDialog = () => null;
+    stand.set('features/chat/store.ts', { useChat: (pick) => pick(state) });
+    stand.set('features/chat/dialogs.tsx', { GroupInfoDialog });
+    stand.set('shared/lib/live.ts', { useLive: (_type, fn) => { live = fn; }, useConnected: () => true, usePoll() {} });
+    t.after(() => { for (const f of ['features/chat/store.ts', 'features/chat/dialogs.tsx', 'shared/lib/live.ts']) stand.delete(f); });
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { default: Chat } = await load('features/chat/ChatPage.tsx');
+    const find = (el, ok) => (Array.isArray(el) ? el.map((x) => find(x, ok)).find(Boolean) : !el?.props ? null : ok(el) ? el : find(el.props.children, ok));
+    const draw = () => hooks.draw(() => Chat({ me: 'me', admin: false, open: 'g1' }));
+    const dialog = () => find(draw(), (el) => el.type === GroupInfoDialog);
+    assert.equal(dialog(), undefined);
+    find(draw(), (el) => el.props.onInfo).props.onInfo();
+    assert.ok(dialog(), 'open');
+    live({ id: 'g2', gone: true });
+    assert.ok(dialog(), 'another group');
+    live({ id: 'g1', gone: true });
+    assert.ok(!dialog(), 'closed');
 });

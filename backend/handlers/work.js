@@ -12,7 +12,7 @@ const { NAME_RE } = require('../shared/shots');
 const TABS = { todo: '', fix: '/fix', review: '/review', approved: '/approved', final: '/final' };
 
 module.exports = (ctx) => {
-    const { api, org, mayDownload, startDownload, pickFile, uncheckedFiles, uploadPicked, uploadFromStudio, otherTask, pickedZip, toStudio, need, str } = ctx;
+    const { api, org, mayDownload, startDownload, pickFile, uncheckedFiles, uploadPicked, uploadFromStudio, otherTask, pickedZip, toStudio, need, str, said } = ctx;
     return {
         /** One tab of the tasker's workbench (the site's page as data): { props: { tabs, rows, paged, summary, … } } */
         'work.page': (tab, pageNo) => {
@@ -44,7 +44,7 @@ module.exports = (ctx) => {
             const group = org();
             if (o && typeof o === 'object' && typeof o.confirm === 'string') {
                 const file = uncheckedFiles.get(o.confirm);
-                need(file, 'expired');
+                if (!file) throw said(409, 'expired', '等待太久了，请重新选择 ZIP。', 'That took too long: choose the ZIP again.');
                 uncheckedFiles.delete(o.confirm);
                 return uploadPicked(group, taskId, file, { unchecked: true });
             }

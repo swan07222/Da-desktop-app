@@ -48,9 +48,6 @@ export function addTransfer(kind: 'up' | 'down', name: string, cancel?: () => vo
     };
 }
 
-// closing or reloading the tab would stop an upload; moving between pages does not
-window.addEventListener('beforeunload', (e) => { if (transfersBusy()) { e.preventDefault(); e.returnValue = ''; } });
-
 const done = (item: Transfer) => item.state === 'done' || item.state === 'failed';
 /** 12.3 MB, 480 KB: the size in the unit that reads best */
 function size(bytes: number) {
@@ -66,6 +63,16 @@ function moved(item: Transfer) {
     const unit = whole.split(' ')[1];
     const part = size(item.received);
     return `${part.endsWith(unit) ? part.slice(0, -unit.length - 1) : part} / ${whole}`;
+}
+
+/** The dock's title line: what still moves; then how many finished and, apart from them, how many failed */
+export function dockSummary(items: { state: Transfer['state'] }[]) {
+    const count = (...states: Transfer['state'][]) => items.filter((item) => states.includes(item.state)).length;
+    const active = count('running', 'queued');
+    if (active) return t('ui.Transfers.active', { active });
+    const itemsCount = count('done');
+    const failed = count('failed');
+    return [itemsCount && t('ui.Transfers.finished', { itemsCount }), failed && t('ui.Transfers.failed', { failed })].filter(Boolean).join(' · ');
 }
 
 export function TransferDock() {
@@ -97,7 +104,7 @@ export function TransferDock() {
         <aside className={cx('wk-dock', closed && 'is-collapsed')} id="wkDock" aria-label={t('ui.Transfers.transfers')}>
             <button type="button" className="wk-dock-head" aria-expanded={!closed} onClick={() => setClosed(!closed)}>
                 <span className="wk-dock-title">{t('ui.Transfers.transfers')}</span>
-                <span className="wk-dock-sum" role="status" aria-live="polite">{active ? t('ui.Transfers.active', { active }) : t('ui.Transfers.finished', { itemsCount: items.length })}</span>
+                <span className="wk-dock-sum" role="status" aria-live="polite">{dockSummary(items)}</span>
                 <span className="ic ic-chevron wk-dock-caret" aria-hidden="true" />
             </button>
             <ul className="wk-dock-list">

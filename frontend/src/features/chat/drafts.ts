@@ -1,9 +1,9 @@
 import { t } from '../../shared/i18n/i18n';
+import { fmtBytes } from '../../shared/lib/format';
 import { me, onReset, set, state, useChat } from './state';
 import type { Draft, Msg, Reply, Shot } from './types';
 
 /** What is in a conversation's box: its draft, the shots with it, and the message being answered or edited */
-const MAX_FILE = 50 * 1024 * 1024;
 export const MAX_SHOTS = 5;
 const draftKey = (id: string) => `m3d.chat.draft.${me}.${id}`;
 export const NO_DRAFT: Draft = { text: '', file: null, shots: [] };
@@ -19,7 +19,8 @@ export function setDraft(id: string, change: Partial<Draft>) {
 export function useDraft(id: string) { return useChat((s) => s.drafts[id]) || NO_DRAFT; }
 
 export function stageFile(id: string, file: File | null) {
-    if (file && file.size > MAX_FILE) { set({ notice: t('chat.store.fileIsTooLarge', { name: file.name }) }); return; }
+    const max = state().maxFile;
+    if (file && file.size > max) { set({ notice: t('chat.store.fileIsTooLarge', { name: file.name, size: fmtBytes(max, { trim: true }) }) }); return; }
     setDraft(id, { file });
     set({ notice: '' });
 }

@@ -315,10 +315,68 @@ test('a paused task upload reopens at the confirmed server offset and finishes o
     assert.deepEqual(server.pieces.map(x => x.offset), [0, 1048576, 2097152]);
 });
 
+test('an upload whose ZIP is gone (chosen again by Retry), or that runs already, is refused in both languages', async (t) => {
+    const { createTransferFlow } = require('../backend/transfers/transferflow');
+    const dir = tmp(t);
+    const file = path.join(dir, 'p1_t001-1.zip');
+    fs.writeFileSync(file, 'zip');
+    const server = { calls: 0, call: () => { server.calls++; return new Promise(() => {}); }, account: () => null };
+    const flow = createTransferFlow({
+        api: server, settings: { get: (_, fallback) => fallback }, refreshTray() {}, T: () => ({}), send() {}
+    }, { powerSaveBlocker: { start: () => 1, stop() {} }, Notification: { isSupported: () => false } });
+    const words = (code) => (err) => err.code === code && /[\u4e00-\u9fff]/.test(err.zh) && !/ENOENT/.test(err.en);
+    assert.throws(() => flow.startUpload('g', 't', path.join(dir, 'gone.zip')), words('no-file'));
+    assert.equal(flow.transferList.list().length, 0);
+    flow.startUpload('g', 't', file);
+    assert.throws(() => flow.startUpload('g', 't', file), words('already-uploading'));
+    flow.stopForSignOut();
+});
+
 test('a changed Studio ZIP is rejected before the upload session starts', async (t) => {
     const file = path.join(tmp(t), 'p1_t001-1.zip');
     fs.writeFileSync(file, 'replaced');
     await assert.rejects(uploadResult({}, {
         file, original: fs.statSync(file), org: 'g', taskId: 't', fields: { expectedZip: sha('approved') }
     }), { code: 'file-changed' });
+});
+
+/** A stored file as the site sends it (Express): a weak ETag and its date, Range with If-Range, cut after `cut` bytes */
+function flakyFile({ data, cut, changed = () => false }) {
+    const s = { ranges: [] };
+    const stamp = (n) => ({ etag: `W/"${data.length}-${n}"`, 'last-modified': new Date(Date.UTC(2026, 11, n)).toUTCString() });
+    s.api = { authed: async (_, { headers }) => {
+        const now = stamp(changed() ? 2 : 1);
+        s.ranges.push(headers.Range);
+        const from = headers.Range && headers['If-Range'] === now['last-modified'] ? Number(/\d+/.exec(headers.Range)[0]) : 0;
+        const body = new ReadableStream({
+            start(c) { c.enqueue(data.subarray(from, from + cut)); },
+            pull(c) { if (from + cut >= data.length) c.close(); else c.error(new Error('dropped')); }
+        });
+        return new Response(body, from
+            ? { status: 206, headers: { ...now, 'content-range': `bytes ${from}-${data.length - 1}/${data.length}`, 'content-length': String(data.length - from) } }
+            : { headers: { ...now, 'content-length': String(data.length) } });
+    } };
+    return s;
+}
+
+test('download: a file with a weak ETag and a date is carried on, and a connection that drops often but moves on finishes', async (t) => {
+    const { MAX_TRIES } = require('../backend/transfers/pieces');
+    const drops = MAX_TRIES * 2;
+    const data = crypto.randomBytes(drops * 100 + 50);
+    const s = flakyFile({ data, cut: 100 });
+    const waits = [];
+    const file = await download(s.api, { path: '/shot', dir: tmp(t), name: 'shot.zip', wait: async (ms) => { waits.push(ms); } });
+    assert.deepEqual(fs.readFileSync(file), data);
+    assert.equal(s.ranges.length, drops + 1);
+    assert.equal(s.ranges[1], 'bytes=100-');
+    assert.ok(waits.every((ms) => ms === waits[0]), 'each piece that arrives starts the waits again');
+});
+
+test('download: a file replaced between two drops starts again, never stitched together', async (t) => {
+    const data = crypto.randomBytes(300);
+    const s = flakyFile({ data, cut: 200, changed: () => s.ranges.length >= 1 });
+    const file = await download(s.api, { path: '/shot', dir: tmp(t), name: 'shot.zip', wait: async () => {} });
+    assert.deepEqual(fs.readFileSync(file), data);
+    // the changed date is refused by If-Range: a whole answer, and only then on from what that one brought
+    assert.deepEqual(s.ranges, [undefined, 'bytes=200-', 'bytes=200-']);
 });

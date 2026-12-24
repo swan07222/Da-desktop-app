@@ -196,3 +196,33 @@ test('sign-out clears queued chat work and invalidates an outstanding badge requ
     assert.equal(calls, 1);
     assert.equal(alerts.unreadNow(), 0);
 });
+
+test('out of a group: its messages are not asked for, a late answer is not kept, its copy goes; back in, it works again', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const asked = [], removed = [], kept = [], sent = [];
+    let answer = Promise.withResolvers();
+    const al = createAlerts({
+        api: { account: () => ({ id: 'me', status: 'active' }), get: (p) => { asked.push(p); return p.includes('/messages') ? answer.promise : Promise.resolve({ conversations: [] }); } },
+        settings: { get: (_k, f) => f }, teamNow: { event() {} }, notifyOn: () => false, icon: () => null, win: null,
+        chatCache: { putList() {}, messages: () => [], putMessages: (_a, id) => kept.push(id), remove: async (a, id) => { removed.push([a, id]); } },
+        send: (event, data) => sent.push([event, data])
+    });
+    const messagesAsked = () => asked.filter((p) => p.includes('/messages')).length;
+    al.liveEvent('chat', { id: 'g1' });
+    al.liveEvent('chat', { id: 'g1', gone: true });
+    t.mock.timers.tick(700);
+    await flush();
+    assert.equal(messagesAsked(), 0);
+    assert.deepEqual(removed, [['me', 'g1']]);
+    assert.ok(asked.includes('/chat/api/conversations'), 'the list is read again');
+    al.liveEvent('chat', { id: 'g1' });
+    t.mock.timers.tick(700);
+    await flush();
+    assert.equal(messagesAsked(), 1, 'back in the group');
+    al.liveEvent('chat', { id: 'g1', gone: true });
+    answer.resolve({ messages: [{ seq: 1 }] });
+    await flush();
+    assert.deepEqual(kept, []);
+    assert.equal(sent.some(([e]) => e === 'chat-messages'), false);
+    assert.doesNotThrow(() => { al.liveEvent('chat', { id: '../x', gone: true }); al.liveEvent('chat', { id: 'nobody', gone: true }); });
+});
