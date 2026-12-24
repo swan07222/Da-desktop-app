@@ -2,7 +2,7 @@
 'use strict';
 
 // The app's installers kept for going back a version (backend/updates/updates.js): <userData>/installers/Ybtianke-Setup-x.y.z.exe, the
-// KEEP newest. No Electron here, so it can be tested.
+// KEEP newest, each with the signed release it came with beside it (<installer>.release.json). No Electron here, so it can be tested.
 
 const fs = require('fs');
 const path = require('path');
@@ -19,16 +19,26 @@ function keptInstallers(dir) {
     return names.map((n) => INSTALLER_RE.exec(n)).filter((m) => m !== null).map((m) => ({ version: m[1], file: path.join(dir, m[0]) }))
         .sort((a, b) => compareVersions(b.version, a.version));
 }
-/** Keep a downloaded installer (and only the KEEP newest): copied in the background (100+ MB never holds up the app), as a
+const releaseFile = (installer) => `${installer}.release.json`;
+/** The signed release kept with an installer, or null (none: kept by an app before this was done, or unreadable) */
+function keptRelease(installer) {
+    try { return JSON.parse(fs.readFileSync(releaseFile(installer), 'utf8')); } catch (_) { return null; }
+}
+/** Keep a downloaded installer and its release (and only the KEEP newest): copied in the background (100+ MB never holds up the app), as a
  * .part file first so a half copy is never taken for an installer. Never rejects */
-async function keepInstaller(dir, file, version) {
+async function keepInstaller(dir, file, version, release = null) {
     if (!file || !/^\d+\.\d+\.\d+$/.test(String(version))) return false;
     const to = path.join(dir, `Ybtianke-Setup-${version}.exe`);
     try {
         await fs.promises.mkdir(dir, { recursive: true });
         await fs.promises.copyFile(file, `${to}.part`);
+        // written before the installer takes its name, so a whole installer is never there without it
+        if (release) await fs.promises.writeFile(releaseFile(to), JSON.stringify(release));
         await fs.promises.rename(`${to}.part`, to);
-        for (const old of keptInstallers(dir).slice(KEEP)) await fs.promises.rm(old.file, { force: true });
+        for (const old of keptInstallers(dir).slice(KEEP)) {
+            await fs.promises.rm(old.file, { force: true });
+            await fs.promises.rm(releaseFile(old.file), { force: true });
+        }
         return true;
     } catch (_) {
         await fs.promises.rm(`${to}.part`, { force: true }).catch(() => {});
@@ -41,4 +51,4 @@ function previousInstaller(dir, current) {
 }
 
 
-module.exports = { keptInstallers, keepInstaller, previousInstaller, KEEP };
+module.exports = { keptInstallers, keepInstaller, previousInstaller, keptRelease, KEEP };

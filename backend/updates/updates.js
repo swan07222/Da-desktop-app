@@ -15,8 +15,9 @@
 // from the build PC (./signature.js); until then nothing installs, not even on quit. A version the site has pulled
 // (downgrade: true) is replaced by the one before it.
 // Going back: every installer downloaded is kept in <userData>/installers (the two newest); "Go back to the previous version"
-// (goBack) runs the newest one older than this version. The very first version installed has no installer kept: going back
-// from it means installing the older version from the site's download page by hand.
+// (goBack) runs the newest one older than this version, after the same signature and sha256 check as a download, against the
+// release kept with it. An installer with no signed release kept (the very first one installed, or one kept by an app that
+// did not keep releases) is not offered: going back is then by hand, from the site's download page.
 
 const fs = require('fs');
 const path = require('path');
@@ -24,9 +25,9 @@ const { spawn } = require('child_process');
 const { app, Notification } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { compareVersions } = require('../shared/rules');
-const { keepInstaller, previousInstaller } = require('./installers');
+const { keepInstaller, previousInstaller, keptRelease } = require('./installers');
 const { keepNote } = require('../app/notes');
-const { checkDownload } = require('./signature');
+const { checkDownload, signatureGood } = require('./signature');
 
 const EVERY_MS = 4 * 3600e3;
 const BUSY_WAIT_MS = 30_000;
@@ -72,7 +73,8 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         if (installing) notInstalled();
     });
     autoUpdater.on('update-downloaded', async (info) => {
-        const ok = await checkDownload(offered, { file: info.downloadedFile, version: info.version, keys: trusted });
+        const release = offered; // a later check may replace it while the file is being hashed
+        const ok = await checkDownload(release, { file: info.downloadedFile, version: info.version, keys: trusted });
         if (!ok.ok) {
             log(new Error(`update ${info.version} refused: ${ok.why}`));
             set({ state: 'error', error: texts().updateUnsafe || 'The update failed its safety check and was not installed.' });
@@ -81,7 +83,7 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         }
         downloaded = info.version;
         autoUpdater.autoInstallOnAppQuit = !busy();
-        keepInstaller(installers, info.downloadedFile, info.version).catch(() => {});
+        keepInstaller(installers, info.downloadedFile, info.version, release).catch(() => {});
         set({ state: 'ready', percent: 100, latest: { ...(status.latest || {}), version: info.version } });
         if (status.required) {
             note(texts().updateRequired, texts().updateRequiredBody(info.version));
@@ -167,35 +169,58 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, in
         return status;
     }
 
+    /** The kept installer to go back to, only when a signed release for its version is kept with it */
+    function goBackTarget() {
+        const prev = previousInstaller(installers, app.getVersion());
+        if (!prev) return null;
+        const release = keptRelease(prev.file);
+        return signatureGood(release, trusted) && String(release.version) === prev.version ? { ...prev, release } : null;
+    }
+    let goingBack = false;
+
     return {
         start() {
             setTimeout(() => { check().catch(() => {}); }, 10_000);
             setInterval(() => { check().catch(() => {}); }, EVERY_MS);
         },
         check,
-        status: () => ({ ...status, previous: (previousInstaller(installers, app.getVersion()) || {}).version || null }),
+        status: () => ({ ...status, previous: (goBackTarget() || {}).version || null }),
         ready: () => Boolean(downloaded),
         install,
         /** The app is quitting: a ready update installs now only when nothing is busy */
         quitting() { autoUpdater.autoInstallOnAppQuit = Boolean(downloaded) && !started && !busy(); },
         /** Run the previous version's installer (the app quits for it): its version, or null when none is kept */
-        goBack() {
+        async goBack() {
             if (busy()) return { busy: true };
-            const prev = previousInstaller(installers, app.getVersion());
-            if (!prev) return null;
-            return new Promise((resolve) => {
-                let child;
-                // silent as an update (/S), and the app started again after it (--force-run)
-                try { child = spawn(prev.file, GO_BACK_ARGS, { detached: true, stdio: 'ignore' }); } catch (_) { resolve({ failed: true }); return; }
-                // the app quits only once the installer runs: one that cannot start (antivirus, file gone) leaves the app open
-                child.once('error', () => resolve({ failed: true }));
-                child.once('spawn', () => {
-                    child.unref();
-                    beforeInstall();
-                    resolve({ version: prev.version });
-                    setImmediate(() => app.quit());
+            const prev = goBackTarget();
+            if (!prev || goingBack) return null;
+            goingBack = true; // a second press during the check must not start a second installer
+            try {
+                // the file on disk is the signed one, checked again here: it has sat in the user's folder since its download
+                const ok = await checkDownload(prev.release, { file: prev.file, version: prev.version, keys: trusted });
+                if (!ok.ok) {
+                    log(new Error(`going back to ${prev.version} refused: ${ok.why}`));
+                    return { unsafe: true };
+                }
+                if (busy()) return { busy: true };
+                const out = await new Promise((resolve) => {
+                    let child;
+                    // silent as an update (/S), and the app started again after it (--force-run)
+                    try { child = spawn(prev.file, GO_BACK_ARGS, { detached: true, stdio: 'ignore' }); } catch (_) { resolve({ failed: true }); return; }
+                    // the app quits only once the installer runs: one that cannot start (antivirus, file gone) leaves the app open
+                    child.once('error', () => resolve({ failed: true }));
+                    child.once('spawn', () => {
+                        child.unref();
+                        beforeInstall();
+                        resolve({ version: prev.version });
+                        setImmediate(() => app.quit());
+                    });
                 });
-            });
+                if (out.version) started = true;
+                return out;
+            } finally {
+                goingBack = false;
+            }
         }
     };
 }

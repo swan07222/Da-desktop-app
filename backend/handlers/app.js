@@ -37,6 +37,8 @@ module.exports = (ctx) => {
             if (!ctx.updates) return null;
             if (busyNow()) throw said(409, 'busy', '请先关闭 Studio 并等传输完成。', 'Close Studio and let the transfers finish first.');
             const out = await ctx.updates.goBack();
+            if (out && out.busy) throw said(409, 'busy', '请先关闭 Studio 并等传输完成。', 'Close Studio and let the transfers finish first.');
+            if (out && out.unsafe) throw said(500, 'installer', '上一个版本的安装程序没有通过安全检查，未运行。请从网站下载安装。', 'The previous version\'s installer failed its safety check and was not run. Install it from the website instead.');
             if (out && out.failed) throw said(500, 'installer', '无法启动上一个版本的安装程序。', 'The previous version\'s installer could not start.');
             if (out && out.version) ctx.quitting = true;
             return out;

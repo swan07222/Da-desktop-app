@@ -21,6 +21,7 @@ Module._load = load;
 const crypto = require('crypto');
 const fs = require('fs');
 const { releaseMessage } = require('../backend/updates/signature');
+const { keepInstaller } = require('../backend/updates/installers');
 
 const tick = () => new Promise((r) => setImmediate(r));
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5)); };
@@ -148,4 +149,30 @@ test('a version the site pulled may go back to the one before', async () => {
     await u.check(true);
     assert.equal(updater.allowDowngrade, true);
     assert.equal(u.status().latest.downgrade, true);
+});
+
+test('going back offers and runs only a kept installer that still matches its signed release', async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-test-goback-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const logged = [];
+    const make = () => createUpdates({
+        site: () => '', release: async () => null, trusted: [PUB], texts: () => ({}), icon: () => null,
+        onChange() {}, beforeInstall() {}, log: (e) => logged.push(e.message), installers: dir
+    });
+    const r = signedRelease('0.9.0');
+    const release = { platform: 'windows', ...r.out.latest };
+    const kept = path.join(dir, 'Ybtianke-Setup-0.9.0.exe');
+
+    assert.equal(await keepInstaller(dir, r.file, '0.9.0'), true);
+    assert.equal(make().status().previous, null, 'no release kept: not offered');
+    assert.equal(await make().goBack(), null);
+
+    await keepInstaller(dir, r.file, '0.9.0', { ...release, signature: 'AAAA' });
+    assert.equal(make().status().previous, null, 'a bad signature: not offered');
+
+    await keepInstaller(dir, r.file, '0.9.0', release);
+    assert.equal(make().status().previous, '0.9.0');
+    fs.writeFileSync(kept, 'something else');
+    assert.deepEqual(await make().goBack(), { unsafe: true }, 'changed on disk: never run');
+    assert.match(logged.at(-1), /refused: sha256/);
 });
