@@ -23,6 +23,22 @@ test('the standalone release signer rejects unsigned installers before reading t
     assert.equal(fs.existsSync(setup + '.sig'), false);
 });
 
+test('--unsigned skips only the certificate check: the update key must still be one the app trusts', (t) => {
+    const { spawnSync } = require('node:child_process');
+    const crypto = require('node:crypto');
+    const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'yb unsigned '));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const setup = path.join(dir, 'Ybtianke-Setup-9.9.9.exe');
+    const key = path.join(dir, 'other.pem');
+    for (const f of [setup, setup + '.blockmap', path.join(dir, 'latest.yml')]) fs.writeFileSync(f, 'x');
+    fs.writeFileSync(key, crypto.generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }));
+    const result = spawnSync(process.execPath, [path.join(root, 'scripts/sign-release.js'), setup,
+        '--version', '9.9.9', '--key', key, '--unsigned'], { encoding: 'utf8', windowsHide: true });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /not one the app trusts/);
+    assert.equal(fs.existsSync(setup + '.sig'), false);
+});
+
 test('publisher verification requires a trusted pair and honors the configured thumbprint', { skip: process.platform !== 'win32' }, (t) => {
     const { spawnSync } = require('node:child_process');
     const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'yb publisher pair '));

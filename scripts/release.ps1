@@ -1,9 +1,12 @@
 # Run npm run release for a signed Windows build, or use -CheckCandidate for read-only checks.
+# -Unsigned builds without a Windows code-signing certificate (Windows SmartScreen then warns and names no publisher). The
+# update is still signed with the release key, which installed apps check.
 # This script never uploads files. dist/ stays available for rollback.
 param(
     [string]$Site = 'https://ybtianke.com',
     [ValidateRange(1, 100)][int]$Percent = 100,
-    [switch]$CheckCandidate
+    [switch]$CheckCandidate,
+    [switch]$Unsigned
 )
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
@@ -27,7 +30,7 @@ if (-not $CheckCandidate) {
         if ($_.Name -match '^Ybtianke-Setup-(\d+\.\d+\.\d+)\.exe$') { [version]$Matches[1] }
     } | Where-Object { $_ -ge [version]$version }
     if ($older) { throw "dist/ already has an installer of $version or newer." }
-    if (-not ($env:WIN_CSC_LINK -or $env:CSC_LINK -or $env:MODEL3D_CERT_THUMBPRINT)) {
+    if (-not $Unsigned -and -not ($env:WIN_CSC_LINK -or $env:CSC_LINK -or $env:MODEL3D_CERT_THUMBPRINT)) {
         throw 'Configure the Windows code-signing certificate in MODEL3D_CERT_THUMBPRINT, WIN_CSC_LINK or CSC_LINK before a public release.'
     }
 }
@@ -41,16 +44,17 @@ if (-not $CheckCandidate) {
 
 Invoke-ReleaseStep 'Verify complete and differential installer' { node scripts/check-upgrade.js dist $output }
 if ($CheckCandidate) {
-    & "$PSScriptRoot/verify-publisher.ps1" -Installer $exe | Out-Null
+    if (-not $Unsigned) { & "$PSScriptRoot/verify-publisher.ps1" -Installer $exe | Out-Null }
 } else {
     # The signer verifies Authenticode on both binaries before accessing the update key.
-    Invoke-ReleaseStep 'Sign automatic update' { node scripts/sign-release.js $exe --version $version }
+    $mode = @(if ($Unsigned) { '--unsigned' })
+    Invoke-ReleaseStep 'Sign automatic update' { node scripts/sign-release.js $exe --version $version @mode }
 }
 Invoke-ReleaseStep 'Verify manifest and detached signature with desktop trust pins' {
     node scripts/verify-release.js $output $version
 }
 if ($CheckCandidate) {
-    Write-Host "Candidate and Windows publisher verified. Nothing published."
+    Write-Host $(if ($Unsigned) { "Candidate verified (unsigned: no Windows publisher). Nothing published." } else { "Candidate and Windows publisher verified. Nothing published." })
     return
 }
 Write-Host "Verified release files in $output. Nothing published."
