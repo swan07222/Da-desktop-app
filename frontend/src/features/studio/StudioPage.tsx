@@ -2,11 +2,12 @@
 // to a USB stick), practice, the guide and the self-test. The same page signed out (the offline tasker) and signed in (next to
 // the workbench), where it also says what the team leader can see.
 import { openOutside } from '../../app/router';
-import { studioMissing } from './StudioButtons';
+import { showError, studioMissing } from './StudioButtons';
 import { FestivalBanner } from '../../shared/ui/FestivalBanner';
-import { getLang } from '../../shared/i18n/i18n';
+import { getLang, t as tr } from '../../shared/i18n/i18n';
+import { account } from '../session/session';
 import { Fragment, useEffect, useState } from 'react';
-import { call, type NowShared, type StudioAdded, type StudioShot } from '../../shared/lib/bridge';
+import { call, on, type NowShared, type StudioAdded, type StudioShot, type Transfer } from '../../shared/lib/bridge';
 import { cx, Ic } from '../../shared/ui/bits';
 import { confirm, Modal, toast } from '../../shared/ui/overlay';
 import { Loading } from '../../shared/ui/ScreenState';
@@ -41,13 +42,13 @@ export function SharedLine({ now }: { now: NowShared | null }) {
 
 
 /** What to do with this shot next, in one plain sentence */
-function nextStep(s: StudioShot, t: ReturnType<typeof w>): string {
+function nextStep(s: StudioShot, t: ReturnType<typeof w>, upload: boolean): string {
     if (s.status === 'broken') return '';
     if (s.status === 'new') return t.nextNew;
     if (s.status === 'working') return t.nextWorking;
     if (s.status === 'problems') return t.nextProblems;
     if (s.handedIn) return s.handedIn.pending ? t.handedInPending(s.handedIn.at, s.handedIn.to) : t.handedIn(s.handedIn.at, s.handedIn.to);
-    return s.zip?.verifying ? t.zipVerifying : t.nextReady;
+    return s.zip?.verifying ? t.zipVerifying : upload ? t.nextUpload : t.nextReady;
 }
 
 /** The reviewer's note, two lines at most until it is opened */
@@ -123,10 +124,31 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
         void loadStudio();
     };
     const removeItem = (pkg: string) => ({ label: t.removeShot, icon: 'trash', disabled: busy, onClick: () => void remove(pkg) });
+    // shots whose upload runs now, from here or from Tasks: not offered again until it ends
+    const [uploading, setUploading] = useState<Set<string>>(() => new Set());
+    const mark = (taskId: string, going: boolean) => setUploading((was) => {
+        if (going === was.has(taskId)) return was;
+        const next = new Set(was);
+        if (going) next.add(taskId); else next.delete(taskId);
+        return next;
+    });
+    useEffect(() => on('transfer', (x: Transfer) => {
+        if (x.kind === 'up' && x.taskId) mark(x.taskId, x.state === 'queued' || x.state === 'running' || x.state === 'retry');
+    }), []);
+    const upload = async (s: StudioShot) => {
+        const taskId = s.site?.taskId;
+        if (!taskId || uploading.has(taskId)) return;
+        mark(taskId, true);
+        try { await call('work.fromStudio', taskId, s.package); } catch (e) { mark(taskId, false); showError(e); }
+    };
     const tool = async (channel: 'studio.selftest' | 'studio.update' | 'studio.goBack') => {
         const out = await run(() => call<{ ok: boolean; lines: string[]; cancelled?: boolean }>(channel), setBusy);
         if (out && !out.cancelled) setLines(out);
         void loadStudio();
+    };
+    // the same question as in Settings: one press here must not take Studio back a version
+    const goBack = async () => {
+        if (await confirm(t.studioGoBackHint, { ok: t.goBackAppBtn, danger: true })) await tool('studio.goBack');
     };
     const forceClose = async () => {
         if (!(await confirm(t.forceCloseAsk, { ok: t.forceClose, danger: true }))) return;
@@ -137,7 +159,9 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
     const shots = list?.shots ?? [];
     const sendable = (s: StudioShot) => s.status === 'ready' && Boolean(s.zip) && !s.zip?.verifying && !s.handedIn;
     const atProblem = (s: StudioShot) => s.status === 'problems' && Boolean(s.top);
-    const toSend = shots.filter(sendable);
+    // signed in, a passed shot of a task in this work group goes up to the site; the USB stick is for the others
+    const canUpload = (s: StudioShot) => signedIn && sendable(s) && Boolean(s.site) && (!s.site?.org || s.site.org === account()?.orgId);
+    const toSend = shots.filter((s) => sendable(s) && !canUpload(s));
     // the shot to carry on with: one being worked on or with problems first, then a new one
     const next = shots.find((s) => s.status === 'working' || s.status === 'problems') ?? shots.find((s) => s.status === 'new');
     const idle = !ready || busy;
@@ -166,7 +190,7 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                         { label: t.guide, icon: 'help', disabled: !ready, onClick: () => void call('studio.guide').catch((e) => toast.error(errorText(e))) },
                         { label: t.selftest, icon: 'shield', disabled: !state?.python || busy, onClick: () => void tool('studio.selftest') },
                         { label: t.studioUpdate, icon: 'upload', disabled: !state?.python || busy || state?.running, onClick: () => void tool('studio.update') },
-                        { label: t.goBack, icon: 'undo', disabled: !state?.python || busy || state?.running, onClick: () => void tool('studio.goBack') },
+                        { label: t.goBack, icon: 'undo', disabled: !state?.python || busy || state?.running, onClick: () => void goBack() },
                         { label: t.openFolder, icon: 'folder', onClick: () => void call('studio.folder', '').catch((e) => toast.error(errorText(e))) }
                     ]} />
                 </div>
@@ -227,12 +251,19 @@ export function StudioPage({ signedIn = false }: { signedIn?: boolean }) {
                                         </td>
                                         <td className="dk-state">
                                             <Status s={s} />
-                                            <small>{nextStep(s, t)}</small>
+                                            <small>{nextStep(s, t, canUpload(s))}</small>
                                             {atProblem(s) && s.top?.title && <small className="dk-main-problem">{t.mainProblem(said(s.top.title), s.top.count - 1)}</small>}
                                         </td>
                                         <td className="dk-score">{s.check && typeof s.check.score === 'number' ? `${t.score} ${s.check.score} / 5` : ''}</td>
                                         <td className="dk-row-actions"><div className="dk-act">
-                                            {sendable(s) ? (
+                                            {canUpload(s) ? (
+                                                <>
+                                                    <button type="button" className="btn btn-primary" disabled={uploading.has(s.site!.taskId)} aria-busy={uploading.has(s.site!.taskId) || undefined}
+                                                        onClick={() => void upload(s)}><Ic name="upload" />{uploading.has(s.site!.taskId) ? t.uploading : tr('desk.tasks.uploadPassedZip')}</button>
+                                                    <Menu label="…" title={t.more} align="right" items={[{ label: t.openShot, icon: 'cube', disabled: idle, onClick: () => open(s.package) },
+                                                        { label: t.copyUsb, icon: 'download', disabled: busy, onClick: () => setUsb(s.package) }, removeItem(s.package)]} />
+                                                </>
+                                            ) : sendable(s) ? (
                                                 <>
                                                     <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setUsb(s.package)}><Ic name="download" />{t.copyUsb}</button>
                                                     <Menu label="…" title={t.more} align="right" items={[{ label: t.openShot, icon: 'cube', disabled: idle, onClick: () => open(s.package) }, removeItem(s.package)]} />

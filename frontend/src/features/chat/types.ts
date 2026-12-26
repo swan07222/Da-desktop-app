@@ -35,10 +35,14 @@ export type Msg = {
 /** A shot as the reader may see it (GET /chat/api/shots) */
 export type Shot = { id: string; projectId: string; projectTitle: string; code: string; status: string; label: string; thumbnail: string | null; url: string };
 
-/** cid: made here once per message, sent again on a retry so the server keeps one copy */
-export type Pending = { after?: number; key: number; conv: string; at: string; text: string; file: File | null; shots: Shot[]; progress: number; failed: boolean; cid: string; mentions?: string[]; reply?: Reply | null; voice?: number };
+/** A file picked in the main process's own dialog: only its path comes here (granted to be sent, as a dropped file's is) */
+export type Picked = { path: string; name: string; size: number; type: string };
+export type Attachment = File | Picked;
 
-export type Draft = { text: string; file: File | null; shots: Shot[] };
+/** cid: made here once per message, sent again on a retry so the server keeps one copy */
+export type Pending = { after?: number; key: number; conv: string; at: string; text: string; file: Attachment | null; shots: Shot[]; progress: number; failed: boolean; cid: string; mentions?: string[]; reply?: Reply | null; voice?: number };
+
+export type Draft = { text: string; file: Attachment | null; shots: Shot[] };
 
 /** The message being edited in the box; saved: what the box held before */
 export type Editing = { conv: string; seq: number; saved: string };
@@ -49,6 +53,10 @@ export type State = {
     current: string;
     msgs: Record<string, Msg[]>;
     more: Record<string, boolean>;
+    /** the messages loaded stop before the newest (an old search result was opened): newer ones are loaded or jumped to */
+    behind: Record<string, boolean>;
+    /** conversations whose messages did not load: why, and whether to try again by itself */
+    failed: Record<string, { text: string; again: boolean }>;
     pending: Pending[];
     /** conversations where someone @mentioned me, until read */
     mentions: Record<string, boolean>;

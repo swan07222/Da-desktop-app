@@ -12,6 +12,10 @@ const fsp = require('fs/promises');
 const path = require('path');
 const { canSeal, seal, unseal } = require('./sealed');
 
+/** Waits between tries to delete the kept sign-in when another program holds it */
+const CLEAR_WAITS = [100, 500, 2000, 5000, 15_000];
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms).unref(); });
+
 function createSessionStore(dir, safeStorage) {
     const file = path.join(dir, 'session.bin');
     let memory = null;
@@ -31,6 +35,8 @@ function createSessionStore(dir, safeStorage) {
                 await fsp.writeFile(tmp, sealed);
                 if (mine !== generation) { await fsp.rm(tmp, { force: true }); return; }
                 await fsp.rename(tmp, file);
+                // signed out while it was renamed: the file goes again (a newer save writes its own)
+                if (mine !== generation && none) await fsp.rm(file, { force: true });
             } catch (_) { /* kept in memory for this run */ }
         });
         return writing;
@@ -71,7 +77,14 @@ function createSessionStore(dir, safeStorage) {
             memory = null;
             none = true;
             generation += 1;
-            try { fs.rmSync(file, { force: true }); } catch (_) { /* gone */ }
+            try { fs.rmSync(file, { force: true }); return; } catch (_) { /* held by another program for a moment */ }
+            const mine = generation;
+            writing = writing.then(async () => {
+                for (const ms of CLEAR_WAITS) {
+                    if (mine !== generation) return; // signed in again: that save writes over it
+                    try { await fsp.rm(file, { force: true }); return; } catch (_) { await sleep(ms); }
+                }
+            });
         },
         /** The writes asked for so far are done (tests, quitting) */
         flush: () => writing

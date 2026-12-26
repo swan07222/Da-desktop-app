@@ -156,6 +156,9 @@ function readJob(root, folder, own, zipSha, cardWords = null) {
         if (ask && ask.zip === zip.name && same(ask.stamp, zip.stamp) && (!ask.sha256 || ask.sha256 === last.zip_sha256)) handedIn = { at: String(ask.at || ''), to: String(ask.to || ''), pending: true };
     }
     const site = readJson(path.join(work, 'site.json'));
+    // the website's checks refused this very ZIP after it was marked: not handed in, whatever Studio still has written down
+    const refused = Boolean(zip && site && site.refusedZip && site.refusedZip === last.zip_sha256);
+    if (refused) handedIn = null;
     return {
         top: status === STATUS.PROBLEMS ? topProblem(folder, last, cardWords) : null,
         package: pkg,
@@ -167,6 +170,7 @@ function readJob(root, folder, own, zipSha, cardWords = null) {
         check: last.outcome ? { outcome: String(last.outcome), score: typeof last.score === 'number' ? last.score : null } : null,
         zip: zip ? { name: zip.name, size: zip.size, ...(zip.verifying ? { verifying: true } : { sha256: last.zip_sha256 }) } : null,
         handedIn,
+        ...(refused ? { refused } : {}),
         site: site && typeof site.taskId === 'string' ? {
             taskId: site.taskId, org: String(site.org || ''), code: String(site.code || ''), downloadedAt: String(site.downloadedAt || ''),
             // the site's version of the upload it came from (review.js: "is there a newer upload?"), and whether it is a fix

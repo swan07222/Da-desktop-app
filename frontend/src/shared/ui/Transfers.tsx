@@ -19,6 +19,8 @@ type Transfer = {
 
 const store = createStore<Transfer[]>([]);
 export const resetTransfers = () => store.set([]);
+/** What the dock lists now */
+export const dockItems = () => store.get();
 let nextId = 0;
 const patch = (id: number, p: Partial<Transfer>) => store.set(store.get().map((item) => (item.id === id ? { ...item, ...p } : item)));
 const drop = (id: number) => store.set(store.get().filter((item) => item.id !== id));
@@ -41,9 +43,9 @@ export function addTransfer(kind: 'up' | 'down', name: string, cancel?: () => vo
         },
         /** open: a finished file's "Show in folder"; retry: a failed one's "Retry". A finished row stays until it is dismissed (or "Clear finished") */
         finish(ok: boolean, text: string, open?: Transfer['open'], retry?: Transfer['retry']) {
-            if (finished) return;
+            // told again: an upload the site took can still be refused by its check (a row dismissed meanwhile stays away)
             finished = true;
-            patch(id, { state: ok ? 'done' : 'failed', text, ...(ok ? { pct: 100, open } : { retry }) });
+            patch(id, { state: ok ? 'done' : 'failed', text, open: ok ? open : undefined, retry: ok ? undefined : retry, ...(ok ? { pct: 100 } : {}) });
         }
     };
 }

@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { usePeopleList } from '../chat/people';
 import { call, isUnknownChannel } from '../../shared/lib/bridge';
 import { toast } from '../../shared/ui/overlay';
+import { Loading } from '../../shared/ui/ScreenState';
+import { t as tr } from '../../shared/i18n/i18n';
 import { said, w } from '../../shared/i18n/words';
 
 type Member = { accountId: string; name: string; claimed: number; uploaded: number; teamPassed: number; teamReturned: number; approved: number; rejected: number; average: number | null };
@@ -22,24 +24,33 @@ function withRoster(teams: Team[], people: { id: string; name: string; groups: {
         return { ...team, members: [...team.members, ...more].sort((a, b) => String(a.name).localeCompare(String(b.name))) };
     });
 }
-const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+/** Beijing's day, as the site counts them (not this PC's) */
+const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+
+/** One day's teams: never another day's while it loads, and a failure is not an empty day */
+export function useTeamDay(day: string) {
+    const [got, setGot] = useState<{ day: string; teams: Team[] | null } | null>(null);
+    const [missing, setMissing] = useState(false);
+    const [turn, setTurn] = useState(0);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: turn asks again (a trigger)
+    useEffect(() => {
+        let gone = false;
+        void call<{ teams?: Team[] }>('team.day', day).then((r) => { if (!gone) setGot({ day, teams: r?.teams || [] }); }, (e) => {
+            if (gone) return;
+            if (isUnknownChannel(e)) setMissing(true); else setGot({ day, teams: null });
+        });
+        return () => { gone = true; };
+    }, [day, turn]);
+    const mine = got?.day === day ? got : null;
+    return { teams: mine?.teams ?? null, failed: Boolean(mine && !mine.teams), missing, retry: () => { setGot(null); setTurn((n) => n + 1); } };
+}
 
 export function TeamDay() {
     const t = w();
     const [day, setDay] = useState(today);
-    const [teams, setTeams] = useState<Team[] | null>(null);
-    const [missing, setMissing] = useState(false);
+    const { teams, failed, missing, retry } = useTeamDay(day);
     const { people } = usePeopleList();
     const shown = useMemo(() => (teams ? withRoster(teams, people?.people || []) : null), [teams, people]);
-    useEffect(() => {
-        let gone = false;
-        void call<{ teams?: Team[] }>('team.day', day).then((r) => { if (!gone) setTeams(r?.teams || []); }, (e) => {
-            if (gone) return;
-            if (isUnknownChannel(e)) setMissing(true);
-            else { setTeams([]); toast.error(said(e as { zh?: string; en?: string }) || t.loadFailed); }
-        });
-        return () => { gone = true; };
-    }, [day, t.loadFailed]);
     if (missing) return null;
     // the site's own CSV, saved into the downloads folder by the main process (progress in the transfer dock)
     const exportCsv = async () => {
@@ -58,6 +69,8 @@ export function TeamDay() {
                     <button type="button" className="btn" onClick={() => void exportCsv()}>{t.exportCsv}</button>
                 </div>
             </div>
+            {!shown && !failed && <Loading />}
+            {failed && <p className="dk-empty" role="alert">{t.loadFailed} <button type="button" className="dk-link" onClick={retry}>{tr('common.tryAgain')}</button></p>}
             {shown && !shown.length && <p className="dk-empty">{t.dayNone}</p>}
             {shown?.map((team) => (
                 <table key={team.id} className="dk-shots dk-team-table">

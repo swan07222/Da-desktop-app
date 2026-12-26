@@ -50,6 +50,7 @@
       "save": "Save",
       "escToCancel": "Enter to save · Esc to cancel",
       "enterToSend": "Enter to send · Shift+Enter for a new line",
+      "tooLong": "A message can hold up to 4,000 characters. Shorten it or send it in parts.",
       "charsLeft": "{n, plural, one {# character left} other {# characters left}}",
       "recordVoice": "Record a voice message",
       "recording": "Recording…",
@@ -61,6 +62,8 @@
       "voiceTooShort": "Too short: hold on a bit longer."
     },
     "Messages": {
+      "loadNewerMessages": "Load newer messages",
+      "latestMessages": "Go to the latest messages",
       "loadEarlierMessages": "Load earlier messages",
       "read": "Read",
       "sending": "Sending…",
@@ -509,6 +512,8 @@
   "calls": {
     "incoming": "Voice call",
     "incomingGroup": "Voice call · with {n} more",
+    "switchConfirm": "Calling now ends the call you are in. End it and call?",
+    "switchOk": "End it and call",
     "answerEndsCurrent": "Answering ends your current call",
     "answer": "Answer",
     "decline": "Decline",
@@ -690,7 +695,8 @@
       "listMore": "List actions",
       "fetchAll": "Download my {n} to-do tasks into Studio",
       "fetchAllStarted": "{n} tasks are downloading into Studio",
-      "fetchAllSome": "{n} of {total} tasks are downloading into Studio (at most {n} at a time). Run it again for the rest once they are in.",
+      "fetchAllSkipped": "{n} tasks were not downloaded: {why}",
+      "fetchAllSome": "{n} of {total} tasks are downloading into Studio (at most {max} at a time). Run it again for the rest once they are in.",
       "uploadAllStarted": "{n} tasks are uploading",
       "sending": "Uploading {done} of {n}…",
       "stopSending": "Stop",

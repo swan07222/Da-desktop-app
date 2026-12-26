@@ -27,6 +27,9 @@ class ApiError extends Error {
     }
 }
 
+/** Worth asking again later: no answer, too slow, too many requests, or the site's own trouble. Not a refusal */
+const retryable = (status) => status === 0 || status === 408 || status === 429 || status >= 500;
+
 /** Where a redirect goes: its path, '' when there is none */
 function redirectPath(r, base) {
     if (r.status < 300 || r.status >= 400) return '';
@@ -112,4 +115,4 @@ function errorOf(status, body) {
     return new ApiError(status, code, message, b);
 }
 
-module.exports = { ApiError, redirectPath, gateOf, stopped, bodyOf, errorOf, discard, limitedBytes };
+module.exports = { ApiError, redirectPath, gateOf, stopped, bodyOf, errorOf, discard, limitedBytes, retryable };

@@ -184,4 +184,9 @@ with storage.writer(jobs.Job(sys.argv[2])):
     shot = (await studio.listVerified()).shots[0];
     assert.equal(shot.handedIn.to, 'website');
     assert.equal(shot.handedIn.pending, undefined);
+    // the website's checks refused it afterwards: the mark goes, but only for the very ZIP that was refused
+    await studio.helper('unmark', 'p1_t001-1', '0'.repeat(64));
+    assert.ok((await studio.listVerified()).shots[0].handedIn);
+    assert.equal((await studio.helper('unmark', 'p1_t001-1', state.last.zip_sha256)).ok, true);
+    assert.equal((await studio.listVerified()).shots[0].handedIn, null);
 });

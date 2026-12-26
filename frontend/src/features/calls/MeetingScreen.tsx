@@ -8,6 +8,7 @@ import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelec
 import { LiveCaptions } from './Captions';
 import { unreadChat } from './callRules';
 import { act, sayCallError } from './callErrors';
+import { splitLinks } from '../../shared/lib/links';
 import { calls, useCalls } from './callStore';
 import type { CallPerson, CallView, ChatMessage } from './callTypes';
 import { clock } from './meetingNotes';
@@ -184,7 +185,7 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
 
 /** A message's web links as links (opened in a new tab), the rest as text */
 export function withLinks(text: string): React.ReactNode[] {
-    return text.split(/(https?:\/\/[^\s<>"'，。、）)]+)/g).map((part, i) =>
+    return splitLinks(text).map((part, i) =>
         i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part);
 }
 

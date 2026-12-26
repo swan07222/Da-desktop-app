@@ -13,6 +13,8 @@ type Joined = { ok: boolean; call: CallView; url: string; token: string };
 const ON_PURPOSE = [4, 5];
 
 const SAVED = 'm3d.call';
+/** Muted in the call joined again after a reload: its microphone must not come on by itself */
+const SAVED_MUTED = 'm3d.call.muted';
 const MAX_CAPTIONS = 40;
 const langOfSite = (): Lang => (getLang() === 'en' ? 'en' : 'zh');
 const savedLang = (): Lang => { try { const v = localStorage.getItem('m3d.callLang'); return v === 'en' || v === 'zh' ? v : langOfSite(); } catch { return langOfSite(); } };
@@ -72,6 +74,8 @@ export function createCallStore(makeRoom: RoomMaker) {
     const set = (patch: Partial<CallState>) => { state = { ...state, ...patch }; watchers.forEach((f) => f()); };
     const setActive = (patch: Partial<Active>) => { if (state.active) set({ active: { ...state.active, ...patch } }); };
     const save = (id: string) => { try { if (id) sessionStorage.setItem(SAVED, id); else sessionStorage.removeItem(SAVED); } catch { /* private window */ } };
+    const saveMuted = (muted: boolean) => { try { if (muted) sessionStorage.setItem(SAVED_MUTED, '1'); else sessionStorage.removeItem(SAVED_MUTED); } catch { /* private window */ } };
+    const savedMuted = () => { try { return sessionStorage.getItem(SAVED_MUTED) === '1'; } catch { return false; } };
     const saved = () => { try { return sessionStorage.getItem(SAVED) || ''; } catch { return ''; } };
 
     function audioBox() {
@@ -131,12 +135,13 @@ export function createCallStore(makeRoom: RoomMaker) {
     }
 
     let attempt = 0;
-    async function connect(j: Joined) {
+    async function connect(j: Joined, muted = false) {
         const mine = ++attempt;
         // hung up (or another call started) while connecting: this connection must not stay open with nobody seeing it
         const stale = () => mine !== attempt || state.active?.id !== j.call.id;
-        set({ active: { id: j.call.id, connecting: true, muted: false, deafened: false, speaking: [], joinedAt: Date.now() }, error: '', captions: [], chat: [], chatRead: 0 });
+        set({ active: { id: j.call.id, connecting: true, muted, deafened: false, speaking: [], joinedAt: Date.now() }, error: '', captions: [], chat: [], chatRead: 0 });
         save(j.call.id);
+        saveMuted(muted);
         try {
             const made = await makeRoom();
             if (stale()) return;
@@ -187,17 +192,32 @@ export function createCallStore(makeRoom: RoomMaker) {
             if (E.AudioPlaybackStatusChanged) r.on(E.AudioPlaybackStatusChanged, (() => setActive({ soundBlocked: r.canPlaybackAudio === false })) as never);
             await r.connect(j.url, j.token);
             if (stale()) { if (room === r) room = null; try { await r.disconnect(); } catch { /* gone */ } return; }
-            try {
-                await r.localParticipant.setMicrophoneEnabled(true);
-            } catch {
-                // no microphone, or the browser said no: stay in to listen, muted, and say why
-                set({ error: 'mic' });
-                setActive({ muted: true });
-            }
+            // Mute (or deafen) pressed while connecting, or while the microphone was being turned on: the microphone ends as the
+            // button shows, never on under a "muted" button
+            let micOn = false;
+            const matchMic = async () => {
+                while (!stale() && micOn === state.active!.muted) {
+                    const want = !micOn;
+                    try {
+                        await r.localParticipant.setMicrophoneEnabled(want);
+                        micOn = want;
+                    } catch (e) {
+                        if (stale()) return;
+                        if (micOn) throw e; // it could not be turned off: out of the call rather than heard while shown muted
+                        // no microphone, or the browser said no: stay in to listen, muted, and say why
+                        set({ error: 'mic' });
+                        setActive({ muted: true });
+                        saveMuted(true);
+                    }
+                }
+            };
+            await matchMic();
             // hung up while the microphone was being turned on: the room was closed before the mic came on, so close it again
             // (a disconnect stops the local tracks), or the mic could stay live with nobody in the call
             if (stale()) { if (room === r) room = null; try { await r.disconnect(); } catch { /* gone */ } return; }
             await applyDevices(r);
+            await matchMic();
+            if (stale()) { if (room === r) room = null; try { await r.disconnect(); } catch { /* gone */ } return; }
             if (made.meter) {
                 stopMeter();
                 meter = made.meter(r);
@@ -237,6 +257,14 @@ export function createCallStore(makeRoom: RoomMaker) {
     const callOf = (id: string) => state.calls.find((c) => c.id === id) || null;
     const update = (c: CallView) => set({ calls: [...state.calls.filter((x) => x.id !== c.id), c] });
 
+    /** Into the call the site let me in: the one I was in is left first, so only one holds the microphone */
+    async function moveTo(j: Joined, muted = false) {
+        if (state.active?.id === j.call.id) { update(j.call); return; }
+        if (state.active) await hangUp(true);
+        update(j.call);
+        await connect(j, muted);
+    }
+
     const api = {
         get: () => state,
         subscribe(f: () => void) { watchers.add(f); return () => { watchers.delete(f); }; },
@@ -263,17 +291,14 @@ export function createCallStore(makeRoom: RoomMaker) {
         },
         /** Call the other person of a direct chat (or join the call already running there) */
         async start(conversationId: string) {
-            if (state.active) await hangUp(true);
+            // asked first: a call that is refused leaves the one I'm in alone
             const j = await post<Joined>(path`/chat/api/c/${conversationId}/call`, { lang: state.lang });
-            update(j.call);
-            await connect(j);
+            await moveTo(j);
         },
-        async join(callId: string) {
+        async join(callId: string, muted = false) {
             if (state.active?.id === callId) return;
-            if (state.active) await hangUp(true);
             const j = await post<Joined>(path`/chat/api/calls/${callId}/join`, { lang: state.lang });
-            update(j.call);
-            await connect(j);
+            await moveTo(j, muted);
         },
         async decline(callId: string) {
             set({ calls: state.calls.filter((c) => c.id !== callId) });
@@ -319,11 +344,17 @@ export function createCallStore(makeRoom: RoomMaker) {
             update(r.call);
         },
         async toggleMute() {
-            if (!state.active || !room) return;
+            if (!state.active) return;
             const muted = !state.active.muted;
+            // still connecting: only what is wanted is noted, connect() sets the microphone to it
+            if (state.active.connecting) { setActive({ muted }); saveMuted(muted); return; }
+            const r = room;
+            if (!r) return;
             try {
-                await room.localParticipant.setMicrophoneEnabled(!muted);
+                await r.localParticipant.setMicrophoneEnabled(!muted);
+                if (room !== r) return; // that call is over: another one's button is not this one's
                 setActive({ muted });
+                saveMuted(muted);
                 if (!muted && state.error === 'mic') set({ error: '' });
             } catch { set({ error: 'mic' }); }
         },
@@ -370,7 +401,7 @@ export function createCallStore(makeRoom: RoomMaker) {
         async resume() {
             const id = saved();
             if (!id || state.active) return;
-            try { await api.join(id); } catch { save(''); }
+            try { await api.join(id, savedMuted()); } catch { save(''); }
         }
     };
     return api;

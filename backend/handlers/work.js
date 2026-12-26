@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const { validId, taskPath } = require('../shared/rules');
+const { ApiError } = require('../net/api');
 const { safeName } = require('../transfers/files');
 const { NAME_RE } = require('../shared/shots');
 
@@ -80,16 +81,31 @@ module.exports = (ctx) => {
             need(validId(taskId));
             return toStudio(taskId, name, code);
         },
-        /** "Download all my to-do tasks" into Studio: [{ taskId, name?, code? }] (at most 50), two at a time, not opened */
+        /**
+         * "Download all my to-do tasks" into Studio: [{ taskId, name?, code? }] (at most 50), two at a time, not opened. One the
+         * site refuses does not stop the others → { ids, failed: [{ taskId, name, code: the error's, zh, en }] }
+         */
         'work.toStudioAll': async (list) => {
             need(Array.isArray(list) && list.length && list.length <= 50 && list.every((x) => x && validId(String(x.taskId || ''))));
             const ids = [];
+            const failed = [];
+            let offline = null;
             const session = api.sessionSignal();
             for (const x of list) {
                 session.throwIfAborted();
-                ids.push((await toStudio(String(x.taskId), x.name, x.code, { open: false })).id);
+                try {
+                    if (offline) throw offline;
+                    ids.push((await toStudio(String(x.taskId), x.name, x.code, { open: false })).id);
+                } catch (err) {
+                    // signed out: nothing more is asked in the old session's name
+                    session.throwIfAborted();
+                    // the site cannot be reached: the rest would each wait for the same answer
+                    if (err instanceof ApiError && err.status === 0) offline = err;
+                    const words = String((err && err.message) || 'error');
+                    failed.push({ taskId: String(x.taskId), name: str(x.code, 100) || str(x.name, 200), code: String((err && err.code) || ''), zh: (err && err.zh) || words, en: (err && err.en) || words });
+                }
             }
-            return { ids };
+            return { ids, failed };
         },
         /** A task's download size in bytes before downloading: { size (null when the site does not say), exact (false: about) } */
         'work.size': async (taskId) => {

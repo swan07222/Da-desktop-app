@@ -8,6 +8,7 @@ const path = require('path');
 const { desktopCapturer } = require('electron');
 const { validId } = require('../shared/rules');
 const { ApiError, discard, limitedBytes } = require('../net/response');
+const { openStream } = require('../net/stream');
 const { safeName } = require('../transfers/files');
 const { sortConversations } = require('../chat/chatcache');
 const { chatDataForm, partsOf, noteFileLimit, fileLimit, timeName, TYPE_RE } = require('../chat/chatform');
@@ -16,6 +17,13 @@ const { studioWindow, windowOf, createPreviews } = require('../chat/studioshot')
 const { checkUploadPath, tooLarge, multipart, streamed } = require('../net/upload');
 
 const IMAGE_MAX = 8 * 1024 * 1024;
+/** The types of picked files the chat shows itself (the window knows the type of a dropped file; a picked one has its name only) */
+const TYPES = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp',
+    mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4',
+    pdf: 'application/pdf', txt: 'text/plain', zip: 'application/zip'
+};
+const typeOfName = (name) => TYPES[path.extname(name).slice(1).toLowerCase()] || 'application/octet-stream';
 
 module.exports = (ctx) => {
     const { api, settings, live, chatCache, send, pins, checkUnread, pickFile, startDownload, need, str, said, grants, calls } = ctx;
@@ -174,6 +182,36 @@ module.exports = (ctx) => {
             return postForm(id, cid, form);
         },
         /**
+         * Pick a file without sending it: { path, name, size, type } ({ cancelled: true } when none was picked). The path is
+         * granted like a dropped file's: chat.sendData(id, cid, { path, type, text … }) sends it, read from disk then
+         */
+        'chat.pickFile': async () => {
+            const session = api.sessionSignal();
+            const file = await pickFile();
+            if (!file || session.aborted) return { cancelled: true };
+            grants.grant(file);
+            if (!grants.has(file)) throw said(400, 'not-local', '不能直接发送网络位置上的文件，请先复制到这台电脑。', 'A file on a network location cannot be sent from there: copy it to this PC first.');
+            const f = checkUploadPath(file, grants, fileLimit(session));
+            if (!f.size) throw said(400, 'empty-file', '这个文件是空的。', 'This file is empty.');
+            return { path: f.path, name: f.name, size: f.size, type: typeOfName(f.name) };
+        },
+        /** The messages being written and not sent, by conversation: { [id]: text } (kept encrypted on this PC until sign-out) */
+        'chat.drafts': async () => {
+            const a = api.account();
+            const session = api.sessionSignal();
+            if (!a) return {};
+            const all = await ctx.drafts.list(a.id);
+            return session.aborted ? {} : all;
+        },
+        /** Keep a conversation's draft ('' forgets it): false when nobody is signed in */
+        'chat.saveDraft': (id, text) => {
+            need(validId(id) && typeof text === 'string');
+            const a = api.account();
+            if (!a) return false;
+            ctx.drafts.set(a.id, id, text);
+            return true;
+        },
+        /**
          * A recording or pasted/dropped file, with optional replyTo (sequence) and voice (milliseconds):
          * { name, type, bytes (Uint8Array | ArrayBuffer), text?, shots?: [task ids] (≤5), mentions?: [account ids] (≤20) }.
          * A dropped or pasted file that is on disk comes as { path } instead of bytes: only a path the person gave the app
@@ -212,7 +250,7 @@ module.exports = (ctx) => {
         /** An image in a message, as a data: address for the window (it loads nothing from the network) */
         'chat.image': async (id, seq) => {
             need(validId(id) && Number.isSafeInteger(seq) && seq > 0);
-            const r = await api.authed(`/chat/files/${encodeURIComponent(id)}/${seq}`, { headers: { Accept: 'image/*' } });
+            const r = await openStream(api, `/chat/files/${encodeURIComponent(id)}/${seq}`, { headers: { Accept: 'image/*' } });
             const type = (r.headers.get('content-type') || '').split(';')[0].trim();
             if (!r.ok || !/^image\/(png|jpeg|gif|webp|bmp)$/.test(type)) {
                 await discard(r);

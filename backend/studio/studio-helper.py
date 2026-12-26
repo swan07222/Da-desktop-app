@@ -8,6 +8,8 @@
 #                              request, work/mark-request.json {"zip", "stamp": [bytes, mtime_ns], "at", "to"}, that Studio (or
 #                              this command again with 'request', once Studio is closed) writes into the state when the ZIP
 #                              is still that one. Answers {"ok": true, "at": ..., "requested": true|false}
+#   unmark PACKAGE SHA256      take that mark off again: the website's checks refused this very ZIP afterwards. A shot Studio
+#                              holds keeps its state (the app remembers the refusal itself, work/site.json); only the request goes
 #   unpack                     unpack the batch ZIPs in jobs (jobs.load_all); answers the ZIPs that could not be used
 #   import ZIP DEST            unpack one shot ZIP into the folder DEST with Studio's own rules (jobs.import_zip): a shot the
 #                              app took from the website to review (DEST: under tmp, then moved to jobs/.incoming/review-…)
@@ -138,6 +140,19 @@ def mark(bundle, job, to, only_request, expected=None):
     return {'ok': True, 'at': upload.uploaded(bundle, job), 'requested': False}
 
 
+def unmark(bundle, job, digest):
+    if (job.state.get('last') or {}).get('zip_sha256') != digest:
+        return {'ok': True, 'requested': False}  # checked again since: the mark is of another ZIP
+    try:
+        with storage.writer(job):
+            upload.mark(bundle, job, False)
+            (job.work_dir / MARK_REQUEST).unlink(missing_ok=True)
+    except (Stop, OSError):
+        (job.work_dir / MARK_REQUEST).unlink(missing_ok=True)
+        return {'ok': True, 'requested': True}
+    return {'ok': True, 'requested': False}
+
+
 def main(command, args):
     bundle = Bundle(root)
     if command == 'swap':
@@ -185,6 +200,13 @@ def main(command, args):
             'done': [{'package': p, 'what': what} for p, what in done],
             'folder': str(Path(drive) / upload.HAND_IN),
         }
+    if command == 'unmark':
+        job = next((j for j in found if j.package == args[0]), None)
+        return (
+            unmark(bundle, job, args[1])
+            if job
+            else {'ok': False, 'zh': '没有这个镜头。', 'en': 'There is no such shot.'}
+        )
     if command == 'mark':
         package, to = args[0], (args[1] if len(args) > 1 else 'website')
         job = next((j for j in found if j.package == package), None)

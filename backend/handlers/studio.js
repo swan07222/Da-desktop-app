@@ -8,11 +8,12 @@ const path = require('path');
 const { dialog, shell } = require('electron');
 const { validId } = require('../shared/rules');
 const { checkStudioUpdate, updateStudioFromSite } = require('../studio/siteupdate');
+const { zipsOf } = require('../studio/repairs');
 const { NAME_RE } = require('../shared/shots');
 const { opened } = require('../shared/helpers');
 
 module.exports = (ctx) => {
-    const { api, settings, studio, studioRoot, review, send, T, lang, openShot, lookAtStudio, nowState, org, transferStart, need, str, said } = ctx;
+    const { api, settings, studio, studioRoot, review, send, T, lang, refusedSince, openShot, lookAtStudio, nowState, org, transferStart, need, str, said } = ctx;
     const closed = () => { if (studio.running()) throw said(409, 'studio-open', '请先关闭 Ybtianke Studio。', 'Close Ybtianke Studio first.'); };
     return {
         'studio.state': () => ({ ...studio.state(), error: ctx.studioError }),
@@ -41,7 +42,7 @@ module.exports = (ctx) => {
             return out;
         },
         /**
-         * Remove a shot from the list: its folder in jobs/ (and its ZIP there, if any) goes to the Recycle Bin, so it can be
+         * Remove a shot from the list: its folder in jobs/ (and its ZIPs there, a repair's too) goes to the Recycle Bin, so it can be
          * restored; never while Studio is open. Its handed-in ZIP in finished/ stays.
          */
         'studio.remove': async (pkg) => {
@@ -52,13 +53,12 @@ module.exports = (ctx) => {
             const st = await fs.promises.lstat(dir).catch(() => null);
             need(st && st.isDirectory() && !st.isSymbolicLink(), 'no such shot');
             await shell.trashItem(dir);
-            const zip = path.join(jobs, `${pkg}.zip`);
-            if (await fs.promises.stat(zip).then((s) => s.isFile(), () => false)) await shell.trashItem(zip).catch(() => {});
+            for (const zip of zipsOf(jobs, String(pkg))) await shell.trashItem(path.join(jobs, zip)).catch(() => {});
             send('studio', { changed: true });
             return { ok: true };
         },
         /** Studio stopped responding (its heartbeat went quiet): Blender ended at once, after the person said so in the window */
-        'studio.forceClose': () => ({ ok: studio.forceClose() }),
+        'studio.forceClose': async () => ({ ok: await studio.forceClose() }),
         'studio.selftest': () => studio.studioPy('selftest'),
         /** A signed Studio update (studio-update-x.y.z.zip from the coordinator): Studio checks its signature and installs it */
         'studio.update': async () => {
@@ -111,12 +111,18 @@ module.exports = (ctx) => {
             }
             const byPkg = new Map(rows.filter((r) => r && typeof r.pkg === 'string').map((r) => [r.pkg, r]));
             const byId = new Map(rows.filter((r) => r && r.id).map((r) => [String(r.id), r]));
-            const shots = studio.list().shots;
+            // (a mark is only taken off a ZIP that was read)
+            const shots = (rows.some((r) => r && r.refused) ? await studio.listVerified() : studio.list()).shots;
+            // a ZIP the site's checks refused after it was marked as handed in (the app was closed then): the mark goes
+            for (const x of shots) {
+                const row = x.site && (!x.site.org || x.site.org === group) ? byId.get(x.site.taskId) : null;
+                if (row && row.refused && x.handedIn && await refusedSince(x, row)) Object.assign(x, { handedIn: null, refused: true });
+            }
             const asked = settings.get('askedUpload', {});
             return {
                 link: shots.filter((x) => !x.site && byPkg.has(x.package)).map((x) => { const r = byPkg.get(x.package); return { package: x.package, taskId: String(r.id), code: String(r.code || ''), state: String(r.state || '') }; }),
                 // only tasks still to do or returned (never one waiting for review or done), and for a returned one only its repair
-                ask: shots.filter((x) => x.site && (!x.site.org || x.site.org === group) && x.zip && !x.handedIn && asked[x.package] !== x.zip.name
+                ask: shots.filter((x) => x.site && (!x.site.org || x.site.org === group) && x.zip && !x.handedIn && !x.refused && asked[x.package] !== x.zip.name
                     && byId.has(x.site.taskId) && (byId.get(x.site.taskId).state !== 'fix' || x.fix))
                     .map((x) => ({ package: x.package, taskId: x.site.taskId, code: x.site.code, zip: x.zip.name }))
             };

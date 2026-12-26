@@ -10,7 +10,7 @@ const path = require('path');
 
 const updater = Object.assign(new EventEmitter(), { installs: 0, args: [], quitAndInstall(...a) { this.installs += 1; this.args.push(a); } });
 const fakes = {
-    electron: { app: { getVersion: () => '1.0.0', getPath: () => os.tmpdir(), quit() {} }, Notification: { isSupported: () => false } },
+    electron: { app: { getVersion: () => '1.0.0', getPath: () => os.tmpdir(), quit() {}, on() {} }, Notification: { isSupported: () => false } },
     'electron-updater': { autoUpdater: updater }
 };
 const load = Module._load;

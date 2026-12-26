@@ -256,7 +256,7 @@ body.og-body {
 .wk-abandon { display: inline; margin: 0; }
 .wk-abandon button.is-danger { color: var(--c-bad); border-color: var(--c-bad-line); }
 .wk-abandon button.is-danger:hover { background: var(--c-bad-soft); }
-.wk-claim button { font: inherit; font-size: 12.5px; background: var(--c-surface); cursor: pointer; }
+.wk-claim button:where(:not(.btn-primary)) { font: inherit; font-size: 12.5px; background: var(--c-surface); cursor: pointer; }
 .og-upload-msg.is-ok { color: var(--c-ok); font-weight: 600; }
 .wk-tc {
     padding: 0 6px;

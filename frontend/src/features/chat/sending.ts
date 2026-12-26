@@ -4,12 +4,12 @@ import { t } from '../../shared/i18n/i18n';
 import { said, w } from '../../shared/i18n/words';
 import { liveSend } from '../../shared/lib/live';
 import { path } from '../../shared/lib/path';
-import { loadList, poll } from './conversations';
-import { cancelEdit, MAX_SHOTS, NO_DRAFT, setDraft } from './drafts';
+import { addSent, loadList, openConv, poll } from './conversations';
+import { cancelEdit, keepText, MAX_SHOTS, NO_DRAFT, setDraft, stageFile } from './drafts';
 import { errorText } from './errors';
-import { generation, insertSent, onReset, set, state, version } from './state';
+import { generation, onReset, set, state, version } from './state';
 import { submitMessage, type SendAnswer } from './submitMessage';
-import type { Msg, Pending, Reply, Shot } from './types';
+import type { Attachment, Msg, Pending, Picked, Reply, Shot } from './types';
 
 let keys = 0;
 const patch = (key: number, change: Partial<Pending>) => set({ pending: state().pending.map((p) => (p.key === key ? { ...p, ...change } : p)) });
@@ -34,6 +34,7 @@ export function cancelPending(p: Pending) {
 export function discardPending(p: Pending) {
     const pending = state().pending.filter((x) => x.key !== p.key);
     set({ pending, ...(pending.some((x) => x.conv === p.conv && x.failed) ? {} : { notice: '' }) });
+    keepText(p.conv);
 }
 
 /** A message that did not go back into the box, to be changed: before anything typed there since */
@@ -56,25 +57,28 @@ function newCid() {
 let lostNotice = '';
 
 /** extra: the message answered (reply), a voice message's length in ms (voice, with file the recording) */
-export function send(id: string, text: string, file: File | null, shots: Shot[] = [], cid = newCid(), mentions: string[] = [], extra: { reply?: Reply | null; voice?: number } = {}) {
+export function send(id: string, text: string, file: Attachment | null, shots: Shot[] = [], cid = newCid(), mentions: string[] = [], extra: { reply?: Reply | null; voice?: number } = {}) {
     const reply = extra.reply || null;
     const voice = extra.voice && file ? extra.voice : 0;
     const key = (keys += 1);
     const v = version(id);
     const started = generation;
     // the newest message loaded when it was sent (none loaded yet: unknown, so no older message is taken for this one)
-    const loaded = state().msgs[id];
+    const loaded = state().behind[id] ? undefined : state().msgs[id];
     const after = loaded ? loaded.reduce((n, m) => Math.max(n, m.seq), 0) : undefined;
     const pending: Pending = {
         after, key, conv: id, at: new Date().toISOString(), text, file, shots,
         progress: 0, failed: false, cid, mentions, reply, ...(voice ? { voice } : {})
     };
     set({ pending: [...state().pending, pending], toEnd: state().toEnd + 1 });
+    keepText(id); // tried again: no longer one that did not go
+    // written under old messages (a search result): the newest are shown, with this one after them
+    if (state().behind[id] && id === state().current) void openConv(id);
     const sent = (msg: Msg) => {
-        const list = state().msgs[id] || [];
         // one got through: the connection is back (the very words shown then, in whatever language they were shown)
         if (lostNotice && state().notice === lostNotice) set({ notice: '' });
-        set({ pending: state().pending.filter((p) => p.key !== key), msgs: { ...state().msgs, [id]: insertSent(list, msg) } });
+        set({ pending: state().pending.filter((p) => p.key !== key) });
+        addSent(id, msg);
         void loadList().catch(() => {});
     };
     const refused = (error: string) => {
@@ -82,8 +86,10 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
         set({ pending: state().pending.filter((p) => p.key !== key) });
         if ((text || shots.length) && !state().drafts[id]?.text) setDraft(id, { text, shots });
     };
+    // its words are kept for the next start of the app too
+    const failed = () => { patch(key, { failed: true }); keepText(id); };
     const lost = () => {
-        patch(key, { failed: true });
+        failed();
         lostNotice = t('chat.store.connectionLostTheMessageWas');
         if (id === state().current) set({ notice: lostNotice });
     };
@@ -101,12 +107,12 @@ export function send(id: string, text: string, file: File | null, shots: Shot[] 
         if (status === 404 || status === 403) { refused(d?.error || ''); return; }
         if (status === 0) { lost(); return; }
         if (id === state().current) set({ notice: said(d) || errorText(d?.error || '') });
-        patch(key, { failed: true });
+        failed();
     };
     const thrown = (e: unknown) => {
         if (started !== generation) return;
         const x = (e || {}) as SendAnswer;
-        if (x.code === 'unknown-channel') { if (id === state().current) set({ notice: w().fileNeedsUpdate }); patch(key, { failed: true }); return; }
+        if (x.code === 'unknown-channel') { if (id === state().current) set({ notice: w().fileNeedsUpdate }); failed(); return; }
         done(typeof x.status === 'number' ? x.status : 0, x);
     };
     const cancelled = () => v !== version(id) || stopped.has(cid);
@@ -120,13 +126,13 @@ function sayFailed(id: string, e: unknown) {
 }
 
 /**
- * A file sent by the main process itself: picked there (chat.sendFile), or a picture of Studio's window (chat.studioShot).
+ * A file sent by the main process itself: a picture of Studio's window (chat.studioShot).
  * The message joins the list when it is in; a failure says the main process's words
  */
 const sendingBy = new Set<string>();
 
-export async function sendBy(id: string, channel: 'chat.sendFile' | 'chat.studioShot', extra?: { token: string }) {
-    // one picked file or screenshot at a time per conversation: a second click would send it twice
+export async function sendBy(id: string, channel: 'chat.studioShot', extra?: { token: string }) {
+    // one screenshot at a time per conversation: a second click would send it twice
     if (sendingBy.has(id)) return;
     const started = generation;
     sendingBy.add(id);
@@ -136,9 +142,7 @@ export async function sendBy(id: string, channel: 'chat.sendFile' | 'chat.studio
         const d = await call<{ cancelled?: boolean; message?: Msg }>(channel, id, cid, ...(extra ? [extra] : []));
         if (v !== version(id)) return;
         if (d?.message) {
-            const list = state().msgs[id] || [];
-            const msg = d.message;
-            set({ msgs: { ...state().msgs, [id]: insertSent(list, msg) }, toEnd: state().toEnd + 1 });
+            addSent(id, d.message, 1);
             void loadList().catch(() => {});
         }
     } catch (e) {
@@ -147,6 +151,20 @@ export async function sendBy(id: string, channel: 'chat.sendFile' | 'chat.studio
     } finally {
         if (started === generation) sendingBy.delete(id);
     }
+}
+
+let picking = false;
+/** Pick a file in the main process's dialog and put it with the message being written, like a dropped one (sent with Send) */
+export async function pickAttachment(id: string) {
+    if (picking) return;
+    picking = true;
+    const v = version(id);
+    try {
+        const f = await call<Picked & { cancelled?: boolean }>('chat.pickFile');
+        if (f && !f.cancelled && v === version(id)) stageFile(id, { path: f.path, name: f.name, size: f.size, type: f.type });
+    } catch (e) {
+        if (v === version(id)) sayFailed(id, e);
+    } finally { picking = false; }
 }
 
 /** A Studio screenshot to look at before it is sent (chat.studioShot { preview }); null when it could not be taken (said) */

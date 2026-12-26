@@ -21,6 +21,9 @@ function transaction(db, write) {
 }
 
 function legacySettings(dir, onError) {
+    // a broken database was put aside here (setAside): settings.json is then the copy left from long ago, with the site's address
+    // of that time. It stays as the backup it is, and the settings start new
+    if (fs.existsSync(path.join(dir, `${DATABASE}.bad`))) return {};
     const file = path.join(dir, 'settings.json');
     let text;
     try { text = fs.readFileSync(file, 'utf8'); } catch (err) {

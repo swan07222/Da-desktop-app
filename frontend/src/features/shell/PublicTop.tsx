@@ -3,7 +3,6 @@
 import { useEffect } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { useShared } from '../../shared/lib/hooks';
-import { mayLeave } from '../../app/router';
 import { cx, Ic } from '../../shared/ui/bits';
 import { confirm } from '../../shared/ui/overlay';
 import { changeLang, signOut } from '../session/session';
@@ -40,9 +39,8 @@ export function LangToggle({ now }: { now?: boolean }) {
     // another page: nothing typed on it yet
     // biome-ignore lint/correctness/useExhaustiveDependencies: another page (path) resets it (a trigger)
     useEffect(() => { typed = false; }, [path]);
-    // The page is built anew in the other language: ask the page first (an upload running), then whether typed text may go
+    // The page is built anew in the other language: ask first whether typed text may go
     const flip = async () => {
-        if (!mayLeave()) return;
         if (typed && !(await confirm(t('ui.Shell.langLosesTyping'), { ok: t('ui.Shell.switchLanguageAnyway') }))) return;
         typed = false;
         await changeLang(en ? 'zh' : 'en');

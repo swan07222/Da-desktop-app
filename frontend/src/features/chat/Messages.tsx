@@ -3,17 +3,19 @@ import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { t } from '../../shared/i18n/i18n';
 import { fmtBytes } from '../../shared/lib/format';
 import { useNow } from '../../shared/lib/hooks';
+import { splitLinks } from '../../shared/lib/links';
 import { path } from '../../shared/lib/path';
 import { useMenuKeys } from '../../shared/ui/menuKeys';
 import { unconfirmed } from './unsent';
 import { placeMessageMenu } from './messageMenu';
 import { cx, Ic, IconButton } from '../../shared/ui/bits';
 import { confirm, Dialog, toast } from '../../shared/ui/overlay';
+import { Loading } from '../../shared/ui/ScreenState';
 import { systemLabel } from './ChatList';
 import { clock, dayKey, dayLabel, Face } from './parts';
 import { ShotCard, ShotChip } from './Shots';
 import {
-    cancelPending, discardPending, editPending, loadOlder, loadReplies, recallMsg, retry, setDraft, SHOT_CODE, startEdit, startReply, useChat, wantShots,
+    cancelPending, discardPending, editPending, loadNewer, loadOlder, openConv, reopen, loadReplies, recallMsg, retry, setDraft, SHOT_CODE, startEdit, startReply, useChat, wantShots,
     type Msg, type Pending, type ReadMark, type Shot
 } from './store';
 import { ForwardDialog, Forwarded, ReactRow, Reactions, ReplyQuote, VoiceNote } from './extras';
@@ -45,7 +47,7 @@ const quoteOf = (text: string) => { const m = QUOTE.exec(text); return m ? { quo
 /** Addresses in a message become links (only http and https); known shot codes become chips. */
 function Rich({ text, codes }: { text: string; codes: Record<string, Shot | null> }) {
     const out: ReactNode[] = [];
-    text.split(/(https?:\/\/[^\s<>"']+)/g).forEach((part, i) => {
+    splitLinks(text).forEach((part, i) => {
         if (i % 2) { out.push(<a key={`u${i}`} href={part} target="_blank" rel="noopener noreferrer">{part}</a>); return; }
         part.split(SHOT_CODE).forEach((bit, k) => {
             const s = k % 2 ? codes[bit.toUpperCase()] : null;
@@ -245,6 +247,8 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     const loaded = useChat((s) => Boolean(s.msgs[id]));
     const pending = useChat((s) => s.pending);
     const more = useChat((s) => Boolean(s.more[id]));
+    const behind = useChat((s) => Boolean(s.behind[id]));
+    const failed = useChat((s) => s.failed[id]);
     const toEnd = useChat((s) => s.toEnd);
     const focus = useChat((s) => s.focus);
     const shots = useChat((s) => s.shots);
@@ -272,7 +276,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     }, [readKey]);
     const box = useRef<HTMLDivElement>(null);
     const atEnd = useRef(true);
-    const shown = useRef({ first: 0, toEnd: -1 });
+    const shown = useRef({ first: 0, toEnd: -1, behind: false });
     const [menu, setMenu] = useState(0);
     const [hit, setHit] = useState(0);
     const [photo, setPhoto] = useState<{ src: string; name: string } | null>(null);
@@ -328,10 +332,11 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
         const was = shown.current;
         if (was.toEnd !== toEnd) el.scrollTop = el.scrollHeight;
         else if (was.first && first < was.first) el.scrollTop = el.scrollHeight - fromEnd;
-        else if (stick) el.scrollTop = el.scrollHeight;
-        shown.current = { first, toEnd };
+        // newer ones loaded under an old message: read on from here
+        else if (stick && !was.behind) el.scrollTop = el.scrollHeight;
+        shown.current = { first, toEnd, behind };
         atEnd.current = near(el);
-    }, [items, more, toEnd, list, fromEnd, stick]);
+    }, [items, more, behind, toEnd, list, fromEnd, stick]);
     // a search result: shown in the middle and marked for a moment
     const done = useRef(0);
     // biome-ignore lint/correctness/useExhaustiveDependencies: looks for the message again once more items are drawn (a trigger)
@@ -376,6 +381,13 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                 if (el.scrollTop < 40 && more && list.length) void loadOlder(id);
             }}>
             {more && <button type="button" className="btn btn-small ch-more" onClick={() => void loadOlder(id)}>{t('chat.Messages.loadEarlierMessages')}</button>}
+            {!loaded && !failed && <Loading />}
+            {!loaded && failed && (
+                <div className="ch-blank" role="alert">
+                    <p>{failed.text}</p>
+                    <button type="button" className="btn btn-small" onClick={() => void reopen(id)}>{t('common.tryAgain')}</button>
+                </div>
+            )}
             {blank && <Hello id={id} title={title} />}
             {items.map((item) => {
                 const k = dayKey(item.at);
@@ -408,6 +420,12 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                     </Fragment>
                 );
             })}
+            {behind && (
+                <div className="ch-chips">
+                    <button type="button" className="btn btn-small" onClick={() => void loadNewer(id)}>{t('chat.Messages.loadNewerMessages')}</button>
+                    <button type="button" className="btn btn-small" onClick={() => void openConv(id)}>{t('chat.Messages.latestMessages')}</button>
+                </div>
+            )}
             {forward > 0 && <ForwardDialog conv={id} seq={forward} onClose={() => setForward(0)} />}
             {photo && (
                 <Dialog className="ch-lightbox" label={photo.name} onClose={() => setPhoto(null)}>

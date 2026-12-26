@@ -316,7 +316,8 @@ async function chatHarness(t, call, getJson, post = () => dummy) {
 test('chat keeps a live message when a slower refresh of the same thread finishes', async t => {
     const late = Promise.withResolvers();
     let first = true;
-    const { chat, events } = await chatHarness(t, () => {
+    const { chat, events } = await chatHarness(t, channel => {
+        if (channel === 'chat.drafts') return Promise.resolve({});
         if (!first) return late.promise;
         first = false;
         return Promise.resolve({ messages: [{ seq: 1 }] });
@@ -426,7 +427,7 @@ test('a cancelled recording cannot start uploading after its bytes become availa
     chat.cancelPending(chat.chatState().pending[0]);
     bytes.resolve(new ArrayBuffer(5));
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(calls, ['site.cancel']);
+    assert.deepEqual(calls, ['chat.drafts', 'site.cancel']);
     assert.deepEqual(chat.chatState().pending, []);
 });
 
@@ -493,6 +494,19 @@ test('the transfer dock never counts a failed transfer as finished', async () =>
     assert.equal(of('failed'), 'ui.Transfers.failed {"failed":1}');
     assert.equal(of('done', 'done'), 'ui.Transfers.finished {"itemsCount":2}');
     assert.equal(of('failed', 'queued', 'running'), 'ui.Transfers.active {"active":2}');
+});
+
+test('the transfer dock: an upload the site took and then refused is said to have failed', async t => {
+    const saved = globalThis.window;
+    t.after(() => { globalThis.window = saved; });
+    globalThis.window = new EventTarget();
+    const { addTransfer, dockItems } = await load('shared/ui/Transfers.tsx', ['shared/lib/store.ts']);
+    const it = addTransfer('up', 'shot.zip');
+    it.finish(true, 'received');
+    assert.equal(dockItems()[0].state, 'done');
+    it.finish(false, 'refused');
+    assert.equal(dockItems()[0].state, 'failed');
+    assert.equal(dockItems()[0].text, 'refused');
 });
 
 test('a running transfer never keeps the window from closing (quit, reload): it lives in the main process', async t => {

@@ -1,10 +1,12 @@
 # Run npm run release for a signed Windows build, or use -CheckCandidate for read-only checks.
 # -Unsigned builds without a Windows code-signing certificate (Windows SmartScreen then warns and names no publisher). The
 # update is still signed with the release key, which installed apps check.
+# -Previous names the folder of the version people have now; by default the newest older release kept under dist/ is taken.
 # This script never uploads files. dist/ stays available for rollback.
 param(
     [string]$Site = 'https://ybtianke.com',
-    [ValidateRange(1, 100)][int]$Percent = 100,
+    [ValidateRange(1, 100)][int]$Percent = 10,
+    [string]$Previous = 'auto',
     [switch]$CheckCandidate,
     [switch]$Unsigned
 )
@@ -42,7 +44,7 @@ if (-not $CheckCandidate) {
     Invoke-ReleaseStep 'Smoke test' { node scripts/smoke.js --no-build }
 }
 
-Invoke-ReleaseStep 'Verify complete and differential installer' { node scripts/check-upgrade.js dist $output }
+Invoke-ReleaseStep 'Verify complete and differential installer' { node scripts/check-upgrade.js $Previous $output }
 if ($CheckCandidate) {
     if (-not $Unsigned) { & "$PSScriptRoot/verify-publisher.ps1" -Installer $exe | Out-Null }
 } else {

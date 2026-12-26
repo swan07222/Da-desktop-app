@@ -2,16 +2,16 @@
 
 // A task's shot from the site into Studio (channels work.toStudio and work.toStudioAll): downloaded as a transfer, unpacked by
 // Studio's own rules, linked to its task (work/site.json) and opened. A shot returned for fixing replaces the old copy only
-// once the new one is complete (studio/repairs.js). workflow.js puts it together
+// once the new one is complete and Studio is closed (studio/repairs.js). workflow.js puts it together
 
 const fs = require('fs');
 const path = require('path');
-const { stageReplacement } = require('../studio/repairs');
+const { stageReplacement, placeRepair, downloadFolder, setZipsAside, repairZip } = require('../studio/repairs');
 const { taskPath } = require('../shared/rules');
 const { ApiError } = require('../net/api');
 const { download, Stopped, isStopped, safeName } = require('../transfers/files');
 const { NAME_RE, SHOT_ZIP_RE, isActive, pct, zipStem } = require('../shared/shots');
-const { str, failed, errorText } = require('../shared/helpers');
+const { str, said, failed, errorText } = require('../shared/helpers');
 
 const STUDIO_LOOK_MS = 2000;
 const wait = (ms, signal) => new Promise((resolve) => {
@@ -37,6 +37,13 @@ function unpackedShot(file, before, unpacked, shots) {
 /** org(), sameGroup(group), mayDownload(base): workflow.js's checks */
 function createToStudio(ctx, { org, sameGroup, mayDownload }) {
     const { api, studio, studioRoot, send, lang, T, openShot, transferList, transferStart, transferNote } = ctx;
+    /** Words in the window's language, and an error with them (said: what a transfer shows) */
+    const say = (zh, en) => (lang() === 'zh' ? zh : en);
+    const sorry = (status, code, zh, en) => Object.assign(said(status, code, zh, en), { said: say(zh, en) });
+    /** Windows would not move a file: words for it, never the bare path */
+    const inUse = (err) => (['EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY'].includes(err && err.code)
+        ? sorry(409, 'studio-open', '这个镜头的文件正被别的程序使用。请关闭 Ybtianke Studio 和打开的文件夹，再试一次。',
+            'Another program is using this shot\'s files. Close Ybtianke Studio and any open folder of the shot, then try again.') : err);
     /** The transfer already bringing this task's shot into Studio, if one is */
     const comingFor = (taskId) => [...transferList.values()].find((x) => x.info.taskId === taskId && x.info.kind === 'down' && x.info.studio && isActive(x.info.state));
 
@@ -66,16 +73,20 @@ function createToStudio(ctx, { org, sameGroup, mayDownload }) {
         // a returned task whose copy here is the old one (no review notes, not a repair): that copy is kept aside in
         // previous-shots/ and the repair package is fetched, so the old, rejected ZIP is never what goes back
         if (there && !(row && row.state === 'fix' && !there.fix)) return quick(there.package);
-        function ensureClosed() {
+        if (there) {
             const now = studio.running() ? studio.readNow() : null;
             if (now && now.package === there.package) {
-                const e = new ApiError(409, 'studio-open', 'Close Ybtianke Studio first: this shot came back to fix and a new copy is needed.');
-                e.zh = '请先关闭 Ybtianke Studio：这个镜头被退回修改，需要下载新的副本。';
-                e.en = e.message;
-                throw e;
+                throw sorry(409, 'studio-open', '请先关闭 Ybtianke Studio：这个镜头被退回修改，需要下载新的副本。',
+                    'Close Ybtianke Studio first: this shot came back to fix and a new copy is needed.');
+            }
+            // the repair itself, which an earlier version of the app brought as "x-repair (1).zip": Studio did not see a
+            // repair in that name. Only Studio's sign of one (the review folder) is missing; the work done in it stays
+            if (there.site.mode === 'fix' && !there.problem) {
+                fs.mkdirSync(path.join(studioRoot, 'jobs', there.package, 'review'), { recursive: true });
+                send('studio', { changed: true });
+                return quick(there.package);
             }
         }
-        if (there) ensureClosed();
         if (!row) { try { row = await api.get(`${base}/row`); } catch (_) { row = null; } }
         session.throwIfAborted();
         // the same shot already in Studio from offline work (a USB stick, a ZIP): linked to the task, never downloaded twice
@@ -89,9 +100,6 @@ function createToStudio(ctx, { org, sameGroup, mayDownload }) {
         await mayDownload(base);
         session.throwIfAborted();
         const jobsDir = path.join(studioRoot, 'jobs');
-        // Blender watches jobs/. A returned shot must stay usable until a complete replacement exists.
-        const downloadDir = there ? path.join(studioRoot, 'incoming-repairs') : jobsDir;
-        fs.mkdirSync(downloadDir, { recursive: true });
         // (another click may have started it while the site was asked)
         const started = comingFor(taskId);
         if (started) return { id: started.info.id };
@@ -101,56 +109,126 @@ function createToStudio(ctx, { org, sameGroup, mayDownload }) {
         // tried again: the whole way from the top (the shot may be in Studio by now, or the task returned meanwhile)
         const again = () => { sameGroup(group); return toStudio(taskId, name, code, { open }); };
         const t = transferStart('down', zipName || safeName(str(name, 200), `${taskId}.zip`), { taskId, studio: true }, again);
+        // Studio tells a repair by its ZIP's name alone, so a repair comes into a fresh folder of its own (no file of an earlier
+        // try can change its name to "(1)") and goes into jobs/ under exactly <shot>-repair.zip
+        const repairOf = there ? there.package : own && pkgName && zipName === repairZip(pkgName) ? pkgName : '';
+        let fresh = null;
+        let placed = ''; // the ZIP this download put into jobs/
         let version = '';
         let backup = null;
         let receivedName = zipName;
         const fetchTo = (p, signal) => download(api, {
-            path: p, dir: downloadDir, name: receivedName, onName: n => { receivedName = n; t.update({ name: n }); }, fallbackName: safeName(str(name, 200), `${taskId}.zip`), signal,
+            path: p, dir: fresh ? fresh.dir : jobsDir, name: receivedName, onName: n => { receivedName = n; t.update({ name: n }); }, fallbackName: safeName(str(name, 200), `${taskId}.zip`), signal,
             onVersion: (v) => { version = v; },
             onProgress: (received, total) => t.update({ received, total, pct: pct(received, total), state: 'running', text: '' }),
             onRetry: (seconds) => t.update({ state: 'retry', text: String(seconds), resumes: true })
         });
-        t.run((signal) => (own ? fetchTo(`${base}/download`, signal) : fetchTo(`${base}/package`, signal).catch((e) => {
-            if (e instanceof ApiError && e.status === 404) return fetchTo(`${base}/download`, signal);
-            throw e;
-        }))).then((file) => {
-            t.signal.throwIfAborted();
-            if (there) {
-                ensureClosed();
-                backup = stageReplacement(studioRoot, there.package, file);
-                file = backup.target;
-                send('studio', { changed: true });
+        const waiting = () => t.update({
+            state: 'running', speed: 0, secondsLeft: null,
+            text: say('已下载。关闭 Ybtianke Studio 后会放进去。', 'Downloaded. It goes in once Ybtianke Studio is closed.')
+        });
+        t.run((signal) => {
+            if (repairOf) fresh ||= downloadFolder(studioRoot);
+            else {
+                fs.mkdirSync(jobsDir, { recursive: true });
+                // the same ZIP of an earlier try that made no shot: it would turn this one into "x (1).zip"
+                if (zipName && fs.existsSync(path.join(jobsDir, zipName))) {
+                    try { setZipsAside(studioRoot, zipStem(zipName), [zipName]); } catch (_) { /* in use: this one gets another name */ }
+                }
             }
-            return intoStudio(file, pkgName, t.signal);
+            return own ? fetchTo(`${base}/download`, signal) : fetchTo(`${base}/package`, signal).catch((e) => {
+                if (e instanceof ApiError && e.status === 404) return fetchTo(`${base}/download`, signal);
+                throw e;
+            });
+        }).then((file) => {
+            // all here: the next transfer may start, however long this one waits for Studio to close
+            t.done();
+            if (!repairOf) placed = file;
+            t.signal.throwIfAborted();
+            t.update({ state: 'running', speed: 0, secondsLeft: null, text: '' });
+            if (there) return replaceShot(there.package, file, (b) => { backup = b; }, waiting, t.signal);
+            if (repairOf) { placed = placeRepair(studioRoot, repairOf, file); file = placed; }
+            return intoStudio(file, pkgName, t.signal, waiting);
         }).then(async ({ file, before, unpacked }) => {
             t.signal.throwIfAborted();
             const pkg = unpackedShot(file, before, unpacked, studio.list().shots);
             if (!pkg) {
                 const why = !unpacked.ok ? unpacked[lang()] || unpacked.en : (unpacked.errors || []).map((e) => e[lang()] || e.en).join(' ') || 'no shot in the ZIP';
-                throw new ApiError(422, 'not-a-shot', why);
+                throw sorry(422, 'not-a-shot', `这个 ZIP 里没有可用的镜头。${why}`, `This ZIP holds no shot that can be used. ${why}`);
             }
-            if (backup && pkg !== there.package) throw new ApiError(422, 'not-a-shot', pkg);
+            if (backup && pkg !== there.package) {
+                throw sorry(422, 'not-a-shot', `下载的 ZIP 是另一个镜头（${pkg}）。你原来的副本没有改动。`, `The ZIP that came is another shot (${pkg}). Your copy is as it was.`);
+            }
+            // a returned shot Studio does not see as one to fix would be sent back as a first version
+            if (row && row.state === 'fix' && !studio.list().shots.some((x) => x.package === pkg && x.fix)) {
+                throw sorry(422, 'not-a-shot', '下载的 ZIP 没有被 Studio 认作修改包，所以没有使用。请联系组长。',
+                    'Studio did not take the ZIP as a shot to fix, so it was not used. Ask your team leader.');
+            }
+            t.signal.throwIfAborted();
+            const old = backup ? backup.backup : '';
             // the upload's version number (X-M3D-Version), and whether it is a fix: review.js compares it with the site's latest
             studio.setSite(pkg, { taskId, org: group, code: str(code, 100), downloadedAt: new Date().toISOString(), ...(version ? { version } : {}), ...(row && row.state === 'fix' ? { mode: 'fix' } : {}) });
             if (backup) backup.commit();
             backup = null;
+            // the work begun on the old copy is never moved without a word: where it is
+            const keptWork = old && fs.existsSync(path.join(old, 'work', `${pkg}.blend`))
+                ? say(`你原来的副本和其中的工作保留在：${old}`, `Your earlier copy, with the work in it, is kept in: ${old}`) : '';
             // straight into Studio, editable; a shot Studio cannot use says why instead
             const shot = studio.list().shots.find((x) => x.package === pkg);
             const problem = shot && shot.problem ? shot.problem[lang()] || shot.problem.en : '';
             const out = problem || !open ? null : await openShot(pkg).catch(() => null);
-            t.update({ state: 'done', pct: 100, path: file, name: pkg, package: pkg, opened: Boolean(out && !out.askSwitch), text: problem, ...(out && out.askSwitch ? { askSwitch: true, current: out.current } : {}) });
-            if (!t.signal.aborted) transferNote(true, T().toStudio, pkg);
+            t.update({ state: 'done', pct: 100, path: file, name: pkg, package: pkg, opened: Boolean(out && !out.askSwitch), text: [problem, keptWork].filter(Boolean).join(' '), ...(keptWork ? { setAside: old } : {}), ...(out && out.askSwitch ? { askSwitch: true, current: out.current } : {}) });
+            if (!t.signal.aborted) transferNote(true, T().toStudio, keptWork ? `${pkg}: ${keptWork}` : pkg);
             send('studio', { changed: true });
         }).catch((err) => {
             if (backup) {
-                try { backup.restore(); } catch (restoreError) { err = restoreError; }
+                // what is in jobs/ now came out of this ZIP a moment ago (with Studio open it may be in use: then it stays)
+                try { backup.restore({ made: !studio.running() }); } catch (_) { /* looked at below */ }
+                if (fs.existsSync(backup.backup)) {
+                    err = sorry(409, 'studio-open', `没能把你原来的副本放回去。它保留在：${backup.backup}`, `Your earlier copy could not be put back. It is kept in: ${backup.backup}`);
+                }
                 send('studio', { changed: true });
             }
+            err = inUse(err);
             const stopped = t.signal.aborted || isStopped(err);
+            // stopped while its ZIP waited in jobs/: Studio would still unpack it at its next start, linked to no task
+            if (stopped && placed && studio.list().zips.includes(path.basename(placed))) fs.rmSync(placed, { force: true, maxRetries: 3 });
             t.update({ state: stopped ? 'stopped' : 'failed', ...(stopped ? { text: '' } : failed(err)) });
             if (!stopped) transferNote(false, T().toStudioFailed, `${t.info.name}: ${errorText(err)}`);
-        }).finally(() => t.done());
+        }).catch(() => { /* recorded on the transfer above */ }).finally(() => {
+            if (fresh) fresh.remove();
+            t.done();
+        });
         return { id: t.id };
+    }
+
+    /**
+     * The repair takes the old copy's place, once Studio is closed: until then the old copy stays where Studio may have it
+     * open. Moved and unpacked in one go, so the shot is never missing for longer than that. staged(backup): the old copy is
+     * aside now, for the caller to put back when something goes wrong
+     */
+    async function replaceShot(pkg, file, staged, waiting, signal) {
+        for (;;) {
+            if (studio.running()) waiting();
+            while (studio.running()) {
+                if (signal.aborted) throw new Stopped();
+                await wait(STUDIO_LOOK_MS, signal);
+            }
+            const out = await studio.exclusive(async () => {
+                if (signal.aborted) throw new Stopped();
+                if (studio.running()) return null;
+                if (!studio.state().python) throw sorry(409, 'no-studio', '没有安装 Ybtianke Studio。', 'Ybtianke Studio is not installed.');
+                const before = new Set(studio.list().shots.map((x) => x.package));
+                const backup = stageReplacement(studioRoot, pkg, file, repairZip(pkg));
+                staged(backup);
+                send('studio', { changed: true });
+                const unpacked = await studio.unpackNow();
+                // Studio was opened just now and unpacks the ZIP itself, in its own time
+                return { file: backup.target, before, unpacked, late: unpacked.code === 'studio-open' };
+            });
+            if (out && out.late) return intoStudio(out.file, pkg, signal, waiting);
+            if (out) return out;
+        }
     }
 
     /**
@@ -158,10 +236,11 @@ function createToStudio(ctx, { org, sameGroup, mayDownload }) {
      * another download brings is not taken for this one). While Studio is open it unpacks jobs/ itself (the app never races
      * it): the ZIP waits there until its shot appears, or Studio is closed and the app unpacks it
      */
-    async function intoStudio(file, pkgName, signal) {
+    async function intoStudio(file, pkgName, signal, waiting = () => {}) {
         const before = new Set(studio.list().shots.map((x) => x.package));
         const stem = zipStem(file);
         const wants = [pkgName, NAME_RE.test(stem) ? stem : ''].filter(Boolean);
+        if (studio.running()) waiting();
         while (studio.running()) {
             if (signal && signal.aborted) throw new Stopped();
             const now = studio.list();

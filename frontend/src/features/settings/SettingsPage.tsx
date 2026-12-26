@@ -25,8 +25,9 @@ function updateText(u: UpdateStatus | null) {
     switch (u.state) {
         case 'checking': return t.checking;
         case 'none': return t.upToDate;
-        case 'available': case 'downloading': return `${u.latest?.version || ''} ${u.state === 'downloading' ? `${Math.round(u.percent || 0)}%` : ''}`.trim();
-        case 'ready': return t.updateReady(u.latest?.version || '');
+        case 'available': return u.latest?.declined ? t.updateDeclined(u.latest.version) : u.latest?.version || '';
+        case 'downloading': return `${u.latest?.version || ''} ${Math.round(u.percent || 0)}%`.trim();
+        case 'ready': return (u.latest?.downgrade ? t.updateOlder : t.updateReady)(u.latest?.version || '');
         case 'error': return `${t.updateError}${u.error ? `: ${errorText({ message: u.error })}` : ''}`;
         default: return '';
     }
@@ -78,6 +79,12 @@ function TransferHistory() {
             if (['done', 'stopped', 'failed'].includes(x.state)) void load();
         });
     }, [open]);
+    // an interrupted transfer is resumed from its row: asked first when clearing takes such rows away
+    const clear = async () => {
+        const cut = rows.filter((x) => x.state === 'interrupted').length;
+        if (cut && !(await confirm(t.clearInterrupted(cut), { ok: t.clearHistory, danger: true }))) return;
+        await load(true);
+    };
     const recover = async (row: HistoryRow) => {
         if (busy) return;
         setBusy(true);
@@ -92,7 +99,7 @@ function TransferHistory() {
         <summary className="dk-h2">{t.transferHistory}</summary>
         <div className="dk-row">
             <small className="dk-muted">{rows.length ? t.recentTransfers : t.noTransfers}</small>
-            {!!rows.length && <button className="btn btn-small" disabled={busy} onClick={() => void load(true)}>{t.clearHistory}</button>}
+            {!!rows.length && <button className="btn btn-small" disabled={busy} onClick={() => void clear()}>{t.clearHistory}</button>}
         </div>
         <div style={{ maxHeight: '40vh', overflowY: 'auto' }}>{rows.map(row =>
             <div key={row.id} className="dk-row">

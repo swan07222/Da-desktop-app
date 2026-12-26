@@ -11,6 +11,7 @@ import { go } from '../../app/router';
 import { EmptyState, Loading } from '../../shared/ui/ScreenState';
 import { Shell } from '../shell/Shell';
 import { calls, useCalls } from '../calls/callStore';
+import { okToSwitch } from '../calls/switchCall';
 import { cx, Ic } from '../../shared/ui/bits';
 import { toast } from '../../shared/ui/overlay';
 import { showError, StudioButton } from '../studio/StudioButtons';
@@ -25,11 +26,17 @@ import { t as tr } from '../../shared/i18n/i18n';
 async function chatWith(id: string) {
     try { void go(`/chat/c/${encodeURIComponent(await directChat(id))}`); } catch (e) { showError(e); }
 }
-/** One click: a call in the direct conversation with that person (audio first; the camera is theirs to turn on) */
+/** A call in the direct conversation with that person; in another call: asked first, as calling ends it */
 async function callWith(id: string) {
     try {
         const conv = await directChat(id);
-        await calls().start(conv);
+        const store = calls().get();
+        // in a call with them already: only its conversation is shown
+        const same = store.calls.some((c) => c.id === store.active?.id && c.conversationId === conv);
+        if (!same) {
+            if (!(await okToSwitch())) return;
+            await calls().start(conv);
+        }
         void go(`/chat/c/${encodeURIComponent(conv)}`);
     } catch (e) { showError(e); }
 }

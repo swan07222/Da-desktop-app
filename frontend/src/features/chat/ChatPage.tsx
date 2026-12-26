@@ -14,7 +14,7 @@ import { Face, peerOf, presence, ProjectFace, Typing } from './parts';
 import { CallButton } from '../calls/CallLayer';
 import { chatIdOf, chatPath } from '../../app/router';
 import {
-    closeConv, loadList, markRead, openConv, poll, refreshMsg, stageFile, start, togglePin, typingHint, useChat, type Conv
+    closeConv, hookDrafts, loadList, markRead, openConv, poll, refreshMsg, stageFile, start, togglePin, typingHint, useChat, type Conv
 } from './store';
 
 type Props = { me: string; admin: boolean; open: string };
@@ -130,6 +130,7 @@ export default function Chat({ me, admin, open }: Props) {
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: sets the chat up once on mount with the page as it was opened
     useEffect(() => {
+        hookDrafts();
         void loadList().catch(() => {});
         show(open);
         // before the router: it would load the page again

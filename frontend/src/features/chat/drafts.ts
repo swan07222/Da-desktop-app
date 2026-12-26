@@ -1,24 +1,80 @@
 import { t } from '../../shared/i18n/i18n';
+import { call } from '../../shared/lib/bridge';
 import { fmtBytes } from '../../shared/lib/format';
-import { me, onReset, set, state, useChat } from './state';
-import type { Draft, Msg, Reply, Shot } from './types';
+import { generation, me, onReset, set, state, useChat } from './state';
+import type { Attachment, Draft, Msg, Reply, Shot } from './types';
 
 /** What is in a conversation's box: its draft, the shots with it, and the message being answered or edited */
 export const MAX_SHOTS = 5;
 const draftKey = (id: string) => `m3d.chat.draft.${me}.${id}`;
 export const NO_DRAFT: Draft = { text: '', file: null, shots: [] };
-export function savedText(id: string) { try { return sessionStorage.getItem(draftKey(id)) || ''; } catch { return ''; } }
+/** As kept on this PC (the main process, encrypted, for this account): what comes back after the app was started again */
+const kept = new Map<string, string>();
+export function savedText(id: string) { try { return sessionStorage.getItem(draftKey(id)) ?? kept.get(id) ?? ''; } catch { return kept.get(id) ?? ''; } }
+
+/** Conversations written in since the start: a kept text that comes late must not replace what is there now */
+const written = new Set<string>();
+
+/** This account's drafts from the last run; one already open and still empty is filled */
+export async function loadDrafts() {
+    const started = generation;
+    const got = await call<Record<string, string>>('chat.drafts').catch(() => null);
+    if (started !== generation || !got || typeof got !== 'object') return;
+    for (const [id, text] of Object.entries(got)) {
+        if (written.has(id) || typeof text !== 'string') continue;
+        kept.set(id, text);
+        const d = state().drafts[id];
+        if (d && !d.text && state().editing?.conv !== id && savedText(id)) set({ drafts: { ...state().drafts, [id]: { ...d, text: savedText(id) } } });
+    }
+}
+
+const SAVE_MS = 600;
+const unsaved = new Set<string>();
+let saving: ReturnType<typeof setTimeout> | undefined;
+
+/** What was typed last goes to the main process now (the window is hidden or closes) */
+export function flushDrafts() {
+    clearTimeout(saving);
+    for (const id of unsaved) void call('chat.saveDraft', id, kept.get(id) || '').catch(() => { /* still in this window; the next change tries again */ });
+    unsaved.clear();
+}
+
+/**
+ * Keep a conversation's words for the next start: messages that did not go (their text, as there is nothing left to retry
+ * then), and what is in the box. The text of a message being edited is not a draft
+ */
+export function keepText(id: string) {
+    const editing = state().editing;
+    const box = editing?.conv === id ? editing.saved : state().drafts[id]?.text || '';
+    const text = [...state().pending.filter((p) => p.conv === id && p.failed).map((p) => p.text), box].filter(Boolean).join('\n');
+    if (savedText(id) === text) return;
+    written.add(id);
+    kept.set(id, text);
+    try { if (text) sessionStorage.setItem(draftKey(id), text); else sessionStorage.removeItem(draftKey(id)); } catch { /* kept in memory only */ }
+    unsaved.add(id);
+    clearTimeout(saving);
+    saving = setTimeout(flushDrafts, SAVE_MS);
+}
+
+let hooked = false;
+/** Saved at once when the window is hidden (an update may restart the app then), reloaded or closed */
+export function hookDrafts() {
+    if (hooked) return;
+    hooked = true;
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flushDrafts(); });
+    window.addEventListener('pagehide', flushDrafts);
+}
 
 export function setDraft(id: string, change: Partial<Draft>) {
     const draft = { ...(state().drafts[id] || NO_DRAFT), ...change };
     set({ drafts: { ...state().drafts, [id]: draft } });
     if (state().editing?.conv === id) return; // the text of a message being edited is not a draft
-    try { if (draft.text) sessionStorage.setItem(draftKey(id), draft.text); else sessionStorage.removeItem(draftKey(id)); } catch { /* kept in memory only */ }
+    keepText(id);
 }
 
 export function useDraft(id: string) { return useChat((s) => s.drafts[id]) || NO_DRAFT; }
 
-export function stageFile(id: string, file: File | null) {
+export function stageFile(id: string, file: Attachment | null) {
     const max = state().maxFile;
     if (file && file.size > max) { set({ notice: t('chat.store.fileIsTooLarge', { name: file.name, size: fmtBytes(max, { trim: true }) }) }); return; }
     setDraft(id, { file });
@@ -82,4 +138,8 @@ export function cancelEdit() {
 
 onReset(() => {
     try { sessionStorage.removeItem(ATTACH); } catch { /* storage unavailable */ }
+    clearTimeout(saving);
+    unsaved.clear();
+    written.clear();
+    kept.clear();
 });

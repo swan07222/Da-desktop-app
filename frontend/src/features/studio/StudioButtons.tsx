@@ -186,18 +186,9 @@ export function NextStep({ r }: { r: Task }) {
     const shot = stale ? null : found;
     // only a ZIP that was not handed in already goes up: never the one just uploaded or rejected again
     const canUpload = Boolean(shot?.zip && !shot.zip.verifying && !shot.handedIn);
-    // uploaded: waiting for review, and still open to fix in Studio (a new upload replaces the one waiting)
-    if (r.state === 'review') {
-        return (
-            <>
-                <span className="dk-step is-wait"><Ic name="clock" />{t.waitingReview}</span>
-                <StudioButton org="" taskId={r.id} code={r.code} name={r.pkg} own mode="fix" />
-            </>
-        );
-    }
     if (r.state === 'approved' || r.state === 'final') return <span className="dk-step is-done">✓ {t.done}</span>;
     const missing = studioMissing(state);
-    if (missing) {
+    if (missing && r.state !== 'review') {
         return <button type="button" className="btn dk-next" disabled title={missing}><Ic name="pencil" />{t.fixInStudio}</button>;
     }
 
@@ -225,6 +216,21 @@ export function NextStep({ r }: { r: Task }) {
             showError(e);
         }
     };
+    // uploaded: waiting for review, and still open to fix in Studio. A newer ZIP that passed the check is offered here too: it
+    // replaces the one waiting
+    if (r.state === 'review') {
+        return (
+            <>
+                <span className="dk-step is-wait"><Ic name="clock" />{t.waitingReview}</span>
+                {(canUpload || (busy && uploading.current)) && (
+                    <button type="button" className="btn btn-primary dk-next" disabled={Boolean(busy)} aria-busy={Boolean(busy) || undefined} title={t.uploadNewer} onClick={() => void act()}>
+                        <Ic name="upload" />{busy || tr('desk.tasks.uploadPassedZip')}
+                    </button>
+                )}
+                <StudioButton org="" taskId={r.id} code={r.code} name={r.pkg} own mode="fix" />
+            </>
+        );
+    }
     const [icon, text] = !shot
         ? ['download', r.state === 'fix' ? t.fix : t.toStudio]
         : canUpload ? ['upload', tr('desk.tasks.uploadPassedZip')] : ['pencil', t.fix];

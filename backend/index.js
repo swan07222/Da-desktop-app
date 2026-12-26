@@ -40,6 +40,7 @@ const { createBlenderCheck } = require('./studio/blendercheck');
 const { createReview } = require('./studio/review');
 const { createTeamNow } = require('./team/teamnow');
 const { createChatCache } = require('./chat/chatcache');
+const { createDrafts } = require('./app/drafts');
 const { createReporter } = require('./app/reporter');
 const { need, str, said } = require('./shared/helpers');
 const { createStudioOpen } = require('./studio/studioopen');
@@ -140,6 +141,7 @@ if (!app.requestSingleInstanceLock()) {
         site: () => settings.site(),
         onError: (e) => log.write('chat-cache', e.code || e.name)
     });
+    const drafts = createDrafts(app.getPath('userData'), safeStorage, { site: () => settings.site(), onError: (e) => log.write('drafts', e.code || e.name) });
     const teamNow = createTeamNow({ get: () => api.get('/api/v1/app/now'), onChange: (v) => send('team-now', v) });
     const reporter = createReporter({
         on: () => settings.get('reportErrors', false) === true, signedIn: () => activeAccountSafe(),
@@ -161,7 +163,7 @@ if (!app.requestSingleInstanceLock()) {
 
     // ---------- What the handlers and the helper modules share ----------
     const ctx = {
-        api, settings, studio, studioRoot, review, chatCache, teamNow, reporter, live, log,
+        api, settings, studio, studioRoot, review, chatCache, drafts, teamNow, reporter, live, log,
         lang, T, icon, notifyOn, send, show, activeAccount, accountChanged, signedOut, refreshTray,
         busyNow: () => busyNow(), // (a const further down)
         need, str, said, APP_DIR,
@@ -205,6 +207,7 @@ if (!app.requestSingleInstanceLock()) {
         live.stop();
         nowShare.stop();
         chatCache.clear();
+        drafts.clear();
         ctx.grants.clear();
         teamNow.clear();
         resetAlerts();
@@ -247,8 +250,8 @@ if (!app.requestSingleInstanceLock()) {
         win.focus();
     }
 
-    /** Busy: Studio (Blender) is open, or a transfer is queued or moving (an update waits; quitting asks) */
-    const busyNow = () => studio.running() || transferList.busy() || ctx.inCall === true;
+    /** Busy: Studio (Blender) is open, a transfer is queued or moving, a message or file is being sent, or a call (an update waits) */
+    const busyNow = () => studio.running() || transferList.busy() || api.sending() > 0 || ctx.inCall === true;
     /** A random ID of this install (32 hex), made once; it says nothing about the person or the computer */
     function installId() {
         let id = settings.get('installId', '');
@@ -259,7 +262,7 @@ if (!app.requestSingleInstanceLock()) {
     function refreshTray() { if (trayPopup) trayPopup.refresh(); }
 
     app.on('second-instance', show);
-    app.on('before-quit', () => { quitting = true; if (updates) updates.quitting(); live.stop(); studio.stopWatching(); });
+    app.on('before-quit', () => { quitting = true; if (updates) updates.quitting(); drafts.flush(); live.stop(); studio.stopWatching(); });
     app.on('window-all-closed', () => { if (quitting) app.quit(); });
     app.on('activate', show);
     // Nothing else may open a window or a web view
@@ -316,6 +319,7 @@ if (!app.requestSingleInstanceLock()) {
             // installed while hidden in the tray: the new version starts hidden too (the installer starts it without --hidden)
             beforeInstall: () => { quitting = true; settings.set('hiddenAfterUpdate', !win || win.isDestroyed() || !win.isVisible()); },
             busy: busyNow,
+            declined: { get: () => String(settings.get('declinedUpdate', '') || ''), set: (v) => settings.set('declinedUpdate', v) },
             // away: the window hidden to the tray (a minimised window may still be in use)
             idle: () => !win || win.isDestroyed() || !win.isVisible(),
             installFailed: () => { quitting = false; }

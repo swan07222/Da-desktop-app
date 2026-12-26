@@ -29,9 +29,6 @@ export const onBusy = (fn: (on: boolean) => void) => { busy.add(fn); return () =
 export const setPage = (p: PageObject) => { current = p; };
 const setBusy = (d: number) => { pending += d; busy.forEach((f) => f(pending > 0)); };
 
-const guards = new Set<() => boolean>();
-export const mayLeave = () => [...guards].every((g) => g());
-
 type VisitOptions = {
     method?: string;
     /** a form's fields: urlencoded text, URLSearchParams or FormData (with files: sent as multipart) */
@@ -39,7 +36,6 @@ type VisitOptions = {
     keep?: boolean;
     replace?: boolean;
     quiet?: boolean;
-    asked?: boolean;
 };
 
 export function safeDecode(s: string) {
@@ -144,7 +140,6 @@ export async function visit(href: string, o: VisitOptions = {}): Promise<PageObj
     if (url.origin !== location.origin) { openOutside(url.href); return null; }
     if (method === 'GET' && isFile(url.pathname, url.search)) { startDownload(url.pathname + url.search); return null; }
     if (method === 'GET' && !isAppPage(url.pathname)) { openOutside(url.href); return null; }
-    if (method === 'GET' && !o.keep && !o.asked && !mayLeave()) return null;
     const mine = (turn += 1);
     const desk = method === 'GET' ? deskPage(url.pathname) : null;
     if (desk) {
@@ -230,8 +225,7 @@ export function startRouter(failed: (err: unknown) => void) {
     window.addEventListener('popstate', (e) => {
         const was = new URL(shown);
         if (!e.state && location.hash && was.pathname === location.pathname && was.search === location.search) return;
-        if (!mayLeave()) { history.pushState({ m3d: 1 }, '', shown); return; }
-        void visit(location.href, { replace: true, asked: true }).catch(failed);
+        void visit(location.href, { replace: true }).catch(failed);
     });
     history.replaceState({ m3d: 1 }, '');
 }

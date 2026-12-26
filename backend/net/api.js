@@ -13,7 +13,7 @@ const START = /^\/start(?:[/?#]|$)/;
 // Signed out, the app is an offline tasker (MERGE.md): it makes no request at all, except the sign-in steps the person starts
 // (these addresses) and what a caller marks { anyway: true } because the person pressed it (Check for updates)
 const SIGN_IN = /^\/api\/v1\/auth\/(?:login|two-factor|code|code\/resend|code\/verify|join)$/;
-const { ApiError, redirectPath, gateOf, stopped, bodyOf, errorOf, discard } = require('./response');
+const { ApiError, redirectPath, gateOf, stopped, bodyOf, errorOf, discard, retryable } = require('./response');
 
 /**
  * fetch: the fetch to use (tests pass a stub); site(): the site's address; version: the app's version; lang(): 'zh' | 'en';
@@ -132,8 +132,18 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         return run;
     }
 
-    /** A signed-in request: refreshes once on 401 (or a redirect to the sign-in page) and sends it again */
+    // messages and files going out (not the transfers' own pieces): an update waits for them (sending())
+    let going = 0;
+    const isSend = (path, /** @type {{ method?: string, body?: unknown }} */ { method = 'GET', body } = {}) => method !== 'GET'
+        && (typeof body === 'function' || body instanceof FormData || /^\/chat\/api\/c\/[^/]+\/messages$/.test(path));
     async function authed(path, opts = {}) {
+        if (!isSend(path, opts)) return ask(path, opts);
+        going++;
+        try { return await ask(path, opts); } finally { going--; }
+    }
+
+    /** A signed-in request: refreshes once on 401 (or a redirect to the sign-in page) and sends it again */
+    async function ask(path, opts = {}) {
         const started = lifetime;
         if (!access && store.load()?.refresh) {
             const still = await refresh().catch((e) => { if (e.status === 0) throw e; return true; });
@@ -261,6 +271,8 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         gate: (r) => gateOf(r, site(), lang()),
         signedIn: isSignedIn,
         sessionSignal: () => lifetime.signal,
+        /** How many messages and files are on their way to the site */
+        sending: () => going,
         downloadScope: () => JSON.stringify([site(), account?.id || store.load()?.account?.id || '']),
         accessToken: () => access,
         account: () => account,
@@ -289,8 +301,8 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             return account;
         },
         /**
-         * At start: still signed in? (the kept refresh token accepted). Offline, the kept sign-in opens the app
-         * ({ offline: true }); null when there is no sign-in
+         * At start: still signed in? (the kept refresh token accepted). Offline, or while the site is in trouble (too slow, too
+         * many requests, 5xx while it restarts), the kept sign-in opens the app ({ offline: true }); null when there is no sign-in
          */
         async resume() {
             const started = lifetime;
@@ -304,7 +316,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
                 return { account: current, offline: false };
             } catch (e) {
                 if (started !== lifetime) return null;
-                if (e instanceof ApiError && e.status === 0 && kept.account) {
+                if (e instanceof ApiError && retryable(e.status) && kept.account) {
                     account = kept.account;
                     return { account: kept.account, offline: true };
                 }

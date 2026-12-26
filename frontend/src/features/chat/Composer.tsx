@@ -1,17 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChatPicker, gifStill, pickerLabel } from './ChatPicker';
-import { getLang, t } from '../../shared/i18n/i18n';
+import { t } from '../../shared/i18n/i18n';
 import { w } from '../../shared/i18n/words';
 import { cx, Ic, IconButton } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
 import {
-    attachShot, cancelEdit, cancelReply, chatState, previewStudioShot, sendBy, detachShot, type ShotPreview, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping, setDraft, SHOT_CODE, stageFile,
+    attachShot, cancelEdit, cancelReply, chatState, pickAttachment, previewStudioShot, sendBy, detachShot, type ShotPreview, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping, setDraft, SHOT_CODE, stageFile,
     useChat, useDraft, wantShots
 } from './store';
 import { canRecord, recClock, ReplyIcon, replyLine, useRecorder } from './extras';
 
 const MAX = 4000;
 const WARN = 3600;
+const tooLong = () => t('chat.Composer.tooLong');
 
 export function Composer({ id, title }: { id: string; title: string }) {
     const draft = useDraft(id);
@@ -106,7 +107,7 @@ export function Composer({ id, title }: { id: string; title: string }) {
         const start = el.selectionStart;
         const value = el.value.slice(0, start) + icon + el.value.slice(el.selectionEnd);
         if (value.length > MAX) {
-            toast.error(getLang() === 'zh' ? '消息不能超过 4000 个字符' : 'Messages can contain up to 4,000 characters');
+            toast.error(tooLong());
             return;
         }
         type(value);
@@ -120,6 +121,8 @@ export function Composer({ id, title }: { id: string; title: string }) {
         const value = draft.text.trim();
         if (editing) { if (value) void saveEdit(value); return; }
         if (!value && !draft.file && !draft.shots.length) return;
+        // words put back into the box can be longer than one message: the end would be cut off
+        if (value.length > MAX) { toast.error(tooLong()); return; }
         setDraft(id, { text: '', shots: [] });
         stageFile(id, null);
         stopTyping();
@@ -172,7 +175,7 @@ export function Composer({ id, title }: { id: string; title: string }) {
             )}
             {draft.file && !editing && (
                 <div className="ch-file-draft ch-attach-draft">
-                    {draft.file.type.startsWith('image/') ? <FileThumb file={draft.file} /> : <Ic name="clip" />}<span>{draft.file.name}</span>
+                    {draft.file instanceof File && draft.file.type.startsWith('image/') ? <FileThumb file={draft.file} /> : <Ic name="clip" />}<span>{draft.file.name}</span>
                     <IconButton label={t('chat.Composer.removeAttachment')} onClick={() => { stageFile(id, null); attach.current?.focus(); }} />
                 </div>
             )}
@@ -216,7 +219,7 @@ export function Composer({ id, title }: { id: string; title: string }) {
             ) : (
             <form className="ch-compose" onSubmit={submit}>
                 {!editing && (
-                    <button ref={attach} className="ch-attach" type="button" title={t('chat.Composer.attachAFileOrImage')} onClick={() => void sendBy(id, 'chat.sendFile')}>
+                    <button ref={attach} className="ch-attach" type="button" title={t('chat.Composer.attachAFileOrImage')} onClick={() => void pickAttachment(id).then(() => text.current?.focus())}>
                         <Ic name="clip" /><span className="sr-only">{t('chat.Composer.attach')}</span>
                     </button>
                 )}

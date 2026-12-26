@@ -6,7 +6,7 @@ const MAX_FILE = 50 * 1024 * 1024;
 
 /** Chat state for the whole tab: messages being sent and drafts survive moving to another page. */
 const empty = (): State => ({
-    convs: [], ready: false, current: '', msgs: {}, more: {}, pending: [], mentions: {}, drafts: {}, notice: '', toEnd: 0, opened: 0,
+    convs: [], ready: false, current: '', msgs: {}, more: {}, behind: {}, failed: {}, pending: [], mentions: {}, drafts: {}, notice: '', toEnd: 0, opened: 0,
     editing: null, focus: null, shots: {}, codes: {}, replies: null, pins: [], replying: {}, maxFile: MAX_FILE
 });
 

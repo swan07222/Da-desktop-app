@@ -6,17 +6,30 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { sitePath } = require('../shared/rules');
+const { sitePath, taskPath } = require('../shared/rules');
 const { keepNote } = require('../app/notes');
 const { isActive, pct } = require('../shared/shots');
 const { ApiError } = require('../net/api');
-const { download, uploadResult, finishVerdict, safeName, isStopped, PieceError } = require('./files');
+const { retryable } = require('../net/response');
+const { download, uploadResult, finishVerdict, partOf, safeName, isStopped, PieceError } = require('./files');
 const { createHistory } = require('./history');
 const { createTransfers } = require('./transfers');
 const { hintOf } = require('../shared/hints');
 const { said, failed, errorText } = require('../shared/helpers');
 
-function createTransferFlow(ctx, electron = require('electron')) {
+/** How often the site is asked for a check's result: every 5 s more, up to a minute; for a day at most (a check may take hours) */
+const RESULT_STEP_MS = 5000;
+const RESULT_MOST_MS = 60_000;
+const DAY = 86400e3;
+/** A wait that does not keep the app open, and ends early when signal is aborted */
+const pause = (ms, signal) => new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(undefined); };
+    const timer = setTimeout(done, ms);
+    timer.unref();
+    signal?.addEventListener('abort', done, { once: true });
+});
+
+function createTransferFlow(ctx, electron = require('electron'), { resultStep = RESULT_STEP_MS } = {}) {
     const { app, Notification, shell, dialog, powerSaveBlocker } = electron;
     const { api, settings, send, T, icon, notifyOn } = ctx;
     // ---------- Transfers (downloads and uploads): two at once by default, speed and time left, the PC kept awake ----------
@@ -31,6 +44,21 @@ function createTransferFlow(ctx, electron = require('electron')) {
             ctx.refreshTray();
         }
     });
+    // Clearing the list drops a failed download for good: it does not come back at the next sign-in, and its half file goes
+    const parts = new Map(); // transfer id → its part file
+    const dropPart = (file) => { for (const f of [file, `${file}.json`]) fs.promises.rm(f, { force: true }).catch(() => {}); };
+    const clearEnded = transferList.clear;
+    transferList.clear = () => {
+        const inUse = new Set([...transferList.values()].filter((x) => isActive(x.info.state)).map((x) => parts.get(x.info.id)));
+        for (const { info } of transferList.values()) {
+            if (isActive(info.state)) continue;
+            if (info.pendingKey) forgetPending(info.pendingKey);
+            const part = parts.get(info.id);
+            if (part && !inUse.has(part)) dropPart(part);
+            parts.delete(info.id);
+        }
+        return clearEnded();
+    };
     /**
      * A transfer (see transfers.js); its work runs once it has its turn, and frees it when it ends. again(): starts it afresh
      * the same way (for "Retry" on a failed one; kept in memory here, never sent to the window)
@@ -84,7 +112,8 @@ function createTransferFlow(ctx, electron = require('electron')) {
         const again = () => { forgetPending(key); return runDownload({ urlPath, dir, name, fallbackName, meta }); };
         const t = transferStart('down', name || fallbackName || 'download', { ...meta, pendingKey: key, urlPath, dir, paused, canPause: paused }, again);
         rememberPending(key, { urlPath, dir, name, fallbackName, meta, paused });
-        let partFile = '';
+        // known before it runs: one cancelled while it waits or is paused after a restart leaves no half file either
+        if (name) parts.set(t.id, partOf(api, urlPath, dir, name));
         t.run((signal) => download(api, {
             path: urlPath, dir, name, fallbackName, signal,
             // the site's name for it: kept, so after a restart the part file is found again
@@ -94,10 +123,11 @@ function createTransferFlow(ctx, electron = require('electron')) {
                 rememberPending(key, { urlPath, dir, name, fallbackName, meta });
                 t.update({ name });
             },
-            onPart: (p) => { partFile = p; },
+            onPart: (p) => { parts.set(t.id, p); },
             onProgress: (received, total) => t.update({ received, total, pct: pct(received, total), state: 'running', text: '' }),
             onRetry: (seconds) => t.update({ state: 'retry', text: String(seconds), resumes: true })
         })).then((file) => {
+            parts.delete(t.id);
             if (!transferList.get(t.id)) { keepOnStop.delete(t.id); return; }
             forgetPending(key);
             t.update({ state: 'done', pct: 100, path: file, name: path.basename(file) });
@@ -109,9 +139,9 @@ function createTransferFlow(ctx, electron = require('electron')) {
             // stopped by the person: forgotten; cut off by quitting or by the network: tried again at the next sign-in
             if (!kept && (stopped || !(err instanceof ApiError && err.status === 0))) forgetPending(key);
             // stopped by the person: the half file goes too
-            if (stopped && !kept && partFile) {
-                for (const file of [partFile, partFile + '.json']) fs.promises.rm(file, { force: true }).catch(() => {});
-            }
+            const part = parts.get(t.id);
+            if (stopped) parts.delete(t.id);
+            if (stopped && !kept && part) dropPart(part);
             t.update({ state: stopped ? 'stopped' : 'failed', ...(stopped ? { text: '' } : failed(err)) });
             if (!stopped) transferNote(false, T().downloadFailed, `${t.info.name}: ${errorText(err)}`);
         }).catch(() => { /* recorded on the transfer above */ }).finally(() => t.done());
@@ -177,19 +207,22 @@ function createTransferFlow(ctx, electron = require('electron')) {
     }
 
     /**
-     * Upload a finished ZIP in pieces as a transfer; after(): once the site took it; again(): the whole way it was started,
+     * Upload a finished ZIP in pieces as a transfer; after(): once the site took it (it may answer a function: called with the
+     * result of the site's check, { state, ok, text }, once there is one); again(): the whole way it was started,
      * its checks included (see uploadPicked, uploadFromStudio), for "Retry"
      */
-    function startUpload(group, taskId, file, after = async () => {}, fields = {}, again = null, studioPackage = '') {
+    function startUpload(group, taskId, file, after = /** @returns {Promise<any>} */ async () => {}, fields = {}, again = null, studioPackage = '') {
         const busy = [...transferList.values()].some((t) => t.info.taskId === taskId && t.info.kind === 'up' && isActive(t.info.state));
         if (busy) throw said(409, 'already-uploading', '这个镜头正在上传。', 'This shot is being uploaded already.');
         const original = fs.statSync(file, { throwIfNoEntry: false });
         if (!original?.isFile()) throw said(404, 'no-file', '要上传的 ZIP 已经不在了，请重新选择。', 'The ZIP to upload is not there any more: choose it again.');
+        let uploadId = '';
         const t = transferStart('up', path.basename(file), { taskId, studioPackage, ...(fields.unchecked ? { unchecked: true } : {}) }, again);
         t.run((signal, finishing) => uploadResult(api, {
             org: group, taskId, file, signal, fields, original,
             on: {
                 finishing,
+                session: (id) => { uploadId = id; },
                 start: (received, total) => t.update({ received, total, resumed: received > 0, pct: pct(received, total) }),
                 progress: (received, total) => t.update({ received, total, state: 'running', text: '', pct: total ? pct(received, total) : 99 }),
                 retry: (seconds) => t.update({ state: 'retry', text: String(seconds) }),
@@ -203,7 +236,11 @@ function createTransferFlow(ctx, electron = require('electron')) {
             if (!v.good) return;
             // what comes after (the upload mark in Studio): the site has the ZIP, so the upload stays done; what failed is
             // said on it (afterFailed), never an unhandled rejection
-            try { await after(); } catch (err) { t.update({ afterFailed: true, text: err && (err.said || err.en || err.message) || 'error', hint: hintOf(err) }); }
+            let checked = null;
+            try { checked = await after(); } catch (err) { t.update({ afterFailed: true, text: err && (err.said || err.en || err.message) || 'error', hint: hintOf(err) }); }
+            // the site still checks the ZIP and may refuse it: the row says so then, and so does what after() answered (not
+            // awaited here: the transfer's place is free for the next one)
+            if (v.waiting) void checkEnded(t, { group, taskId, uploadId }, typeof checked === 'function' ? checked : () => {});
         }, (err) => {
             const stopped = t.signal.aborted || isStopped(err);
             const status = err instanceof PieceError || err instanceof ApiError ? err.status : 0;
@@ -211,6 +248,32 @@ function createTransferFlow(ctx, electron = require('electron')) {
             if (!stopped) transferNote(false, T().uploadFailed, t.info.name);
         }).catch(() => { /* recorded on the transfer above */ }).finally(() => t.done());
         return { id: t.id };
+    }
+
+    /**
+     * The site's check of an upload it took: asked until it has an answer, or there is none to come (signed out, the upload is
+     * gone, a day). One it refused becomes a failed transfer. checked(end): { state, ok, text }, whichever way it ended
+     */
+    async function checkEnded(t, { group, taskId, uploadId }, checked) {
+        const session = api.sessionSignal?.();
+        const until = Date.now() + DAY;
+        for (let n = 1; uploadId && Date.now() < until; n++) {
+            await pause(Math.min(RESULT_MOST_MS, resultStep * n), session);
+            if (session?.aborted) return;
+            let r;
+            try { r = await api.get(`${taskPath(group, taskId)}/uploads/${encodeURIComponent(uploadId)}`); } catch (err) {
+                if (!(err instanceof ApiError) || !retryable(err.status)) return;
+            }
+            if (session?.aborted) return;
+            if (r?.state !== 'done' && r?.state !== 'failed') continue;
+            const end = { state: r.state, ok: Boolean(r.ok), text: String(r.text || '') };
+            const v = finishVerdict(end);
+            const listed = Boolean(transferList.get(t.id)); // (cleared from the list meanwhile: only checked() is told)
+            t.update({ state: v.good ? 'done' : 'failed', result: { ...end, ...v }, ...(v.good ? {} : { text: end.text }) });
+            if (!v.good && listed) transferNote(false, T().uploadFailed, t.info.name);
+            try { await checked(end); } catch (err) { ctx.log?.write('upload-check', err); }
+            return;
+        }
     }
 
     async function pickFile({ zip = false } = {}) {

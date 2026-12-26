@@ -13,19 +13,28 @@ import { showError } from '../studio/StudioButtons';
 type Match = { link: { package: string; taskId: string; code: string; state: string }[]; ask: { package: string; taskId: string; code: string; zip: string }[] };
 export function LinkOffline({ org }: { org: string }) {
     const [m, setM] = useState<Match | null>(null);
+    const [busy, setBusy] = useState('');
     useEffect(() => { void call<Match>('studio.matchTasks').then(setM, () => {}); }, [org]);
     if (!m || (!m.link.length && !m.ask.length)) return null;
     const link = async () => {
-        let n = 0;
-        for (const x of m.link) { try { await call('studio.link', x.package, x.taskId, x.code); n += 1; } catch (e) { showError(e); } }
-        if (n) toast(t('desk.tasks.linked', { n }));
-        setM((was) => was && { ...was, link: [] });
+        if (busy) return;
+        setBusy('link');
+        const done = new Set<string>();
+        for (const x of m.link) { try { await call('studio.link', x.package, x.taskId, x.code); done.add(x.package); } catch (e) { showError(e); } }
+        if (done.size) toast(t('desk.tasks.linked', { n: done.size }));
+        // one that could not be linked stays, to try again
+        setM((was) => was && { ...was, link: was.link.filter((x) => !done.has(x.package)) });
+        setBusy('');
     };
     const answer = async (x: Match['ask'][number], up: boolean) => {
+        if (busy) return;
+        setBusy(x.package);
+        // answered only once the upload has started: one that could not start is offered again
         try {
-            await call('studio.askedUpload', x.package);
             if (up) await call('work.fromStudio', x.taskId, x.package);
-        } catch (e) { showError(e); }
+        } catch (e) { showError(e); setBusy(''); return; }
+        await call('studio.askedUpload', x.package).catch(() => { /* asked once more next time */ });
+        setBusy('');
         setM((was) => was && { ...was, ask: was.ask.filter((y) => y.package !== x.package) });
     };
     return (
@@ -33,15 +42,15 @@ export function LinkOffline({ org }: { org: string }) {
             {m.link.length > 0 && (
                 <div className="dk-banner is-info" role="status">
                     <span>{t('desk.tasks.linkOffline', { n: m.link.length })} <small>{m.link.map((x) => `${x.package} → ${x.code}`).join(', ')}</small></span>
-                    <button type="button" className="btn btn-primary" onClick={() => void link()}>{t('desk.tasks.linkOfflineBtn')}</button>
-                    <button type="button" className="btn" onClick={() => setM((was) => was && { ...was, link: [] })}>{t('desk.tasks.later')}</button>
+                    <button type="button" className="btn btn-primary" disabled={Boolean(busy)} aria-busy={busy === 'link'} onClick={() => void link()}>{t('desk.tasks.linkOfflineBtn')}</button>
+                    <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setM((was) => was && { ...was, link: [] })}>{t('desk.tasks.later')}</button>
                 </div>
             )}
             {m.ask.map((x) => (
                 <div key={x.package} className="dk-banner is-info" role="status">
                     <span>{t('desk.tasks.askUpload', { code: x.code || x.package })}</span>
-                    <button type="button" className="btn btn-primary" onClick={() => void answer(x, true)}>{t('desk.tasks.uploadPassedZip')}</button>
-                    <button type="button" className="btn" onClick={() => void answer(x, false)}>{t('desk.tasks.notNow')}</button>
+                    <button type="button" className="btn btn-primary" disabled={Boolean(busy)} aria-busy={busy === x.package} onClick={() => void answer(x, true)}>{t('desk.tasks.uploadPassedZip')}</button>
+                    <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => void answer(x, false)}>{t('desk.tasks.notNow')}</button>
                 </div>
             ))}
         </>

@@ -142,7 +142,13 @@ Use a trusted Windows code-signing certificate. Set `MODEL3D_CERT_THUMBPRINT` fo
 npm.cmd run release -- -Site https://ybtianke.com -Percent 10
 ```
 
-The release command and standalone update signer require trusted Authenticode signatures from the same certificate on the installer and the adjacent `win-unpacked/Ybtianke.exe`. Both are checked before the updater key is read. If configured, `MODEL3D_CERT_THUMBPRINT` must match. A change to the installer, including a new Windows signature, requires regenerating the feed metadata, block map, detached signature and signed publisher proof. Stage `<installer>.publisher.json` beside the installer, its `.sig`, its `.blockmap` and `latest.yml`. The website verifies the proof on publication, promotion and rollback.
+The rollout share defaults to 10%. The upgrade check compares the candidate with the newest older release kept under `dist`; use `-Previous <folder>` to name another.
+
+Without a Windows certificate, add `-Unsigned`. Installed apps still accept only an update signed with the Ed25519 release key, but Windows SmartScreen warns people who install the app for the first time and names no publisher. `-CheckCandidate -Unsigned` checks such a candidate. Use a certificate before a wide rollout.
+
+Installed apps trust only the public keys in `backend/updates/signature.js`. Keep an offline copy of the release key: if it is lost, no installed app can be updated. To add a second key, ship its public half in `TRUSTED` one release before the first update signed with it.
+
+Unless `-Unsigned` is given, the release command and standalone update signer require trusted Authenticode signatures from the same certificate on the installer and the adjacent `win-unpacked/Ybtianke.exe`. Both are checked before the updater key is read. If configured, `MODEL3D_CERT_THUMBPRINT` must match. A change to the installer, including a new Windows signature, requires regenerating the feed metadata, block map, detached signature and signed publisher proof. Stage `<installer>.publisher.json` beside the installer, its `.sig`, its `.blockmap` and `latest.yml`. The website verifies the proof on publication, promotion and rollback.
 
 ## Candidate checks
 

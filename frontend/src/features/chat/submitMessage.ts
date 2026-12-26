@@ -19,12 +19,13 @@ export async function submitMessage(
             ...(reply ? { replyTo: reply.seq } : {}), ...(voice ? { voice: Math.round(voice) } : {})
         };
         // MediaRecorder files live in memory. Only picked or dropped files can have a granted path.
-        const at = voice ? '' : pathOf(file);
+        const picked = 'path' in file;
+        const at = picked ? file.path : voice ? '' : pathOf(file);
         const off = on('upload', u => {
             if (u.id === cid && u.total > 0 && !cancelled()) progress(Math.min(99, Math.floor(u.loaded / u.total * 100)));
         });
         try {
-            const source = at ? { path: at } : { bytes: new Uint8Array(await file.arrayBuffer()) };
+            const source = at ? { path: at } : { bytes: new Uint8Array(await (file as File).arrayBuffer()) };
             if (cancelled()) throw new DOMException('Cancelled', 'AbortError');
             return { status: 201, data: await call<SendAnswer>('chat.sendData', id, cid, { ...meta, ...source }) };
         } finally {

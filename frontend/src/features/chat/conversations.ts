@@ -4,9 +4,10 @@ import { t } from '../../shared/i18n/i18n';
 import { chatIdOf } from '../../app/router';
 import { path } from '../../shared/lib/path';
 import { cancelEdit, NO_DRAFT, savedText, setDraft, takeAttach } from './drafts';
-import { reason } from './errors';
+import { errorText, reason } from './errors';
+import { w } from '../../shared/i18n/words';
 import { togglePin } from './pins';
-import { conv, forgetConv, generation, lastSeq, me, merge, noteLimit, onReset, resetChat, set, state, version, withConv } from './state';
+import { conv, forgetConv, generation, insertSent, lastSeq, me, merge, noteLimit, onReset, resetChat, set, state, version, withConv } from './state';
 import type { Conv, Msg } from './types';
 
 /** Project channels are not listed on the chat page or counted there; a link to one still opens it */
@@ -39,10 +40,30 @@ export function hookChatEvents() {
         noteLimit(d);
         set({ convs: d.conversations, ready: true });
     });
-    on('chat-messages', (d: { id?: string; messages?: Msg[] }) => {
+    on('chat-messages', (d: { id?: string; messages?: Msg[]; after?: number }) => {
         if (!d?.id || !Array.isArray(d.messages) || !state().msgs[d.id]) return;
-        set({ msgs: { ...state().msgs, [d.id]: merge(state().msgs[d.id] || [], d.messages) } });
+        take(d.id, d.messages, d.after);
     });
+}
+
+/**
+ * New messages for a loaded conversation, never past a hole: while it is behind the newest, or when some between are missing
+ * (after: the message these follow), only the ones already shown are renewed, and what is missing is asked for
+ */
+function take(id: string, got: Msg[], after?: number) {
+    const last = lastSeq(id);
+    const first = got.find((m) => m.seq > last);
+    const hole = Boolean(last && first && first.seq > last + 1 && after !== undefined && (!after || after > last));
+    const list = state().behind[id] || hole ? got.filter((m) => m.seq <= last) : got;
+    set({ msgs: { ...state().msgs, [id]: merge(state().msgs[id] || [], list) } });
+    if (hole && !state().behind[id]) void loadNewer(id);
+}
+
+/** Only the end of a copy kept here that has no hole in it (it holds pages read at different times) */
+function lastRun(list: Msg[]) {
+    let from = list.length;
+    while (from > 1 && list[from - 1].seq - list[from - 2].seq <= 1) from -= 1;
+    return from > 1 ? list.slice(from - 1) : list;
 }
 
 type Answer = { conversation: Conv; messages: Msg[]; hasMore: boolean; maxAttachmentBytes?: number; cached?: boolean };
@@ -53,31 +74,54 @@ const messages = (id: string, query = '') => {
     const started = generation;
     return call<Answer>('chat.messages', id, m ? { [m[1]]: Number(m[2]) } : undefined).then((d) => {
         if (started === generation) noteLimit(d);
-        return { ...d, messages: d.messages || [], hasMore: Boolean(d.hasMore) };
+        const got = d.cached ? lastRun(d.messages || []) : d.messages || [];
+        // the copy does not say whether there are older ones: they can be asked for once the site is back
+        return { ...d, messages: got, hasMore: d.cached ? got.length > 0 : Boolean(d.hasMore) };
     });
 };
 
 /** seq: a message to show (from search); older pages are loaded around it */
 export async function openConv(id: string, seq = 0) {
-    const v = version(id);
     // an edit left unfinished: its text is not a draft, the draft from before it comes back
     if (state().editing && state().editing?.conv !== id) cancelEdit();
     const drafts = state().drafts[id] ? state().drafts : { ...state().drafts, [id]: { ...NO_DRAFT, text: savedText(id) } };
     set({ current: id, notice: '', drafts, toEnd: state().toEnd + 1, focus: seq ? { conv: id, seq, n: (state().focus?.n || 0) + 1 } : null });
     takeAttach();
+    await loadThread(id, seq);
+}
+
+/** The conversation's messages again, after they did not load */
+export function reopen(id: string) {
+    const { [id]: _, ...failed } = state().failed;
+    set({ failed });
+    return loadThread(id, wanted(id));
+}
+/** The message that was to be shown (a search result), if any */
+const wanted = (id: string) => { const f = state().focus; return f?.conv === id ? f.seq : 0; };
+
+/** The last load asked of each conversation: the answer to an earlier one must not replace it */
+const loads = new Map<string, symbol>();
+
+async function loadThread(id: string, seq: number) {
+    const v = version(id);
+    const load = Symbol();
+    loads.set(id, load);
+    const old = () => v !== version(id) || loads.get(id) !== load;
     try {
         const have = state().msgs[id];
         const needOlder = seq && (!have || !have.length || have[0].seq > seq);
         const d = await messages(id, needOlder ? `?before=${seq + 30}` : '');
-        if (v !== version(id)) return;
+        if (old()) return;
+        if (d.cached && !d.messages.length && !have) throw new Error('not kept'); // out of reach and no copy here: not an empty chat
         let list = d.messages;
         let more = d.hasMore;
+        let behind = false;
         if (needOlder && list.length && d.conversation && list[list.length - 1].seq < d.conversation.seq) {
             // the newer ones after the page around the message
             const after = await messages(id, `?after=${list[list.length - 1].seq}`);
-            if (v !== version(id)) return;
+            if (old()) return;
             list = merge(list, after.messages);
-            more = d.hasMore;
+            behind = after.messages.length > 0 && list[list.length - 1].seq < (after.conversation || d.conversation).seq;
         }
         // the pages already loaded (older ones too) stay: a search hit among them is still there to scroll to
         // only when the two touch: with a gap (many messages came while this chat was closed and not followed) the newest page
@@ -87,15 +131,26 @@ export async function openConv(id: string, seq = 0) {
         if (!needOlder && current?.length && (!list.length || list[0].seq <= current[current.length - 1].seq + 1)) {
             list = merge(current, list);
             more = state().more[id] ?? more;
+        } else if (needOlder && current?.length && !behind && list.length) {
+            // pushed while the pages around the message were asked for
+            const last = list[list.length - 1].seq;
+            list = merge(list, current.filter((m) => m.seq > last));
         }
+        const { [id]: _f, ...failed } = state().failed;
         set({
+            failed, behind: { ...state().behind, [id]: behind },
             msgs: { ...state().msgs, [id]: list }, more: { ...state().more, [id]: more }, convs: withConv(d.conversation),
             ...(id === state().current ? { toEnd: state().toEnd + 1, opened: state().opened + 1 } : {})
         });
     } catch (err) {
-        if (v !== version(id)) return;
-        const text = reason(err);
-        if (id === state().current) set({ notice: text });
+        if (old()) return;
+        if (state().msgs[id]) { if (id === state().current) set({ notice: reason(err) }); return; }
+        // nothing to show: said where the messages would be, with a way to try again (poll does too, unless it is no use)
+        const { status = 0, message = '' } = (err || {}) as { status?: number; message?: string };
+        const refused = status === 403 || status === 404;
+        set({ failed: { ...state().failed, [id]: { text: refused ? errorText(message) : w().loadFailed, again: !refused } } });
+    } finally {
+        if (loads.get(id) === load) loads.delete(id);
     }
 }
 
@@ -123,6 +178,46 @@ export async function loadOlder(id: string) {
     }
 }
 
+const newer = new Set<string>();
+
+/** The messages after the last one loaded; the conversation is no longer behind once they reach the newest */
+export async function loadNewer(id: string) {
+    const from = lastSeq(id);
+    if (!from || newer.has(id)) return;
+    const started = generation;
+    newer.add(id);
+    const v = version(id);
+    try {
+        const d = await messages(id, `?after=${from}`);
+        // another part of the conversation was loaded meanwhile: these no longer follow it
+        if (v !== version(id) || lastSeq(id) < from) return;
+        const list = merge(state().msgs[id] || [], d.messages);
+        const behind = d.messages.length > 0 && Boolean(d.conversation) && list[list.length - 1].seq < d.conversation.seq;
+        set({ msgs: { ...state().msgs, [id]: list }, behind: { ...state().behind, [id]: behind }, convs: withConv(d.conversation) });
+    } catch (err) {
+        if (v === version(id) && id === state().current) set({ notice: reason(err) });
+    } finally {
+        if (started === generation) newer.delete(id);
+    }
+}
+
+/** A sent message joins the list. Written while others wrote too: the ones between are asked for */
+export function addSent(id: string, msg: Msg, toEnd = 0) {
+    const list = state().msgs[id];
+    const end = { toEnd: state().toEnd + toEnd };
+    // it follows messages that are not loaded: the newest ones are shown, and it is among them
+    if (state().behind[id]) { set(end); if (id === state().current) void loadThread(id, 0); return; }
+    const last = lastSeq(id);
+    if (last && msg.seq > last + 1) {
+        set(end);
+        const v = version(id);
+        void loadNewer(id).then(() => { if (v === version(id) && state().msgs[id] && !state().behind[id]) set({ msgs: { ...state().msgs, [id]: insertSent(state().msgs[id], msg) } }); });
+        return;
+    }
+    set({ msgs: { ...state().msgs, [id]: insertSent(list || [], msg) }, ...end });
+    if (!list && id === state().current) void loadThread(id, 0);
+}
+
 export async function poll() {
     if (document.hidden) return; // a hidden window is not polled
     try {
@@ -131,7 +226,8 @@ export async function poll() {
         if (started !== generation) return;
         const id = state().current;
         const c = conv(id);
-        if (!c || !state().msgs[id] || c.seq <= lastSeq(id)) return;
+        if (state().failed[id]?.again && !loads.has(id)) { await loadThread(id, wanted(id)); return; } // what went wrong stays shown meanwhile
+        if (!c || !state().msgs[id] || state().behind[id] || c.seq <= lastSeq(id)) return;
         const v = version(id);
         const d = await messages(id, `?after=${lastSeq(id)}`);
         if (id !== state().current || v !== version(id)) return;
@@ -191,7 +287,9 @@ function dropConv(id: string) {
     forgetConv(id);
     const { [id]: _m, ...msgs } = state().msgs;
     const { [id]: _o, ...more } = state().more;
-    set({ msgs, more, pending: state().pending.filter((p) => p.conv !== id), convs: state().convs.filter((c) => c.id !== id) });
+    const { [id]: _b, ...behind } = state().behind;
+    const { [id]: _f, ...failed } = state().failed;
+    set({ msgs, more, behind, failed, pending: state().pending.filter((p) => p.conv !== id), convs: state().convs.filter((c) => c.id !== id) });
     if (state().pins.includes(id)) togglePin(id);
     setDraft(id, NO_DRAFT);
 }
@@ -244,6 +342,8 @@ onReset(() => {
     for (const timer of typingTimers.values()) clearTimeout(timer);
     typingTimers.clear();
     older.clear();
+    newer.clear();
+    loads.clear();
     reading.clear();
     leaving.clear();
     repliesAsked = false;

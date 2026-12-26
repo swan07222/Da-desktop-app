@@ -50,6 +50,7 @@
       "save": "保存",
       "escToCancel": "Enter 保存 · Esc 取消",
       "enterToSend": "Enter 发送 · Shift+Enter 换行",
+      "tooLong": "一条消息最多 4000 个字符。请缩短，或分几条发送。",
       "charsLeft": "还可输入 {n} 个字",
       "recordVoice": "录制语音消息",
       "recording": "正在录音…",
@@ -61,6 +62,8 @@
       "voiceTooShort": "时间太短，请多录一会儿。"
     },
     "Messages": {
+      "loadNewerMessages": "加载更新的消息",
+      "latestMessages": "跳到最新消息",
       "loadEarlierMessages": "加载更早的消息",
       "read": "已读",
       "sending": "发送中…",
@@ -509,6 +512,8 @@
   "calls": {
     "incoming": "语音通话",
     "incomingGroup": "语音通话 · 还有 {n} 人",
+    "switchConfirm": "现在呼叫会结束当前通话。要结束并呼叫吗？",
+    "switchOk": "结束并呼叫",
     "answerEndsCurrent": "接听会挂断当前通话",
     "answer": "接听",
     "decline": "拒绝",
@@ -690,7 +695,8 @@
       "listMore": "列表操作",
       "fetchAll": "把我的 {n} 个待做任务都下载到 Studio",
       "fetchAllStarted": "{n} 个任务正在下载到 Studio",
-      "fetchAllSome": "{total} 个任务中的 {n} 个正在下载到 Studio（一次最多 {n} 个）。下载完后再点一次，下载其余的。",
+      "fetchAllSkipped": "有 {n} 个任务没有下载：{why}",
+      "fetchAllSome": "{total} 个任务中的 {n} 个正在下载到 Studio（一次最多 {max} 个）。下载完后再点一次，下载其余的。",
       "uploadAllStarted": "{n} 个任务正在上传",
       "sending": "正在上传第 {done} / {n} 个…",
       "stopSending": "停止",

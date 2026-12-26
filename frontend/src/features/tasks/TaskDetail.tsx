@@ -1,13 +1,16 @@
 // The task picked in Tasks, on the right (split from TasksPage.tsx, review item 176)
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { call } from '../../shared/lib/bridge';
 import { getJson } from '../../shared/lib/api';
 import { fmtTime } from '../../shared/lib/format';
+import { useStable } from '../../shared/lib/hooks';
+import { useConnected, useLiveSoon, usePoll, useReconnect } from '../../shared/lib/live';
 import { part, path } from '../../shared/lib/path';
 import { t } from '../../shared/i18n/i18n';
 import { w } from '../../shared/i18n/words';
 import { cx, Ic } from '../../shared/ui/bits';
 import { SeekContext, ShotHistory } from '../../shared/ui/review';
+import { Loading } from '../../shared/ui/ScreenState';
 import { askAboutShot } from '../chat/ask';
 import { NextStep, OnThisPc, StudioButton } from '../studio/StudioButtons';
 import { RowFacts } from './RowFacts';
@@ -29,28 +32,45 @@ function useRowInView(id: string, loaded: unknown) {
 }
 
 /**
+ * The picked task's row, asked again when the group's shots change, when the list is loaded again (list: its rows) and every
+ * minute as a fallback. What was read stays shown meanwhile, and when a later read fails
+ */
+export function useTaskRow(org: string, id: string, list: unknown) {
+    const key = `${org}\n${id}`;
+    const [got, setGot] = useState<{ key: string; r: RowData | null; failed: boolean }>({ key: '', r: null, failed: false });
+    const turn = useRef(0);
+    const load = useStable(async () => {
+        const mine = (turn.current += 1);
+        if (!id) return;
+        try {
+            const x = await getJson<RowData>(path`/${org}/work/tasks/${id}/row`, { cache: 'no-store' });
+            if (mine !== turn.current) return;
+            setGot((was) => ({ key, r: x.size || was.key !== key ? x : { ...x, size: was.r?.size || 0 }, failed: false }));
+            // the size before downloading: the row's can be 0, the main process asks the site's download answer then
+            if (x.size) return;
+            const z = await call<{ size: number | null }>('work.size', id).catch(() => null);
+            if (mine === turn.current && z?.size) setGot((y) => (y.r ? { ...y, r: { ...y.r, size: z.size as number } } : y));
+        } catch {
+            if (mine === turn.current) setGot((was) => ({ key, r: was.key === key ? was.r : null, failed: true }));
+        }
+    });
+    // biome-ignore lint/correctness/useExhaustiveDependencies: another task (key), or the list loaded again, asks anew (triggers)
+    useEffect(() => { void load(); return () => { turn.current += 1; }; }, [key, list]);
+    const connected = useConnected();
+    useLiveSoon('work', load);
+    useReconnect(load);
+    usePoll(load, id ? (connected ? 60_000 : 30_000) : null);
+    return { r: got.key === key ? got.r : null, failed: got.key === key && got.failed, retry: () => void load() };
+}
+
+/**
  * The task picked, on the right: its state, the reviewer's note with the marked frames, pay, deadlines, where it belongs, its
  * file and last upload (RowFacts), the video, the history, ask about it. The main button only when its row is not in view.
  */
-export function Detail({ org, id, v, onPreview, onClose }: { org: string; id: string; v: string; onPreview: (r: RowData, at?: number) => void; onClose: () => void }) {
+export function Detail({ org, id, v, list, onPreview, onClose }: { org: string; id: string; v: string; list: unknown; onPreview: (r: RowData, at?: number) => void; onClose: () => void }) {
     const words = w();
-    const [r, setR] = useState<RowData | null>(null);
-    const [failed, setFailed] = useState(false);
-    useEffect(() => {
-        setR(null);
-        setFailed(false);
-        if (!id) return undefined;
-        let gone = false;
-        void getJson<RowData>(path`/${org}/work/tasks/${id}/row`, { cache: 'no-store' })
-            .then((x) => {
-                if (gone) return;
-                setR(x);
-                // the size before downloading: the row's can be 0, the main process asks the site's download answer then
-                if (!x.size) void call<{ size: number | null }>('work.size', id).then((z) => { if (!gone && z?.size) setR((y) => (y ? { ...y, size: z.size as number } : y)); }, () => {});
-            }, () => { if (!gone) setFailed(true); });
-        return () => { gone = true; };
-    }, [org, id]);
-    const inView = useRowInView(id, r);
+    const { r, failed, retry } = useTaskRow(org, id, list);
+    const inView = useRowInView(id, Boolean(r));
     if (!id) return <aside className="dk-split-detail is-empty"><p className="dk-empty">{t('desk.tasks.pickTask')}</p></aside>;
     const base = path`/${org}/work/tasks/${id}`;
     const own = r?.claim === 'mine' && !r.trialOf;
@@ -60,7 +80,8 @@ export function Detail({ org, id, v, onPreview, onClose }: { org: string; id: st
                 <h2>{r ? `${r.code} · ${r.name}` : id}</h2>
                 <button type="button" className="btn btn-quiet btn-icon" aria-label={words.close} onClick={onClose}><Ic name="x" /></button>
             </div>
-            {failed && <p className="dk-empty">{words.loadFailed}</p>}
+            {failed && <p className="dk-empty" role="alert">{words.loadFailed} <button type="button" className="dk-link" onClick={retry}>{t('common.tryAgain')}</button></p>}
+            {!r && !failed && <Loading />}
             {r && (
                 <SeekContext.Provider value={(at) => onPreview(r, at)}>
                     <p className="dk-detail-meta">

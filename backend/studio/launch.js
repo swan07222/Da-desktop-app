@@ -4,6 +4,7 @@
 // since), what it says of itself while it runs, and ending one that stopped responding. studio.js puts it together.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { NAME_RE } = require('../shared/shots');
 const { StudioError, noStudio } = require('./errors');
@@ -32,23 +33,38 @@ function createLauncher({ root, installing, installed, blender, python, pyEnv, r
     const own = () => (child && child.exitCode === null && !child.killed ? child : null);
     const keptPid = () => Number(keep.get ? keep.get('studioPid', 0) : 0) || 0;
 
-    function running() {
-        if (own()) return true;
-        const pid = keptPid();
-        if (!pid) return false;
-        let alive = true;
-        try { process.kill(pid, 0); } catch (_) { alive = false; }
-        if (alive && keep.isBlender) alive = keep.isBlender(pid);
-        if (!alive && keep.set) keep.set('studioPid', 0);
-        return alive;
+    /** The Blender a file of Studio names. A file from before Windows started names a process of that time: not looked at */
+    function namedPid(file) {
+        try {
+            if (fs.statSync(file).mtimeMs < Date.now() - os.uptime() * 1000 - 60_000) return 0;
+        } catch (_) { return 0; }
+        const p = Number((readJson(file) || {}).pid);
+        return Number.isInteger(p) && p > 0 ? p : 0;
+    }
+    function isOpen(p) {
+        if (!p) return false;
+        try { process.kill(p, 0); } catch (_) { return false; }
+        return keep.isBlender ? keep.isBlender(p) : true;
     }
 
-    /** Blender's process id while Studio is open, else 0 (the "Send Studio screenshot" finds its window by it) */
+    /**
+     * Blender's process id while Studio is open, else 0: the one place that says so. It may have been started by this app
+     * (also one that has quit since), by Studio's own window (app/settings/blender-pid.json), or by hand, when only its
+     * heartbeat (tmp/studio-status.json) names it. Studio's window looks at the same files (Da-ybstudio app/studio/running.js)
+     */
     function pid() {
-        if (!running()) return 0;
         const c = own();
-        return c ? c.pid || 0 : keptPid();
+        if (c) return c.pid || 0;
+        const kept = keptPid();
+        if (isOpen(kept)) return kept;
+        if (kept && keep.set) keep.set('studioPid', 0);
+        for (const file of [path.join(settings, 'blender-pid.json'), path.join(root, 'tmp', 'studio-status.json')]) {
+            const p = namedPid(file);
+            if (p !== kept && isOpen(p)) return p;
+        }
+        return 0;
     }
+    const running = () => Boolean(own() || pid());
 
     /**
      * What the open Studio says of itself (tmp/studio-status.json, written every few seconds while Blender runs: studio.py
@@ -71,9 +87,12 @@ function createLauncher({ root, installing, installed, blender, python, pyEnv, r
     }
 
     /** Close a Studio that stopped responding (Blender ended at once: what was not saved is lost). → true when it was open */
-    function forceClose() {
+    async function forceClose() {
         const p = pid();
         if (!p) return false;
+        // a process number read from a file: only ever a blender.exe, asked of Windows now
+        const sure = /** @type {any} */ (keep.isBlender || {}).sure;
+        if (!own() && sure && !await sure(p)) return false;
         try { process.kill(p); } catch (_) { return false; }
         if (keep.set) keep.set('studioPid', 0);
         onChange('state');

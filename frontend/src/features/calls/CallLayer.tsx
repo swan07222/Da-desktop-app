@@ -10,6 +10,7 @@ import { AddPeople } from './AddPeople';
 import { LobbyAlerts, useRing } from './callAlerts';
 import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelect, MuteButtons } from './callControls';
 import { act, sayCallError } from './callErrors';
+import { okToSwitch } from './switchCall';
 import { canAdd } from './callRules';
 import { calls, useCalls } from './callStore';
 import type { CallPerson, CallView } from './callTypes';
@@ -203,6 +204,7 @@ export function CallButton({ conversationId, otherIsClient }: { conversationId: 
     const go = async () => {
         setBusy(true);
         try {
+            if (!(await okToSwitch())) return;
             if (here) await calls().join(here.id); else await calls().start(conversationId);
         } catch (e) {
             sayCallError(e);

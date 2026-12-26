@@ -19,7 +19,8 @@ export type Channel =
     | 'site.visit' | 'site.call' | 'site.download'
     | 'work.toStudioAll' | 'work.size' | 'studio.matchTasks' | 'studio.link' | 'studio.askedUpload' | 'studio.updateCheck' | 'studio.updateFromSite' | 'chat.pin'
     | 'chat.studioShot' | 'meet.available' | 'auth.logoutCheck' | 'app.setLast' | 'app.setPcName' | 'app.setReportErrors' | 'app.reportError' | 'app.goBack'
-    | 'me.scores' | 'team.day' | 'team.dayCsv' | 'review.list' | 'app.setInCall' | 'site.cancel';
+    | 'me.scores' | 'team.day' | 'team.dayCsv' | 'review.list' | 'app.setInCall' | 'site.cancel'
+    | 'chat.pickFile' | 'chat.drafts' | 'chat.saveDraft';
 
 /** What each event from the main process carries (backend/index.js and its modules send them) */
 export type EventMap = {
@@ -80,7 +81,8 @@ export type Account = {
 
 export type UpdateStatus = {
     state: 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error';
-    version: string; latest: { version: string; notes?: { zh?: string; en?: string } | null; size?: number } | null;
+    version: string; /** declined: the version the person went back from; downgrade: older than this one (the site took this one back) */
+    latest: { version: string; notes?: { zh?: string; en?: string } | null; size?: number; declined?: boolean; downgrade?: boolean } | null;
     required: boolean; percent: number; error: string; checkedAt: number; previous?: string | null;
 };
 

@@ -164,7 +164,8 @@ export function mirrorTransfers() {
             : undefined;
         // retries stay quiet; one word at the end, the main process's own (what went wrong and what to do)
         it.finish(x.state === 'done', [x.text || (x.state === 'stopped' ? t('common.cancel') : ''), x.state === 'failed' ? said(x.hint) : ''].filter(Boolean).join(' '), open, again);
-        mirrored.delete(x.id);
+        // still being checked by the site: its answer comes to the same row
+        if (!(x.state === 'done' && x.result?.waiting)) mirrored.delete(x.id);
     });
 }
 

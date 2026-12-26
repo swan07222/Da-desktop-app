@@ -5,6 +5,7 @@
 // content policy, and calls: the media server the site named, and the camera, microphone and screen for this window only
 
 const { discard } = require('../net/response');
+const { openStream } = require('../net/stream');
 const fs = require('fs');
 const path = require('path');
 const { sitePath } = require('../shared/rules');
@@ -86,7 +87,7 @@ function createProtocol(ctx) {
         if (!api.account() && !api.accessToken()) return new Response('', { status: 404 });
         const range = request.headers.get('range');
         try {
-            const r = await api.authed(p, { signal: request.signal, headers: { Accept: 'image/*,video/*,audio/*', ...(range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : {}) } });
+            const r = await openStream(api, p, { signal: request.signal, headers: { Accept: 'image/*,video/*,audio/*', ...(range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : {}) } });
             const type = r.headers.get('content-type') || '';
             if ((r.status !== 200 && r.status !== 206) || !MEDIA_TYPE.test(type)) {
                 await discard(r);

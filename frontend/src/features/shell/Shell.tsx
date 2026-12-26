@@ -122,7 +122,7 @@ function UpdateBanner() {
     if (u.state !== 'ready' || later === v) return null;
     return (
         <p className="dk-banner dk-update" role="status">
-            <span>{t.updateReadyBanner(v)}</span>
+            <span>{(u.latest?.downgrade ? t.updateOlderBanner : t.updateReadyBanner)(v)}</span>
             <button type="button" className="btn btn-primary btn-small" onClick={() => void call('app.installUpdate').catch((e) => toast.error(errorText(e)))}>{t.updateRestartNow}</button>
             {!u.required && <button type="button" className="btn btn-small" onClick={() => setLater(v)}>{t.updateLater}</button>}
         </p>

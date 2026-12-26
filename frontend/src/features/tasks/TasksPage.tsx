@@ -34,7 +34,7 @@ import { Detail } from './TaskDetail';
 import { LinkOffline } from './LinkOffline';
 import { Menu } from '../../shared/ui/Menu';
 import { tabKeys } from '../../shared/ui/tabKeys';
-import { w } from '../../shared/i18n/words';
+import { said, w } from '../../shared/i18n/words';
 
 type Props = Head & {
     deskSearch?: TaskHit[];
@@ -49,6 +49,13 @@ const ORDER: Tab[] = ['fix', 'todo', 'review', 'approved'];
 const OTHERS_AGAIN = 30_000;
 /** Download all into Studio: at most this many at a time */
 const FETCH_MAX = 50;
+type Left = { taskId: string; name: string; zh: string; en: string };
+/** Why tasks were left out, each reason once with the shots it is for (the first few) */
+function skipped(failed: Left[]) {
+    const by = new Map<string, string[]>();
+    for (const x of failed) { const why = said(x) || w().loadFailed; by.set(why, [...(by.get(why) || []), x.name || x.taskId]); }
+    return [...by].map(([why, codes]) => `${codes.slice(0, 5).join(', ')}${codes.length > 5 ? ' …' : ''}: ${why}`).join(' ');
+}
 const needSignIn = () => t('page.org-work.youAreNotSignedIn');
 
 /** One tab's rows, with the same optional paging as the initial router request. */
@@ -170,9 +177,12 @@ export default function Tasks(props: Props) {
         setFetching(true);
         try {
             const some = mineToFetch.slice(0, FETCH_MAX);
-            await call('work.toStudioAll', some.map((r) => ({ taskId: r.id, name: `${(r.pkg || r.id).replace(/\.zip$/i, '')}.zip`, code: r.code })));
+            const out = await call<{ failed?: Left[] } | null>('work.toStudioAll', some.map((r) => ({ taskId: r.id, name: `${(r.pkg || r.id).replace(/\.zip$/i, '')}.zip`, code: r.code })));
             // more than one round: say how many of them went, so the rest is not thought to be on its way
-            toast(some.length < mineToFetch.length ? t('desk.tasks.fetchAllSome', { n: some.length, total: mineToFetch.length }) : t('desk.tasks.fetchAllStarted', { n: some.length }));
+            const failed = out?.failed ?? [];
+            const n = some.length - failed.length;
+            if (n) toast(some.length < mineToFetch.length ? t('desk.tasks.fetchAllSome', { n, total: mineToFetch.length, max: FETCH_MAX }) : t('desk.tasks.fetchAllStarted', { n }));
+            if (failed.length) toast.error(t('desk.tasks.fetchAllSkipped', { n: failed.length, why: skipped(failed) }));
         } catch (e) { showError(e); } finally { setFetching(false); }
     };
 
@@ -294,7 +304,7 @@ export default function Tasks(props: Props) {
                             );
                         })}
                     </div>
-                    <Detail org={org.id} id={picked} v={props.v} onPreview={onPreview} onClose={() => setPicked('')} />
+                    <Detail org={org.id} id={picked} v={props.v} list={props.rows} onPreview={onPreview} onClose={() => setPicked('')} />
                 </div>
                 {preview && <PreviewDialog p={preview} onClose={() => setPreview(null)} />}
                 {compare && <OverlayDialog c={compare} onClose={() => setCompare(null)} />}

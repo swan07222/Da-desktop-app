@@ -153,13 +153,13 @@ async function enterNow(account: Account, generation: number) {
         : last && isAppPage(new URL(last, location.href).pathname) ? last : homeHref(account, watch);
     let page: PageObject | null;
     try {
-        page = (await visit(start, { replace: true, asked: true })) ?? deskPage('/desk/studio');
+        page = (await visit(start, { replace: true })) ?? deskPage('/desk/studio');
     } catch (e) {
         if (generation !== sessionGeneration) return;
         const status = (e as { status?: number })?.status ?? 0;
         if (status === 0) { session.set({ kind: 'waiting', account, unreachable: true }); return; }
         toast.error(errorText(e));
-        page = here === start ? null : await visit(homeHref(account, watch), { replace: true, asked: true }).catch(() => null);
+        page = here === start ? null : await visit(homeHref(account, watch), { replace: true }).catch(() => null);
         page ??= deskPage('/desk/studio');
     }
     try {

@@ -13,11 +13,12 @@ const path = require('path');
 const crypto = require('crypto');
 const { sha256File } = require('../shared/fsutil');
 const { taskPath } = require('../shared/rules');
-const { ApiError, bodyOf, errorOf, discard } = require('../net/response');
+const { ApiError, bodyOf, errorOf, discard, retryable } = require('../net/response');
 const { sendPieces, sleep, sha256Hex, Stopped, isStopped, PieceError, WAITS, MAX_TRIES, HEAD_BYTES } = require('./pieces');
 
 const ZIP_RE = /\.zip$/i;
 const IDLE_MS = 60_000;
+const RENAME_WAITS = [200, 500, 1000, 2000, 4000];
 
 /** SHA-256 (hex) of the first MB of a file: binds a resumable upload to the file it began with */
 async function headHash(file) {
@@ -50,6 +51,11 @@ function partPath(dir, name, urlPath) {
     return path.join(dir, `${name}.${tag}.part`);
 }
 
+/** What a part file is named after: the address, for this site and account */
+const partKey = (api, urlPath) => { const scope = api.downloadScope?.(); return scope ? JSON.stringify([scope, urlPath]) : urlPath; };
+/** The part file download() uses for a file whose name is known (a download cancelled before it ran again after a restart) */
+const partOf = (api, urlPath, dir, name) => partPath(dir, safeName(name), partKey(api, urlPath));
+
 /** dir/name, or dir/name (1).ext … when that file is there already */
 function freePath(dir, name) {
     const ext = path.extname(name);
@@ -71,7 +77,6 @@ function dispositionName(header) {
 const strongTag = (value) => typeof value === 'string' && /^"[\x21\x23-\x7e\x80-\xff]*"$/.test(value);
 /** A partial file is only carried on when a header of its first answer can prove the file has not changed since */
 const provable = (x) => Boolean(strongTag(x.etag) || x.version || x.digest || x.modified);
-const retryable = (status) => status === 0 || status === 408 || status === 429 || status >= 500;
 
 /**
  * Download api path into dir (the name: `name`, else the site's, else 'download'). Keeps a .part file next to it while it
@@ -83,8 +88,7 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
     // the whole file's SHA-256, when the caller knows it or the site says it (X-Content-SHA256, Repr-Digest or Digest):
     // checked once it is all on disk, and a file that differs is removed
     const pinned = /^[0-9a-f]{64}$/i.test(String(sha256)) ? String(sha256).toLowerCase() : '';
-    const scope = api.downloadScope?.();
-    const key = scope ? JSON.stringify([scope, urlPath]) : urlPath;
+    const key = partKey(api, urlPath);
     const session = api.sessionSignal?.();
     if (session) signal = signal ? AbortSignal.any([signal, session]) : session;
     let part = name ? partPath(dir, safeName(name), key) : '';
@@ -99,6 +103,12 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
             previous = JSON.parse(await fsp.readFile(part + '.json', 'utf8')) || {};
         } catch (_) { previous = {}; }
         if (!pinned && !provable(previous)) have = 0;
+        // All of it came, but it was stopped before it got its name (paused while it was checked, a crash): asking for what is
+        // left answers 416. Its last byte is asked for again: the site says whether the file is still the same one, and
+        // the hash of the whole is taken here
+        else if (have > 1 && have === previous.total) {
+            try { await fsp.truncate(part, have - 1); have -= 1; } catch (_) { /* in use: the 416 below starts it again */ }
+        }
     }
     let tries = 0;
     let furthest = have;
@@ -261,8 +271,16 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
         throw new ApiError(422, 'bad-checksum', 'The file did not arrive whole');
     }
     if (signal?.aborted) throw new Stopped();
-    const target = freePath(dir, finalName);
-    await fsp.rename(part, target);
+    // antivirus often holds a new file for a moment: a short wait, not a whole download thrown away
+    let target = '';
+    for (let n = 0; !target; n++) {
+        const free = freePath(dir, finalName);
+        try { await fsp.rename(part, free); target = free; } catch (e) {
+            if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code)) throw e;
+            if (n >= RENAME_WAITS.length) throw new ApiError(500, 'file-write', 'Could not save the download');
+            await wait(RENAME_WAITS[n], signal);
+        }
+    }
     await fsp.rm(part + '.json', { force: true }).catch(() => {});
     return target;
 }
@@ -282,12 +300,12 @@ function digestOf(headers) {
  * @typedef {{ expectedZip?: string, unchecked?: boolean, studioScore?: number, studioOutcome?: string,
  *   studioChecker?: string, studioVersion?: string }} UploadFields
  * @typedef {{ start?: (received: number, total: number) => void, progress?: (received: number, total: number) => void,
- *   retry?: (seconds: number) => void, back?: () => void, finishing?: () => void }} UploadEvents
+ *   retry?: (seconds: number) => void, back?: () => void, finishing?: () => void, session?: (id: string) => void }} UploadEvents
  */
 
 /**
  * Upload a tasker's finished ZIP for one shot: POST /<org>/work/tasks/<id>/uploads, the pieces, then …/finish.
- * on: { start(received, total), progress(received, total), retry(seconds), back() }. Resolves with the finish answer
+ * on: { session(id), start(received, total), progress(received, total), retry(seconds), back() } (id: the site's upload). Resolves with the finish answer
  * { state, ok, text } (state queued | checking | done | failed); throws Stopped, PieceError or ApiError
  * @param {ReturnType<typeof import('../net/api').createApi>} api
  * @param {{org: string, taskId: string, file: string, signal?: AbortSignal, on?: UploadEvents,
@@ -320,6 +338,7 @@ async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fie
     const start = await api.call('POST', url, form, { signal });
     if (!start || typeof start.id !== 'string' || !/^[\w.-]{1,120}$/.test(start.id)) throw new ApiError(500, 'bad-answer');
     const chunk = Number(start.chunk ?? (8 * 1024 * 1024));
+    on.session?.(start.id);
     on.start?.(start.received || 0, stat.size);
     const fh = await fsp.open(file, 'r');
     try {
@@ -389,4 +408,4 @@ function finishVerdict(end) {
     return { waiting, good };
 }
 
-module.exports = { finishWithRetry, download, partPath, digestOf, uploadResult, headHash, safeName, freePath, dispositionName, finishVerdict, Stopped, isStopped, PieceError, ZIP_RE };
+module.exports = { finishWithRetry, download, partPath, partOf, digestOf, uploadResult, headHash, safeName, freePath, dispositionName, finishVerdict, Stopped, isStopped, PieceError, ZIP_RE };
