@@ -13,7 +13,7 @@ const { EventEmitter } = require('events');
 
 const CURRENT = '1.1.0';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-update-'));
-test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+test.after(() => fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })); // (a copy kept for going back may still be written)
 
 const app = Object.assign(new EventEmitter(), { isPackaged: true, getVersion: () => CURRENT, getPath: () => dir, quit() {} });
 const notes = [];
@@ -23,11 +23,12 @@ class Notification extends EventEmitter {
     show() {}
 }
 let updater;
-let launched = null; // the program goBack() started
+let launched = null; // the program "Restart now" or goBack() started
+const runs = [];
 const fakes = {
     electron: { app, Notification, autoUpdater: new EventEmitter() },
     'electron-updater': { get autoUpdater() { return updater; } },
-    child_process: { ...require('child_process'), spawn: (file) => { launched = file; const c = new EventEmitter(); c.unref = () => {}; setImmediate(() => c.emit(spawnEvent, new Error('x'))); return c; } }
+    child_process: { ...require('child_process'), spawn: (file) => { launched = file; if (spawnEvent === 'spawn') runs.push(path.basename(file)); const c = new EventEmitter(); c.unref = () => {}; setImmediate(() => c.emit(spawnEvent, new Error('x'))); return c; } }
 };
 let spawnEvent = 'spawn';
 const { BaseUpdater } = require('electron-updater/out/BaseUpdater');
@@ -52,6 +53,7 @@ function release(version) {
 function make({ kept = {}, busy = () => false, idle = () => false, installers = path.join(dir, 'none') } = {}) {
     app.removeAllListeners();
     notes.length = 0;
+    runs.length = 0;
     class Updater extends BaseUpdater {
         installs = [];
         asked = 0;
@@ -72,8 +74,10 @@ function make({ kept = {}, busy = () => false, idle = () => false, installers = 
         icon: () => null, onChange() {}, beforeInstall() {}, busy, idle, installers,
         declined: { get: () => kept.declined || '', set: (v) => { kept.declined = v; } }
     });
+    // a folder of its own: the app copies a ready installer aside in the background, and the next one here has the same name
+    const own = fs.mkdtempSync(path.join(dir, 'app-'));
     const feed = (version, body = `installer ${version}`) => {
-        const file = path.join(dir, `Ybtianke-Setup-${version}.exe`);
+        const file = path.join(own, `Ybtianke-Setup-${version}.exe`);
         fs.writeFileSync(file, body);
         updater.downloadedUpdateHelper = { file, downloadedFileInfo: { isAdminRightsRequired: false } };
         // BaseUpdater.executeDownload's done()
@@ -121,9 +125,10 @@ test('after "Restart now" the quit starts no second installer', async () => {
     a.feed('1.2.0');
     await until(a.u.ready);
     assert.equal(a.u.install(), true);
-    await until(() => updater.installs.length === 1);
+    await until(() => runs.length === 1);
     a.quit();
-    assert.deepEqual(updater.installs, [['Ybtianke-Setup-1.2.0.exe', true]]);
+    assert.deepEqual(runs, ['Ybtianke-Setup-1.2.0.exe']);
+    assert.equal(updater.installs.length, 0);
 });
 
 test('a downloaded version the site takes back is not installed; a newer one is fetched instead', async () => {
@@ -144,11 +149,11 @@ test('a downloaded version the site takes back is not installed; a newer one is 
     b.site.answer = { update: 'required', latest: release('1.2.1') };
     await b.u.check();
     await settle();
-    assert.equal(updater.installs.length, 0, 'not the old one, though an update is required');
+    assert.equal(runs.length, 0, 'not the old one, though an update is required');
     assert.equal(updater.asked, 2, 'the newer one is asked for');
     b.feed('1.2.1');
-    await until(() => updater.installs.length === 1);
-    assert.equal(updater.installs[0][0], 'Ybtianke-Setup-1.2.1.exe');
+    await until(() => runs.length === 1);
+    assert.equal(runs[0], 'Ybtianke-Setup-1.2.1.exe');
 });
 
 test('a version taken back while it is being checked is not kept ready', async () => {
@@ -183,9 +188,9 @@ test('an older version (the site took this one back) waits for a click', async (
     t.mock.timers.tick(60_000);
     await settle();
     a.quit();
-    assert.equal(updater.installs.length, 0, 'neither while away nor at quit');
+    assert.equal(updater.installs.length + runs.length, 0, 'neither while away nor at quit');
     assert.equal(a.u.install(), true);
-    await until(() => updater.installs.length === 1);
+    await until(() => runs.length === 1);
 });
 
 test('going back remembers the version: not fetched again by itself, only when asked for or required', async () => {

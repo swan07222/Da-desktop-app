@@ -57,7 +57,7 @@ test('final answers stop at once: 507, 413 and 4xx other than 408 / 429', async 
     for (const s of [0, 408, 429, 500, 502, 503]) assert.equal(finalStatus(s), false, String(s));
     await assert.rejects(
         sendPieces({ size: 10, from: 0, chunk: 10, read, put: async () => ({ status: 507, error: 'disk full' }) }),
-        (e) => e instanceof PieceError && e.status === 507 && e.said === 'disk full'
+        (e) => e instanceof PieceError && e.status === 507 && e.message === 'disk full'
     );
 });
 

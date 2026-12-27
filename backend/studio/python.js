@@ -14,6 +14,9 @@ const HELPER = path.join(__dirname, 'studio-helper.py');
 /** How long each helper command may take: a hand-in copies many GB onto a slow stick */
 const HELPER_TIMEOUTS = { drives: 60e3, mark: 2 * 60e3, swap: 15 * 60e3, unpack: 60 * 60e3, import: 60 * 60e3, 'hand-in': 8 * 60 * 60e3 };
 
+/** A tool of Studio's that ended badly (details: what it said, for the log) */
+const TOOL = { zh: 'Studio 的工具出错了。请再试一次；还不行请联系组长。', en: 'A tool of Studio stopped with an error. Try again; if it still fails, ask your team leader.' };
+
 /** A program, to its end: { code, stdout } (rejects when it cannot start, times out, or ends with a code not in okCodes) */
 /** @param {string} file @param {string[]} args @param {{ cwd?: string, env?: NodeJS.ProcessEnv, timeout?: number, okCodes?: number[] }} [options] */
 function runFile(file, args, { cwd = undefined, env = undefined, timeout = 60e3, okCodes = [0] } = {}) {
@@ -21,7 +24,7 @@ function runFile(file, args, { cwd = undefined, env = undefined, timeout = 60e3,
         execFile(file, args, { cwd, env, timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' }, (err, stdout, stderr) => {
             const code = err ? (typeof err.code === 'number' ? err.code : -1) : 0;
             if (err && !okCodes.includes(code)) {
-                const e = new StudioError('python', '工具出错了。', 'Studio\'s tool stopped with an error.', `${String(stderr || err.message).slice(-2000)}`);
+                const e = new StudioError('python', TOOL.zh, TOOL.en, `${String(stderr || err.message).slice(-2000)}`);
                 return reject(e);
             }
             resolve({ code, stdout, stderr });
@@ -58,7 +61,7 @@ function createStudioPython({ root, run = runFile }) {
         const env = { ...pyEnv(), ...(addon ? { MODEL3D_HELPER_ADDON: addon } : {}) };
         const { stdout } = await run(py, ['-I', '-s', '-c', code, root, command, ...args], { cwd: root, env, timeout: HELPER_TIMEOUTS[command] || 30 * 60e3 });
         const line = String(stdout).trim().split(/\r?\n/).pop() || '';
-        try { return JSON.parse(line); } catch (_) { return { ok: false, zh: '出错了。', en: 'Something went wrong.', details: String(stdout).slice(-2000) }; }
+        try { return JSON.parse(line); } catch (_) { return { ok: false, ...TOOL, details: String(stdout).slice(-2000) }; }
     }
 
     /** studio.py COMMAND (selftest, update, go-back): its own words, line by line */

@@ -129,6 +129,28 @@ function stageReplacement(root, pkg, staged, name = path.basename(staged)) {
     return { target, backup, restore, commit };
 }
 
+/**
+ * The folder `made` (whole, on this disk) in the place of the shot here, which is kept in previous-shots/. A cut between the two
+ * moves is undone at the next start (recoverRepairs) → where the old one is
+ */
+function replaceFolder(root, pkg, made) {
+    if (!NAME_RE.test(pkg)) throw new ApiError(422, 'not-a-shot');
+    const here = path.join(root, 'jobs', pkg);
+    const backup = asideName(root, pkg);
+    const journal = backup + '.pending';
+    writeDurable(journal, JSON.stringify({ pkg, name: `${pkg}.zip` }));
+    active.add(journal);
+    try {
+        renameRetry(here, backup);
+        try { renameRetry(made, here); } catch (e) { renameRetry(backup, here); throw e; }
+        fs.unlinkSync(journal);
+    } finally {
+        active.delete(journal);
+        if (fs.existsSync(here)) fs.rmSync(journal, { force: true });
+    }
+    return backup;
+}
+
 /** A repair of a shot that is not here: its ZIP into jobs/ under the one name Studio reads as a repair → its path */
 function placeRepair(root, pkg, staged) {
     const target = path.join(root, 'jobs', repairZip(pkg));
@@ -137,4 +159,4 @@ function placeRepair(root, pkg, staged) {
     return target;
 }
 
-module.exports = { stageReplacement, placeRepair, recoverRepairs, downloadFolder, setZipsAside, zipsOf, repairZip };
+module.exports = { stageReplacement, replaceFolder, placeRepair, recoverRepairs, downloadFolder, setZipsAside, zipsOf, repairZip };

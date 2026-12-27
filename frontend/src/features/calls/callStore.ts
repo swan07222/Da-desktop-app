@@ -65,6 +65,16 @@ export function createCallStore(makeRoom: RoomMaker) {
         if (!r.remoteParticipants) return;
         setActive({ mutedIds: [...r.remoteParticipants.values()].filter((p) => !p.isMicrophoneEnabled).map((p) => p.identity) });
     };
+    /** Presses on my microphone's button that are not done yet */
+    let switching = 0;
+    /** Mine went off without a press (a host muted me, or it was pulled out): the button shows it, and the person is told */
+    const readMine = (r: RoomLike) => {
+        const on = r.localParticipant.isMicrophoneEnabled;
+        if (room !== r || typeof on !== 'boolean' || switching || !state.active || state.active.connecting || state.active.muted === !on) return;
+        setActive({ muted: !on });
+        saveMuted(!on);
+        if (!on) set({ error: 'muted' });
+    };
     const applyDevices = async (r: RoomLike) => {
         for (const [kind, id] of [['audioinput', state.devices.mic], ['audiooutput', state.devices.speaker]] as const) {
             if (id && r.switchActiveDevice) { try { await r.switchActiveDevice(kind, id); } catch { /* unplugged: the default */ } }
@@ -117,7 +127,7 @@ export function createCallStore(makeRoom: RoomMaker) {
             if (state.active && !state.active.connecting) void loadChat();
             // the call I was in has ended (or I'm no longer in it): hang up here too
             if (state.active && !r.calls.some((c) => c.id === state.active!.id && c.me === 'joined') && !state.active.connecting) await hangUp(false);
-        } catch { set({ loaded: true }); }
+        } catch { if (mine > answered) set({ loaded: true }); }
     }
 
     function onCaption(raw: Uint8Array) {
@@ -182,6 +192,9 @@ export function createCallStore(makeRoom: RoomMaker) {
             for (const e of [E.TrackMuted, E.TrackUnmuted, E.TrackPublished, E.TrackUnpublished, E.ParticipantConnected, E.ParticipantDisconnected]) {
                 if (e) r.on(e, (() => readMuted(r)) as never);
             }
+            for (const e of [E.TrackMuted, E.TrackUnmuted]) {
+                if (e) r.on(e, ((_pub: unknown, who: unknown) => { if (who === r.localParticipant) readMine(r); }) as never);
+            }
             r.on(E.ActiveSpeakersChanged, ((list: { identity: string }[]) => {
                 serverSpeakers = list.map((p) => p.identity);
                 showSpeakers(r.localParticipant.identity || '');
@@ -230,6 +243,7 @@ export function createCallStore(makeRoom: RoomMaker) {
             }
             readMuted(r);
             setActive({ connecting: false, soundBlocked: r.canPlaybackAudio === false });
+            readMine(r);
             void loadChat(); // a reload: what was written since I first came in
         } catch {
             if (stale()) return;
@@ -250,8 +264,9 @@ export function createCallStore(makeRoom: RoomMaker) {
         dropAudio();
         save('');
         set({ active: null, captions: [], chat: [], chatRead: 0, ...(why ? { error: why } : {}) });
-        if (tellServer && id) { try { await post(path`/chat/api/calls/${id}/leave`); } catch { /* the media server tells the site too */ } }
-        void refresh();
+        // (not waited for: the next call must not stand still while the site is slow; the media server tells the site too)
+        const told = tellServer && id ? post(path`/chat/api/calls/${id}/leave`).catch(() => {}) : Promise.resolve();
+        void told.then(refresh);
     }
 
     const callOf = (id: string) => state.calls.find((c) => c.id === id) || null;
@@ -305,6 +320,11 @@ export function createCallStore(makeRoom: RoomMaker) {
             try { await post(path`/chat/api/calls/${callId}/decline`); } catch { /* it rings out by itself */ }
         },
         leave: () => hangUp(true),
+        /** Signed out: the next person here sees none of these calls (an answer still on its way is dropped) */
+        forget() {
+            answered = ++asked;
+            set({ enabled: false, loaded: false, calls: [], error: '' });
+        },
         async invite(ids: string[]) {
             if (!state.active || !ids.length) return;
             // JSON: a list of ids (a form would send them joined into one value)
@@ -350,13 +370,14 @@ export function createCallStore(makeRoom: RoomMaker) {
             if (state.active.connecting) { setActive({ muted }); saveMuted(muted); return; }
             const r = room;
             if (!r) return;
+            switching += 1;
             try {
                 await r.localParticipant.setMicrophoneEnabled(!muted);
                 if (room !== r) return; // that call is over: another one's button is not this one's
                 setActive({ muted });
                 saveMuted(muted);
                 if (!muted && state.error === 'mic') set({ error: '' });
-            } catch { set({ error: 'mic' }); }
+            } catch { set({ error: 'mic' }); } finally { switching -= 1; readMine(r); }
         },
         /** Deafen: hear nobody, and be muted too (as people expect from voice chat) */
         async toggleDeafen() {
@@ -423,6 +444,7 @@ export function calls(): CallStore {
             inCall = now;
             try { void window.m3d?.invoke('app.setInCall', now).catch(() => {}); } catch { /* no bridge (tests) */ }
         });
+        try { window.m3d?.on('signed-out', store.forget); } catch { /* no bridge (tests) */ }
     }
     return local;
 }

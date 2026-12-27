@@ -16,6 +16,8 @@ export function fmtTime(v: Time) {
     if (!p) return '-';
     return p.year === parts(Date.now())!.year ? `${p.day} ${p.time}` : `${p.year}/${p.day}`;
 }
+/** A deadline: the same, with "Beijing time" on a PC whose own clock shows another one */
+export const fmtDue = (v: Time) => `${fmtTime(v)}${new Date().getTimezoneOffset() === -480 ? '' : ` ${t('workbench.Row.beijingTime')}`}`;
 /** The full date and time in Beijing time, written the way the window's language writes dates */
 export const fmtTimeFull = (v: Time) => (parts(v) ? new Date(v!).toLocaleString(getLang() === 'en' ? 'en-GB' : 'zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '');
 export function fmtMinute(v: Time) {

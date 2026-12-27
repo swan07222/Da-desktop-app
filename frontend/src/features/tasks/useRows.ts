@@ -2,8 +2,9 @@ import { t } from '../../shared/i18n/i18n';
 /**
  * The rows of the list, kept fresh: the server says what changed and who is uploading (live.json, one request for all the
  * sections: liveFeed.ts), asked when the live connection says the group's shots changed, and every 60 s (30 s while the
- * connection is down) as a fallback. It sends the group's shots only when they changed since the stamp (v) last seen. A row that moved to another tab leaves the list, and the tab counts follow,
- * without reloading the page (that would lose what someone is typing in another row); shots that arrived are offered with a refresh.
+ * connection is down) as a fallback. It sends the group's shots only when they changed since the stamp (v) last seen. A row that
+ * moved to another tab leaves the list, and the tab counts follow, without reloading the page; for shots that arrived the list is
+ * fetched again (TasksPage.tsx Section). What someone types about a shot is in a dialog of its own (RowMenu.tsx), so a row can be renewed at any time.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getJson } from '../../shared/lib/api';
@@ -11,7 +12,7 @@ import { path } from '../../shared/lib/path';
 import { useConnected, useLiveSoon, usePoll, useReconnect } from '../../shared/lib/live';
 import { createFeeds, type Live, type LiveUpload, type Taker } from './liveFeed';
 import { reload } from '../../app/router';
-import { transfersBusy } from '../../shared/ui/Transfers';
+import { movingNow } from '../../shared/lib/moving';
 import { fmtBytes } from '../../shared/lib/format';
 import type { RowData, Strip } from './rowTypes';
 
@@ -41,8 +42,9 @@ const without = <T,>(m: Record<string, T>, id: string) => { const c = { ...m }; 
 
 /** complete: the list holds every shot of this tab (not one page of Approved, not "my fixes"), so others there count as arrived.
  *  production: the project the page is scoped to ('' = every project): counts and changes come for it only */
-/** active: the tab on screen. Only it polls and follows the live changes; a hidden one asks once when it is shown again */
-export function useRows(org: string, tab: string, base: RowData[], complete = true, production = '', active = true) {
+/** active: the tab on screen. Only it polls and follows the live changes; a hidden one asks once when it is shown again.
+ *  again: how this list is fetched again (else the whole page) */
+export function useRows(org: string, tab: string, base: RowData[], complete = true, production = '', active = true, again: () => Promise<unknown> = reload) {
     const [state, setState] = useState(() => empty(base));
     // new data from the server: the changes made to the old one are over
     const fresh = useMemo(() => empty(base), [base]);
@@ -68,14 +70,9 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
     function refresh() {
         if (reloading.current) return;
         reloading.current = true;
-        void reload().catch(() => {}).finally(() => { reloading.current = false; });
+        void again().catch(() => {}).finally(() => { reloading.current = false; });
     }
-    // somebody is working in this row: it is left alone until the next round
-    function canReplace(r: RowData) {
-        const at = document.activeElement;
-        const el = document.getElementById(`task-${r.id}`);
-        return !el?.contains(at) || Boolean(at?.matches('.js-download[data-task-download]'));
-    }
+    /** One row asked for again. phase: what the server says it is now, shown when the row itself does not come ('': nothing is known to have changed) */
     async function loadRow(r: RowData, phase: string) {
         if (loading.current.has(r.id)) return;
         loading.current.add(r.id);
@@ -83,17 +80,16 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
         const from = ref.current.base;
         try {
             const fresh = await getJson<RowData>(path`/${org}/work/tasks/${r.id}/row?tab=${tab}`, { cache: 'no-store' });
-            if (ref.current.base !== from || transfersBusy() || !canReplace(r)) return;
+            if (ref.current.base !== from) return;
             update((l) => ({ rows: { ...l.rows, [r.id]: fresh }, strips: without(l.strips, r.id), notes: without(l.notes, r.id), chips: without(l.chips, r.id) }));
         } catch {
-            if (ref.current.base !== from) return;
+            if (ref.current.base !== from || !phase) return;
             update((l) => ({ rows: { ...l.rows, [r.id]: { ...(l.rows[r.id] ?? r), phase } }, chips: { ...l.chips, [r.id]: PHASE_CHIP[phase] || 'idle' } }));
         } finally { loading.current.delete(r.id); }
     }
-    /** Bring the rows up to the server's shots; false when some were left for the next round (busy, or someone works in the row) */
+    /** Bring the rows up to the server's shots; false: left for the next round (the whole list is on its way) */
     function applyPhases(d: Live) {
-        if (reloading.current || transfersBusy()) return false;
-        let all = true;
+        if (reloading.current) return false;
         const l = ref.current;
         const moved: Record<string, string | null> = {};
         for (const r of l.base.map((x) => l.rows[x.id] ?? x)) {
@@ -110,8 +106,7 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
             const isMoved = st !== undefined && st !== r.state;
             const other = claim && (claim.state !== r.claim || claim.at !== r.claimAt || claim.late !== r.late);
             if (phase === r.phase && !isMoved && !other) continue;
-            if (!canReplace(r)) { all = false; continue; }
-            // it belongs to another tab now: it leaves this list, the counts follow (no reload: other rows keep what is typed in them)
+            // it belongs to another tab now: it leaves this list, the counts follow
             if (isMoved) moved[r.id] = st!;
             else void loadRow(r, phase);
         }
@@ -122,14 +117,14 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
                 return { moved: next };
             });
         }
-        return all;
+        return true;
     }
     /** My shots whose full pay just ended: fetched once so the pay shows the cut (the server no longer sends late when nothing changed) */
     function checkLate() {
-        if (reloading.current || transfersBusy()) return;
+        if (reloading.current) return;
         const at = Date.now();
         for (const r of now()) {
-            if (r.claim !== 'mine' || r.late || !r.claimDue || at < r.claimDue.halfPayAt || lateSeen.current.has(r.id) || !canReplace(r)) continue;
+            if (r.claim !== 'mine' || r.late || !r.claimDue || at < r.claimDue.halfPayAt || lateSeen.current.has(r.id)) continue;
             lateSeen.current.add(r.id);
             void loadRow(r, r.phase);
         }
@@ -158,11 +153,13 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
             } else if (u && u.mine && finished) {
                 const was = checking.current.delete(r.id);
                 // passed: the shot moves to "In review", so the list is loaded again
-                if (u.ok && was && !transfersBusy()) { refresh(); return; }
+                if (u.ok && was) { refresh(); return; }
+                // the site tells about a finished upload for a while: old news on a shot that was returned since
+                if (u.ok && r.state !== 'review') { if (ref.current.strips[r.id]) strips[r.id] = null; continue; }
                 // plain words; the server's text (checks, sha256, file names) behind "Details"
-                strips[r.id] = { kind: u.ok ? 'done' : 'failed', text: u.ok ? t('workbench.QuickUpload.uploadPassedPlain') : t('workbench.QuickUpload.uploadRefusedPlain'), detail: u.text || '', pct: null, refresh: Boolean(u.ok) };
+                strips[r.id] = { kind: u.ok ? 'done' : 'failed', text: u.ok ? t('workbench.QuickUpload.uploadPassedPlain') : t('workbench.QuickUpload.uploadRefusedPlain'), detail: u.text || '', pct: null };
             } else if (u && u.mine && u.state === 'receiving') {
-                if (transfersBusy()) continue; // this tab is sending it: its own progress bar shows it
+                if (movingNow()[r.id]?.up) continue; // this PC is sending it: the row's own button shows it
                 const bytes = u.size ? ` · ${fmtBytes(u.received)} / ${fmtBytes(u.size)}` : '';
                 strips[r.id] = u.paused
                     ? { kind: 'other', text: t('workbench.useRows.yourUploadStopped', { pct: u.pct }) + bytes, pct: u.pct, paused: true }
@@ -176,8 +173,8 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
                 others.current.set(r.id, name);
             } else if (checking.current.has(r.id)) {
                 checking.current.delete(r.id);
-                if (!transfersBusy()) { refresh(); return; }
-                strips[r.id] = { kind: 'done', text: t('workbench.useRows.theServerFinishedCheckingYour'), pct: 100, refresh: true };
+                refresh();
+                return;
             } else if (others.current.has(r.id)) {
                 // not refreshed by itself: somebody may be working here
                 const name = others.current.get(r.id)!;
@@ -223,6 +220,8 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
         ...cur,
         rows,
         refresh,
+        /** Someone looks closely at one row, whose state nobody announces (a reviewer has opened it, or left it) */
+        reread: (r: RowData) => void loadRow(r, ''),
         setGone: (id: string) => update((l) => ({ gone: { ...l.gone, [id]: true } })),
         setNote: (id: string, kind: string, text: string) => update((l) => ({ notes: { ...l.notes, [id]: { kind, text } } })),
         /** Downloading takes a shot: shown at once, the server's row follows */

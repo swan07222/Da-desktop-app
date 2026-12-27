@@ -1,63 +1,78 @@
 // The app's own layout after sign-in (not the website's menu): a narrow rail on the left, DingTalk-style, with Messages
-// (unread number), Tasks (a dot when something changed), Studio, Meetings (when the site has them), Review (team leaders,
+// and Notices (unread numbers), Tasks (a dot when something changed), Studio, Meetings (when the site has them), Review (team leaders,
 // reviewers and admins: uploads to look at or fix in Studio), Team now (team leaders and admins) and Settings, and the account at the bottom; the screen goes on the right. Everything the app does not do itself
-// (admin, dispatch, billing …) is the account menu's one "Open website", in the browser. Around it: one banner while the site is out of reach, Ctrl+K
-// search, the last screen remembered, and Blender closing brings the window back to that task.
+// (admin, dispatch, billing …) is the account menu's one "Open website", in the browser. Around it: one banner while the site is out of reach, one
+// for the app's update, search (the rail's first button, or Ctrl+K), the last screen remembered, and Blender closing brings the window back to that task.
 // Every screen renders its own <main id="main"> inside.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { call, on, type UpdateStatus } from '../../shared/lib/bridge';
-import { mentioned, useChat } from '../chat/store';
+import { call, on, type AppInfo, type Words } from '../../shared/lib/bridge';
+import { mentioned, showChat, useChat } from '../chat/store';
+import { useBellLive, useUnreadNotices } from '../notices/Bell';
 import { useLive } from '../../shared/lib/live';
 import { chatPath, go } from '../../app/router';
 import { t as tr } from '../../shared/i18n/i18n';
 import { toast } from '../../shared/ui/overlay';
-import { errorText } from '../../shared/lib/errorText';
+import { misses } from '../../shared/lib/api';
 import { useShared } from '../../shared/lib/hooks';
 import { isAppPage, openOutside } from '../../app/router';
 import { useStore } from '../../shared/lib/store';
 import { Avatar, cx, Ic } from '../../shared/ui/bits';
 import { useMenuKeys } from '../../shared/ui/menuKeys';
 import { SkipLink, TestSite } from './PublicTop';
-import { account, session, signOutAsk } from '../session/session';
-import { SearchBox } from './Search';
+import { account, personOf, session, signOutAsk } from '../session/session';
+import { askSearch, SearchBox } from './Search';
+import { UpdateBanner } from './UpdateBanner';
 import { tasksDot, useTasksDot } from '../tasks/taskIndex';
 import { canWatch, useCanWatch } from '../team/teamNow';
 import { canReview, useCanReview } from '../review/review';
-import { w } from '../../shared/i18n/words';
+import { said, w } from '../../shared/i18n/words';
 
-type Item = { key: string; href: string; icon: string; name: string; on: boolean; badge?: number; dot?: boolean };
+/** open: how it opens when its screen may be there already (else by its address) */
+type Item = { key: string; href: string; icon: string; name: string; on: boolean; badge?: number; dot?: boolean; open?: () => void };
+const NOTICES = '/chat/c/notices';
 
 /** Someone @mentioned me: a note with the way there (none when that conversation is open; the main process notifies the OS) */
 function useMentions() {
     useEffect(() => on('chat-mention', (d: { id?: string; seq?: number; from?: string; fromName?: string }) => {
         if (!d?.id) return;
-        mentioned(d.id);
+        mentioned(d.id, d.seq);
         const there = chatPath(d.id);
         if (location.pathname === there) return;
         toast(w().mentioned(d.fromName || ''), <button type="button" className="dk-link" onClick={() => void go(there)}>{w().openChat}</button>);
     }), []);
 }
 
-/** Meetings only when the site has a meeting server (meet.available, asked once per run) */
+/** Meetings only when the site has a meeting server and lets this person use it (meet.available, asked once per sign-in) */
 let meetAsked: Promise<boolean> | null = null;
-// the last answer: a rail drawn again (after signing in again) starts from it, so Meetings does not drop out for a moment
+// the last answer: a rail drawn again starts from it, so Meetings does not drop out for a moment
 let meetKnown = false;
-function useMeetings() {
+on('signed-out', () => { meetAsked = null; meetKnown = false; });
+function useMeetings(up: boolean) {
     const [yes, setYes] = useState(meetKnown);
     useEffect(() => {
+        if (!up) return;
         let gone = false;
-        meetAsked ??= call<boolean>('meet.available').then(Boolean, () => { meetAsked = null; return false; });
-        void meetAsked.then((x) => { meetKnown = x; if (!gone) setYes(x); });
+        const asked = meetAsked ??= call<boolean>('meet.available').then(Boolean, () => { if (meetAsked === asked) meetAsked = null; return false; });
+        void asked.then((x) => { if (meetAsked === asked) meetKnown = x; if (!gone) setYes(x); });
         return () => { gone = true; };
-    }, []);
+    }, [up]);
     return yes;
 }
 
-/** The site out of reach while signed in: one quiet banner; the screens keep what they have and try again by themselves */
-function useOnline() {
-    const [up, setUp] = useState(true);
-    useEffect(() => on('net', (x: { online?: boolean } | boolean) => setUp(typeof x === 'boolean' ? x : x?.online !== false)), []);
-    return up;
+/**
+ * The site out of reach while signed in: one quiet banner; the screens keep what they have and try again by themselves.
+ * says: words that help with this trouble (a wrong PC clock, a proxy …), when the main process has some
+ */
+function useNet() {
+    const [net, setNet] = useState<{ up: boolean; says?: Partial<Words> | null }>({ up: true });
+    useEffect(() => {
+        let told = false;
+        // (a rail drawn after the connection went: it is told only of changes)
+        void call<AppInfo>('app.info').then((i) => { if (!told && i?.online === false) setNet({ up: false, says: i.netWords }); }).catch(() => {});
+        const off = on('net', (x) => { told = true; setNet(typeof x === 'boolean' ? { up: x } : { up: x?.online !== false, says: x }); });
+        return () => { told = true; off(); };
+    }, []);
+    return net;
 }
 
 /** The screen and conversation the window was on, for the next start (desk App enter): kept per account, so another person
@@ -81,7 +96,13 @@ export function tasksHref(nav: { items: { href: string }[]; href: string }[]): s
 function useUnread(start: number) {
     const [n, setN] = useState(start);
     useEffect(() => { setN(start); }, [start]);
-    useEffect(() => on('unread', (x: number | { n?: number; unread?: number; total?: number }) => setN(typeof x === 'number' ? x : Number(x?.total ?? x?.n ?? x?.unread ?? 0))), []);
+    useEffect(() => {
+        let told = false;
+        // (a rail drawn after it was counted: the app's own screens come with no count)
+        void call<AppInfo>('app.info').then((i) => { if (!told && i?.unread) setN((was) => was || i.unread); }).catch(() => {});
+        const off = on('unread', (x: number | { n?: number; unread?: number; total?: number }) => { told = true; setN(typeof x === 'number' ? x : Number(x?.total ?? x?.n ?? x?.unread ?? 0)); });
+        return () => { told = true; off(); };
+    }, []);
     return n;
 }
 
@@ -107,28 +128,6 @@ function Account({ name, email, me }: { name: string; email: string; me: Paramet
     );
 }
 
-/** A new version of the app: downloading in the background, then ready (it also installs by itself when the window is away) */
-function UpdateBanner() {
-    const t = w();
-    const [u, setU] = useState<UpdateStatus | null>(null);
-    const [later, setLater] = useState('');
-    useEffect(() => {
-        void call<{ update: UpdateStatus | null }>('app.info').then((i) => setU(i?.update || null)).catch(() => {});
-        return on('update', (x: UpdateStatus) => setU(x));
-    }, []);
-    const v = u?.latest?.version || '';
-    if (!u || !v) return null;
-    if (u.state === 'downloading') return <p className="dk-banner dk-update" role="status"><Ic name="download" />{t.updateDownloading(v, u.percent)}<progress aria-label={t.updates} max={100} value={u.percent} /></p>;
-    if (u.state !== 'ready' || later === v) return null;
-    return (
-        <p className="dk-banner dk-update" role="status">
-            <span>{(u.latest?.downgrade ? t.updateOlderBanner : t.updateReadyBanner)(v)}</span>
-            <button type="button" className="btn btn-primary btn-small" onClick={() => void call('app.installUpdate').catch((e) => toast.error(errorText(e)))}>{t.updateRestartNow}</button>
-            {!u.required && <button type="button" className="btn btn-small" onClick={() => setLater(v)}>{t.updateLater}</button>}
-        </p>
-    );
-}
-
 /** Inside the rail drawn by the page host: a page's own <Shell> adds nothing */
 const Framed = createContext(false);
 
@@ -148,20 +147,23 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     // a shot changed or returned while I look at another screen: the rail's dot (cleared when Tasks opens). Here, not in
     // the Tasks screen, which is not mounted then
     useLive('work', () => { if (!/\/work(\/|$)/.test(location.pathname)) tasksDot.set(true); });
+    const net = useNet();
+    // it answers, but only with errors: what is on the screen gets old as well
+    const failing = useStore(misses) >= 3;
     const watch = useCanWatch();
     // Review (team leaders, reviewers, admins): when a review desk of the site lets this person in
     const reviews = useCanReview();
-    useEffect(() => { void canReview(); }, []);
-    useEffect(() => { void canWatch(); }, []);
+    // (asked again when the site is back: it could not answer before)
+    useEffect(() => { if (net.up) { void canReview(); void canWatch(); } }, [net.up]);
     const unread = useUnread(s.chatUnread || 0);
     const dot = useTasksDot();
-    const meetings = useMeetings();
+    const meetings = useMeetings(net.up);
     useMentions();
-    const online = useOnline();
     const t = w();
     // Chat switches use pushState without changing the page host's path.
     const currentChat = useChat((state) => state.current);
-    const path = s.path.startsWith('/chat') ? chatPath(currentChat) : s.path;
+    const noticesOn = useChat((state) => state.notices);
+    const path = !s.path.startsWith('/chat') ? s.path : noticesOn ? NOTICES : chatPath(currentChat);
     const tasks = tasksHref(s.nav);
     useEffect(() => {
         const here = location.pathname + location.search;
@@ -174,8 +176,14 @@ export function ShellFrame({ children }: { children: ReactNode }) {
         const screen = chat || p === '/chat' ? 'chats' : /\/work(\/|$)/.test(p) ? 'tasks' : p.startsWith('/meet') ? 'meet' : p.startsWith('/desk/') ? p.slice(6) : '';
         void call('app.setLast', { screen, id: chat ? decodeURIComponent(chat[1]) : '' }).catch(() => {});
     }, [path]);
+    const acc = ses.kind === 'online' ? ses.account : null;
+    // the app's own screens (/desk/…) may have no page account: the signed-in one stands in
+    const me = s.me || personOf(acc);
+    useBellLive(Boolean(me?.active));
+    const notices = useUnreadNotices();
     const items: Item[] = [
-        { key: 'chat', href: '/chat', icon: 'chat', name: t.messages, on: path.startsWith('/chat'), badge: unread },
+        { key: 'chat', href: '/chat', icon: 'chat', name: t.messages, on: path.startsWith('/chat') && path !== NOTICES, badge: unread, open: () => showChat('', !net.up) },
+        { key: 'notices', href: NOTICES, icon: 'bell', name: t.notices, on: path === NOTICES, badge: notices, open: () => showChat('notices', !net.up) },
         ...(tasks ? [{ key: 'tasks', href: tasks, icon: 'list', name: t.tasks, on: /^\/[^/]+\/work(\/|$)/.test(path.split(/[?#]/)[0]), dot }] : []),
         { key: 'studio', href: '/desk/studio', icon: 'cube', name: t.studio, on: path.startsWith('/desk/studio') },
         ...(meetings ? [{ key: 'meet', href: '/meet', icon: 'video', name: t.meetings, on: path.startsWith('/meet') }] : []),
@@ -183,12 +191,6 @@ export function ShellFrame({ children }: { children: ReactNode }) {
         ...(watch ? [{ key: 'team', href: '/desk/team', icon: 'gauge', name: t.teamNow, on: path.startsWith('/desk/team') }] : []),
         { key: 'settings', href: '/desk/settings', icon: 'sliders', name: t.settings, on: path.startsWith('/desk/settings') }
     ];
-    const acc = ses.kind === 'online' ? ses.account : null;
-    // the app's own screens (/desk/…) have no page account: the signed-in one stands in
-    const me: typeof s.me = s.me || (acc ? {
-        id: acc.id, name: acc.name, email: acc.email, roles: acc.roles, about: '', photo: '', active: true, staff: false, tasker: false, admin: false,
-        initials: acc.name.split(/\s+/).map((x) => x[0] || '').join('').slice(0, 2).toUpperCase()
-    } : null);
     return (
         <Framed.Provider value>
             <TestSite />
@@ -196,8 +198,12 @@ export function ShellFrame({ children }: { children: ReactNode }) {
             <div className="dk-app">
                 <nav className="dk-rail" aria-label={tr('desk.rail')}>
                     <img className="dk-rail-logo" src="/static/img/logo-64.webp" alt="Ybtianke" width={32} height={32} />
+                    <button type="button" className="dk-rail-item" title={`${t.searchTitle} (Ctrl+K)`} aria-keyshortcuts="Control+K" aria-haspopup="dialog" onClick={askSearch}>
+                        <Ic name="search" /><span className="dk-rail-txt">{t.searchTitle}</span>
+                    </button>
                     {items.map((it) => (
-                        <a key={it.key} className={cx('dk-rail-item', it.on && 'is-on')} href={it.href} aria-current={it.on ? 'page' : undefined} title={it.name}>
+                        <a key={it.key} className={cx('dk-rail-item', it.on && 'is-on')} href={it.href} aria-current={it.on ? 'page' : undefined} title={it.name}
+                            onClick={it.open && ((e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); it.open!(); })}>
                             <Ic name={it.icon} />
                             <span className="dk-rail-txt">{it.key === 'studio' ? 'Studio' : it.name}</span>
                             {it.badge ? <span className="dk-rail-badge">{it.badge > 99 ? '99+' : it.badge}</span> : it.dot && !it.on ? <span className="dk-rail-dot" aria-label={t.changed} /> : null}
@@ -208,7 +214,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
                     </div>
                 </nav>
                 <div className="dk-pane">
-                    {!online && <p className="dk-banner dk-offline-note" role="status">{t.siteAway}</p>}
+                    {(!net.up || failing) && <p className="dk-banner dk-offline-note" role="status">{said(net.says) || t.siteAway}</p>}
                     <UpdateBanner />
                     {children}
                 </div>

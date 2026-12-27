@@ -35,6 +35,10 @@ test('tasks: bulk tabs first, history once on demand and no late results from a 
     assert.deepEqual(shown, ['fix']);
     await empty.select('approved');
     assert.deepEqual(shown, ['fix', 'approved']);
+    // the search index gets the finished ones too, also those the client accepted
+    const later = [];
+    await tabRequests('todo', (k) => k !== 'fix', async (k) => k, (k) => later.push(k)).warmHistory();
+    assert.deepEqual(later, ['review', 'approved', 'final']);
 });
 
 const SRC = path.join(__dirname, '..', 'frontend', 'src');
@@ -159,7 +163,7 @@ test('router: the chat page\'s addresses, the app\'s own pages, and which pages 
     assert.equal(r.chatPath('dm:alice:bob'), '/chat/c/dm:alice:bob', 'the id as it is (the app\'s addresses take : as it is)');
     assert.equal(r.chatPath('a/b'), '/chat', 'an id an address cannot hold: the list');
     assert.equal(r.chatPath(''), '/chat');
-    for (const p of ['/chat', '/chat/c/g_1', '/meet', '/meet/abc-defg-hij', '/acme/work', '/acme/work/fix', '/desk/studio', '/desk/review']) assert.ok(r.isAppPage(p), p);
+    for (const p of ['/chat', '/chat/c/g_1', '/meet', '/meet/abc-defg-hij', '/acme/work', ...['fix', 'review', 'approved', 'final'].map((k) => `/acme/work/${k}`), '/desk/studio', '/desk/review']) assert.ok(r.isAppPage(p), p);
     for (const p of ['/acme/work/tasks/1/download', '/acme/settings', '/chat/c/../x', '/x/work/other', '/a b/work']) assert.ok(!r.isAppPage(p), p);
     assert.equal(r.wantsRail('confirm-password', { active: true }, true), false);
     assert.equal(r.wantsRail('error', null, true), false, 'an error page for nobody signed in: no rail');
@@ -169,14 +173,12 @@ test('router: the chat page\'s addresses, the app\'s own pages, and which pages 
     assert.equal(r.wantsRail('desk-studio', null, true), true);
 });
 
-test('path``: each value is one part of the address; cssUrl lets only pictures through', async () => {
-    const { path: p, cssUrl } = await load('shared/lib/path.ts');
+test('path``: each value is one part of the address; pictureUrl lets only pictures through', async () => {
+    const { path: p, pictureUrl } = await load('shared/lib/path.ts');
     assert.equal(p`/chat/api/c/${'a/b?c#d'}/messages/${7}`, '/chat/api/c/a%2Fb%3Fc%23d/messages/7');
     assert.equal(p`/chat/c/${'dm:a@b'}`, '/chat/c/dm:a@b');
-    assert.equal(cssUrl('/avatar/u1.png'), 'url("/avatar/u1.png")');
-    assert.equal(cssUrl('javascript:alert(1)'), '');
-    assert.equal(cssUrl(''), '');
-    assert.ok(!/[\n"]\)/.test(cssUrl('/a")\nbody{x:y}').slice(5, -2)), 'quotes, brackets and new lines cannot end the url()');
+    for (const good of ['/avatar/u1.png?v=2', 'https://s.test/a.png', 'data:image/png;base64,iVBORw0=']) assert.equal(pictureUrl(good), good);
+    for (const bad of ['javascript:alert(1)', 'data:text/html;base64,PGI+', 'data:image/svg+xml;base64,PHN2Zz4=', '//else.test/a.png', 'file:///c:/a.png', '', null, undefined]) assert.equal(pictureUrl(bad), '');
 });
 
 test('errorText: words for a person, never a bare code or status', async () => {
@@ -303,12 +305,10 @@ async function chatHarness(t, call, getJson, post = () => dummy) {
         return () => { delete events[event]; };
     } });
     stand.set('shared/lib/api.ts', { getJson, post });
-    t.after(() => {
-        stand.delete('shared/lib/bridge.ts');
-        stand.delete('shared/lib/api.ts');
-    });
+    stand.set('shared/lib/live.ts', { isHidden: () => false });
+    t.after(() => { for (const f of ['bridge', 'api', 'live']) stand.delete(`shared/lib/${f}.ts`); });
     const chat = await load('features/chat/store.ts', ['shared/lib/store.ts', 'shared/lib/format.ts',
-        ...['conversations', 'drafts', 'errors', 'messageActions', 'pins', 'sending', 'shotCards', 'state', 'submitMessage'].map((n) => `features/chat/${n}.ts`)]);
+        ...['conversations', 'drafts', 'errors', 'messageActions', 'pins', 'sending', 'shotCards', 'state', 'submitMessage', 'unsent', 'voices'].map((n) => `features/chat/${n}.ts`)]);
     chat.start('first');
     return { chat, events };
 }
@@ -317,7 +317,7 @@ test('chat keeps a live message when a slower refresh of the same thread finishe
     const late = Promise.withResolvers();
     let first = true;
     const { chat, events } = await chatHarness(t, channel => {
-        if (channel === 'chat.drafts') return Promise.resolve({});
+        if (channel !== 'chat.messages') return Promise.resolve({});
         if (!first) return late.promise;
         first = false;
         return Promise.resolve({ messages: [{ seq: 1 }] });
@@ -427,7 +427,7 @@ test('a cancelled recording cannot start uploading after its bytes become availa
     chat.cancelPending(chat.chatState().pending[0]);
     bytes.resolve(new ArrayBuffer(5));
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(calls, ['chat.drafts', 'site.cancel']);
+    assert.deepEqual(calls.filter((c) => !/unsent/i.test(c)), ['chat.drafts', 'site.cancel']);
     assert.deepEqual(chat.chatState().pending, []);
 });
 
@@ -513,9 +513,9 @@ test('a running transfer never keeps the window from closing (quit, reload): it 
     const saved = globalThis.window;
     t.after(() => { globalThis.window = saved; });
     globalThis.window = new EventTarget();
-    const { addTransfer, transfersBusy } = await load('shared/ui/Transfers.tsx', ['shared/lib/store.ts']);
+    const { addTransfer, dockItems } = await load('shared/ui/Transfers.tsx', ['shared/lib/store.ts']);
     addTransfer('down', 'shot.zip');
-    assert.equal(transfersBusy(), true);
+    assert.equal(dockItems()[0].state, 'running');
     // Electron silently drops a quit or a reload when the page cancels this event
     const leave = new Event('beforeunload', { cancelable: true });
     globalThis.window.dispatchEvent(leave);
@@ -658,7 +658,7 @@ test('voice: a microphone that has not started sends nothing and its clock stand
 });
 
 test('chat: out of a group, it leaves the list and closes, with nothing of it left to send; an unknown id changes nothing', async (t) => {
-    const saved = new Map([['m3d.chat.draft.first.g3', 'kept from before']]);
+    const saved = new Map();
     const had = { sessionStorage: Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage'), location: globalThis.location, history: globalThis.history, window: globalThis.window, document: globalThis.document };
     globalThis.document = { hidden: true };
     globalThis.window = { dispatchEvent() {} };
@@ -679,6 +679,7 @@ test('chat: out of a group, it leaves the list and closes, with nothing of it le
     const { chat, events } = await chatHarness(t, (channel, ...args) => {
         calls.push([channel, ...args]);
         if (channel === 'chat.list') return list;
+        if (channel === 'chat.drafts') return Promise.resolve({ g3: 'kept from before' });
         if (channel === 'chat.messages') return Promise.resolve({ messages: [{ seq: 1 }], conversation: group(args[0]) });
         if (channel === 'chat.sendData') return late.promise;
         if (channel === 'chat.send') return Promise.reject({ status: 0 });
@@ -711,7 +712,7 @@ test('chat: out of a group, it leaves the list and closes, with nothing of it le
     assert.deepEqual([s.current, s.pending, s.pins, s.msgs.g1, s.replying.g1, s.drafts.g1.text], ['', [], [], undefined, undefined, '']);
     assert.match(s.notice, /noLongerInGroup.*g1/);
     assert.deepEqual(moved, ['/chat']);
-    assert.equal(saved.has('m3d.chat.draft.first.g1'), false);
+    assert.deepEqual([...saved.keys()], [], 'nothing of it in the session storage');
     assert.ok(calls.some(([c, id]) => c === 'site.cancel' && id === 'cid-file'), 'the upload stops');
     late.reject({ status: 0, code: 'aborted' });
     await new Promise((r) => setImmediate(r));
@@ -719,9 +720,12 @@ test('chat: out of a group, it leaves the list and closes, with nothing of it le
     assert.match(chat.chatState().notice, /noLongerInGroup/);
 
     await chat.openConv('g2');
+    assert.equal(chat.chatState().drafts.g3.text, 'kept from before');
     gone('g3');
-    assert.equal(saved.has('m3d.chat.draft.first.g3'), false, 'a draft kept for a group not open now');
+    assert.equal(chat.chatState().drafts.g3.text, '', 'a draft kept for a group not open now');
     assert.equal(chat.chatState().current, 'g2', 'the open chat stays');
+    await new Promise((r) => setTimeout(r, 650));
+    assert.ok(calls.some(([c, id, text]) => c === 'chat.saveDraft' && id === 'g3' && text === ''), 'and in the main process');
 });
 
 test('chat: a group left by one\'s own click goes without a message; removed by somebody else, it says so', async (t) => {

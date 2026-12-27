@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties } from 'react';
 import { useShared } from '../lib/hooks';
-import { cssUrl } from '../lib/path';
+import { usePicture } from '../lib/live';
+import { pictureUrl } from '../lib/path';
 import { wasQuiet } from '../../app/router';
 import type { Person } from '../lib/types';
 import { toast } from './overlay';
@@ -14,30 +15,32 @@ export function IconButton({ label, icon = 'x', className, ...rest }: { label: s
     return <button type="button" {...rest} className={cx('btn btn-quiet btn-small btn-icon', className)} aria-label={label} title={label}><Ic name={icon} /></button>;
 }
 
-export function Avatar({ person, className = 'acct-av' }: { person: Pick<Person, 'initials' | 'photo'> | null; className?: string }) {
-    const photo = cssUrl(person?.photo);
-    return <span className={cx(className, photo && 'has-img')} aria-hidden="true" style={photo ? { backgroundImage: photo } : undefined}>{photo ? '' : person?.initials ?? '?'}</span>;
+/** A person's circle: the photo, or the initials when there is none or it did not come */
+export function Avatar({ person, className = 'acct-av', style }: { person: Pick<Person, 'initials' | 'photo'> | null; className?: string; style?: CSSProperties }) {
+    const src = pictureUrl(person?.photo);
+    const { gone, lost } = usePicture(src);
+    const photo = Boolean(src) && !gone;
+    return <span className={cx(className, photo && 'has-img')} style={style} aria-hidden="true">{photo ? <img src={src} alt="" onError={lost} /> : person?.initials ?? '?'}</span>;
 }
 
-/** The note after an action becomes a toast (once per page), the error stays where the person is looking. */
-export function Flash({ ok, err, action, className = 'flash' }: { ok?: string | null; err?: string | null; action?: ReactNode; className?: string }) {
-    const last = useRef(ok);
-    const [kept, setKept] = useState(err || '');
-    const page = useShared(); // new with every answer of the server: the same note twice is shown twice
-    const box = useRef<HTMLDivElement>(null);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: says the message when a page (page) arrives; action is a new element each render
+/**
+ * What the site answered to a form of this page. Said in a toast, once for each answer: the row it is about can be far down the
+ * list, or a dialog may cover the page
+ */
+export function Flash({ ok, err }: { ok?: string | null; err?: string | null }) {
+    const said = useRef('');
+    const page = useShared(); // new with every answer of the server: the same words twice are said twice
+    // biome-ignore lint/correctness/useExhaustiveDependencies: says the words when a page (page) arrives
     useEffect(() => {
-        if (ok && !(wasQuiet() && ok === last.current)) toast(ok, action); // a background refresh does not say it again
-        last.current = ok;
-        if (ok || err) setKept(err || ''); // an error stays when the page refreshes itself
-        // the page does not jump to it, so one above or below the screen is also said where it is seen
-        const at = err && !wasQuiet() ? box.current?.getBoundingClientRect() : undefined;
-        if (at && (at.bottom < 80 || at.top > window.innerHeight)) toast.error(err);
-        // the note belongs to this one time: not again after a refresh
+        const text = err || ok || '';
+        // (a background refresh does not say them again)
+        if (!(wasQuiet() && text === said.current)) { if (err) toast.error(err); else toast(ok); }
+        said.current = text;
+        // they belong to this one time: not again after a refresh
         const u = new URL(location.href);
         const before = u.search;
         for (const k of ['msg', 'err', 'ms', 'es', 'ok', 'error', 'undo']) u.searchParams.delete(k);
         if (u.search !== before) history.replaceState(history.state, '', u);
     }, [ok, err, page]);
-    return err || kept ? <div ref={box} className={cx(className, 'bad')} role="alert">{err || kept}</div> : null;
+    return null;
 }

@@ -1,9 +1,13 @@
 'use strict';
 
+const { whyOf, wordsFor } = require('./why');
+
 // The site's gates in front of everything else (website: requests, accounts): an account with no password yet is sent to
 // /account/password?next=… (GET; a POST answers a plain 403), an admin without two-step sign-in to /account?twofactor=required.
-// A download or a call sent there did not fail by itself: the person has to do that step first (on the page it names)
+// A download or a call sent there did not fail by itself: the person has to do that step first (the password in the app's own
+// step, two-step sign-in on the page it names)
 const PASSWORD_GATE = /^\/account\/password(?:[/?#]|$)/;
+const PASSWORD_TEXT = /^\s*Set your password first\.?\s*$/i;
 const TWO_STEP_GATE = /^\/account\?(?:[^#]*&)?twofactor=required(?:[&#]|$)/;
 const GATE_WORDS = {
     'password-needed': { zh: '请先为账号设置密码，然后再试。', en: 'Set a password for your account first, then try again.', page: '/account/password' },
@@ -17,6 +21,8 @@ class ApiError extends Error {
     zh;
     /** @type {string | undefined} */
     en;
+    /** Why the site could not be reached (code 'network'): see why.js @type {string | undefined} */
+    why;
 
     /** status 0: the site could not be reached (code 'network'), or the call was stopped ('aborted') */
     constructor(status, code, message, data) {
@@ -48,7 +54,10 @@ function stopped(e, signal) {
     const name = e && e.name;
     // the time limit's reason is a TimeoutError; a stop by the caller is an AbortError
     if ((signal && signal.aborted && name !== 'TimeoutError') || (!signal && name === 'AbortError')) return new ApiError(0, 'aborted');
-    return new ApiError(0, 'network', name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : String(e?.message || e));
+    // what really went wrong stays with it (Node says it only in .cause): the log has it, and the person gets words that help
+    const err = Object.assign(new ApiError(0, 'network', name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : String(e?.message || e)), { cause: e });
+    err.why = whyOf(e);
+    return Object.assign(err, wordsFor(err.why));
 }
 
 // Redirects and rejected media never need their bodies. Buffering them can hold a slot indefinitely.
@@ -90,11 +99,12 @@ async function limitedBytes(r, limit) {
 
 /**
  * A gate the site sent a request to instead of answering it (see PASSWORD_GATE): ApiError 403 'password-needed' |
- * 'two-factor-needed' (data.page: where the person does that step), else null
+ * 'two-factor-needed' (data.page: where the person does that step), else null. body: the answer's text, when it was read
  */
-function gateOf(r, base, lang = 'zh') {
+function gateOf(r, base, lang = 'zh', body = undefined) {
     const to = redirectPath(r, base);
-    const code = PASSWORD_GATE.test(to) ? 'password-needed' : TWO_STEP_GATE.test(to) ? 'two-factor-needed' : '';
+    const told = r.status === 403 && typeof body === 'string' && PASSWORD_TEXT.test(body);
+    const code = told || PASSWORD_GATE.test(to) ? 'password-needed' : TWO_STEP_GATE.test(to) ? 'two-factor-needed' : '';
     if (!code) return null;
     const w = GATE_WORDS[code];
     const e = new ApiError(403, code, lang === 'en' ? w.en : w.zh, { page: w.page });

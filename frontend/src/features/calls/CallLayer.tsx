@@ -1,21 +1,25 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../shared/i18n/i18n';
+import { call as main, on } from '../../shared/lib/bridge';
 import { useShared } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
-import { useLive, useReconnect } from '../../shared/lib/live';
+import { useConnected, useLive, usePoll, useReconnect } from '../../shared/lib/live';
 import { visit } from '../../app/router';
 import { Avatar, cx, Ic } from '../../shared/ui/bits';
 import { confirm, toast } from '../../shared/ui/overlay';
 import { AddPeople } from './AddPeople';
 import { LobbyAlerts, useRing } from './callAlerts';
-import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelect, MuteButtons } from './callControls';
+import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelect, MicState, MuteButtons } from './callControls';
 import { act, sayCallError } from './callErrors';
 import { okToSwitch } from './switchCall';
-import { canAdd } from './callRules';
+import { canAdd, micOf } from './callRules';
 import { calls, useCalls } from './callStore';
 import type { CallPerson, CallView } from './callTypes';
 import { LiveCaptions } from './Captions';
-import { showDesktop } from './desktopNotify';
+import './calls.css';
+
+/** With the live connection away nothing says that a call rings: it is asked for this often, also while the window is hidden */
+const ASK_MS = 20_000;
 
 /**
  * Voice calls on every page (mounted once in App, in the top window): the ringing card, and the call bar in the corner that
@@ -31,6 +35,8 @@ export function CallLayer() {
     }, [studio]);
     useLive('call', (d) => { void calls().onLive(d); });
     useReconnect(() => calls().refresh());
+    const connected = useConnected();
+    usePoll(() => calls().refresh(), studio && !connected ? ASK_MS : null, true);
     const enabled = useCalls((x) => x.enabled);
     const list = useCalls((x) => x.calls);
     const active = useCalls((x) => x.active);
@@ -63,39 +69,52 @@ function Incoming({ call, me, busy }: { call: CallView; me: string; busy: boolea
     const more = others(call, me).length - 1;
     const room = call.room || null;
     const [working, setWorking] = useState(false);
-    // the ringing card takes the focus (it is an alert dialog): Enter answers, Tab reaches Decline
-    const accept = useRef<HTMLButtonElement>(null);
-    useEffect(() => { accept.current?.focus({ preventScroll: true }); }, [call.id]);
-    // the app in the tray or behind another window: a desktop note and the taskbar flashing (once per call)
-    useEffect(() => {
-        showDesktop(room ? room.title || t('calls.meet.untitled') : from?.name || t('calls.incoming'), room ? t('calls.meet.started') : t('calls.incoming'), `m3d-ring-${call.id}`, () => {});
-    }, [call.id]);
     const answer = async () => {
+        if (working) return;
         setWorking(true);
         try {
             await calls().join(call.id);
             // a meeting room's meeting: its page shows the meeting
             if (room?.code) void visit(path`/meet/${room.code}`);
-        } catch { toast.error(t('calls.error.connect')); } finally { setWorking(false); }
+        } catch (e) { sayCallError(e, 'connect'); void calls().refresh(); } finally { setWorking(false); }
     };
+    const title = room ? room.title || t('calls.meet.untitled') : from?.name || t('calls.incoming');
+    const words = room ? t('calls.meet.startedBy', { name: from?.name || '—' }) : more > 0 ? t('calls.incomingGroup', { n: more }) : t('calls.incoming');
+    const ends = busy ? t('calls.answerEndsCurrent') : '';
+    // the window hidden or behind another one: a notification with the same two buttons, until this card goes
+    const press = useRef(answer);
+    press.current = answer;
+    // biome-ignore lint/correctness/useExhaustiveDependencies: once for each call, in the words it began with
+    useEffect(() => {
+        void main('call.ring', call.id, title, [words, ends].filter(Boolean).join('\n')).catch(() => {});
+        const off = on('call-action', (d) => {
+            if (d.id !== call.id) return;
+            if (d.action === 'answer') void press.current(); else void calls().decline(call.id);
+        });
+        return () => { off(); void main('call.ringEnd', call.id).catch(() => {}); };
+    }, [call.id]);
+    // it is said and shown, and the keyboard stays where the person is: a space or Enter being typed must not answer
     return (
-        <div className="call-ring" role="alertdialog" aria-label={room ? t('calls.meet.started') : t('calls.incoming')}>
+        <section className="call-ring" aria-label={room ? t('calls.meet.started') : t('calls.incoming')}>
             <Avatar person={from} className="call-av is-ringing" />
-            <div className="call-ring-text">
-                <b>{room ? room.title || t('calls.meet.untitled') : from?.name}</b>
-                <small>{room ? t('calls.meet.startedBy', { name: from?.name || '—' }) : more > 0 ? t('calls.incomingGroup', { n: more }) : t('calls.incoming')}</small>
-                {busy && <small className="call-note">{t('calls.answerEndsCurrent')}</small>}
+            <div className="call-ring-text" role="alert">
+                <b>{title}</b>
+                <small>{words}</small>
+                {ends && <small className="call-note">{ends}</small>}
             </div>
-            <button ref={accept} type="button" className="call-btn is-accept" disabled={working} onClick={answer} aria-label={room ? t('calls.join') : t('calls.answer')} title={room ? t('calls.join') : t('calls.answer')}><Ic name="phone" /></button>
-            <button type="button" className="call-btn is-end" disabled={working} onClick={() => calls().decline(call.id)} aria-label={t('calls.decline')} title={t('calls.decline')}><Ic name="phone-off" /></button>
-        </div>
+            <div className="call-ring-act">
+                <button type="button" className="call-tool is-accept" disabled={working} onClick={answer}><Ic name="phone" />{room ? t('calls.join') : t('calls.answer')}</button>
+                <button type="button" className="call-tool is-end" disabled={working} onClick={() => calls().decline(call.id)}><Ic name="phone-off" />{t('calls.decline')}</button>
+            </div>
+        </section>
     );
 }
 
 function Dock({ call, me }: { call: CallView | null; me: string }) {
     const active = useCalls((x) => x.active)!;
     const lang = useCalls((x) => x.lang);
-    const [open, setOpen] = useState(true);
+    // folded: it stands over the screen the person works in
+    const [open, setOpen] = useState(false);
     const [adding, setAdding] = useState(false);
     const people = call ? call.people : [];
     const talking = new Set(active.speaking);
@@ -115,6 +134,7 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
                     <span className="call-live" aria-hidden="true" />
                     <span className="call-bar-text"><b>{title}</b><small>{active.connecting ? t('calls.connecting') : <>{room ? t('calls.meet.meeting') : t('calls.voiceCall')} · <Elapsed since={active.joinedAt} /></>}</small></span>
                     {asking > 0 && <span className="call-asking" title={t('calls.meet.asking', { n: asking })}>{asking}</span>}
+                    <Ic name="chevron" className="call-caret" />
                 </button>
                 <MuteButtons active={active} />
                 <button type="button" className="call-btn is-end" onClick={act(store.leave)} aria-label={t('calls.leave')} title={t('calls.leave')}><Ic name="phone-off" /></button>
@@ -139,9 +159,9 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
                     )}
                     <ul className="call-people">
                         {people.map((p) => (
-                            <PersonRow key={p.id} p={p} talking={talking.has(p.id)} me={p.id === me} muted={p.id === me && active.muted}
+                            <PersonRow key={p.id} p={p} talking={talking.has(p.id)} me={p.id === me} mic={micOf(p, me, active)}
                                 host={Boolean(room && (room.hosts || [room.host]).includes(p.id))}
-                                actions={room?.amHost && p.id !== me && p.state === 'joined' && !(room.hosts || [room.host]).includes(p.id) ? <HostActions account={p.id} name={p.name} /> : null} />
+                                actions={room?.amHost && p.id !== me && p.state === 'joined' && !(room.hosts || [room.host]).includes(p.id) ? <HostActions account={p.id} name={p.name} mic={micOf(p, me, active)} /> : null} />
                         ))}
                     </ul>
                     <div className="call-tools">
@@ -177,14 +197,14 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
     );
 }
 
-function PersonRow({ p, talking, me, muted, host, actions }: { p: CallPerson; talking: boolean; me: boolean; muted: boolean; host?: boolean; actions?: ReactNode }) {
+function PersonRow({ p, talking, me, mic, host, actions }: { p: CallPerson; talking: boolean; me: boolean; mic: 'on' | 'off' | ''; host?: boolean; actions?: ReactNode }) {
     return (
         <li className={cx('call-person', talking && 'is-talking', p.state === 'ringing' && 'is-ringing')}>
             <Avatar person={p} className="call-av" />
             <span className="call-person-name">{p.name}{me && <small> · {t('calls.you')}</small>}{host && <small> · {t('calls.meet.host')}</small>}</span>
             <small className="call-person-state">
                 {p.state === 'ringing' ? t('calls.ringing') : p.lang ? (p.lang === 'en' ? 'EN' : '中') : ''}
-                {muted && <Ic name="mic-off" />}
+                <MicState mic={mic} />
             </small>
             {actions}
         </li>

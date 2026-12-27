@@ -5,6 +5,8 @@
 // tabs (frontend/app/src/core/live.ts) and the phone app (closes its connection in the background). Hidden (closed to the
 // tray) or minimised: away at once; left for another window: away after a minute; back in front: online again at once.
 // The site counts a person online while one of their connections is not away (backend core/lib/live.js 'presence').
+// The window is told as well when it is hidden or minimised (event 'window-shown'): its page cannot see it (it is not throttled,
+// so document.hidden stays false) and would go on asking the site for lists nobody looks at.
 
 const AWAY_MS = 60e3;
 
@@ -41,8 +43,11 @@ function createPresence({ send, awayMs = AWAY_MS, setTimer = setTimeout, clearTi
         },
         watch(win) {
             const look = () => ({ visible: win.isVisible() && !win.isMinimized() });
-            for (const ev of ['show', 'restore']) win.on(ev, () => this.set(look()));
-            for (const ev of ['hide', 'minimize']) win.on(ev, () => this.set({ visible: false }));
+            const tell = (on) => { if (!win.isDestroyed()) win.webContents.send('m3d:event', 'window-shown', { shown: on }); };
+            for (const ev of ['show', 'restore']) win.on(ev, () => { this.set(look()); tell(look().visible); });
+            for (const ev of ['hide', 'minimize']) win.on(ev, () => { this.set({ visible: false }); tell(false); });
+            // a page that starts (or starts again) in a hidden window
+            win.webContents.on('did-finish-load', () => tell(look().visible));
             win.on('focus', () => this.set({ ...look(), focus: true }));
             win.on('blur', () => this.set({ focus: false }));
             this.set({ ...look(), focus: win.isFocused() });

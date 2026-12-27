@@ -121,7 +121,7 @@ test('handed in: only for the same ZIP; site.json maps a shot to its task', asyn
     assert.equal(studio.siteOf('p1_t001-1').code, 'SH010');
     assert.equal(studio.list().shots[0].site.taskId, 't-1');
     assert.equal(studio.siteOf('../x'), null);
-    assert.throws(() => studio.setSite('p9_t001-1', {}), /no such shot/);
+    assert.throws(() => studio.setSite('p9_t001-1', {}), /not in Studio any more/);
     assert.equal(studio.finishedZip('p1_t001-1', (await studio.listVerified()).shots), zip);
 });
 
@@ -257,7 +257,7 @@ test('Open in Studio: Blender with the add-on and the shot asked for; open.json 
     assert.equal(studio.running(), false);
     assert.equal(kept.studioPid, 0);
     assert.deepEqual(exits, [{ code: 0 }]);
-    await assert.rejects(studio.open('../evil'), /no such shot/);
+    await assert.rejects(studio.open('../evil'), /not in Studio any more/);
 });
 
 /** The add-on's own cards.json in the fake Studio folder, and a check of a shot with these findings */

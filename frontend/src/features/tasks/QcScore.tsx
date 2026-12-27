@@ -42,16 +42,9 @@ export function useQcScore(url: string) {
     return { qc, open, busy, error, running, run, close: () => setOpen(false) };
 }
 
-/** The button in the row's actions */
-export function QcButton({ q, off }: { q: QcScore; off: boolean }) {
-    return (
-        <button type="button" className="btn wk-qc-btn" onClick={q.run} disabled={off || q.busy || q.running} aria-expanded={q.open}
-            title={t('workbench.Row.qcScoreTitle')}>
-            {q.running ? t('review.QueueRow.qcRunning') : q.qc?.state === 'done' && q.qc.score !== null
-                ? t('workbench.Row.qcScoreIs', { score: q.qc.score }) : t('workbench.Row.qcScore')}
-        </button>
-    );
-}
+/** The words of its item in the row's ⋯ menu */
+export const qcLabel = (q: QcScore) => (q.running ? t('review.QueueRow.qcRunning')
+    : q.qc?.state === 'done' && q.qc.score !== null ? t('workbench.Row.qcScoreIs', { score: q.qc.score }) : t('workbench.Row.qcScore'));
 
 /** Under the row: the verdict, the score and the reasons the checker gave */
 export function QcResult({ q }: { q: QcScore }) {

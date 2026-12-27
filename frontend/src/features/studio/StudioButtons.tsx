@@ -1,8 +1,8 @@
 // Ybtianke Studio for one task, from any list (Tasks, Team now):
-//   - NextStep: the tasker's own task, one main button that follows the work: Download to Studio → Fix (open in Studio) →
-//     Upload (the passed ZIP from Studio) → Waiting for review → Done. Returned shots start at Fix.
-//   - StudioButton "Fix" / "Review": the own task goes into Studio through work.toStudio (it opens Studio when done; a shot of
-//     this task already in Studio is opened as it is); anyone else's (team leader, reviewer, admin) through studio.review
+//   - NextStep: the tasker's own task, or a free one: one main button that follows the work: Take (it downloads into Studio) →
+//     Download to Studio → Open in Studio → Upload (the passed ZIP from Studio) → Waiting for review → Done. Returned shots
+//     start at Fix. Its progress is the task's, whichever screen started it (shared/lib/moving.ts).
+//   - StudioButton "Fix" / "Review" (useStudioCopy): someone else's upload (team leader, reviewer, admin) through studio.review
 //     { org, taskId, url, mode }: 'fix' editable, 'review' read-only (backend/studio/review.js).
 // Opening asks first when Blender is open on another shot (never two Blenders), and says "Opening Blender…" until Studio runs.
 // A failure says the main process's own words ({ zh, en }); a sign-in gate (password, two-step) offers the website.
@@ -13,9 +13,12 @@ import { cx, Ic } from '../../shared/ui/bits';
 import { confirm, toast } from '../../shared/ui/overlay';
 import { account } from '../session/session';
 import { loadStudio, shotOfTask, useStudio } from './studio';
+import { canSend, sendFromStudio } from './handIn';
 import { said, w } from '../../shared/i18n/words';
 import { t as tr } from '../../shared/i18n/i18n';
-import { errorText } from '../../shared/lib/errorText';
+import { errorText, refused, whyFailed } from '../../shared/lib/errorText';
+import { fmtBytes } from '../../shared/lib/format';
+import { useMoving } from '../../shared/lib/moving';
 
 const ID = /^[A-Za-z0-9_.:-]{1,120}$/;
 /** No Studio on this PC that can be used: why, else ''. Every button that opens Studio is then switched off */
@@ -74,6 +77,13 @@ async function openInStudio(pkg: string, set: (s: string) => void) {
     await waitForStudio(pkg, set);
 }
 
+/** The Blender file a shot is begun from (a website task brings its video only), picked on this PC; then the shot opens in Studio */
+export async function addBlendTo(pkg: string, set: (s: string) => void) {
+    if (!(await call<{ package: string } | null>('studio.addBlend', pkg))) return;
+    await loadStudio();
+    await openInStudio(pkg, set);
+}
+
 type Out = { ok: boolean; package: string; kept?: boolean; zh?: string; en?: string };
 
 // Transfers that ended, by id: one can end before its starter learns its id (a shot already in Studio is linked and opened
@@ -90,8 +100,18 @@ function keepFinished() {
     });
 }
 
+/** How far a transfer is, in the words of a button */
+export function progressOf(x: Pick<Transfer, 'kind' | 'state' | 'pct' | 'paused' | 'text'>) {
+    const t = w();
+    if (x.paused) return t.pausedFile;
+    if (x.state === 'queued') return t.queued;
+    // the shot is here and waits for its place: Studio has the old copy open
+    if (x.kind === 'down' && x.state === 'running' && x.text && x.pct >= 100) return t.closeToFinish;
+    return `${x.kind === 'up' ? t.uploading : t.fetchingToStudio} ${x.pct || 0}%`;
+}
+
 /** One transfer of the main process (download into Studio, upload from Studio): its progress on the button */
-function useTransfer(set: (s: string) => void, prefix: () => string) {
+function useTransfer(set: (s: string) => void) {
     keepFinished();
     const handle = useRef<(x: Transfer) => void>(() => {});
     // mine.current = id: this button follows that transfer (one that ended already is answered at once)
@@ -109,8 +129,7 @@ function useTransfer(set: (s: string) => void, prefix: () => string) {
     useEffect(() => on('transfer', (x: Transfer) => handle.current(x)), []);
     handle.current = (x: Transfer) => {
         if (!mine.current || x.id !== mine.current) return;
-        if (x.state === 'queued') { set(w().queued); return; }
-        if (x.state === 'running' || x.state === 'retry') { set(`${prefix()} ${x.pct || 0}%`); return; }
+        if (x.state === 'queued' || x.state === 'running' || x.state === 'retry') { set(progressOf(x)); return; }
         mine.current = '';
         set('');
         const y = x as Transfer & Switch & { package?: string; hint?: { zh?: string; en?: string } };
@@ -119,7 +138,7 @@ function useTransfer(set: (s: string) => void, prefix: () => string) {
             return;
         }
         if (x.state === 'done' && (y as { opened?: boolean }).opened && y.package) { void waitForStudio(y.package, set); void loadStudio(); return; }
-        if (x.state === 'failed' && !x.result) toast.error([x.text, said(y.hint)].filter(Boolean).join(' ') || w().loadFailed);
+        if (x.state === 'failed' && !x.result) toast.error(whyFailed(x) || w().loadFailed);
         else if (x.result) { if (x.result.good || x.result.waiting) toast(x.result.waiting ? w().uploadChecking : w().uploadPassed); else toast.error(x.result.text || w().uploadRefused); }
         else if (x.state === 'done' && x.text) toast(x.text);
         void loadStudio();
@@ -127,127 +146,127 @@ function useTransfer(set: (s: string) => void, prefix: () => string) {
     return mine;
 }
 
-export function StudioButton({ org, taskId, code = '', name = '', own = false, url, mode = 'fix', primary = false, className }: {
-    org: string; taskId: string; code?: string; name?: string; own?: boolean; url?: string; mode?: 'fix' | 'review'; primary?: boolean; className?: string;
-}) {
-    const t = w();
-    const { list, state } = useStudio();
-    const missing = studioMissing(state);
+/**
+ * Someone else's upload into Studio: 'fix' as a working shot, 'review' as a read-only copy. busy: what it is doing ('' when nothing);
+ * missing: why it cannot (no Studio here)
+ */
+export function useStudioCopy({ org, taskId, code = '', url, mode = 'fix' }: { org: string; taskId: string; code?: string; url?: string; mode?: 'fix' | 'review' }) {
+    const { state } = useStudio();
     const [busy, setBusy] = useState('');
-    const mine = useTransfer(setBusy, () => w().fetchingToStudio);
-
     const go = async () => {
         if (busy) return;
         try {
-            if (own && mode === 'fix') {
-                const there = shotOfTask(list, taskId);
-                if (there) { await openInStudio(there.package, setBusy); return; }
-                setBusy(t.fetchingToStudio);
-                const out = await call<{ id?: string }>('work.toStudio', taskId, `${(name || taskId).replace(/\.zip$/i, '')}.zip`, code);
-                if (out?.id) mine.current = out.id; else setBusy('');
-                return;
-            }
-            setBusy(t.fetchingToStudio);
+            setBusy(w().fetchingToStudio);
             const out = await call<Out & Switch>('studio.review', { org: orgOr(org), taskId, ...(url ? { url } : {}), mode, code });
             if (out?.askSwitch) {
                 setBusy('');
                 if (await askSwitch(out, out.package || code)) await openInStudio(out.package, setBusy);
                 return;
             }
-            toast(out?.kept ? said(out) : t.reviewOpened(out?.package || code || taskId));
+            toast(out?.kept ? said(out) : w().reviewOpened(out?.package || code || taskId));
             await waitForStudio(out?.package || '', setBusy);
         } catch (e) {
-            mine.current = '';
             setBusy('');
             showError(e);
         }
     };
-    const label = mode === 'fix' ? t.fix : t.review;
+    return { busy, missing: studioMissing(state), go };
+}
+
+export function StudioButton({ org, taskId, code = '', url, mode = 'fix', primary = false, className }: {
+    org: string; taskId: string; code?: string; url?: string; mode?: 'fix' | 'review'; primary?: boolean; className?: string;
+}) {
+    const t = w();
+    const { busy, missing, go } = useStudioCopy({ org, taskId, code, url, mode });
     return (
         <button type="button" className={cx('btn dk-studio-btn', primary && 'btn-primary', className)} disabled={Boolean(busy || missing)} aria-busy={Boolean(busy) || undefined}
             title={missing || (mode === 'fix' ? t.fixInStudio : t.reviewInStudio)} onClick={() => void go()}>
-            <Ic name={mode === 'fix' ? 'pencil' : 'eye'} />{busy || label}
+            <Ic name={mode === 'fix' ? 'pencil' : 'eye'} />{busy || (mode === 'fix' ? t.fix : t.review)}
         </button>
     );
 }
 
-type Task = { id: string; code: string; pkg: string; state: string; sub: { name: string } | null; size?: number };
+type Task = { id: string; code: string; pkg: string; state: string; claim?: string; sub: { name: string; sha?: string; size?: number } | null; size?: number };
+const zipOf = (r: Task) => `${(r.pkg || r.id).replace(/\.zip$/i, '')}.zip`;
 
-/** The tasker's own task: the one button that takes it to its next step */
-export function NextStep({ r }: { r: Task }) {
-    const t = w();
+/**
+ * What the one button of a task does next (NextStep draws it; the row's ⋯ menu uses the same steps):
+ *   take     a free task: it is taken by the download into Studio, so the pay time starts when the download ends
+ *   get      my task, not here yet, or returned: the main process brings what is needed (the reviewer's words, another PC's upload)
+ *   blend    it is here with its video only: the Blender file it is begun from is picked
+ *   open     the shot is here and not finished
+ *   upload   its ZIP passed the check and the site does not have it
+ * onRefused: the site said no, so the task is not what its row says; it is read again
+ */
+export function useNextStep(r: Task, onRefused: () => void = () => {}) {
     const { list, state } = useStudio();
     const [busy, setBusy] = useState('');
-    const uploading = useRef(false);
-    const mine = useTransfer(setBusy, () => (uploading.current ? w().uploading : w().fetchingToStudio));
-    const found = shotOfTask(list, r.id);
-    // returned to fix but the copy here is the old one (not a repair): fetch the returned version (main keeps the old copy aside)
-    const stale = Boolean(found && r.state === 'fix' && !found.fix);
-    const shot = stale ? null : found;
-    // only a ZIP that was not handed in already goes up: never the one just uploaded or rejected again
-    const canUpload = Boolean(shot?.zip && !shot.zip.verifying && !shot.handedIn);
-    if (r.state === 'approved' || r.state === 'final') return <span className="dk-step is-done">✓ {t.done}</span>;
-    const missing = studioMissing(state);
-    if (missing && r.state !== 'review') {
-        return <button type="button" className="btn dk-next" disabled title={missing}><Ic name="pencil" />{t.fixInStudio}</button>;
-    }
+    const moving = useMoving(r.id);
+    const mine = useTransfer(setBusy);
+    const shot = shotOfTask(list, r.id);
+    const free = r.claim === 'none';
+    const lacks = shot?.lacks;
+    const step: 'take' | 'get' | 'blend' | 'open' | 'upload' = canSend(shot, r) ? 'upload' : free ? 'take'
+        : r.state === 'fix' || !shot || lacks === 'video' ? 'get' : lacks === 'blend' ? 'blend' : 'open';
+    // the same task started from another screen: its progress is shown here too
+    const on = moving?.up || moving?.down;
+    const now = on ? progressOf(on) : '';
 
-    const act = async () => {
+    const run = async (what: () => Promise<string | void>, words: string) => {
         if (busy) return;
+        setBusy(words);
         try {
-            if (!shot) {
-                uploading.current = false;
-                setBusy(t.fetchingToStudio);
-                const out = await call<{ id?: string }>('work.toStudio', r.id, `${(r.pkg || r.id).replace(/\.zip$/i, '')}.zip`, r.code);
-                if (out?.id) mine.current = out.id; else setBusy('');
-                return;
-            }
-            if (canUpload) {
-                uploading.current = true;
-                setBusy(t.uploading);
-                const out = await call<{ id?: string }>('work.fromStudio', r.id, shot.package);
-                if (out?.id) mine.current = out.id; else setBusy('');
-                return;
-            }
-            await openInStudio(shot.package, setBusy);
+            const id = await what();
+            if (id) mine.current = id; else if (id !== undefined) setBusy('');
         } catch (e) {
             mine.current = '';
             setBusy('');
             showError(e);
+            if (refused(e)) onRefused();
         }
     };
-    // uploaded: waiting for review, and still open to fix in Studio. A newer ZIP that passed the check is offered here too: it
-    // replaces the one waiting
-    if (r.state === 'review') {
-        return (
-            <>
-                <span className="dk-step is-wait"><Ic name="clock" />{t.waitingReview}</span>
-                {(canUpload || (busy && uploading.current)) && (
-                    <button type="button" className="btn btn-primary dk-next" disabled={Boolean(busy)} aria-busy={Boolean(busy) || undefined} title={t.uploadNewer} onClick={() => void act()}>
-                        <Ic name="upload" />{busy || tr('desk.tasks.uploadPassedZip')}
-                    </button>
-                )}
-                <StudioButton org="" taskId={r.id} code={r.code} name={r.pkg} own mode="fix" />
-            </>
-        );
+    const toStudio = () => run(async () => (await call<{ id?: string } | null>('work.toStudio', r.id, zipOf(r), r.code, free ? { take: true } : undefined))?.id || '', shot ? w().openingStudio : w().fetchingToStudio);
+    const upload = () => run(() => (shot ? sendFromStudio(r.id, shot.package) : Promise.resolve('')), w().uploading);
+    const open = () => run(async () => { if (shot) await openInStudio(shot.package, setBusy); setBusy(''); }, w().openingStudio);
+    const blend = () => run(async () => { if (shot) await addBlendTo(shot.package, setBusy); setBusy(''); }, w().addingBlend);
+    return {
+        shot, step, busy: busy || now, missing: studioMissing(state), toStudio, upload, open,
+        go: () => (step === 'upload' ? upload() : step === 'blend' ? blend() : step === 'open' ? open() : toStudio())
+    };
+}
+export type Next = ReturnType<typeof useNextStep>;
+
+/** The tasker's own task, or a free one: the one button that takes it to its next step (next: useNextStep of the same task) */
+export function NextStep({ r, next }: { r: Task; next: Next }) {
+    const t = w();
+    if (r.state === 'approved' || r.state === 'final') return null; // (its state is beside its name)
+    if (next.missing && r.state !== 'review') {
+        return <button type="button" className="btn dk-next" disabled title={next.missing}><Ic name="pencil" />{t.fixInStudio}</button>;
     }
-    const [icon, text] = !shot
-        ? ['download', r.state === 'fix' ? t.fix : t.toStudio]
-        : canUpload ? ['upload', tr('desk.tasks.uploadPassedZip')] : ['pencil', t.fix];
-    const size = !shot && r.size ? ` · ${Math.max(1, Math.round(r.size / 1048576))} MB` : '';
+    // uploaded: nothing to press while it waits. A newer ZIP that passed the check is offered: it replaces the one waiting
+    if (r.state === 'review' && next.step !== 'upload' && !next.busy) return <span className="dk-step is-wait"><Ic name="clock" />{t.waitingReview}</span>;
+    const [icon, text, title] = {
+        take: ['plus', t.take, t.takeToStudioTitle],
+        get: r.state === 'fix' ? ['pencil', t.fix, t.fixInStudio] : ['download', t.toStudio, ''],
+        blend: ['plus', t.addBlend, t.needsBlend],
+        open: r.state === 'fix' ? ['pencil', t.fix, t.fixInStudio] : ['cube', t.openShot, ''],
+        upload: ['upload', tr('desk.tasks.uploadPassedZip'), r.state === 'review' ? t.uploadNewer : '']
+    }[next.step];
+    // what it downloads: the shot, or the upload that came back
+    const bytes = next.shot || next.step === 'upload' ? 0 : r.state === 'fix' ? r.sub?.size : r.size;
     return (
-        <button type="button" className="btn btn-primary dk-next" disabled={Boolean(busy)} aria-busy={Boolean(busy) || undefined} onClick={() => void act()}>
-            <Ic name={icon} />{busy || `${text}${size}`}
+        <button type="button" className="btn btn-primary dk-next" disabled={Boolean(next.busy)} aria-busy={Boolean(next.busy) || undefined} title={title || undefined} onClick={() => void next.go()}>
+            <Ic name={icon} />{next.busy || `${text}${bytes ? ` · ${fmtBytes(bytes, { digits: 0 })}` : ''}`}
         </button>
     );
 }
 
-/** "On this PC": the task's shot is in Studio here (and how its check went) */
+/** "On this PC": the task's shot is in Studio here, with the score of its last check */
 export function OnThisPc({ taskId }: { taskId: string }) {
     const { list } = useStudio();
     const shot = shotOfTask(list, taskId);
     if (!shot) return null;
     const t = w();
     const score = shot.check && typeof shot.check.score === 'number' ? ` · ${shot.check.score}` : '';
-    return <span className={cx('dk-chip dk-onpc', shot.zip && 'is-ok')} title={shot.package}><Ic name="cube" />{t.onThisPc}{score}{shot.zip ? ` · ${shot.zip.verifying ? t.zipVerifying : t.passedZip}` : ''}</span>;
+    return <span className={cx('dk-chip dk-onpc', shot.zip && 'is-ok')} title={shot.package}><Ic name="cube" />{t.onThisPc}{score}</span>;
 }

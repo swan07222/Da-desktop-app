@@ -2,7 +2,8 @@
 # It uses Studio's own modules (ROOT/app/addon/model3d_studio), so hand-in, the upload mark and the USB list work exactly as in
 # Studio. Answers one line of JSON on stdout: {"ok": true, ...} or {"ok": false, "zh": ..., "en": ..., "details": ...}.
 #   drives                     the USB sticks plugged in now
-#   hand-in DRIVE [PACKAGE]    copy the passed ZIPs not handed in yet (or this shot's) onto the stick (upload.to_usb)
+#   hand-in DRIVE [PACKAGE...] copy the passed ZIPs of these shots onto the stick (upload.to_usb), one marked as uploaded already too;
+#                              no shot named: every passed ZIP not handed in yet. 'left': the named shots with no passed ZIP
 #   mark PACKAGE TO [request]  mark the shot's finished ZIP as handed in (after the app uploaded it to the website). While
 #                              Studio holds the shot (storage.writer) its state.json is not touched: the mark is left as a
 #                              request, work/mark-request.json {"zip", "stamp": [bytes, mtime_ns], "at", "to"}, that Studio (or
@@ -37,12 +38,26 @@ def answer(value):
     print(json.dumps(value, ensure_ascii=False))
 
 
+def full_disk(stop):
+    """Studio says there is no room on the disk (job_archive.no_space)"""
+    try:
+        from model3d_studio.job_archive import no_space
+    except ImportError:
+        return False
+    return getattr(stop, 'zh', '') == no_space().zh
+
+
 def stopped(stop):
     return {
         'ok': False,
         'zh': getattr(stop, 'zh', str(stop)),
         'en': getattr(stop, 'en', str(stop)),
         'details': str(getattr(stop, 'details', '') or '')[:2000],
+        **({'code': 'disk-full'} if full_disk(stop) else {}),
+        # another program holds its files: another time it may work
+        **({'passing': True} if getattr(stop, 'passing', False) else {}),
+        # the shots of this ZIP that are here already with other files (their new version waits in jobs/.incoming)
+        **({'conflicts': list(stop.conflicts)} if getattr(stop, 'conflicts', None) else {}),
     }
 
 
@@ -185,19 +200,21 @@ def main(command, args):
         }
     if command == 'hand-in':
         drive = args[0].rstrip('\\/') + '\\'
-        only = args[1] if len(args) > 1 else ''
+        # the shots the person saw in the list: also one the website has already, when it was asked for by name
+        named = args[1:]
         waiting = [
             j
             for j in found
             if j.status == jobs.READY
             and upload.finished_zip(bundle, j)
-            and not upload.uploaded(bundle, j)
-            and (not only or j.package == only)
+            and (j.package in named if named else not upload.uploaded(bundle, j))
         ]
         done = upload.to_usb(bundle, waiting, drive)
+        copied = {p for p, _ in done}
         return {
             'ok': True,
             'done': [{'package': p, 'what': what} for p, what in done],
+            'left': [p for p in named if p not in copied],
             'folder': str(Path(drive) / upload.HAND_IN),
         }
     if command == 'unmark':

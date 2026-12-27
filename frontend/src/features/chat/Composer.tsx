@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ChatPicker, gifStill, pickerLabel } from './ChatPicker';
 import { t } from '../../shared/i18n/i18n';
 import { w } from '../../shared/i18n/words';
+import { useReconnect } from '../../shared/lib/live';
 import { cx, Ic, IconButton } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
 import {
-    attachShot, cancelEdit, cancelReply, chatState, pickAttachment, previewStudioShot, sendBy, detachShot, type ShotPreview, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping, setDraft, SHOT_CODE, stageFile,
-    useChat, useDraft, wantShots
+    attachShot, cancelEdit, cancelReply, chatState, dropVoice, holdVoice, micPress, pickAttachment, previewStudioShot, sendStudioShot, detachShot, type ShotPreview, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping,
+    setDraft, SHOT_CODE, stageFile, useChat, useDraft, wantShots
 } from './store';
-import { canRecord, recClock, ReplyIcon, replyLine, useRecorder } from './extras';
+import { canRecord, isFullVoice, recClock, ReplyIcon, replyLine, useRecorder, VoiceNote } from './extras';
+import { version } from './state';
 
 const MAX = 4000;
 const WARN = 3600;
@@ -19,12 +22,29 @@ export function Composer({ id, title }: { id: string; title: string }) {
     const opened = useChat((s) => s.opened);
     const editing = useChat((s) => (s.editing?.conv === id ? s.editing : null));
     const replying = useChat((s) => s.replying[id]);
+    const mic = useRef<ReturnType<typeof micPress>>(undefined);
+    mic.current ??= micPress();
     // a voice message: answers the message being replied to, if any
-    const rec = useRecorder((file, ms) => {
+    const sendVoice = (file: File, ms: number) => {
         const reply = chatState().replying[id];
         if (reply) cancelReply(id);
         send(id, '', file, [], undefined, [], { voice: ms, reply });
+        mic.current!.sent();
+    };
+    // the sign-in it was recorded in: one that ends with the sign-out is nobody's
+    const began = useRef(version(id));
+    const rec = useRecorder((file, ms, how) => {
+        if (began.current !== version(id)) return;
+        if (how === 'send') sendVoice(file, ms); else holdVoice(id, file, ms);
     }, (msg) => toast.error(msg));
+    // stopped and not sent yet: it stands in place of the box until it is sent or dropped
+    const held = useChat((s) => s.voices[id]);
+    const heldBar = useRef<HTMLDivElement>(null);
+    const record = (e: React.MouseEvent) => {
+        if (!mic.current!.isMeant(e.detail)) { text.current?.focus(); return; }
+        began.current = version(id);
+        rec.start();
+    };
     const replies = useChat((s) => s.replies);
     const codes = useChat((s) => s.codes[id]);
     const [picking, setPicking] = useState(false);
@@ -54,9 +74,11 @@ export function Composer({ id, title }: { id: string; title: string }) {
         const el = text.current!;
         const end = el.selectionStart ?? el.value.length;
         const next = `${el.value.slice(0, at.from)}@${name} ${el.value.slice(end)}`;
-        setDraft(id, { text: next });
-        setAt(null);
-        requestAnimationFrame(() => { const p = at.from + name.length + 2; el.focus(); el.setSelectionRange(p, p); });
+        // drawn at once: the next letter goes behind the name, however soon it is typed
+        flushSync(() => { setDraft(id, { text: next }); setAt(null); });
+        const p = at.from + name.length + 2;
+        el.focus();
+        el.setSelectionRange(p, p);
     };
     const text = useRef<HTMLTextAreaElement>(null);
     const cancelVoice = useRef<HTMLButtonElement>(null);
@@ -64,6 +86,7 @@ export function Composer({ id, title }: { id: string; title: string }) {
     const typingAt = useRef(0);
 
     useEffect(() => loadReplies(), []);
+    useReconnect(() => loadReplies());
     // the @ list closes a moment after the box loses focus (a click on a name comes first)
     const blurTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
     useEffect(() => () => clearTimeout(blurTimer.current), []);
@@ -73,10 +96,15 @@ export function Composer({ id, title }: { id: string; title: string }) {
         if (!el) return;
         el.style.height = '38px';
         if (el.scrollHeight > 38) el.style.height = `${Math.min(el.scrollHeight + 2, 160)}px`;
-    }, [draft.text, rec.on]);
+    }, [draft.text, rec.on, held]);
+    // opened for one of its messages (a search result): the keyboard stays where the person was looking
+    const looked = useRef(chatState().focus?.conv === id ? opened : 0);
     useEffect(() => {
-        if (opened) (rec.on ? cancelVoice : text).current?.focus({ preventScroll: true });
+        if (rec.on) { looked.current = 0; cancelVoice.current?.focus({ preventScroll: true }); } else if (opened && opened !== looked.current) text.current?.focus({ preventScroll: true });
     }, [opened, rec.on]);
+    // the recording bar went with the button that had the keyboard: on to its player
+    const heldFile = held?.file;
+    useEffect(() => { if (heldFile && document.activeElement === document.body) heldBar.current?.querySelector('button')?.focus({ preventScroll: true }); }, [heldFile]);
     useEffect(() => {
         const go = () => { const el = text.current; if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); } };
         window.addEventListener('m3d:compose', go); // a quick reply was picked
@@ -132,6 +160,8 @@ export function Composer({ id, title }: { id: string; title: string }) {
         const mentions = (members || []).filter((m) => m.name && named(m.name)).map((m) => m.id).slice(0, 20);
         if (replying) cancelReply(id);
         send(id, value, draft.file, draft.shots, undefined, mentions, { reply: replying });
+        mic.current!.sent();
+        text.current?.focus();
     }
     function addReply(r: string) {
         const now = chatState().drafts[id]?.text || '';
@@ -152,7 +182,7 @@ export function Composer({ id, title }: { id: string; title: string }) {
                     <p className="ac-lead">{w().shotPreviewLead}</p>
                     <img className="ch-shot-preview" src={look.preview} alt={look.name} />
                     <div className="dk-actions">
-                        <button type="button" className="btn btn-primary" onClick={() => { const token = look.token; setLook(null); void sendBy(id, 'chat.studioShot', { token }); }}>
+                        <button type="button" className="btn btn-primary" onClick={() => { setLook(null); sendStudioShot(id, look); }}>
                             <Ic name="send" />{w().shotSend}
                         </button>
                         <button type="button" className="btn" disabled={taking} onClick={() => void takeShot()}>{w().shotRetake}</button>
@@ -216,6 +246,13 @@ export function Composer({ id, title }: { id: string; title: string }) {
                     <span className="ch-rec-hint">{t('chat.Composer.recording')}</span>
                     <button type="button" className="ch-send" aria-label={t('chat.Composer.sendVoice')} onClick={rec.send}>{t('chat.Composer.send')}</button>
                 </div>
+            ) : held ? (
+                <div className="ch-compose ch-held" role="group" aria-label={t('chat.Messages.voiceMessage')} ref={heldBar}>
+                    <HeldVoice key={held.file.name} file={held.file} ms={held.ms} />
+                    <span className="ch-rec-hint" role="status">{isFullVoice(held.ms) ? t('chat.Composer.voiceFull') : t('chat.Composer.voiceKept')}</span>
+                    <button type="button" className="btn" onClick={() => dropVoice(id)}>{t('chat.Messages.discard')}</button>
+                    <button type="button" className="ch-send" aria-label={t('chat.Composer.sendVoice')} onClick={() => { dropVoice(id); sendVoice(held.file, held.ms); }}>{t('chat.Composer.send')}</button>
+                </div>
             ) : (
             <form className="ch-compose" onSubmit={submit}>
                 {!editing && (
@@ -260,11 +297,11 @@ export function Composer({ id, title }: { id: string; title: string }) {
                         if (e.clipboardData.files.length > 1) toast(t('page.chat.oneFileAtATime', { name: f.name }));
                     }} />
                 {voice ? (
-                    <button className="ch-send ch-mic" type="button" title={t('chat.Composer.recordVoice')} aria-label={t('chat.Composer.recordVoice')} onClick={rec.start}><Ic name="mic" /></button>
+                    <button className="ch-send ch-mic" type="button" title={t('chat.Composer.recordVoice')} aria-label={t('chat.Composer.recordVoice')} onClick={record}><Ic name="mic" /></button>
                 ) : <button className="ch-send" type="submit">{editing ? t('chat.Composer.save') : t('chat.Composer.send')}</button>}
             </form>
             )}
-            {!rec.on && <div className="ch-hint" id="chatComposeHint">
+            {!rec.on && !held && <div className="ch-hint" id="chatComposeHint">
                 <span className="ch-hint-keys">{editing ? t('chat.Composer.escToCancel') : t('chat.Composer.enterToSend')}</span>
                 {draft.text.length > WARN && <span className={cx('ch-count', left < 100 && 'is-low')}>{t('chat.Composer.charsLeft', { n: left })}</span>}
             </div>}
@@ -272,13 +309,25 @@ export function Composer({ id, title }: { id: string; title: string }) {
     );
 }
 
-/** A pasted or picked picture, shown small before it is sent */
-function FileThumb({ file }: { file: File }) {
+/** A file still on this PC, as an address the window can show or play */
+function useFileUrl(file: File) {
     const [url, setUrl] = useState('');
     useEffect(() => {
         const u = URL.createObjectURL(file);
         setUrl(u);
         return () => URL.revokeObjectURL(u);
     }, [file]);
+    return url;
+}
+
+/** A recording that waits, to listen to first */
+function HeldVoice({ file, ms }: { file: File; ms: number }) {
+    const url = useFileUrl(file);
+    return url ? <VoiceNote href={url} ms={ms} /> : null;
+}
+
+/** A pasted or picked picture, shown small before it is sent */
+function FileThumb({ file }: { file: File }) {
+    const url = useFileUrl(file);
     return url ? <img className="ch-attach-thumb" src={gifStill(file) ?? url} alt="" /> : null;
 }

@@ -7,25 +7,27 @@ import { CodeInput, PasswordInput } from './auth';
 import { ErrorBox } from '../../shared/ui/form';
 import { Ic } from '../../shared/ui/bits';
 import { go as navigate } from '../../app/router';
-import { changeLang } from './session';
-import { w } from '../../shared/i18n/words';
+import { changeLang, type SignedOutBy } from './session';
+import { said, w } from '../../shared/i18n/words';
 import { errorText as plainError } from '../../shared/lib/errorText';
 
 type Step =
     | { kind: 'password' } | { kind: 'code-email' } | { kind: 'join' }
     | { kind: 'code'; joining: boolean; verifyToken: string; sentTo: string }
     | { kind: 'two-factor'; pendingToken: string };
+type Kind = 'password' | 'code-email' | 'join';
 
 function errorText(e: unknown) {
     if (!isBridgeError(e)) return plainError(e);
     if (e.code === 'no-site') return w().noSite;
-    if (e.status === 0) return w().unreachable;
+    if (e.status === 0) return said(e) || w().unreachable;
     const wait = e.status === 429 && e.retryAfter ? ` (${Math.ceil(e.retryAfter / 60)} min)` : '';
     // the site's own words for a refused sign-in (wrong password, …); a bare code gets plain words
     return (e.message && e.message !== e.code ? e.message : plainError(e)) + wait;
 }
 
-export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<void> }) {
+/** why: the last sign-in ended by itself. newPassword: they forgot theirs and came in by an email code */
+export function SignIn({ why, onSignedIn }: { why?: SignedOutBy; onSignedIn: (a: Account, o: { newPassword: boolean }) => Promise<void> }) {
     const words = w();
     const en = getLang() === 'en';
     const [name, setName] = useState('');
@@ -34,6 +36,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [wait, setWait] = useState(0);
+    // "Forgot password?": the email code signs in, and a new password is offered then
+    const [forgot, setForgot] = useState(false);
     // the last email or account name that signed in on this PC (only the name, never a password)
     const typed = useRef('');
     const [email, setEmail] = useState(() => { try { return localStorage.getItem('m3d.lastEmail') || ''; } catch { return ''; } });
@@ -54,7 +58,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
         if (out.pendingToken) go({ kind: 'two-factor', pendingToken: out.pendingToken });
         else if (out.account) {
             try { if (typed.current) localStorage.setItem('m3d.lastEmail', typed.current); } catch { /* private */ }
-            await onSignedIn(out.account);
+            await onSignedIn(out.account, { newPassword: forgot });
         }
     };
     const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -87,8 +91,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
     const joining = step.kind === 'join' || (step.kind === 'code' && step.joining);
     const title = step.kind === 'two-factor' ? t('page.two-factor.twoStepSignIn')
         : step.kind === 'code' ? t('page.auth.enterYourCode')
-        : joining ? words.joinHeading : words.welcome;
-    const switchTo = (kind: 'password' | 'code-email' | 'join') => go({ kind });
+        : joining ? words.joinHeading : forgot ? words.forgotTitle : words.welcome;
+    const switchTo = (kind: Kind, lost = false) => { setForgot(lost); go({ kind }); };
     return (
         <main id="main" className="dk-signin">
             <header className="entry-top">
@@ -112,6 +116,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
                     </div>
                     <div key={step.kind} className="entry-step">
                         <h1 id="entry-title">{title}</h1>
+                        {why && !error && !joining && !forgot && (step.kind === 'password' || step.kind === 'code-email') && <p className="entry-why" role="status">{why === 'ended' ? words.signInEnded : words.settingsRestarted}</p>}
                         <ErrorBox className="dl-error" text={error} />
                         {step.kind === 'join' && <>
                             <p className="dl-sub">{words.joinHelp}</p>
@@ -133,15 +138,18 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
                                 <label>{t('page.auth.emailOrAccountName')}
                                     <input type="text" name="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus={!email} maxLength={200} />
                                 </label>
-                                <label>{t('common.password')}
-                                    <PasswordInput name="password" aria-label={t('common.password')} autoComplete="current-password" maxLength={200} required autoFocus={Boolean(email)} />
-                                </label>
+                                <div className="entry-pass">
+                                    <label>{t('common.password')}
+                                        <PasswordInput name="password" aria-label={t('common.password')} autoComplete="current-password" maxLength={200} required autoFocus={Boolean(email)} />
+                                    </label>
+                                    <button type="button" className="au-link entry-forgot" disabled={busy} onClick={() => switchTo('code-email', true)}>{words.forgotPassword}</button>
+                                </div>
                                 {submitButton(t('page.auth.signIn'))}
                             </form>
                             <button type="button" className="btn entry-alt" disabled={busy} onClick={() => switchTo('code-email')}><Ic name="mail" />{words.useCode}</button>
                         </>}
                         {step.kind === 'code-email' && <>
-                            <p className="dl-sub">{t('page.auth.enterYourEmailAndWell')}</p>
+                            <p className="dl-sub">{forgot ? words.forgotLead : t('page.auth.enterYourEmailAndWell')}</p>
                             <form key="code" className="dl-form" onSubmit={submit}>
                                 <label>{t('common.email')}
                                     <input type="email" name="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" inputMode="email" required autoFocus maxLength={200} />
@@ -149,6 +157,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
                                 {submitButton(t('page.auth.sendCode'))}
                             </form>
                             <button type="button" className="btn entry-alt" disabled={busy} onClick={() => switchTo('password')}><Ic name="lock" />{words.usePassword}</button>
+                            {forgot && <p className="entry-keep">{words.forgotNoEmail}</p>}
                         </>}
                         {step.kind === 'code' && <>
                             <p className="dl-sub">{t('page.auth.weSentA6Digit')}<b>{step.sentTo}</b>{t('page.auth.itWorksFor10Minutes')}</p>
@@ -158,7 +167,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
                             </form>
                             <div className="au-row">
                                 <button type="button" className="au-link" disabled={wait > 0 || busy} onClick={resend}>{t('page.auth.resendCode')}{wait > 0 ? ` (${wait})` : ''}</button>
-                                <button type="button" className="au-link" disabled={busy} onClick={() => switchTo(joining ? 'join' : 'code-email')}>{t('page.auth.changeEmail')}</button>
+                                <button type="button" className="au-link" disabled={busy} onClick={() => switchTo(joining ? 'join' : 'code-email', forgot)}>{t('page.auth.changeEmail')}</button>
                             </div>
                             <p className="dl-note">{t('page.auth.checkYourSpamFolderToo')}</p>
                         </>}
@@ -170,7 +179,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => Promise<voi
                             </form>
                             <p className="dl-note">{t('page.two-factor.lostYourPhone')}</p>
                         </>}
-                        {step.kind === 'password' && <p className="entry-keep">{words.stayIn30}</p>}
+                        {step.kind === 'password' && <p className="entry-keep">{words.stayIn}</p>}
                     </div>
                 </section>
             </div>

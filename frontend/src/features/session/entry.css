@@ -17,6 +17,9 @@
     padding-inline: clamp(20px, 3vw, 60px);
     background: var(--c-bg);
 }
+/* the banner of an update that is about to restart the app: above, without making the page scroll */
+.dk-offline.is-signin:has(> .dk-update) { display: flex; flex-direction: column; min-height: 100dvh; }
+.dk-offline.is-signin:has(> .dk-update) > .dk-signin { flex: 1; min-height: 0; }
 .entry-top { display: flex; align-items: center; min-height: 76px; }
 .entry-top .brand { margin-right: auto; }
 .entry-top .brand img { height: 34px; }
@@ -71,7 +74,17 @@
 .entry-form textarea { resize: vertical; min-height: 56px; padding: 8px 12px; }
 .entry-form .btn { width: 100%; min-height: 42px; border-radius: 8px; font-size: var(--fs); }
 .entry-alt { margin-top: 10px; }
+/* why the last sign-in ended */
+.entry-why { margin: 0 0 16px; padding: 9px 12px; border: 1px solid var(--c-warn-line); border-radius: 8px; background: var(--c-warn-soft); color: var(--c-warn); font-size: var(--fs-sm); line-height: 1.45; }
+/* "Forgot password?" on the line of the box's name, after the box for the keyboard */
+.entry-pass { position: relative; }
+.entry-forgot { position: absolute; top: 0; right: 0; font-size: var(--fs-sm); line-height: 1.6; }
 .entry-keep { color: var(--c-muted); font-size: var(--fs-xs); text-align: center; margin: 16px auto 0; }
+/* "Choose your password": the site's step, inside the app */
+.dk-password { padding-top: 24px; }
+.dk-password .dl-card .dl-sub { margin-bottom: 18px; overflow-wrap: anywhere; }
+.dk-password .dl-field-hint { margin: 0; color: var(--c-muted); font-size: var(--fs-xs); font-weight: 400; line-height: 1.45; }
+.dk-password-else { justify-content: center; gap: 8px 22px; margin-top: 18px; }
 .dk-signin footer { display: flex; justify-content: center; align-items: center; min-height: 76px; }
 @media (max-height: 720px) {
     .entry-form { padding-block: 18px; }
@@ -83,6 +96,7 @@
     .entry-stage { margin-block: 4px; }
 }
 @media (max-height: 620px) {
+    .entry-why { margin-bottom: 10px; padding-block: 6px; font-size: var(--fs-xs); }
     .entry-form { padding-block: 14px; }
     .entry-options button { padding-block: 5px; }
     .entry-form h1 { font-size: 27px; }

@@ -10,7 +10,7 @@ import { roleTag, usePeopleList, type Directory, type PersonRow } from './dialog
 import { directChat } from './directChat';
 import { Face, peerOf, shortTime, Typing } from './parts';
 import { w } from '../../shared/i18n/words';
-import { isListed, loadFailed, loadList, reason, togglePin, useChat, type Conv, type Last } from './store';
+import { isListed, loadFailed, loadList, reason, togglePin, useChat, waitingIn, waitsWith, type Conv, type Last } from './store';
 
 /** The line under the name: who wrote last and what */
 function previewOf(last: Last | null, me: string): ReactNode {
@@ -19,11 +19,19 @@ function previewOf(last: Last | null, me: string): ReactNode {
     let body: ReactNode;
     if (last.recalled) body = <i>{t('chat.ChatList.recalled')}</i>;
     else if (last.system) body = systemLabel(last.system);
+    else if (last.unreadable) body = <i>{t('chat.Messages.unreadable')}</i>;
     else if (last.text) body = last.text.split('\n')[0];
     else if (last.voice) body = <><Ic name="mic" className="ch-line-ic" />{t('chat.Messages.voiceMessage')}</>;
     else if (last.file) body = <><Ic name="clip" className="ch-preview-ic" />{last.file}</>;
     else body = t('chat.ChatList.shot');
     return <span className="ch-preview">{who}{body}</span>;
+}
+/** A message of one's own that waits here, in one line: its words, else what it is */
+function ownWords(m: ReturnType<typeof waitsWith>) {
+    if (!m) return '';
+    if (m.voice) return t('chat.Messages.voiceMessage');
+    if (m.studio) return w().shotPreviewTitle;
+    return m.text.trim().split('\n')[0] || m.file?.name || m.shots.map((s) => s.code).join(', ');
 }
 export function systemLabel(kind: string) {
     if (kind === 'delivery') return t('chat.ChatList.systemDelivery');
@@ -49,6 +57,11 @@ const ORDER: Section[] = ['pinned', 'groups', 'team', 'clients', 'others', 'dire
 
 function Row({ c, me, on, pinned, role, onOpen, onHide }: { c: Conv; me: string; on: boolean; pinned: boolean; role: string; onOpen: () => void; onHide: () => void }) {
     const atMe = useChat((s) => Boolean(s.mentions[c.id]));
+    // what this person has not finished here: a message that did not go, or one they began to write (not while it is open)
+    const waiting = useChat((s) => waitingIn(s, c.id));
+    const mark = on && waiting === 'draft' ? '' : waiting;
+    // its words stand where the last message would (which counts when it is new)
+    const own = useChat((s) => (mark ? ownWords(waitsWith(s, c.id)) : ''));
     return (
         <li className="ch-list-row" data-chat={c.id} data-type={c.type}>
             <button type="button" className={cx('ch-item', on && 'is-on', c.unread > 0 && 'is-unread')} onClick={onOpen} aria-current={on || undefined}>
@@ -62,7 +75,8 @@ function Row({ c, me, on, pinned, role, onOpen, onHide }: { c: Conv; me: string;
                     </span>
                     <span className="ch-item-bottom">
                         {atMe && <span className="dk-at-me">{w().atYou}</span>}
-                        {c.typing.length > 0 ? <Typing /> : previewOf(c.last, me)}
+                        {mark && <span className={`ch-mark is-${mark}`}>{mark === 'unsent' ? t('chat.ChatList.notSent') : t('chat.ChatList.draft')}</span>}
+                        {c.typing.length > 0 ? <Typing /> : own && !c.unread ? <span className="ch-preview">{own}</span> : previewOf(c.last, me)}
                         {c.unread > 0 && <span className="ch-unread">{c.unread > 99 ? '99+' : c.unread}</span>}
                     </span>
                 </span>
@@ -84,16 +98,17 @@ type Found = { conversation: string; title: string; seq: number; from: string; f
 /** Message search (≥ 2 characters): newest first, 50 at a time */
 export function useSearch(q: string, conv = '') {
     const inConv = conv && `&conversation=${encodeURIComponent(conv)}`;
-    // limited: too many searches in a short time (429): said so instead of "search failed"
-    const [s, setS] = useState<{ q: string; results: Found[]; more: boolean; busy: boolean; failed: boolean; limited?: boolean }>({ q: '', results: [], more: false, busy: false, failed: false });
+    // limited: too many searches in a short time (429): said so instead of "search failed"; partial: the site did not look
+    // through all the old messages
+    const [s, setS] = useState<{ q: string; results: Found[]; more: boolean; busy: boolean; failed: boolean; limited?: boolean; partial?: boolean }>({ q: '', results: [], more: false, busy: false, failed: false });
     useEffect(() => {
         const query = q.trim();
         if (query.length < 2) { setS({ q: '', results: [], more: false, busy: false, failed: false }); return; }
         let live = true;
         setS((x) => ({ ...x, busy: true }));
         const timer = setTimeout(() => {
-            getJson<{ results: Found[]; more: boolean }>(`/chat/api/search?q=${encodeURIComponent(query)}${inConv}`)
-                .then((d) => { if (live) setS({ q: query, results: d.results, more: d.more, busy: false, failed: false }); })
+            getJson<{ results: Found[]; more: boolean; notSearched?: boolean }>(`/chat/api/search?q=${encodeURIComponent(query)}${inConv}`)
+                .then((d) => { if (live) setS({ q: query, results: d.results, more: d.more, busy: false, failed: false, partial: Boolean(d.notSearched) }); })
                 .catch((err) => { if (live) setS({ q: query, results: [], more: false, busy: false, failed: true, limited: err instanceof ApiError && err.status === 429 }); });
         }, 300);
         return () => { live = false; clearTimeout(timer); };
@@ -176,6 +191,7 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
 }) {
     const convs = useChat((s) => s.convs);
     const ready = useChat((s) => s.ready);
+    const kept = useChat((s) => s.kept);
     const current = useChat((s) => s.current);
     const pins = useChat((s) => s.pins);
     const contacts = usePeopleList();
@@ -201,7 +217,7 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
         out.get('pinned')?.sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id));
         return out;
     }, [shown, me, pins, people, byId]);
-    const role = (c: Conv) => roleTag(byId.get(peerOf(c, me)));
+    const role = (c: Conv) => (c.type === 'direct' ? roleTag(byId.get(peerOf(c, me))) : ''); // (a group has none)
     const nothing = ready && !listed.length;
     return (
         <aside className="ch-side" aria-label={t('chat.ChatList.conversations')}>
@@ -234,9 +250,11 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
                             {found.results.map((r) => <FoundRow key={`${r.conversation}:${r.seq}`} r={r} q={found.q} onOpen={() => onOpen(r.conversation, r.seq)} />)}
                         </ul>
                         {found.more && <button type="button" className="btn btn-small ch-more" onClick={found.loadMore}>{t('chat.ChatList.moreResults')}</button>}
+                        {found.partial && <p className="ch-list-none">{t('chat.ChatList.olderNotSearched')}</p>}
                     </section>
                 )}
-                {nothing && !q && (
+                {nothing && !q && kept && <p className="ch-list-none">{t('chat.ChatList.noneKept')}</p>}
+                {nothing && !q && !kept && (
                     <div className="ch-list-empty">
                         <b>{t('chat.ChatList.noChatsYet')}</b>
                         <Suggest people={people} onOpen={onOpen} />

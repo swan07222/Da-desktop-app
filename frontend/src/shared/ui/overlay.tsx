@@ -25,7 +25,8 @@ export function Dialog({ onClose, className = '', label, labelledBy, children, m
             if (yes) onClose();
         });
     };
-    useEffect(() => {
+    // (a layout effect: closed while it is still on the page, it gives the focus back to what opened it)
+    useLayoutEffect(() => {
         const d = ref.current!;
         if (!d.open) { if (modal) d.showModal(); else d.show(); }
         // React's autoFocus runs while the dialog is still closed (no effect), and opening it focuses the first button:

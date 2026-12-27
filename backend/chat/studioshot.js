@@ -34,18 +34,26 @@ function windowOf(pid) {
 }
 
 const SHOT_KEEP_MS = 10 * 60_000;
+/** One that was not sent waits longer for Retry; so many of them at most */
+const UNSENT_KEEP_MS = 60 * 60_000;
+const MAX_UNSENT = 10;
 
-/** A preview is single-use and belongs to both a conversation and a sign-in. */
+/** A preview is sent once and belongs to both a conversation and a sign-in: { token: { id, png, name, unsent, expires } }. */
 function createPreviews() {
     const shots = new Map();
     let owner;
-    function drop(id) {
-        clearTimeout(shots.get(id)?.timer);
-        shots.delete(id);
+    function drop(token) {
+        clearTimeout(shots.get(token)?.timer);
+        shots.delete(token);
     }
     function clear() {
-        for (const id of shots.keys()) drop(id);
+        for (const token of shots.keys()) drop(token);
         owner = undefined;
+    }
+    function put(token, shot, ms) {
+        const timer = setTimeout(() => drop(token), ms);
+        timer.unref();
+        shots.set(token, { ...shot, timer, expires: Date.now() + ms });
     }
     return {
         keep(session, id, { png, name }) {
@@ -56,18 +64,23 @@ function createPreviews() {
                 owner = session;
                 session.addEventListener('abort', clear, { once: true });
             }
-            drop(id);
+            for (const [token, shot] of shots) if (shot.id === id && !shot.unsent) drop(token);
             const token = crypto.randomBytes(12).toString('hex');
-            const timer = setTimeout(() => drop(id), SHOT_KEEP_MS);
-            timer.unref();
-            shots.set(id, { token, png, name, timer, expires: Date.now() + SHOT_KEEP_MS });
+            put(token, { id, png, name, unsent: false }, SHOT_KEEP_MS);
             return token;
         },
         take(session, id, token) {
-            const shot = shots.get(id);
-            if (!shot || owner !== session || shot.token !== token) return null;
-            drop(id);
+            const shot = shots.get(token);
+            if (!shot || owner !== session || shot.id !== id) return null;
+            drop(token);
             return Date.now() > shot.expires ? null : { png: shot.png, name: shot.name };
+        },
+        /** The picture taken was not sent: kept under the same token, so Retry sends the one the person looked at */
+        back(session, id, token, { png, name }) {
+            if (session.aborted || session !== owner) return;
+            put(token, { id, png, name, unsent: true }, UNSENT_KEEP_MS);
+            const waiting = [...shots].filter(([, shot]) => shot.unsent);
+            if (waiting.length > MAX_UNSENT) drop(waiting[0][0]);
         }
     };
 }

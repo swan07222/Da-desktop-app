@@ -1,6 +1,6 @@
 import { call, on, pathOf } from '../../shared/lib/bridge';
 import { path } from '../../shared/lib/path';
-import type { Msg, Pending } from './store';
+import type { Msg, Pending } from './types';
 
 export type SendAnswer = { status?: number; message?: Msg; error?: string; code?: string; zh?: string; en?: string; hint?: { zh?: string; en?: string } };
 type Result = { status: number; data: SendAnswer | null };
@@ -13,6 +13,14 @@ export async function submitMessage(
 ): Promise<Result> {
     const { conv: id, text, cid, file, reply, voice, mentions = [] } = pending;
     const shots = pending.shots.map(shot => shot.id);
+    const progressed = () => on('upload', u => {
+        if (u.id === cid && u.total > 0 && !cancelled()) progress(Math.min(99, Math.floor(u.loaded / u.total * 100)));
+    });
+    // the picture is with the main process, which keeps it until it is sent
+    if (pending.studio) {
+        const off = progressed();
+        try { return { status: 201, data: await call<SendAnswer>('chat.studioShot', id, cid, { token: pending.studio.token }) }; } finally { off(); }
+    }
     if (file) {
         const meta = {
             name: file.name || 'image.png', type: file.type || 'application/octet-stream', text, shots, mentions,
@@ -21,9 +29,7 @@ export async function submitMessage(
         // MediaRecorder files live in memory. Only picked or dropped files can have a granted path.
         const picked = 'path' in file;
         const at = picked ? file.path : voice ? '' : pathOf(file);
-        const off = on('upload', u => {
-            if (u.id === cid && u.total > 0 && !cancelled()) progress(Math.min(99, Math.floor(u.loaded / u.total * 100)));
-        });
+        const off = progressed();
         try {
             const source = at ? { path: at } : { bytes: new Uint8Array(await (file as File).arrayBuffer()) };
             if (cancelled()) throw new DOMException('Cancelled', 'AbortError');

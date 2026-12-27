@@ -16,6 +16,7 @@ const { createTeamNow } = require('../backend/team/teamnow');
 const { createChatCache, sortConversations } = require('../backend/chat/chatcache');
 const { createReporter, scrub } = require('../backend/app/reporter');
 const { hintOf } = require('../backend/shared/hints');
+const { errorAnswer } = require('../backend/app/guard');
 const { keepInstaller, previousInstaller, keptInstallers } = require('../backend/updates/installers');
 const { createNowShare } = require('../backend/studio/nowshare');
 const { createApi, ApiError } = require('../backend/net/api');
@@ -208,11 +209,103 @@ test('every error says what to do next', () => {
         const h = hintOf(e);
         assert.ok(h.zh && h.en, JSON.stringify(e));
     }
-    assert.match(hintOf(new ApiError(0, 'network')).en, /Retry/);
+    assert.match(hintOf(new ApiError(0, 'network')).en, /cannot be reached.*try again/);
     // the limit the site gave with a refused chat file; Studio is not part of this app's installer
     assert.match(hintOf(new ApiError(413, 'http-413', 'file too large', { max: 20 * 1048576 })).en, /20 MB/);
     assert.match(hintOf(new ApiError(413, 'http-413', 'file too large', { max: 20 * 1048576 })).zh, /20 MB/);
     assert.match(hintOf(new ApiError(409, 'no-studio')).en, /own installer/);
+    // the site's own sentence says what to do: no second one that says nearly the same. A bare code gets words
+    assert.deepEqual(hintOf(new ApiError(409, 'http-409', 'This claim is no longer valid. Refresh the workbench.')), { zh: '', en: '' });
+    assert.deepEqual(hintOf(new ApiError(409, 'http-409', '该镜头的领取已失效，请刷新作业台')), { zh: '', en: '' });
+    assert.match(hintOf(new ApiError(409, 'http-409', 'bad method')).en, /Refresh/);
+});
+
+test('what failed is said once, in the reader\'s language, and never as a code or in a system\'s words', () => {
+    const { failed, errorText, said } = require('../backend/shared/helpers');
+    const { PieceError } = require('../backend/transfers/pieces');
+    const { noStudio, noShot } = require('../backend/studio/errors');
+    const { stopped } = require('../backend/net/response');
+    const windows = (code, what) => Object.assign(new Error(`${code}: ${what}, rename 'C:\\Users\\x'`), { code });
+    /** @type {Array<[any, RegExp]>} */
+    const mine = [
+        [new ApiError(507, 'disk-full', 'Not enough free space for the download'), /disk is full/], [windows('ENOSPC', 'no space left on device'), /disk is full/],
+        // this PC could not write: the site has nothing to do with it
+        [new ApiError(500, 'file-write', 'Could not write a.zip.part: EPERM'), /could not be saved/], [windows('EBUSY', 'resource busy or locked'), /in use by another program/],
+        [new ApiError(422, 'bad-checksum', 'The file did not arrive whole'), /Download it again/], [new ApiError(409, 'file-changed', 'The ZIP changed. Check it again before uploading.'), /Check the shot again/],
+        [new ApiError(400, 'not-zip', 'notes.txt'), /not a ZIP/], [new ApiError(422, 'not-a-shot'), /not a shot pack/], [new ApiError(401, 'signed-out'), /Sign in again/],
+        [new ApiError(502, 'http-502'), /site has a problem/], [new ApiError(502, 'bad-answer', 'Invalid JSON response'), /site has a problem/], [new PieceError(507), /site has a problem/],
+        [new ApiError(0, 'network', 'connection lost'), /cannot be reached/], [new PieceError(0), /cannot be reached/], [new ApiError(0, 'network', 'timeout'), /too slow/],
+        [stopped(new TypeError('fetch failed')), /cannot be reached/], [stopped(new DOMException('The operation timed out', 'TimeoutError')), /too slow/],
+        [stopped(Object.assign(new TypeError('fetch failed'), { cause: { code: 'CERT_HAS_EXPIRED' } })), /date or time on this PC/],
+        [new ApiError(404, 'http-404', 'File not found'), /no longer there/], [new TypeError('Cannot read properties of undefined (reading \'x\')'), /did not work/], [undefined, /did not work/],
+        [noStudio(), /not installed.*download it from the website/], [noShot(), /not in Studio any more/],
+        [said(409, 'not-yours', '这个任务已经分给了 Li。', 'This task now belongs to Li.'), /^This task now belongs to Li\.$/]
+    ];
+    for (const [err, words] of mine) {
+        const { text, hint } = failed(err);
+        assert.equal(text, '', `${err && err.message}: said by the app alone`);
+        assert.match(hint.en, words);
+        assert.match(hint.zh, /[\u4e00-\u9fff].*。$/, hint.zh);
+        assert.match(hint.en, /^[A-Z].*\.$/, 'a whole sentence');
+        for (const x of [hint.en, hint.zh]) assert.doesNotMatch(x, /[A-Z]{5,}|HTTP|http-|fetch|connection lost|JSON|undefined|\.part|C:\\/, x);
+        if (/could not be saved|in use/.test(hint.en)) assert.doesNotMatch(hint.en, /\bsite\b/);
+        assert.deepEqual([errorText(err, 'en'), errorText(err, 'zh')], [hint.en, hint.zh]);
+        // the same from a call: its own words or the ones for its kind, not both
+        const { error } = errorAnswer(err);
+        assert.equal(Boolean(error.en) !== Boolean(error.hint.en), true, 'one of the two');
+        assert.equal(error.en || error.hint.en, hint.en);
+    }
+    // the site says why itself: that, and nothing after it
+    for (const err of [new ApiError(403, 'http-403', 'You are not a member of this group any more'), new PieceError(409, 'This task is approved')]) {
+        assert.deepEqual(failed(err), { text: err.message, hint: { zh: '', en: '' }, status: err.status });
+        assert.equal(errorText(err, 'zh'), err.message);
+    }
+});
+
+test('the download folder can be changed; one that takes no files is refused at once, and "Retry" goes into the new one', async (t) => {
+    const { createTransferFlow } = require('../backend/transfers/transferflow');
+    const { partOf } = require('../backend/transfers/files');
+    const [one, two] = [tmp(t), tmp(t)];
+    const data = {};
+    const notes = [];
+    let picked = [one];
+    let up = false;
+    const Notification = Object.assign(class { constructor(o) { notes.push(o); } on() {} show() {} }, { isSupported: () => true });
+    const api = {
+        account: () => ({ id: 'A' }), downloadScope: () => 'scope', sessionSignal: () => new AbortController().signal,
+        authed: async () => (up ? new Response('whole', { headers: { 'content-length': '5' } }) : new Response('{"error":"no"}', { status: 403, headers: { 'content-type': 'application/json' } }))
+    };
+    const flow = createTransferFlow({
+        api, settings: { site: () => 'https://s.test', get: (k, d) => data[k] ?? d, set: (k, v) => { data[k] = v; } }, send() {}, refreshTray() {},
+        T: () => ({ downloadFailed: '下载失败', downloaded: '下载完成' }), lang: () => 'zh', icon: () => null, notifyOn: () => true
+    }, {
+        app: { getPath: () => one }, powerSaveBlocker: { start: () => 1, stop() {} }, Notification,
+        dialog: { showOpenDialog: async () => (picked ? { canceled: false, filePaths: picked } : { canceled: true, filePaths: [] }) }
+    });
+    t.after(() => flow.transferList.reset());
+    const ended = async (id) => { while (['queued', 'running', 'retry'].includes(flow.transferList.get(id).info.state)) await new Promise((r) => setTimeout(r, 5)); return flow.transferList.get(id).info; };
+    // the first download asks, later ones do not
+    const { id } = await flow.startDownload({ urlPath: '/f', name: 'a.zip', fallbackName: '' });
+    assert.equal((await ended(id)).state, 'failed');
+    assert.equal(data.downloadDir, one);
+    assert.deepEqual(fs.readdirSync(one), [], 'nothing of the try whether files can be saved there');
+    assert.match(notes[0].body, /^a\.zip: 你的账号没有这个权限/, 'the notification speaks the app\'s language');
+    // changed: not to a folder that takes no files; nothing chosen keeps the old one
+    picked = [path.join(one, 'not-there')];
+    await assert.rejects(flow.downloadDir(true), (e) => e.code === 'not-writable' && /Choose another/.test(e.en) && Boolean(e.zh));
+    picked = null;
+    assert.equal(await flow.downloadDir(true), '');
+    assert.equal(data.downloadDir, one);
+    picked = [two];
+    assert.equal(await flow.downloadDir(true), two);
+    // tried again: into the new folder, and the half file in the old one goes
+    const half = partOf(api, '/f', one, 'a.zip');
+    fs.writeFileSync(half, 'wh');
+    up = true;
+    const next = await flow.transferList.retry(id);
+    assert.equal((await ended(next.id)).path, path.join(two, 'a.zip'));
+    while (fs.existsSync(half)) await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual([fs.readdirSync(one), fs.readdirSync(two)], [[], ['a.zip']]);
 });
 
 test('installers kept for going back: the two newest, and the newest older than this version', async (t) => {

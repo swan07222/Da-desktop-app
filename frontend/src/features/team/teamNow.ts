@@ -4,7 +4,7 @@ import { call, on } from '../../shared/lib/bridge';
 import { createStore, useStore } from '../../shared/lib/store';
 import { errorText } from '../../shared/lib/errorText';
 
-/** One tasker (backend modules/apps/now.js view): at is the last report */
+/** One tasker (backend modules/apps/now.js view): at is the last report. studioOpen false: closed since, the rest is what was last known */
 export type Tasker = {
     accountId: string; name: string; teamId: string; studioOpen: boolean; taskId: string; code: string;
     step: '' | 'choose' | 'prepare' | 'work' | 'check'; checking: boolean; score: number | null;
@@ -59,8 +59,9 @@ export function forgetTeamNow() {
     teamNow.set({ allowed: null, list: [], error: '', loadedAt: 0 });
 }
 
-/** Who needs a look first: a failed check, then long idle, then a check running, then the rest (by name) */
+/** Who needs a look first: a failed check, then long idle, then a check running, then the rest, and last who closed Studio (by name) */
 export function attention(x: Tasker, now = Date.now()) {
+    if (!x.studioOpen) return 4;
     if (x.outcome === 'problems') return 0;
     if (!x.active && x.at && now - new Date(x.at).getTime() > 15 * 60_000) return 1;
     if (x.checking) return 2;

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { getJson } from '../../shared/lib/api';
 import { on } from '../../shared/lib/bridge';
+import { useReconnect } from '../../shared/lib/live';
 import { createStore, useStore } from '../../shared/lib/store';
 
 export type PersonRow = {
@@ -34,6 +35,7 @@ export function loadPeople(): Promise<void> {
 export function usePeopleList() {
     const result = useStore(directory);
     useEffect(() => { void loadPeople(); }, []);
+    useReconnect(loadPeople); // (nothing is asked when they are here)
     return { ...result, retry: loadPeople };
 }
 

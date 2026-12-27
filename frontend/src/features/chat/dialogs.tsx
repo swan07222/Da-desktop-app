@@ -215,7 +215,7 @@ export function GroupDialog({ convId, have = [], onClose, onDone }: { convId?: s
     );
 }
 
-/** A group's members: the owner removes people, anyone invites, renames or leaves */
+/** A group's members: the owner removes people, anyone invites, renames or leaves. A Help chat is kept by the site: who is in it is only shown */
 export function GroupInfoDialog({ conv, me, onClose, onInvite, onLeft }: { conv: Conv; me: string; onClose: () => void; onInvite: () => void; onLeft: () => void }) {
     const [name, setName] = useState(conv.title);
     const [busy, setBusy] = useState(false);
@@ -247,10 +247,10 @@ export function GroupInfoDialog({ conv, me, onClose, onInvite, onLeft }: { conv:
             <div className="ch-dlg-box">
                 <Head id="chatInfoTitle" title={t('chat.dialogs.groupInfo')} onClose={onClose} />
                 <Notice text={error} />
-                <form className="ch-rename" onSubmit={(e) => { e.preventDefault(); if (name.trim() && name.trim() !== conv.title) void act(() => post(path`/chat/api/c/${conv.id}/rename`, JSON.stringify({ name: name.trim() }), json)); }}>
+                {!conv.help && <form className="ch-rename" onSubmit={(e) => { e.preventDefault(); if (name.trim() && name.trim() !== conv.title) void act(() => post(path`/chat/api/c/${conv.id}/rename`, JSON.stringify({ name: name.trim() }), json)); }}>
                     <input type="text" maxLength={60} value={name} aria-label={t('chat.dialogs.groupName')} onChange={(e) => setName(e.target.value)} />
                     <button className="btn" type="submit" disabled={busy || !name.trim() || name.trim() === conv.title}>{t('chat.dialogs.rename')}</button>
-                </form>
+                </form>}
                 <b className="ch-info-count">{t('chat.dialogs.membersCount', { n: conv.members.length })}</b>
                 <ul className="ch-people ch-pick">
                     {conv.members.map((m) => (
@@ -263,10 +263,10 @@ export function GroupInfoDialog({ conv, me, onClose, onInvite, onLeft }: { conv:
                         </li>
                     ))}
                 </ul>
-                <footer className="ch-pick-foot">
+                {!conv.help && <footer className="ch-pick-foot">
                     <button className="btn btn-danger" type="button" disabled={busy} onClick={() => void leave()}>{t('chat.dialogs.leaveGroup')}</button>
                     <button className="btn btn-primary" type="button" onClick={onInvite}>{t('chat.dialogs.invitePeople')}</button>
-                </footer>
+                </footer>}
             </div>
         </Dialog>
     );

@@ -1,3 +1,4 @@
+import { on } from './bridge';
 import { createStore } from './store';
 
 /** Calls to the JSON endpoints. Throws ApiError with the server's message. */
@@ -29,6 +30,8 @@ async function read<T>(res: Response, strict = false): Promise<T> {
  */
 export const misses = createStore(0);
 const miss = (on: boolean) => { const n = on ? misses.get() + 1 : 0; if (n !== misses.get()) misses.set(n); };
+// the main process reached the site again: the next regular check can be minutes away
+on('net', (x) => { if (typeof x === 'boolean' ? x : x?.online !== false) miss(false); });
 
 export const getJson = <T>(url: string, init: RequestInit = {}) =>
     fetch(url, { credentials: 'same-origin', ...init, headers: { Accept: 'application/json', ...init.headers } }).then(

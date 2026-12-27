@@ -8,13 +8,17 @@ const fs = require('fs');
 const path = require('path');
 const { isLink, isDir, isFile, sha256File } = require('../shared/fsutil');
 const { NAME_RE } = require('../shared/shots');
-const { addShots } = require('./addshots');
-const { StudioError, studioOpen } = require('./errors');
+const { addShots, addBlend: copyBlend } = require('./addshots');
+const { studioOpen, noShot } = require('./errors');
 const { readJson, same, writeJsonAtomic, fileStamp } = require('./files');
-const { readJob, MARK_REQUEST } = require('./shots');
+const { readJob, madeHere: madeIn, readState, sentZips, MARK_REQUEST, SHA_RE } = require('./shots');
 
 /** The finished ZIPs' digests kept (the oldest read goes first) */
 const SHA_KEEP = 500;
+/** The ZIPs the website took that are remembered per shot (site.json sent) */
+const SENT_KEEP = 10;
+/** Now, as Studio writes the time of a mark (upload.py mark): this PC's time, to the minute */
+const markTime = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16).replace('T', ' ');
 
 /**
  * root: Studio's folder; source: the installer's copy of Studio's app folder; own(): the installed version facts;
@@ -136,7 +140,8 @@ function createShotList({ root, source, own, running, python, helper, onChange, 
         const jobs = path.join(root, 'jobs');
         const stamps = pendingZips(jobs, jobNames(jobs));
         const r = await helper('unpack');
-        const errors = r.ok ? r.errors || [] : [...stamps.keys()].map((zip) => ({ zip, ...r }));
+        // (own: about this very ZIP; else none could be tried)
+        const errors = r.ok ? (r.errors || []).map((e) => ({ ...e, own: true })) : [...stamps.keys()].map((zip) => ({ zip, ...r }));
         for (const name of stamps.keys()) unpackErrors.delete(name);
         for (const e of errors) {
             const stamp = stamps.get(e.zip);
@@ -168,15 +173,48 @@ function createShotList({ root, source, own, running, python, helper, onChange, 
         return v && typeof v.taskId === 'string' ? v : null;
     }
     function setSite(pkg, value) {
-        if (!NAME_RE.test(pkg) || !isDir(path.join(root, 'jobs', pkg))) throw new StudioError('no-shot', '没有这个镜头。', 'There is no such shot.');
+        if (!NAME_RE.test(pkg) || !isDir(path.join(root, 'jobs', pkg))) throw noShot();
         writeJsonAtomic(path.join(root, 'jobs', pkg, 'work', 'site.json'), value);
     }
+    /** Some of a linked shot's facts changed (undefined: taken out), the rest as they are; false when the shot is linked to no task */
+    function updateSite(pkg, patch) {
+        const site = siteOf(pkg);
+        if (!site) return false;
+        setSite(pkg, { ...site, ...patch });
+        return true;
+    }
+    /** The website took this ZIP of the shot: kept beside Studio's own mark, which a later copy to a USB stick replaces */
+    function noteSent(pkg, sha) {
+        const site = siteOf(pkg);
+        if (!site || !SHA_RE.test(String(sha || ''))) return false;
+        const forgive = (v) => (v === sha ? undefined : v);
+        return updateSite(pkg, {
+            sent: [...sentZips(site).filter((x) => x.sha !== sha), { sha, at: markTime() }].slice(-SENT_KEEP),
+            refusedZip: forgive(site.refusedZip), takenBack: forgive(site.takenBack)
+        });
+    }
+    /** That ZIP does not count as handed in after all. as: 'refusedZip' (the website's checks) or 'takenBack' (by the tasker) */
+    function noteNotSent(pkg, sha, as) {
+        const site = siteOf(pkg);
+        if (!site) return false;
+        return updateSite(pkg, { sent: sentZips(site).filter((x) => x.sha !== sha), [as]: sha });
+    }
+    /** Was this very ZIP (its SHA-256) made from the copy of the shot here? */
+    const madeHere = (pkg, sha) => NAME_RE.test(String(pkg || '')) && madeIn(path.join(root, 'jobs', pkg), sha);
 
     /** Shots from a USB stick or a shared folder (addshots.js) → { added, there, skipped, errors, waiting? } */
     async function add(paths) {
-        const out = await addShots(path.join(root, 'jobs'), paths, { running, unpack });
+        const out = await addShots(path.join(root, 'jobs'), paths, { running, unpack, lacks: lacksBlend, exclusive });
         onChange('shots');
         return out;
+    }
+    /** The shot is here with its video only: it waits for the Blender file it is begun from */
+    const lacksBlend = (pkg) => list().shots.some((x) => x.package === pkg && x.lacks === 'blend');
+    /** That Blender file, picked by the person (addshots.js) */
+    async function addBlend(pkg, file) {
+        if (!NAME_RE.test(String(pkg || ''))) throw noShot();
+        await exclusive(() => copyBlend(path.join(root, 'jobs'), pkg, file, lacksBlend));
+        onChange('shots');
     }
 
     /** The problem Studio shows first for a shot's last check, or null (see shots.js topProblem) */
@@ -187,18 +225,28 @@ function createShotList({ root, source, own, running, python, helper, onChange, 
     }
 
     /**
-     * The upload marks asked for while Studio held a shot (work/mark-request.json, see studio-helper.py mark), written into
-     * Studio's state once it is closed (the helper drops a request whose ZIP was made again since)
+     * What could not be written while Studio held a shot, done once it is closed: the upload marks asked for (work/mark-request.json,
+     * see studio-helper.py mark; the helper drops a request whose ZIP was made again since) or not written at all, and the marks of ZIPs
+     * the website refused or the tasker took back, which Studio itself would go on showing as uploaded
      */
     async function applyMarks() {
         if (running() || !python()) return;
         const jobs = path.join(root, 'jobs');
-        let names = [];
-        try { names = fs.readdirSync(jobs).filter((n) => NAME_RE.test(n) && isFile(path.join(jobs, n, 'work', MARK_REQUEST))); } catch (_) { names = []; }
         let done = 0;
-        for (const n of names) {
-            const ask = readJson(path.join(jobs, n, 'work', MARK_REQUEST), {});
-            try { if ((await helper('mark', n, String(ask.to || 'website'), 'request')).ok) done += 1; } catch (_) { /* tried at the next close */ }
+        for (const n of jobNames(jobs).filter((x) => NAME_RE.test(x))) {
+            if (running()) break;
+            const work = path.join(jobs, n, 'work');
+            const asked = isFile(path.join(work, MARK_REQUEST));
+            const site = siteOf(n);
+            const { last, uploaded } = site ? readState(work).state : {};
+            const sha = (last || {}).zip_sha256 || '';
+            const noted = Boolean(sha && (uploaded || {}).sha256 === sha);
+            const off = Boolean(sha && (sha === site.refusedZip || sha === site.takenBack));
+            let args = null;
+            if (off) args = asked || noted ? ['unmark', n, sha] : null;
+            else if (asked) args = ['mark', n, String(readJson(path.join(work, MARK_REQUEST), {}).to || 'website'), 'request'];
+            else if (sha && !noted && sentZips(site).some((x) => x.sha === sha)) args = ['mark', n, 'website', sha];
+            try { if (args && (await helper(...args)).ok) done += 1; } catch (_) { /* tried at the next close */ }
         }
         if (done) onChange('shots');
     }
@@ -228,14 +276,24 @@ function createShotList({ root, source, own, running, python, helper, onChange, 
             ...(v.tool ? { studioVersion: v.tool } : {})
         };
     }
-    /** The shot whose finished (and read) ZIP this is ('' when none) */
-    function packageOfZip(file, shots) {
-        const p = path.resolve(String(file || '')).toLowerCase();
-        const shot = (shots || list().shots).find((x) => x.zip && !x.zip.verifying && path.resolve(path.join(root, 'finished', x.zip.name)).toLowerCase() === p);
-        return shot ? shot.package : '';
+    /** The shot whose finished (and read) ZIP this is, or a copy of it ("x (1).zip", one on a stick): '' when none */
+    async function packageOfZip(file, shots) {
+        const p = path.resolve(String(file || ''));
+        const ready = (shots || list().shots).filter((x) => x.zip && !x.zip.verifying);
+        const itself = ready.find((x) => path.resolve(path.join(root, 'finished', x.zip.name)).toLowerCase() === p.toLowerCase());
+        if (itself) return itself.package;
+        // read only when a finished ZIP has the same size
+        const size = isFile(p) ? fs.statSync(p).size : -1;
+        const alike = ready.filter((x) => x.zip.size === size);
+        if (!alike.length) return '';
+        const sha = await sha256File(p).catch(() => '');
+        return (alike.find((x) => x.zip.sha256 === sha) || { package: '' }).package;
     }
 
-    return { list, listFresh, listVerified, unpack, unpackNow, exclusive, add, siteOf, setSite, problemOf, applyMarks, finishedZip, checkFields, packageOfZip };
+    return {
+        list, listFresh, listVerified, unpack, unpackNow, exclusive, add, addBlend, siteOf, setSite, updateSite, noteSent, noteNotSent, madeHere, problemOf,
+        applyMarks, finishedZip, checkFields, packageOfZip
+    };
 }
 
 module.exports = { createShotList };

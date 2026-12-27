@@ -247,6 +247,8 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
                 await fh.close();
                 signal?.removeEventListener('abort', stop);
                 if (total && have !== total) throw new Error('unexpected length');
+                // a file sent without its length: all of it is here now
+                if (!total) onProgress(have, have);
                 if (current.version) onVersion(current.version);
                 break;
             } catch (e) {
@@ -304,14 +306,14 @@ function digestOf(headers) {
  */
 
 /**
- * Upload a tasker's finished ZIP for one shot: POST /<org>/work/tasks/<id>/uploads, the pieces, then …/finish.
+ * Upload a tasker's finished ZIP for one shot: POST /<org>/work/tasks/<id>/uploads (base: another desk's address of it), the pieces, then …/finish.
  * on: { session(id), start(received, total), progress(received, total), retry(seconds), back() } (id: the site's upload). Resolves with the finish answer
  * { state, ok, text } (state queued | checking | done | failed); throws Stopped, PieceError or ApiError
  * @param {ReturnType<typeof import('../net/api').createApi>} api
- * @param {{org: string, taskId: string, file: string, signal?: AbortSignal, on?: UploadEvents,
+ * @param {{org: string, taskId: string, base?: string, file: string, signal?: AbortSignal, on?: UploadEvents,
  *   wait?: typeof sleep, fields?: UploadFields, original?: import('node:fs').Stats}} options
  */
-async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fields = {}, original }) {
+async function uploadResult(api, { org, taskId, base = taskPath(org, taskId), file, signal, on = {}, wait, fields = {}, original }) {
     const name = path.basename(file);
     if (!ZIP_RE.test(name)) throw new ApiError(400, 'not-zip', name);
     const stat = await fsp.stat(file);
@@ -321,7 +323,7 @@ async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fie
     if (fields.expectedZip && await sha256File(file) !== fields.expectedZip) {
         throw new ApiError(409, 'file-changed', 'The ZIP differs from the approved copy. Check it again.');
     }
-    const url = `${taskPath(org, taskId)}/uploads`;
+    const url = `${base}/uploads`;
     const form = new URLSearchParams();
     form.set('packName', name);
     form.set('packSize', String(stat.size));
@@ -376,7 +378,7 @@ async function uploadResult(api, { org, taskId, file, signal, on = {}, wait, fie
         await fh.close();
     }
     on.finishing?.();
-    const end = await finishWithRetry(() => api.call('POST', `${url}/${start.id}/finish`, undefined, { signal }), { signal, wait: wait || sleep, onRetry: on.retry });
+    const end = await finishWithRetry(() => api.call('POST', `${url}/${start.id}/finish`, undefined, { signal, states: true }), { signal, wait: wait || sleep, onRetry: on.retry });
     return { state: String(end.state || ''), ok: Boolean(end.ok), text: String(end.text || '') };
 }
 

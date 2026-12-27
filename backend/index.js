@@ -17,10 +17,16 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { app, shell, ipcMain, nativeImage, dialog, protocol, safeStorage, session, desktopCapturer } = require('electron');
-const { createSettings, builtInSite, updateSite } = require('./app/settings');
+
+// `--self-check`: started once before it is published, in folders of its own (backend/app/selfcheck.js); null for everybody
+// else. Before the other files are loaded: one that is missing from the package is an answer too
+const check = require('./app/selfcheck').selfCheck(app);
+
+const { createSettings, builtInSite, updateSite, languageOf } = require('./app/settings');
 const { createLog } = require('./app/log');
 const { createConnection } = require('./app/connection');
 const { watchCrashes } = require('./app/crash');
+const { createBusy } = require('./app/busy');
 const { createAppTray } = require('./app/tray');
 const { createAppWindow } = require('./app/window');
 const { guarded, fromAppWindow } = require('./app/guard');
@@ -28,6 +34,7 @@ const { createUpdates } = require('./updates/updates');
 const { keepStartMenuEntry } = require('./app/startmenu');
 const textsFor = require('./app/texts');
 const { createApi } = require('./net/api');
+const { createNet } = require('./net/connect');
 const { createSessionStore } = require('./net/session-store');
 const { createLive } = require('./net/live');
 const { createPresence } = require('./app/presence');
@@ -37,6 +44,8 @@ const { trackTransfer } = require('./transfers/track');
 const { CHANNELS } = require('./app/channels');
 const { createStudio } = require('./studio/studio');
 const { createBlenderCheck } = require('./studio/blendercheck');
+const { createProgramCheck } = require('./studio/programcheck');
+const { createSetupWatch } = require('./studio/setupwatch');
 const { createReview } = require('./studio/review');
 const { createTeamNow } = require('./team/teamnow');
 const { createChatCache } = require('./chat/chatcache');
@@ -60,6 +69,8 @@ const APP_DIR = path.join(__dirname, '..');
 /** The system's name, as the site is told it */
 const OS = process.platform === 'win32' ? 'Windows' : process.platform;
 const UNREAD_MS = 60_000;
+/** The window counts down this long before an update restarts it by itself */
+const RESTART_MS = 60_000;
 // Windows groups taskbar buttons by this ID: the installer's shortcuts, the app and Studio share it; a development run has its
 // own (backend/app/appid.js)
 const APP_USER_MODEL_ID = appUserModelId(app.isPackaged);
@@ -69,14 +80,14 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 
 // development only: MODEL3D_USER_DATA is another data folder, so a test run works beside the installed app (its own sign-in,
 // settings and single-instance lock). The installed app ignores it
-if (!app.isPackaged && process.env.MODEL3D_USER_DATA) app.setPath('userData', path.resolve(process.env.MODEL3D_USER_DATA));
+if (!check && !app.isPackaged && process.env.MODEL3D_USER_DATA) app.setPath('userData', path.resolve(process.env.MODEL3D_USER_DATA));
 
 // The app was Model3D up to 1.1.4 (backend/app/rename.js): its data folder moves to the new name once, before anything reads
 // it (the single-instance lock is in it too); one that cannot move yet stays in use where it is
-const renamed = app.isPackaged ? moveOldData(app.getPath('appData'), app.getPath('userData')) : 'none';
+const renamed = app.isPackaged && !check ? moveOldData(app.getPath('appData'), app.getPath('userData')) : 'none';
 if (renamed === 'old') app.setPath('userData', path.join(app.getPath('appData'), 'Model3D'));
 
-if (!app.requestSingleInstanceLock()) {
+if (!check && !app.requestSingleInstanceLock()) {
     app.quit();
 } else {
     let win = null;
@@ -95,6 +106,8 @@ if (!app.requestSingleInstanceLock()) {
         dialog.showErrorBox('Ybtianke', '无法读取本地数据库。请关闭应用并重试。\nCannot read desktop.sqlite. Close the app and try again.');
         app.exit(1);
     }
+    // the very first start speaks Windows' language; after that the one kept (Chinese for a profile from before this choice)
+    if (settings && settings.fresh) settings.set('lang', languageOf(app.getPreferredSystemLanguages()));
     const lang = () => (settings.get('lang', 'zh') === 'en' ? 'en' : 'zh');
     const T = () => textsFor(lang());
     const icon = () => nativeImage.createFromPath(path.join(APP_DIR, 'build', 'icon.png'));
@@ -110,12 +123,15 @@ if (!app.requestSingleInstanceLock()) {
     const studioProgram = path.join(process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local'), 'Programs', 'Ybtianke Studio');
     const studioSource = dev('MODEL3D_STUDIO_APP')
         || (app.isPackaged ? path.join(studioProgram, 'resources', 'studio', 'app') : require('../scripts/studio-dir').built());
-    let studioError = null;
+    const inProgram = (file) => fs.existsSync(path.join(studioProgram, file));
     const isBlender = createBlenderCheck(() => send('studio', { changed: true }));
+    const studioWindow = createProgramCheck();
     const studio = createStudio({
         root: studioRoot,
         source: studioSource,
-        program: () => !app.isPackaged || fs.existsSync(path.join(studioProgram, 'Ybtianke Studio.exe')),
+        exe: path.join(studioProgram, 'Ybtianke Studio.exe'),
+        program: () => !app.isPackaged || inProgram('Ybtianke Studio.exe'),
+        whole: () => !app.isPackaged || inProgram('Uninstall Ybtianke Studio.exe'), // its installer writes this one last
         onChange: () => send('studio', { changed: true }),
         onExit: () => lookAtStudio(),
         log: (text) => log.write('studio', text),
@@ -128,13 +144,21 @@ if (!app.requestSingleInstanceLock()) {
         }
     });
 
+    const setupWatch = createSetupWatch({ studio, windowOpen: () => studioWindow.sure(), onChange: () => send('studio', { changed: true }) });
+
     const store = createSessionStore(app.getPath('userData'), safeStorage);
+    // connections as Windows makes them: its proxy, and the certificates it trusts (backend/net/connect.js)
+    const network = createNet({ resolveProxy: (url) => session.defaultSession.resolveProxy(url), onError: (e) => log.write('network', e) });
     const api = createApi({
+        fetch: network.fetch,
         site: () => settings.site(), version: app.getVersion(), lang, store,
         os: OS,
-        onSignedOut: () => signedOut(),
+        onSignedOut: (why) => signedOut(why),
         // any answer from the site (a cached chat list or a local call is not one) ends the offline banner
-        onReached: () => connection.setOnline(true)
+        onReached: () => connection.setOnline(true),
+        onTrouble: (err) => connection.trouble(err),
+        // a password has to be chosen first: the window shows that step, and nothing else is asked of the site meanwhile
+        onGate: (code) => { if (code === 'password-needed') { live.stop(); send('password-needed', {}); } }
     });
     const review = createReview({ api, studio: { ...studio, open: (pkg) => openShot(pkg) }, root: studioRoot, download, track: (name, work, signal) => trackTransfer(ctx.transferStart, name, work, { review: true }, signal) });
     const chatCache = createChatCache(app.getPath('userData'), safeStorage, {
@@ -149,31 +173,42 @@ if (!app.requestSingleInstanceLock()) {
         version: app.getVersion(), os: OS, home: app.getPath('home')
     });
     const activeAccountSafe = () => { try { return activeAccount(); } catch (_) { return false; } };
-    watchCrashes({ log, reporter, lang, busy: () => busyNow(), quitting: () => { quitting = true; } });
+    /** Start the app again after an error inside it, with a ready update when there is one */
+    function restart() {
+        const plain = () => { quitting = true; app.relaunch(); app.quit(); };
+        if (updates) updates.restart(plain); else plain();
+    }
+    if (!check) watchCrashes({ log, reporter, lang, busy: () => busyNow(), restart });
     const live = createLive({
-        site: () => settings.site(), api,
+        site: () => settings.site(), api, connect: network.createConnection,
+        onError: (err) => { if (err && err.code) connection.trouble(err); },
         onEvent: (event, data) => { if (event === 'open') presence.opened(); liveEvent(event, data); },
         onState: (up) => { send('live-state', up); if (up) connection.setOnline(true); }
     });
-    const connection = createConnection({ api, live, onChange: (v) => { send('net', { online: v }); refreshTray(); } });
+    const connection = createConnection({ api, live, onChange: (v, words) => { send('net', { online: v, ...words }); refreshTray(); }, log: (text) => log.write('network', text) });
     // online for the others only while the window is in front (backend/app/presence.js)
     const presence = createPresence({ send: (type, data) => live.send(type, data) });
 
-    const activeAccount = () => { const a = api.account(); return Boolean(a && a.status === 'active' && api.signedIn()); };
+    /** Signed in to an account that can work: let in by an admin, and its password chosen */
+    const works = (a) => Boolean(a && a.status === 'active' && !a.mustSetPassword);
+    const activeAccount = () => works(api.account()) && api.signedIn();
 
     // ---------- What the handlers and the helper modules share ----------
     const ctx = {
         api, settings, studio, studioRoot, review, chatCache, drafts, teamNow, reporter, live, log,
-        lang, T, icon, notifyOn, send, show, activeAccount, accountChanged, signedOut, refreshTray,
-        busyNow: () => busyNow(), // (a const further down)
-        need, str, said, APP_DIR,
+        lang, T, icon, notifyOn, send, show, restart, activeAccount, accountChanged, signedOut, refreshTray,
+        // (consts further down) is something going on, what it is ('' for nothing), and hold('sending'): something began that an
+        // update and "Quit" must wait for; it answers the function that says it is over
+        busyNow: () => busyNow(), busyWith: () => busy.reason(), hold: (why) => busy.hold(why),
+        need, str, said, APP_DIR, fetch: network.fetch,
         // the files the person gave the app (dropped, pasted, picked in the window), and the calls the window may stop by id
         grants: createGrants(), calls: createCalls(),
         get win() { return win; },
         get tray() { return tray; },
         get updates() { return updates; },
         get online() { return connection.online(); },
-        get studioError() { return studioError; },
+        get netWords() { return connection.words(); },
+        get studioError() { return setupWatch.error(); },
         get quitting() { return quitting; },
         set quitting(v) { quitting = v; },
         inCall: false
@@ -188,7 +223,7 @@ if (!app.requestSingleInstanceLock()) {
 
     /** The account now: active ones get the live connection, the unread count and notifications */
     function accountChanged(account) {
-        if (account && account.status === 'active') {
+        if (works(account)) {
             live.start();
             checkUnread();
             nowShare.reset();
@@ -200,7 +235,8 @@ if (!app.requestSingleInstanceLock()) {
         }
     }
 
-    function signedOut() {
+    /** why: 'ended' when the site no longer took the sign-in: the sign-in screen says so */
+    function signedOut(why = '') {
         ctx.uncheckedFiles.clear();
         ctx.stopForSignOut();
         ctx.forgetMedia();
@@ -212,7 +248,7 @@ if (!app.requestSingleInstanceLock()) {
         teamNow.clear();
         resetAlerts();
         sendNow();
-        send('signed-out', {});
+        send('signed-out', { why });
     }
 
     // ---------- What the window may ask (backend/preload.js lists the same channels; backend/handlers/*.js answer them) ----------
@@ -224,7 +260,7 @@ if (!app.requestSingleInstanceLock()) {
         if (!fn) throw new Error(`no handler for ${name}`);
         // only the app's own window, on its own page (backend/app/guard.js)
         ipcMain.handle(`m3d:${name}`, guarded(name, fn, () => win, (channel, err, answer) => {
-            if (answer.error.status === 0 && answer.error.code === 'network') connection.setOnline(false);
+            if (answer.error.status === 0 && answer.error.code === 'network') connection.setOnline(false, err);
             if (answer.error.status >= 500 && answer.error.code === 'error') reporter.report(channel, err).catch(() => {});
         }));
     }
@@ -250,8 +286,9 @@ if (!app.requestSingleInstanceLock()) {
         win.focus();
     }
 
-    /** Busy: Studio (Blender) is open, a transfer is queued or moving, a message or file is being sent, or a call (an update waits) */
-    const busyNow = () => studio.running() || transferList.busy() || api.sending() > 0 || ctx.inCall === true;
+    /** What an update and "Quit" wait for (backend/app/busy.js): Studio open (Blender, or its own window), a call, a transfer queued or moving, a message or file being sent */
+    const busy = createBusy({ studio: () => studio.running() || studioWindow.open(), call: () => ctx.inCall === true, transfer: () => transferList.busy(), sending: () => api.sending() > 0 });
+    const busyNow = () => Boolean(busy.reason());
     /** A random ID of this install (32 hex), made once; it says nothing about the person or the computer */
     function installId() {
         let id = settings.get('installId', '');
@@ -274,7 +311,7 @@ if (!app.requestSingleInstanceLock()) {
     app.whenReady().then(async () => {
         if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
         // the Start menu says "Ybtianke" (backend/app/startmenu.js), before any notification makes Electron add its own
-        if (process.platform === 'win32' && app.isPackaged) {
+        if (process.platform === 'win32' && app.isPackaged && !check) {
             // "Start with Windows" pointed at the old program file (Programs\Model3D\Model3D.exe): now at this one
             if (renamed === 'moved') {
                 try {
@@ -298,15 +335,14 @@ if (!app.requestSingleInstanceLock()) {
         // The window loads nothing from the network itself, but the media server of a call it joined
         session.defaultSession.webRequest.onBeforeRequest((details, done) => done({ cancel: !ctx.mayLoad(details.url) }));
         createWindow();
+        if (check) { if (network.proxied) check.watch(win); else check.end('requests cannot be given a proxy'); return; }
         await store.ready().catch(() => null);
-        // Ybtianke Studio: the folders, and the app inside it from the installer when its version differs
-        studio.setup().then(() => { studioError = null; send('studio', { changed: true }); }, (err) => {
-            studioError = { zh: err.zh || String(err.message || err), en: err.en || String(err.message || err) };
-            send('studio', { changed: true });
-        });
+        // Ybtianke Studio: the folders, and the app inside it from the installed program when its version differs
+        const lookForSetup = () => { setupWatch.look().catch((e) => log.write('studio', e)); };
+        lookForSetup();
         studio.watch((now) => ctx.watched(now));
         lookAtStudio();
-        setInterval(lookAtStudio, 5000);
+        setInterval(() => { lookAtStudio(); lookForSetup(); }, 5000);
         updates = createUpdates({
             // the build's own site only (build/site.json), never an address set in the app; https in an installed app
             site: () => updateSite(builtInSite(APP_DIR), { packaged: app.isPackaged, fallback: settings.site() }),
@@ -318,11 +354,13 @@ if (!app.requestSingleInstanceLock()) {
             onChange: (status) => { send('update', status); refreshTray(); },
             // installed while hidden in the tray: the new version starts hidden too (the installer starts it without --hidden)
             beforeInstall: () => { quitting = true; settings.set('hiddenAfterUpdate', !win || win.isDestroyed() || !win.isVisible()); },
-            busy: busyNow,
+            onFailed: () => show(),
+            busy: () => busy.reason(), look: () => studioWindow.sure(),
+            countdown: RESTART_MS,
             declined: { get: () => String(settings.get('declinedUpdate', '') || ''), set: (v) => settings.set('declinedUpdate', v) },
+            memory: { get: (key, or) => settings.get(key, or), set: (key, value) => settings.set(key, value) },
             // away: the window hidden to the tray (a minimised window may still be in use)
-            idle: () => !win || win.isDestroyed() || !win.isVisible(),
-            installFailed: () => { quitting = false; }
+            idle: () => !win || win.isDestroyed() || !win.isVisible()
         });
         ({ tray, popup: trayPopup } = createAppTray(ctx));
         updates.start();

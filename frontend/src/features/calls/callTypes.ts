@@ -56,6 +56,8 @@ export type RoomLike = {
     disconnect(): Promise<void> | void;
     localParticipant: {
         identity?: string;
+        /** my microphone is heard now: it goes off by itself when a host mutes me or it is pulled out */
+        isMicrophoneEnabled?: boolean;
         setMicrophoneEnabled(on: boolean): Promise<unknown>;
         setScreenShareEnabled?(on: boolean, options?: { audio?: boolean }): Promise<unknown>;
     };

@@ -184,7 +184,9 @@ test('a repair Studio does not take as one, and a ZIP of another shot: the old c
         const f = shot(w.root, PKG, { work: 'MY WORK', site: SITE });
         const end = await w.get();
         assert.equal(end.state, 'failed');
-        assert.match(end.text, /Studio did not take|another shot/);
+        assert.match(end.hint.en, /Studio did not take|another shot/);
+        assert.match(end.hint.zh, /没有被 Studio 认作|另一个镜头/);
+        assert.equal(end.text, '', 'said once');
         assert.equal(fs.readFileSync(path.join(f, 'work', `${PKG}.blend`), 'utf8'), 'MY WORK');
         assert.equal(w.studio.siteOf(PKG).taskId, 't1');
         assert.ok(!fs.readdirSync(path.join(w.root, 'previous-shots')).some((n) => n.endsWith('.pending')));
@@ -254,11 +256,12 @@ test('force close asks Windows first and never ends a program that is not Blende
     let changed = 0;
     const isBlender = createBlenderCheck(() => { changed += 1; });
     const studio = createStudio({ root: w.root, keep: { get: () => 0, set: () => {}, isBlender } });
+    assert.deepEqual([studio.running(), studio.unsure()], [true, true], 'taken for Studio until Windows says what it is, and that is known to be a guess');
     assert.equal(await studio.forceClose(), false);
     assert.equal(other.exitCode, null);
     assert.doesNotThrow(() => process.kill(other.pid, 0), 'still running');
     await until(() => !studio.running());
-    assert.equal(changed, 1);
+    assert.deepEqual([changed, studio.unsure()], [1, false]);
 });
 
 test('downloads that wait for Studio to close leave their places to others, still count as busy and can be stopped', async (t) => {
@@ -353,7 +356,10 @@ test('"download all" goes on past a refused task and says which; signing out sto
     const h = handlers('../backend/handlers/work.js', w.ctx);
     const out = await h['work.toStudioAll'](all);
     assert.equal(out.ids.length, 2);
-    assert.deepEqual(out.failed, [{ taskId: 't2', name: 'T2', code: 'not-allowed', zh: '不可以', en: 'You may not' }]);
+    assert.equal(out.failed.length, 1);
+    const { taskId, name, code, zh, en, status } = out.failed[0];
+    assert.deepEqual({ taskId, name, code, zh, en }, { taskId: 't2', name: 'T2', code: 'not-allowed', zh: '不可以', en: 'You may not' });
+    assert.ok(status >= 400, 'as a refused call says it: the window words it like any other');
     for (const id of out.ids) assert.equal((await w.end(id)).state, 'done');
     w.refuse = (id) => { if (id === 't4') w.session.abort(); return true; };
     await assert.rejects(h['work.toStudioAll']([{ taskId: 't4' }, { taskId: 't5' }]), { name: 'AbortError' });
@@ -389,8 +395,11 @@ test('a refusal while the app was closed takes the mark off at the next sign-in;
     assert.equal(w.shot().handedIn, null);
     assert.ok(w.helped.some((c) => c[0] === 'unmark' && c[1] === PKG && c[2] === sha('the zip')), 'Studio\'s own mark too');
     w.row = { ...w.row, state: 'todo' };
-    await w.ctx.uploadFromStudio('g', 't1', PKG); // sent again, and marked
+    await w.ctx.uploadFromStudio('g', 't1', PKG); // sent again: it counts once the site has it
+    assert.equal(w.shot().handedIn, null);
+    await w.upload[3]();
     assert.ok(w.shot().handedIn);
+    assert.ok(!w.shot().refused);
 });
 
 test('a refusal while the app is running takes the mark off at once; a pass leaves it', async (t) => {

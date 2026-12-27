@@ -1,14 +1,15 @@
 import { useEffect } from 'react';
 import { getJson, postJson } from '../../shared/lib/api';
+import { on } from '../../shared/lib/bridge';
 import { fmtAgo, fmtMinute, fmtTimeFull } from '../../shared/lib/format';
 import { t } from '../../shared/i18n/i18n';
 import { createStore, useStore } from '../../shared/lib/store';
-import { useConnected, useLive, usePoll, useReconnect } from '../../shared/lib/live';
+import { useConnected, useLiveSoon, usePoll, useReconnect } from '../../shared/lib/live';
 import { cx } from '../../shared/ui/bits';
 
 /**
- * The bell in the top bar: notices about shots and projects (GET /notices/api), in pages, by kind, each marked read on its own.
- * One list for the tab (the bell is drawn again with every page).
+ * Notices about shots and projects (GET /notices/api), in pages, by kind, each marked read on its own. One list for the app:
+ * the rail shows how many are unread (features/shell/Shell), /chat/c/notices the list.
  */
 type NoticeItem = {
     id: string; at: string; kind: string; text: string; what: string; code: string; note: string; url: string;
@@ -23,13 +24,18 @@ const FILTERS: Record<string, string> = {
 };
 const FILTER_KEYS = ['all', 'submitted', 'released', 'reviews', 'client'] as const;
 type Bell = { items: NoticeItem[]; unread: number; hasMore: boolean; filter: string; loading: boolean; ready: boolean; failed: boolean; at: number };
-const store = createStore<Bell>({ items: [], unread: 0, hasMore: false, filter: 'all', loading: false, ready: false, failed: false, at: 0 });
+const EMPTY: Bell = { items: [], unread: 0, hasMore: false, filter: 'all', loading: false, ready: false, failed: false, at: 0 };
+const store = createStore<Bell>(EMPTY);
 const bell = store.get;
 const put = store.patch;
 const useBell = () => useStore(store);
+export const useUnreadNotices = () => useStore(store, (b) => b.unread);
 
 type Answer = { items: NoticeItem[]; unread: number; hasMore: boolean };
 let turn = 0;
+/** Whose notices these are: an answer for the account before is not this one's */
+let signIn = 0;
+on('signed-out', () => { signIn += 1; turn += 1; put(EMPTY); });
 /**
  * more: the next page after what is shown; refresh: the newest page merged into what is shown
  * (background news: keeps the pages already loaded and leaves a pending "more" alone); otherwise the newest page again
@@ -62,30 +68,26 @@ function setBellFilter(filter: string) {
     void loadBell();
 }
 async function readNotices(ids: string[] | 'all') {
+    const mine = signIn;
     const all = ids === 'all';
     put({ items: bell().items.map((n) => (all || ids.includes(n.id) ? { ...n, read: true } : n)), unread: all ? 0 : Math.max(0, bell().unread - bell().items.filter((n) => !n.read && ids.includes(n.id)).length) });
     try {
         const d = await postJson<{ unread: number }>('/notices/api/read', all ? { all: true } : { ids });
-        put({ unread: d.unread });
+        if (mine === signIn) put({ unread: d.unread });
     } catch { /* shown read here; the next load says the truth */ }
 }
 
-let soon: ReturnType<typeof setTimeout> | undefined;
 /**
- * Keeps the list current: news over the live connection. Asked for every 30 s while the connection is down (was every
- * minute), and once when it is back; every 2 minutes while it is up, only as a safety net for a half-open socket that
- * still reads as connected (was never)
+ * Keeps the list and the count current (the rail runs it): news over the live connection. Asked for every 30 s while the
+ * connection is down, and once when it is back; every 2 minutes while it is up, only as a safety net for a half-open socket
+ * that still reads as connected
  */
-export function useBellLive(on: boolean) {
+export function useBellLive(active: boolean) {
     const connected = useConnected();
-    useEffect(() => { if (on && Date.now() - bell().at > 30000) void loadBell(); }, [on]);
-    usePoll(() => loadBell('refresh'), on ? (connected ? 120_000 : 30_000) : null);
-    useReconnect(() => { if (on) void loadBell('refresh'); });
-    useLive('notice', () => {
-        if (!on) return;
-        clearTimeout(soon);
-        soon = setTimeout(() => void loadBell('refresh'), 300);
-    });
+    useEffect(() => { if (active) void loadBell(bell().ready ? 'refresh' : 'first'); }, [active]);
+    usePoll(() => loadBell('refresh'), active ? (connected ? 120_000 : 30_000) : null);
+    useReconnect(() => { if (active) void loadBell('refresh'); });
+    useLiveSoon('notice', () => { if (active) return loadBell('refresh'); });
 }
 
 const groupsOf = (items: NoticeItem[]) => {
@@ -98,9 +100,11 @@ const groupsOf = (items: NoticeItem[]) => {
     return [...map.values()];
 };
 
-/** The list with its filters (in the bell's panel, and on /chat/c/notices) */
+/** The list with its filters, on /chat/c/notices */
 export function NoticeFeed({ onGo }: { onGo?: () => void }) {
     const b = useBell();
+    // opened: what came in the last half minute is asked for too
+    useEffect(() => { if (Date.now() - bell().at > 30_000) void loadBell(bell().ready ? 'refresh' : 'first'); }, []);
     return (
         <div className="nt-feed">
             <div className="nt-tools">

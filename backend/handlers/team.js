@@ -1,13 +1,18 @@
 // @ts-check
 'use strict';
 
-// The window asks: team.*, me.scores and review.list (team leaders, reviewers, the tasker's own scores)
+// The window asks: team.*, me.scores and review.* (team leaders, reviewers, the tasker's own scores)
 
+const { app } = require('electron');
 const { reviewList } = require('../team/reviewlist');
+const { createReviewDesk } = require('../team/decide');
 const { DAY_RE } = require('../shared/helpers');
 
 module.exports = (ctx) => {
     const { api, teamNow, startDownload, need } = ctx;
+    const reviewDesk = createReviewDesk({ api, window: () => ctx.win, app });
+    // signing out lets go of the shot being reviewed first (handlers/auth.js)
+    ctx.leaveReview = reviewDesk.leave;
     return {
         /**
          * Team now (team leaders and admins): { ok, allowed, fetchedAt, taskers: [{ accountId, name, teamId, studioOpen, taskId,
@@ -43,5 +48,15 @@ module.exports = (ctx) => {
          * upload's address for studio.review). allowed: false when neither desk lets this person in (and signed out: no network)
          */
         'review.list': (status) => reviewList(api, status),
+        /** One upload to review: what it is, its videos, what was decided before (backend/team/decide.js). desk: 'reviewer' | 'team' */
+        'review.open': (desk, taskId) => reviewDesk.open(desk, taskId),
+        /** Hold the shot while its screen is open ({ submission, take? }), or let it go ({ release: true }) → { mine, by, away? } */
+        'review.lock': (desk, taskId, input) => reviewDesk.lock(desk, taskId, input),
+        /** Approve or return it: { status, note, reasons, submission, stamp, marks: [{ image, t, note }], notAttempt } → { message } */
+        'review.decide': async (desk, taskId, input) => {
+            // an update and "Quit" wait for a decision on its way
+            const over = ctx.hold('sending');
+            try { return await reviewDesk.decide(desk, taskId, input); } finally { over(); }
+        },
     };
 };

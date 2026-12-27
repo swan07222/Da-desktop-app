@@ -13,13 +13,19 @@ const START = /^\/start(?:[/?#]|$)/;
 // Signed out, the app is an offline tasker (MERGE.md): it makes no request at all, except the sign-in steps the person starts
 // (these addresses) and what a caller marks { anyway: true } because the person pressed it (Check for updates)
 const SIGN_IN = /^\/api\/v1\/auth\/(?:login|two-factor|code|code\/resend|code\/verify|join)$/;
-const { ApiError, redirectPath, gateOf, stopped, bodyOf, errorOf, discard, retryable } = require('./response');
+/** Where the site leads after a password was set: its own words for "done", and never a page the app would have to show */
+const PASSWORD_SET = '/account?ok=password';
+const { ApiError, redirectPath, gateOf, stopped, bodyOf, errorOf, discard } = require('./response');
 
 /**
  * fetch: the fetch to use (tests pass a stub); site(): the site's address; version: the app's version; lang(): 'zh' | 'en';
- * store: { load(): { refresh, account } | null, save(value), clear() }; onSignedOut(): the sign-in ended (refused refresh)
+ * store: { load(): { refresh, account } | null, save(value), clear() }; onSignedOut(why): the sign-in is over ('ended': the
+ * site no longer takes it; 'replaced': another one took its place); onTrouble(err): the site could not be reached;
+ * onGate(code): the site wants a step done first ('password-needed', 'two-factor-needed')
+ * @param {{ fetch?: Function, site: () => string, version: string, os?: string, lang?: () => string, store: any,
+ *   onSignedOut?: (why: string) => void, onReached?: () => void, onTrouble?: (err: any) => void, onGate?: (code: string) => void }} options
  */
-function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Windows', lang = () => 'zh', store, onSignedOut = () => {}, onReached = () => {} }) {
+function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Windows', lang = () => 'zh', store, onSignedOut = () => {}, onReached = () => {}, onTrouble = () => {}, onGate = () => {} }) {
     let access = '';
     let account = null;
     let refreshing = null;
@@ -70,9 +76,20 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             try { onReached(); } catch (_) { /* only a signal */ }
             return res;
         } catch (e) {
-            throw stopped(e, signal);
+            const err = stopped(e, signal);
+            if (err.code === 'network') { try { onTrouble(err); } catch (_) { /* only a signal */ } }
+            throw err;
         }
     }
+
+    /** The gate a request was sent to (see gateOf), told once more to onGate: the window shows that step */
+    function gated(r, body = undefined) {
+        const gate = gateOf(r, site(), lang(), body);
+        if (gate) { try { onGate(gate.code); } catch (_) { /* only a signal */ } }
+        return gate;
+    }
+    /** What a refused answer is: a gate, else the site's own words */
+    const refused = (r, body) => gated(r, body) || errorOf(r.status, body);
 
     /** Signed in (or a kept sign-in to resume): only then does the app use the network on its own */
     function isSignedIn() {
@@ -106,7 +123,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         const run = (async () => {
             const token = store.load()?.refresh;
             if (!token) {
-                if (access) { forget(); try { onSignedOut(); } catch (_) { /* only a signal */ } }
+                if (access) { forget(); try { onSignedOut('ended'); } catch (_) { /* only a signal */ } }
                 return false;
             }
             const r = await raw('/api/v1/auth/refresh', {
@@ -118,7 +135,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             if (r.status === 401 || r.status === 400) {
                 forget();
                 // every caller (a request, the live socket) learns the sign-in ended, once
-                try { onSignedOut(); } catch (_) { /* only a signal */ }
+                try { onSignedOut('ended'); } catch (_) { /* only a signal */ }
                 return false;
             }
             if (!r.ok || !body || !body.accessToken) throw errorOf(r.status, body);
@@ -165,7 +182,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
                 await discard(r);
                 checkSession(started);
                 forget();
-                onSignedOut();
+                onSignedOut('ended');
                 throw new ApiError(401, 'signed-out');
             }
         }
@@ -177,8 +194,12 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         return r;
     }
 
-    /** JSON in (object, URLSearchParams or FormData) and JSON out */
-    async function call(method, path, data, opts = {}) {
+    /**
+     * JSON in (object, URLSearchParams or FormData) and JSON out. An answer that says "ok: false" is a refusal; states: not here,
+     * the answer says where something stands (an upload and the site's check of it: not good yet, or refused by the check)
+     * @param {string} method @param {string} path @param {any} [data] @param {any} [options]
+     */
+    async function call(method, path, data, { states = false, ...opts } = {}) {
         const started = lifetime;
         const json = data !== undefined && typeof data !== 'function' && !(data instanceof URLSearchParams) && !(typeof FormData !== 'undefined' && data instanceof FormData);
         const r = await authed(path, {
@@ -186,11 +207,11 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             headers: { ...(json ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) },
             body: data === undefined ? undefined : json ? JSON.stringify(data) : data
         });
-        const gate = gateOf(r, site(), lang());
+        const gate = gated(r);
         if (gate) { await discard(r); throw gate; }
         const body = await bodyOf(r);
         checkSession(started);
-        if (!r.ok || (body && body.ok === false)) throw errorOf(r.status, body);
+        if (!r.ok || (!states && body && body.ok === false)) throw refused(r, body);
         return body;
     }
 
@@ -201,12 +222,12 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
     async function page(path) {
         const started = lifetime;
         const r = await authed(path, { headers: { 'X-M3D-Page': '1' } });
-        const gate = gateOf(r, site(), lang());
+        const gate = gated(r);
         if (gate) { await discard(r); throw gate; }
         const body = await bodyOf(r);
         checkSession(started);
         if (r.status >= 300 && r.status < 400) throw new ApiError(404, 'moved');
-        if (!r.ok || !body || typeof body !== 'object') throw errorOf(r.status, body);
+        if (!r.ok || !body || typeof body !== 'object') throw refused(r, body);
         if (body.page === 'no-access') throw new ApiError(403, 'no-access');
         return body;
     }
@@ -218,7 +239,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
     async function form(path, data, opts = {}) {
         const started = lifetime;
         const r = await authed(path, { method: 'POST', body: data, timeoutMs: opts.timeoutMs ?? 30_000, signal: opts.signal });
-        const gate = gateOf(r, site(), lang());
+        const gate = gated(r);
         if (gate) { await discard(r); throw gate; }
         const to = redirectPath(r, site());
         if (to) {
@@ -230,7 +251,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         }
         const body = await bodyOf(r);
         checkSession(started);
-        if (!r.ok || (body && body.ok === false)) throw errorOf(r.status, body);
+        if (!r.ok || (body && body.ok === false)) throw refused(r, body);
         return { ok: true, message: (body && typeof body === 'object' && body.message) || '' };
     }
 
@@ -254,7 +275,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         }
         if (isSignedIn()) {
             forget();
-            onSignedOut();
+            onSignedOut('replaced');
         } else rotate();
         account = null;
         return { account: keep(body, true) };
@@ -268,7 +289,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
     return {
         clientHeaders,
         /** the gate a request was sent to (see gateOf), for callers reading answers themselves (downloads) */
-        gate: (r) => gateOf(r, site(), lang()),
+        gate: gated,
         signedIn: isSignedIn,
         sessionSignal: () => lifetime.signal,
         /** How many messages and files are on their way to the site */
@@ -295,14 +316,54 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
             const started = lifetime;
             const body = await call('GET', '/api/v1/auth/me');
             checkSession(started);
+            // (a page from something in between, a hotel's Wi-Fi say, is no answer about the account)
+            if (!body || !body.account) throw new ApiError(502, 'bad-answer');
             account = body.account;
             const kept = store.load();
             if (kept) store.save({ ...kept, account });
             return account;
         },
         /**
-         * At start: still signed in? (the kept refresh token accepted). Offline, or while the site is in trouble (too slow, too
-         * many requests, 5xx while it restarts), the kept sign-in opens the app ({ offline: true }); null when there is no sign-in
+         * The site's own "choose a password" form: what it asks for. A name goes with the first password of a new account, the
+         * password in use with a change (not right after an email code, nor when one has to be set)
+         */
+        async passwordForm() {
+            const p = (await page('/account/password')).props || {};
+            return { forced: p.forced === true, askName: p.askName === true, askCurrent: p.askCurrent === true, min: Number(p.min) || 8, email: String(p.email || p.username || '') };
+        },
+        /**
+         * Set it. This sign-in goes on, every other device is signed out (the site's rule). A password the site does not take:
+         * its own words. Sent once: a token that ran out is renewed before, never by sending the form again
+         */
+        async setPassword({ password, confirm, name = '', current = '' }) {
+            const started = lifetime;
+            await this.me();
+            checkSession(started);
+            const r = await raw('/account/password', {
+                method: 'POST', headers: { 'X-M3D-Page': '1' },
+                body: new URLSearchParams({ password, confirm, ...(name ? { name } : {}), ...(current ? { current } : {}), next: PASSWORD_SET })
+            });
+            checkSession(started);
+            const to = redirectPath(r, site());
+            if (to) {
+                await discard(r);
+                checkSession(started);
+                if (!LOGIN.test(to)) return true;
+                // the password was changed somewhere else meanwhile: this sign-in is over
+                forget();
+                onSignedOut('ended');
+                throw new ApiError(401, 'signed-out');
+            }
+            const body = await bodyOf(r);
+            checkSession(started);
+            const words = body && body.props && typeof body.props.error === 'string' ? body.props.error : '';
+            if (words) throw new ApiError(400, 'password-refused', words);
+            throw errorOf(r.status, body);
+        },
+        /**
+         * At start: still signed in? Only the site's own "sign in again" (400, 401) ends a kept sign-in: null then, and when there
+         * is none. No answer, or anything else that came back instead (the site in trouble, a proxy's or a hotel's own page, an
+         * address that moved), says nothing about it: the app opens with it ({ offline: true }) and goes on trying
          */
         async resume() {
             const started = lifetime;
@@ -316,12 +377,10 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
                 return { account: current, offline: false };
             } catch (e) {
                 if (started !== lifetime) return null;
-                if (e instanceof ApiError && retryable(e.status) && kept.account) {
-                    account = kept.account;
-                    return { account: kept.account, offline: true };
-                }
                 if (e instanceof ApiError && e.status === 401) return null;
-                throw e;
+                if (!kept.account) throw e;
+                account = kept.account;
+                return { account: kept.account, offline: true, ...(e.zh && e.en ? { zh: e.zh, en: e.en } : {}) };
             }
         },
         /**

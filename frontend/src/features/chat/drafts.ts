@@ -1,31 +1,38 @@
 import { t } from '../../shared/i18n/i18n';
-import { call } from '../../shared/lib/bridge';
+import { call, on } from '../../shared/lib/bridge';
 import { fmtBytes } from '../../shared/lib/format';
-import { generation, me, onReset, set, state, useChat } from './state';
+import { generation, onReset, set, state, useChat } from './state';
 import type { Attachment, Draft, Msg, Reply, Shot } from './types';
 
 /** What is in a conversation's box: its draft, the shots with it, and the message being answered or edited */
 export const MAX_SHOTS = 5;
-const draftKey = (id: string) => `m3d.chat.draft.${me}.${id}`;
 export const NO_DRAFT: Draft = { text: '', file: null, shots: [] };
 /** As kept on this PC (the main process, encrypted, for this account): what comes back after the app was started again */
 const kept = new Map<string, string>();
-export function savedText(id: string) { try { return sessionStorage.getItem(draftKey(id)) ?? kept.get(id) ?? ''; } catch { return kept.get(id) ?? ''; } }
+export const savedText = (id: string) => kept.get(id) ?? '';
+
+/** Up to 1.1.11 drafts were in the session storage too, which is on disk in plain words */
+const OLD = 'm3d.chat.draft.';
+export function dropOldDrafts() {
+    try { for (const key of Object.keys(sessionStorage)) if (key.startsWith(OLD)) sessionStorage.removeItem(key); } catch { /* storage unavailable */ }
+}
 
 /** Conversations written in since the start: a kept text that comes late must not replace what is there now */
 const written = new Set<string>();
 
-/** This account's drafts from the last run; one already open and still empty is filled */
+/** This account's drafts from the last run, for the boxes (one already open and still empty is filled) and the marks in the list */
 export async function loadDrafts() {
     const started = generation;
     const got = await call<Record<string, string>>('chat.drafts').catch(() => null);
     if (started !== generation || !got || typeof got !== 'object') return;
+    const drafts = { ...state().drafts };
     for (const [id, text] of Object.entries(got)) {
-        if (written.has(id) || typeof text !== 'string') continue;
+        if (written.has(id) || typeof text !== 'string' || !text) continue;
         kept.set(id, text);
-        const d = state().drafts[id];
-        if (d && !d.text && state().editing?.conv !== id && savedText(id)) set({ drafts: { ...state().drafts, [id]: { ...d, text: savedText(id) } } });
+        const d = drafts[id] || NO_DRAFT;
+        if (!d.text && state().editing?.conv !== id) drafts[id] = { ...d, text };
     }
+    set({ drafts });
 }
 
 const SAVE_MS = 600;
@@ -40,17 +47,17 @@ export function flushDrafts() {
 }
 
 /**
- * Keep a conversation's words for the next start: messages that did not go (their text, as there is nothing left to retry
- * then), and what is in the box. The text of a message being edited is not a draft
+ * Keep a conversation's words for the next start: what is in the box, and the words sent with a file that is not in yet (the
+ * file cannot be sent from there any more; a message of words only is kept as itself: unsent.ts). The text of a message being
+ * edited is not a draft
  */
 export function keepText(id: string) {
     const editing = state().editing;
     const box = editing?.conv === id ? editing.saved : state().drafts[id]?.text || '';
-    const text = [...state().pending.filter((p) => p.conv === id && p.failed).map((p) => p.text), box].filter(Boolean).join('\n');
+    const text = [...state().pending.filter((p) => p.conv === id && p.file).map((p) => p.text), box].filter(Boolean).join('\n');
     if (savedText(id) === text) return;
     written.add(id);
     kept.set(id, text);
-    try { if (text) sessionStorage.setItem(draftKey(id), text); else sessionStorage.removeItem(draftKey(id)); } catch { /* kept in memory only */ }
     unsaved.add(id);
     clearTimeout(saving);
     saving = setTimeout(flushDrafts, SAVE_MS);
@@ -62,6 +69,7 @@ export function hookDrafts() {
     if (hooked) return;
     hooked = true;
     document.addEventListener('visibilitychange', () => { if (document.hidden) flushDrafts(); });
+    on('window-shown', (d) => { if (!d?.shown) flushDrafts(); });
     window.addEventListener('pagehide', flushDrafts);
 }
 
@@ -138,6 +146,7 @@ export function cancelEdit() {
 
 onReset(() => {
     try { sessionStorage.removeItem(ATTACH); } catch { /* storage unavailable */ }
+    dropOldDrafts();
     clearTimeout(saving);
     unsaved.clear();
     written.clear();

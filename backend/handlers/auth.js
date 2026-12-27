@@ -26,7 +26,7 @@ module.exports = (ctx) => {
         'auth.me': async () => {
             const before = api.account();
             const a = await api.me();
-            if (!before || before.status !== a.status) accountChanged(a);
+            if (!before || before.status !== a.status || before.mustSetPassword !== a.mustSetPassword) accountChanged(a);
             return a;
         },
         /**
@@ -38,7 +38,21 @@ module.exports = (ctx) => {
                 .map((x) => ({ package: x.package, code: x.site.code, taskId: x.site.taskId, status: x.status })),
             transfers: transferList.list().filter((i) => isActive(i.state)).length
         }),
+        /** The site's "choose a password" form: what it asks for ({ forced, askName, askCurrent, min, email }) */
+        'auth.passwordForm': async () => api.passwordForm(),
+        /** Set it ({ password, confirm, name?, current? }); a password the site does not take comes back in its words → the account */
+        'auth.setPassword': async (o) => {
+            const v = o && typeof o === 'object' ? o : {};
+            await api.setPassword({ password: str(v.password, 500), confirm: str(v.confirm, 500), name: str(v.name, 100), current: str(v.current, 500) });
+            const before = api.account();
+            // (set, even when the site cannot be asked once more just now)
+            const account = await api.me().catch((e) => { if (e.status === 401) throw e; return { ...before, mustSetPassword: false }; });
+            accountChanged(account);
+            return account;
+        },
         'auth.logout': async () => {
+            // the shot being reviewed is let go while this account may still say so (backend/team/decide.js)
+            await ctx.leaveReview?.();
             const logout = api.logout();
             signedOut();
             await logout;

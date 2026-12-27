@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { useEvent } from '../../shared/lib/hooks';
-import { useConnected, useLive, usePoll } from '../../shared/lib/live';
+import { onShown, useConnected, useLive, usePoll } from '../../shared/lib/live';
 import { Ic, IconButton } from '../../shared/ui/bits';
-import { NoticeFeed, useBellLive } from '../notices/Bell';
+import { NoticeFeed } from '../notices/Bell';
 import { Menu, toast } from '../../shared/ui/overlay';
 import { Shell } from '../shell/Shell';
 import { ChatList, FoundRow, useSearch } from './ChatList';
@@ -12,9 +12,9 @@ import { Messages } from './Messages';
 import { forgetPeople, GroupDialog, GroupInfoDialog, HideDialog, PeopleDialog, roleTag, usePeople } from './dialogs';
 import { Face, peerOf, presence, ProjectFace, Typing } from './parts';
 import { CallButton } from '../calls/CallLayer';
-import { chatIdOf, chatPath } from '../../app/router';
+import { chatIdOf, chatPath, stay } from '../../app/router';
 import {
-    closeConv, hookDrafts, loadList, markRead, openConv, poll, refreshMsg, stageFile, start, togglePin, typingHint, useChat, type Conv
+    chatShown, closeConv, hookDrafts, loadList, markRead, openConv, poll, sayNotices, stageFile, start, togglePin, typingHint, useChat, type Conv
 } from './store';
 
 type Props = { me: string; admin: boolean; open: string };
@@ -40,6 +40,7 @@ function FindBar({ id, onPick, onClose }: { id: string; onPick: (seq: number) =>
                     {!found.busy && !found.failed && !mine.length && <li className="ch-list-none">{t('chat.ChatList.noMessagesMatch')}</li>}
                     {mine.map((r) => <FoundRow key={r.seq} r={r} q={found.q} showTitle={false} onOpen={() => onPick(r.seq)} />)}
                     {found.more && <li><button type="button" className="btn btn-small ch-more" onClick={found.loadMore}>{t('chat.ChatList.moreResults')}</button></li>}
+                    {found.partial && <li className="ch-list-none">{t('chat.ChatList.olderNotSearched')}</li>}
                 </ul>
             )}
         </div>
@@ -93,6 +94,7 @@ export default function Chat({ me, admin, open }: Props) {
     const convs = useChat((s) => s.convs);
     const loaded = useChat((s) => Boolean(s.msgs[s.current]));
     const lastSeq = useChat((s) => { const l = s.msgs[s.current]; return l && l.length ? l[l.length - 1].seq : 0; });
+    const atEnd = useChat((s) => s.atEnd);
     const connected = useConnected();
     const [dlg, setDlg] = useState<Dlg>(null);
     const closeDlgOf = (id: string) => setDlg((x) => (x && 'conv' in x && x.conv.id === id ? null : x));
@@ -101,36 +103,37 @@ export default function Chat({ me, admin, open }: Props) {
     const [drop, setDrop] = useState(false);
     const depth = useRef(0);
     const search = useRef<HTMLInputElement>(null);
-    useBellLive(noticesOn);
 
     // ---------- which conversation: in the address, without loading the page again
     function go(id: string, seq = 0) {
-        history.pushState({ m3d: 1 }, '', (id === NOTICES ? `/chat/c/${NOTICES}` : chatPath(id)) + location.search);
+        stay();
+        const to = (id === NOTICES ? `/chat/c/${NOTICES}` : chatPath(id)) + location.search;
+        history[to === location.pathname + location.search ? 'replaceState' : 'pushState']({ m3d: 1 }, '', to);
         show(id, seq);
     }
     function show(id: string, seq = 0) {
         setNoticesOn(id === NOTICES);
+        sayNotices(id === NOTICES);
         setFind(false);
         if (id === NOTICES) closeConv(); else if (id) void openConv(id, seq); else closeConv();
     }
-    // A window behind another app can still be visible. Leave its messages unread until focus returns.
+    // what is on the screen is read (markRead looks whether it was seen): asked again when anything about that changes
     const unread = conv?.unread || 0;
     // biome-ignore lint/correctness/useExhaustiveDependencies: recheck when the latest message arrives
     useEffect(() => {
-        if (!current || !loaded || !unread) return;
-        const read = () => { if (!document.hidden && document.hasFocus()) markRead(current); };
+        if (!current || !loaded || !unread || !atEnd) return;
+        const read = () => markRead(current);
         read();
         window.addEventListener('focus', read);
-        document.addEventListener('visibilitychange', read);
-        return () => {
-            window.removeEventListener('focus', read);
-            document.removeEventListener('visibilitychange', read);
-        };
-    }, [current, loaded, lastSeq, unread]);
+        const off = onShown(read);
+        return () => { window.removeEventListener('focus', read); off(); };
+    }, [current, loaded, lastSeq, unread, atEnd]);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: sets the chat up once on mount with the page as it was opened
     useEffect(() => {
         hookDrafts();
+        // on the screen from now on: a message that does not go is said in its chat, not in a corner
+        chatShown(go);
         void loadList().catch(() => {});
         show(open);
         // before the router: it would load the page again
@@ -139,11 +142,12 @@ export default function Chat({ me, admin, open }: Props) {
             const id = chatIdOf(location.pathname);
             if (id === null) return;
             e.stopImmediatePropagation();
+            stay();
             setDlg(null);
             show(id);
         };
         window.addEventListener('popstate', back, true);
-        return () => { window.removeEventListener('popstate', back, true); closeConv(); };
+        return () => { window.removeEventListener('popstate', back, true); chatShown(null); sayNotices(false); closeConv(); };
     }, []);
 
     // ---------- news: pushed over the live socket (or /live)
@@ -151,7 +155,6 @@ export default function Chat({ me, admin, open }: Props) {
     useLive('chat', (d) => {
         // out of a group (the store drops it): a dialog about it closes too
         if (d.gone) closeDlgOf(String(d.id));
-        if (d.change && d.seq) void refreshMsg(String(d.id), Number(d.seq));
         // someone typing changes no message: shown at once, nothing to fetch
         if (d.typing !== undefined) return typingHint(String(d.id || ''), Boolean(d.typing));
         clearTimeout(soon.current);

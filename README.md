@@ -6,21 +6,32 @@ works by calling the website's API, the same way the phone app does. Nothing run
 What it does:
 
 - **Sign in** with a password or an email code (and the two-step code when the account has it on), or ask to **Join**
-  (an administrator approves the account).
-- **Chats**: the conversation list with unread counts, messages that arrive live, sending text and files, downloading files,
-  images, translation.
-- **Notices**: the site's notices, marked read when clicked.
-- **Workbench** (taskers): the tabs To do / Needs fix / In review / Approved with counts, take or release a shot, download the
-  ZIP to a folder you pick (resumes after a dropped connection), and upload the finished ZIP in resumable pieces (after a
-  drop, choose the same file again and it carries on). The check's answer shows on the row.
+  (an administrator approves the account). "Forgot password?" sends an email code, then asks for a new password. An account
+  that has to choose a password does it in the app.
+- **Chats**: the conversation list with unread counts, messages that arrive live, text, files, images, voice messages and
+  translation. A message that could not be sent stays in its chat with the reason and Try again, Edit and Discard. The
+  chats saved on this PC also open without a connection.
+- **Calls and meetings**: voice calls with captions and screen sharing. A call that rings while the window is not in front
+  shows a Windows notification with Answer and Decline.
+- **Notices**: in the rail with their unread count, marked read when clicked.
+- **Search** (Ctrl+K): tasks, people and chats.
+- **Tasks** (taskers): the tabs Returned, To do, Uploaded, Approved and Client approved, with counts. Take downloads the shot
+  into Studio. Fix opens a returned shot there with the reviewer's notes and marked frames. Upload sends the ZIP that passed
+  Studio's check, in resumable pieces, and the site's own check answers on the row.
+- **Review** (team leaders, reviewers and admins): the uploads that wait, the comparison video frame by frame, frames to mark,
+  and the decision: approve, or return with reasons and a note. An upload can be opened in Studio too, and a team leader can
+  fix one there and hand it in.
+- **Studio**: the shots on this PC with the next step of each, Add shots (folders or ZIPs) and Copy to USB.
+- **Team now** (team leaders and admins): who works on which shot in Studio, and the figures of a day.
 - **Transfers**: pause or resume task ZIPs and downloads in the panel. Settings shows the last week of transfer history for
   the signed-in account. Advanced settings controls simultaneous transfers (1–4, default 2). After a restart, standard downloads
   resume on the same site and account. Interrupted task uploads require confirmation or a fresh file selection.
-- **Briefs** (team leads): the list and each brief with its files, feedback and sample upload.
-- **Settings**: account, language (中文 / English), notifications, start with Windows, server address, version and updates,
-  sign out.
+- **Settings**: account, language (中文 / English), appearance, notifications, start with Windows, server address, version and
+  updates with what is new in them, transfer history, sign out.
 - **Tray**: closing the window keeps the app running for notifications. Unread count on the taskbar and tray.
-- **Updates** from the website (no app store): checked at start, every 4 hours and from Settings → Check for updates.
+- **Updates** from the website (no app store): checked at start, every 4 hours and from Settings → Check for updates. An
+  update waits for Studio, calls, transfers and messages on their way, and the window says which. One the site marks as
+  required then counts down 60 seconds. "Go back" in Settings never leads to a version the site has withdrawn.
 
 Only the screens the account's roles allow are shown.
 
@@ -30,36 +41,44 @@ Only the screens the account's roles allow are shown.
   what the parts use (`ctx`) and answers the window's calls; the rest is in folders by job:
   - `net/` — `api.js` (the website's API client: `X-M3D-Client: desktop/<version>`, no Origin, only the language cookie, one refresh for
     concurrent requests on a 401), response handling in `response.js`, `session-store.js` (the refresh token, encrypted with Windows safeStorage; the access token stays
-    in memory) and `live.js` (the live socket `/live/ws`, reconnects by itself);
-  - `app/` — the window (`window.js`), the tray, whether the site is reached (`connection.js`), crash handling, settings, the list of window channels, the `app://` protocol, alerts and badge, start at sign-in, error reports;
+    in memory) and `live.js` (the live socket `/live/ws`, reconnects by itself). `connect.js` makes the connections through the
+    proxy Windows is set to and trusts the certificates Windows trusts; `why.js` says why the site cannot be reached (this PC's
+    clock, a certificate, a proxy);
+  - `app/` — the window (`window.js`), loading its page again after a crash (`page.js`), the tray, whether the site is reached (`connection.js`), settings, the list of window channels, the `app://` protocol, alerts and badge, the notification of a call that rings (`ring.js`), drafts and unsent messages (`drafts.js`), what an update has to wait for (`busy.js`), start at sign-in, error reports, and `selfcheck.js` (`Ybtianke.exe --self-check`);
   - `handlers/` — one file per group of window calls;
   - `transfers/` — resumable uploads (`pieces.js`, the website's own protocol), downloads (`files.js`), the transfer queue and `track.js` (a download shown as a transfer);
   - `studio/` — sets up and opens Ybtianke Studio (Blender) and reads its results; Blender gets the app's taskbar ID
     (`MODEL3D_APP_ID`) so Studio's windows group with the app on the Windows taskbar. `studio.js` sets Studio up and keeps its state, `shotlist.js` keeps the shot list, `launch.js`
-    opens and closes Studio, `siteupdate.js` updates it from the website; `python.js` runs Studio's own Python, `now.js` follows what Studio writes, `addshots.js` copies shots in;
-  - `work/`, `team/`, `chat/` — tasks (`work/tostudio.js`: download into Studio), team status and message caches; `updates/` — app and Studio updates;
-    `shared/` — small helpers used by several folders (`fsutil.js`: is it a file, a folder, a link; a file's sha256).
+    opens and closes Studio; `python.js` runs Studio's own Python, `now.js` follows what Studio writes, `addshots.js` copies shots in,
+    `reviewnotes.js` puts the reviewer's notes into a returned shot. `setupwatch.js` notices a Studio that was installed, updated or
+    removed while the app runs, `programcheck.js` says whether Studio's own window is open, and `siteupdate.js` opens Studio's own
+    updater (Studio 0.8.5 or later) or its download page: the app never runs a Studio installer;
+  - `work/` — tasks: `tostudio.js` (download into Studio) and `workflow.js` (what may be uploaded, and what is noted about it);
+  - `team/` — the review lists (`reviewlist.js`), one upload and its decision (`decide.js`) and Team now;
+  - `chat/` — the chats saved on this PC and Studio pictures for a chat; `updates/` — app updates and the installer of the version before;
+    `shared/` — small helpers used by several folders (`fsutil.js`: is it a file, a folder, a link; a file's sha256; `hints.js`: what a person reads when something failed).
 - `backend/preload.js` — the window's only way out: `window.m3d.invoke(channel, …)` for the listed channels, and events.
 - `frontend/` — the window: React 19 + TypeScript, bundled by esbuild into `frontend/dist` (not in git) as an ES
-  module: `app.js` starts the window holds the screens; the heavy parts (calls, GIFs, language files) load on demand from `dist/c/`. Strict
+  module: `app.js` starts the window and holds the screens; the heavy parts (calls, GIFs, language files) load on demand from `dist/c/`. Strict
   CSP: the window loads nothing from the network; it runs sandboxed with context isolation and no Node. `frontend/src/`:
   - `app/` — start-up (`Root.tsx`), the page host and router (`router.ts` lists the pages drawn in the app), offline state;
   - `shared/lib/` — the bridge to main, API calls, stores, hooks, live events, formatting; `shared/ui/` — buttons, forms,
     dialogs, menus, the transfers dock; `shared/i18n/` — texts and the `locales/` files;
   - `features/` — one folder per part of the app: `session` (sign-in), `shell` (the rail and top bar), `chat`, `calls`
-    (meetings), `notices`, `tasks` (Returned to fix, To do, Uploaded, Done and the picked task), `studio`, `team`
-    (Team now), `review` and `settings`. The chat's state is split by concern (`state.ts`,
+    (meetings), `notices`, `tasks` (the tabs, and the picked task beside them or under its row in a narrow window), `studio`,
+    `team` (Team now), `review` (the list, the player, marked frames, the decision) and `settings`. The chat's state is split by concern (`state.ts`,
     `conversations.ts`, `drafts.ts`, `sending.ts`, …) and the screens take all of it from `chat/store.ts`. Directory lookups live in
     `chat/people.ts` and message submission in `chat/submitMessage.ts`.
     Other features can load the directory independently of the chat dialogs;
-  - signed out: Sign in or Join, with offline Studio and Settings available directly; signed in: the rail with Messages, Tasks, Studio,
-    Meetings (when the site has them), Team now for leaders and admins, and Settings. Every other website page opens in
-    the browser;
+  - signed out: Sign in or Join, with offline Studio and Settings available directly; signed in: the rail with Search, Messages,
+    Notices, Tasks, Studio, Meetings (when the site has them), Review for the people who may review, Team now for leaders and
+    admins, and Settings. Every other website page opens in the browser;
   - styles: the website's colours and fonts (`css/base.css` and page CSS copied from the site, with the
     rules no screen of the app uses taken out: a sheet copied again from the site brings them back) plus `css/desk.css`;
   - `shared/lib/bridge.ts` names exactly the channels and events of `backend/preload.js` (`test/bridge.test.js`).
 - `backend/updates/updates.js` — electron-updater (generic feed on the website) plus `GET /api/v1/app/release`.
-- `backend/app/settings.js` — the site address (built in, or entered on first start) and the app's settings.
+- `backend/app/settings.js` — the site address (entered on first start, or built in: then it cannot be changed) and the app's
+  settings. The first language is the one of Windows.
 - Development: `npm start`. Set `MODEL3D_USER_DATA` to another folder to run it beside the installed app (packaged builds
   ignore it).
 
@@ -68,11 +87,11 @@ Ybtianke Studio work together (files only, offline and signed-in modes, live sta
 
 Other folders:
 
-- `scripts/`: build and release (`build.js`, `builder.js`, `release.ps1`, `sign-release.js`, `verify-release.js`,
-  `verify-publisher.ps1`, `check-upgrade.js`), checks (`smoke.js`, `benchmark.js`), `studio-dir.js` (finds the Studio
-  repository) and the two art generators below. `scripts/trials/` holds the website and Windows installation trials.
+- `scripts/`: build and release (`build.js`, `builder.js`, `release.ps1`, `candidates.js`, `sign-release.js`,
+  `verify-release.js`, `verify-publisher.ps1`, `check-upgrade.js`), checks (`smoke.js`, `self-check.js`, `benchmark.js`),
+  `studio-dir.js` (finds the Studio repository) and the two art generators below. `scripts/trials/` holds the website and Windows installation trials.
 - `build/`: installer icons, bitmaps and `installer.nsh`.
-- `test/`: desktop tests (`node --test`).
+- `test/`: desktop tests (`node --test`). `window-kit.js` loads a screen's real modules with stand-ins for the rest.
 - `docs/`: the [support guide for team leaders](docs/support-guide.md), trial instructions and results, and dated reviews.
 
 ## Local storage
@@ -86,8 +105,9 @@ On first start the app imports `settings.json` in a transaction and leaves the o
 imported, edits to that file have no effect. When the matching account opens chats, the app migrates
 `chat-cache.bin` and removes it after the database commit. The `chat_cache` table holds the conversation list
 and up to 100 messages per thread for up to 200 threads. Electron safeStorage encrypts each row's contents.
-Without encryption the chat cache stays in memory. Signing out clears the cache. The encrypted sign-in stays
-in `session.bin`. Downloaded files and Studio projects stay in their existing folders.
+Without encryption the chat cache stays in memory. The `chat_drafts` table holds drafts and messages that were
+not sent, encrypted the same way. Signing out deletes both, after a question when a message was not sent. The encrypted
+sign-in stays in `session.bin`. Downloaded files and Studio projects stay in their existing folders.
 
 ## Develop
 
@@ -118,6 +138,9 @@ npm.cmd audit --omit=dev         # installed runtime dependency advisories
 npm.cmd audit                    # include development and packaging tools
 ```
 
+An error is said once, in one complete sentence or two: what went wrong and what to do. Its words come from the error itself
+(`said()`, `StudioError`), else from the site's own reason for a refusal, else from its code or status (`backend/shared/hints.js`);
+a code, a status or what a system said goes to the log only.
 Keep desktop IPC names synchronized across main, preload and the renderer bridge. Use four spaces,
 single quotes and explicit error paths. Keep Node services independent of Electron where practical.
 Capture the session before asynchronous file or account work and check it before publishing a result.
@@ -134,7 +157,7 @@ python scripts/chat-art.py        # frontend/src/features/chat/gifs.json; an ext
 
 ## Windows release
 
-The previous installer and feed stay in `dist`. The release script builds in `dist/candidate` and never publishes. Ybtianke Studio is not part of the desktop installer: build and publish its own installer from its repository.
+The previous installer and feed stay in `dist`. The release script builds in `dist/candidate` and never publishes. It refuses a version that was built under `dist` before, or one older than a build there: two installers of one version cannot be told apart later. The build before this one moves to `dist/release-<version>`, or to `dist/candidate-<version>` when it was never signed. The packaged program is started once as a check (`scripts/self-check.js`), in folders of its own. CI also packages the app unsigned, starts it and runs the smoke test. Ybtianke Studio is not part of the desktop installer: build and publish its own installer from its repository.
 
 Use a trusted Windows code-signing certificate. Set `MODEL3D_CERT_THUMBPRINT` for a certificate in the Windows store, or configure `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` for a PFX. Set `MODEL3D_PUBLISHER` to the certificate's publisher name. Keep credentials outside the repository. The separate Ed25519 update key is read from `../private/app-signing/release-key.secret.pem` or the path in `YBTIANKE_RELEASE_KEY`.
 

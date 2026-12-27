@@ -3,17 +3,16 @@
 
 // The window asks: work.* (the tasker's tasks: tabs, take/release, download, upload, into and out of Studio)
 
-const crypto = require('crypto');
-const path = require('path');
 const { validId, taskPath } = require('../shared/rules');
 const { ApiError } = require('../net/api');
 const { safeName } = require('../transfers/files');
+const { errorAnswer } = require('../app/guard');
 const { NAME_RE } = require('../shared/shots');
 
 const TABS = { todo: '', fix: '/fix', review: '/review', approved: '/approved', final: '/final' };
 
 module.exports = (ctx) => {
-    const { api, org, mayDownload, startDownload, pickFile, uncheckedFiles, uploadPicked, uploadFromStudio, otherTask, pickedZip, toStudio, need, str, said } = ctx;
+    const { api, org, mayDownload, startDownload, uploadByHand, uploadFromStudio, withdraw, toStudio, need, str } = ctx;
     return {
         /** One tab of the tasker's workbench (the site's page as data): { props: { tabs, rows, paged, summary, … } } */
         'work.page': (tab, pageNo) => {
@@ -21,9 +20,9 @@ module.exports = (ctx) => {
             const q = tab === 'approved' && Number(pageNo) > 1 ? `?page=${Math.floor(pageNo)}` : '';
             return api.page(`/${encodeURIComponent(org())}/work${TABS[tab]}${q}`);
         },
-        /** take | release */
+        /** take; or give up one's own: release (back to the group) or abandon (a returned one, to the people who repair) */
         'work.claim': (taskId, action) => {
-            need(validId(taskId) && (action === 'take' || action === 'release'));
+            need(validId(taskId) && ['take', 'release', 'abandon'].includes(action));
             const form = new URLSearchParams({ action });
             return api.form(`${taskPath(org(), taskId)}/claim`, form);
         },
@@ -35,55 +34,35 @@ module.exports = (ctx) => {
             return startDownload({ urlPath: `${base}/download`, name: '', fallbackName: safeName(str(name, 200), `${taskId}.zip`), ask: Boolean(ask), meta: { taskId } });
         },
         /**
-         * Pick the finished ZIP and upload it in pieces; progress and the result come as 'transfer' events. A ZIP Studio's check
-         * has not passed is not uploaded at once: the answer is { unchecked: true, token, name, zh, en } and the window asks
-         * the tasker; work.upload(taskId, { confirm: token }) then uploads it, marked "not checked"
+         * Pick the finished ZIP and upload it in pieces; progress and the result come as 'transfer' events. A question comes first as
+         * { ask, token, name, zh, en }, and nothing is uploaded yet: 'unchecked' (Studio's check has not passed this ZIP) or 'take' (nobody
+         * holds the task: uploading takes it). The window asks, and work.upload(taskId, { confirm: token }) goes on after a yes
          */
         'work.upload': async (taskId, o) => {
             need(validId(taskId));
-            const session = api.sessionSignal();
-            const group = org();
-            if (o && typeof o === 'object' && typeof o.confirm === 'string') {
-                const file = uncheckedFiles.get(o.confirm);
-                if (!file) throw said(409, 'expired', '等待太久了，请重新选择 ZIP。', 'That took too long: choose the ZIP again.');
-                uncheckedFiles.delete(o.confirm);
-                return uploadPicked(group, taskId, file, { unchecked: true });
-            }
-            const file = await pickFile({ zip: true });
-            session.throwIfAborted();
-            if (!file) return { cancelled: true };
-            // one reading of Studio's shots for every check of this pick, every finished ZIP read first
-            const { shots, pkg, passed } = await pickedZip(file);
-            session.throwIfAborted();
-            otherTask(pkg, taskId, shots);
-            if (!passed) {
-                const token = crypto.randomBytes(12).toString('hex');
-                uncheckedFiles.set(token, file);
-                const timer = setTimeout(() => uncheckedFiles.delete(token), 10 * 60e3);
-                if (timer.unref) timer.unref();
-                return {
-                    unchecked: true, token, name: path.basename(file),
-                    zh: '这个 ZIP 没有通过 Studio 的检查。确定要上传未检查的文件吗？审核人员会看到“未检查”标记。',
-                    en: 'This ZIP has not passed the check in Studio. Upload it unchecked anyway? Reviewers will see a "not checked" mark.'
-                };
-            }
-            return uploadPicked(group, taskId, file);
+            return uploadByHand(org(), taskId, o && typeof o === 'object' ? o : {});
+        },
+        /** Take an upload back from review: { ok, message } (the task is to do, or to fix, again; its clock went on) */
+        'work.withdraw': async (taskId, submission) => {
+            need(validId(taskId) && validId(submission));
+            return withdraw(org(), taskId, submission);
         },
 
         /**
          * Download a shot into Studio and open it there, editable: the task ZIP into jobs/, unpacked by Studio's own rules, and
          * jobs/<package>/work/site.json { taskId, org, code, downloadedAt } so the app knows which task the shot is (upload,
-         * the live situation). A shot of this task already in Studio is opened as it is (no second download over its work);
-         * an offline shot of the same name is linked to the task instead of downloaded. The ZIP: a rejected or returned shot's
-         * own upload (/download), else the client's pack with its Blender file (/package), else the starter ZIP (/download)
+         * the live situation). A shot of this task already in Studio is opened as it is (no second download over its work), a returned
+         * one with the reviewer's words; an offline shot of the same name is linked to the task instead of downloaded. The ZIP: a returned
+         * shot's own upload (/download), one's own upload that waits for review (/result), else the task's own (/download: its
+         * video in Studio's layout; the Blender file is added on this PC, studio.addBlend). Downloading takes a free task; { take: true }: also when the shot is here already
          */
-        'work.toStudio': async (taskId, name, code) => {
+        'work.toStudio': async (taskId, name, code, o) => {
             need(validId(taskId));
-            return toStudio(taskId, name, code);
+            return toStudio(taskId, name, code, { take: Boolean(o && o.take) });
         },
         /**
          * "Download all my to-do tasks" into Studio: [{ taskId, name?, code? }] (at most 50), two at a time, not opened. One the
-         * site refuses does not stop the others → { ids, failed: [{ taskId, name, code: the error's, zh, en }] }
+         * site refuses does not stop the others → { ids, failed: [{ taskId, name, and why, as a refused call says it }] }
          */
         'work.toStudioAll': async (list) => {
             need(Array.isArray(list) && list.length && list.length <= 50 && list.every((x) => x && validId(String(x.taskId || ''))));
@@ -101,8 +80,7 @@ module.exports = (ctx) => {
                     session.throwIfAborted();
                     // the site cannot be reached: the rest would each wait for the same answer
                     if (err instanceof ApiError && err.status === 0) offline = err;
-                    const words = String((err && err.message) || 'error');
-                    failed.push({ taskId: String(x.taskId), name: str(x.code, 100) || str(x.name, 200), code: String((err && err.code) || ''), zh: (err && err.zh) || words, en: (err && err.en) || words });
+                    failed.push({ taskId: String(x.taskId), name: str(x.code, 100) || str(x.name, 200), ...errorAnswer(err).error });
                 }
             }
             return { ids, failed };
@@ -123,10 +101,13 @@ module.exports = (ctx) => {
             }
             return { size, exact };
         },
-        /** Upload a shot's passed ZIP from Studio's finished folder (the same pieces as work.upload), then Studio's upload mark */
-        'work.fromStudio': async (taskId, pkg) => {
+        /**
+         * Upload a shot's passed ZIP from Studio's finished folder (the same pieces as work.upload), then Studio's upload mark.
+         * { ask: 'take', zh, en }: nobody holds the task; { take: true } goes on after a yes
+         */
+        'work.fromStudio': async (taskId, pkg, o) => {
             need(validId(taskId) && NAME_RE.test(String(pkg || '')));
-            return uploadFromStudio(org(), taskId, String(pkg));
+            return uploadFromStudio(org(), taskId, String(pkg), { take: Boolean(o && o.take) });
         },
     };
 };

@@ -157,6 +157,26 @@ function createChatCache(dir, safeStorage, { saveMs = SAVE_MS, site = () => '', 
             save();
             return out;
         },
+        /**
+         * Messages that changed (edited, recalled, reacted to): renewed where the copy has them, else nothing (one it does
+         * not have would stand apart from the rest). True when the copy had one of them.
+         */
+        renewMessages(accountId, id, list) {
+            const d = load(accountId);
+            const have = d.messages[id];
+            const by = new Map((Array.isArray(list) ? list : []).map((m) => [seqOf(m), m]));
+            if (!have || !have.some((m) => by.has(seqOf(m)))) return false;
+            d.messages[id] = have.map((m) => by.get(seqOf(m)) || m);
+            save();
+            return true;
+        },
+        /** The conversations with messages in the copy, the newest first: [{ id, seq, at }] of each one's newest message */
+        newest(accountId) {
+            const at = (m) => Date.parse(m.at) || 0;
+            return Object.entries(load(accountId).messages).filter(([, list]) => list.length)
+                .map(([id, list]) => { const m = list[list.length - 1]; return { id, seq: seqOf(m), at: at(m) }; })
+                .sort((a, b) => b.at - a.at);
+        },
         /** No longer in this conversation: its copy goes, also what is still being read from disk */
         async remove(accountId, id) {
             const d = load(accountId);

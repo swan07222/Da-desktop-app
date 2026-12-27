@@ -18,11 +18,12 @@ export const ReplyIcon = ({ q }: { q: { text: string; file: string; voice?: bool
 };
 
 /** The message a reply answers, at the top of the bubble; a click shows it */
-export function ReplyQuote({ q, onClick }: { q: Reply; onClick?: () => void }) {
+/** gone: the message it answers was recalled since (the site keeps its words with the reply) */
+export function ReplyQuote({ q, gone = false, onClick }: { q: Reply; gone?: boolean; onClick?: () => void }) {
     return (
         <button type="button" className="ch-quote" onClick={onClick}>
             <b>{q.fromName}</b>
-            <span><ReplyIcon q={q} />{replyLine(q)}</span>
+            <span>{gone ? <i>{t('chat.ChatList.recalled')}</i> : <><ReplyIcon q={q} />{replyLine(q)}</>}</span>
         </button>
     );
 }
@@ -125,24 +126,23 @@ const VOICE_PART_MS = 400;
 /** A recording no larger than this is the file's header alone: the microphone gave no sound (blocked, or not started yet) */
 const VOICE_EMPTY = 300;
 
-/** Records a voice message from the microphone; send() hands over the file and its length (ms) */
-export function useRecorder(onDone: (file: File, ms: number) => void, onError: (text: string) => void) {
+/**
+ * Records a voice message from the microphone and hands over the file and its length (ms): how 'send' when the person pressed
+ * Send, 'hold' when it only stopped (at the time limit, or the chat was left): it is never sent by itself
+ */
+export function useRecorder(onDone: (file: File, ms: number, how: 'send' | 'hold') => void, onError: (text: string) => void) {
     const [on, setOn] = useState(false);
     const [ms, setMs] = useState(0);
-    const rec = useRef<{ r: MediaRecorder; stream: MediaStream; keep: boolean; timer: ReturnType<typeof setInterval> } | null>(null);
+    const rec = useRef<{ r: MediaRecorder; stream: MediaStream; keep: '' | 'send' | 'hold'; timer: ReturnType<typeof setInterval> } | null>(null);
     const done = useRef(onDone);
     done.current = onDone;
     // waiting for the microphone: a second press does not ask (and record) twice
     const asking = useRef(false);
     const here = useRef(false);
-    // leaving the chat drops a recording that was not sent
+    // leaving the chat stops a recording; it waits there to be sent
     useEffect(() => {
         here.current = true;
-        return () => {
-            here.current = false;
-            const cur = rec.current;
-            if (cur && cur.r.state !== 'inactive') cur.r.stop();
-        };
+        return () => { here.current = false; stop('hold'); };
     }, []);
     async function start() {
         const type = recordType();
@@ -172,30 +172,34 @@ export function useRecorder(onDone: (file: File, ms: number) => void, onError: (
             clearInterval(cur.timer);
             setOn(false);
             if (!cur.keep) return;
-            if (!started && Date.now() - pressed >= 800) { onError(t('chat.Composer.voiceEmpty')); return; }
+            const said = (text: string) => { if (here.current) onError(text); };
+            if (!started && Date.now() - pressed >= 800) { said(t('chat.Composer.voiceEmpty')); return; }
             const length = started ? Math.min(Date.now() - started, MAX_VOICE_MS) : 0;
-            if (length < 800) { onError(t('chat.Composer.voiceTooShort')); return; }
-            done.current(new File(parts, `voice-${Date.now()}.${type.ext}`, { type: type.mime.split(';')[0] }), length);
+            if (length < 800) { said(t('chat.Composer.voiceTooShort')); return; }
+            done.current(new File(parts, `voice-${Date.now()}.${type.ext}`, { type: type.mime.split(';')[0] }), length, cur.keep);
         };
         const timer = setInterval(() => {
             if (!started) return;
             const n = Date.now() - started;
             setMs(n);
-            if (n >= MAX_VOICE_MS) stop(true);
+            if (n >= MAX_VOICE_MS) stop('hold');
         }, 200);
-        rec.current = { r, stream, keep: false, timer };
+        // (a microphone pulled out ends it by itself: what was said until then is kept)
+        rec.current = { r, stream, keep: 'hold', timer };
         setMs(0);
         setOn(true);
         r.start(VOICE_PART_MS);
     }
-    function stop(keep: boolean) {
+    function stop(keep: '' | 'send' | 'hold') {
         const cur = rec.current;
-        if (!cur) return;
+        if (!cur || cur.r.state === 'inactive') return; // stopping already
         cur.keep = keep;
-        if (cur.r.state !== 'inactive') cur.r.stop();
+        cur.r.stop();
     }
-    return { on, ms, start: () => void start(), send: () => stop(true), cancel: () => stop(false) };
+    return { on, ms, start: () => void start(), send: () => stop('send'), cancel: () => stop('') };
 }
+/** A recording as long as it may be */
+export const isFullVoice = (ms: number) => ms >= MAX_VOICE_MS;
 export const recClock = (ms: number) => clockOf(ms / 1000);
 
 /** Forward a message: up to 10 of one's chats (not project channels, not this one) */

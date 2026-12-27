@@ -12,12 +12,8 @@ export function path(parts: TemplateStringsArray, ...values: (string | number)[]
 /** One value for an address, encoded (path`` does this for each value) */
 export const part = (v: string | number) => encodeURIComponent(String(v)).replace(/%3A/gi, ':').replace(/%40/gi, '@');
 
-/**
- * A picture address from the server as a CSS url() value, or '' when it is not one to show: only the site's own paths and
- * http(s), app: or data:image addresses, with the characters that could end the url() escaped
- */
-export function cssUrl(src: string | null | undefined): string {
+/** A picture's address from the server, or '' when it is not one to show: only the site's own paths and http(s), app: or data:image addresses */
+export function pictureUrl(src: string | null | undefined): string {
     const s = String(src || '').trim();
-    if (!s || !(/^\/(?!\/)/.test(s) || /^(https?|app):\/\//i.test(s) || /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(s))) return '';
-    return `url("${s.replace(/[\\"'()]/g, (c) => `\\${c}`).replace(/[\n\r\f]/g, '')}")`;
+    return /^\/(?!\/)/.test(s) || /^(https?|app):\/\//i.test(s) || /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(s) ? s : '';
 }

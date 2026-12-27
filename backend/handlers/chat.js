@@ -1,13 +1,13 @@
 // @ts-check
 'use strict';
 
-// The window asks: chat.*, notices.* and meet.available
+// The window asks: chat.*, notices.*, call.* and meet.available
 
 const fs = require('fs');
 const path = require('path');
 const { desktopCapturer } = require('electron');
 const { validId } = require('../shared/rules');
-const { ApiError, discard, limitedBytes } = require('../net/response');
+const { ApiError, discard, limitedBytes, retryable } = require('../net/response');
 const { openStream } = require('../net/stream');
 const { safeName } = require('../transfers/files');
 const { sortConversations } = require('../chat/chatcache');
@@ -15,6 +15,7 @@ const { chatDataForm, partsOf, noteFileLimit, fileLimit, timeName, TYPE_RE } = r
 const { fileForm } = require('../shared/helpers');
 const { studioWindow, windowOf, createPreviews } = require('../chat/studioshot');
 const { checkUploadPath, tooLarge, multipart, streamed } = require('../net/upload');
+const { createRing } = require('../app/ring');
 
 const IMAGE_MAX = 8 * 1024 * 1024;
 /** The types of picked files the chat shows itself (the window knows the type of a dropped file; a picked one has its name only) */
@@ -24,14 +25,23 @@ const TYPES = {
     pdf: 'application/pdf', txt: 'text/plain', zip: 'application/zip'
 };
 const typeOfName = (name) => TYPES[path.extname(name).slice(1).toLowerCase()] || 'application/octet-stream';
+/** The site gave no answer now, or is in trouble: the copy kept here is shown (a refusal is not one of these) */
+const away = (e) => e instanceof ApiError && (e.code === 'network' || (e.status !== 0 && retryable(e.status)));
+/** A conversation from the copy: who is online or writing now is not known from it */
+const asKept = ({ online: _online, ...c }) => ({ ...c, typing: [], members: (c.members || []).map(({ online: _on, ...m }) => m) });
 
 module.exports = (ctx) => {
     const { api, settings, live, chatCache, send, pins, checkUnread, pickFile, startDownload, need, str, said, grants, calls } = ctx;
+    /** A message goes out: an update and "Quit" wait until it is over (backend/app/busy.js), a second try and the reading of its file included */
+    async function sending(run) {
+        const over = ctx.hold('sending');
+        try { return await run(); } finally { over(); }
+    }
     /**
      * A chat message's form, sent as a body streamed from disk: its progress is told as it goes ('upload' { id: cid, loaded,
      * total }) and the window may stop it by its cid (site.cancel)
      */
-    async function postForm(id, cid, form) {
+    const postForm = (id, cid, form) => sending(async () => {
         const session = api.sessionSignal();
         const voice = form.has('voice');
         const body = multipart(partsOf(form));
@@ -48,8 +58,9 @@ module.exports = (ctx) => {
                 || err.status !== 0 || session.aborted || run.signal?.aborted) throw err;
             return await post();
         } finally { run.end(); }
-    }
+    });
     const previews = createPreviews();
+    const ringing = createRing(ctx);
     async function captureStudio() {
         // Studio's own window: by Blender's process id, else its exact title (backend/chat/studioshot.js)
         const hwnd = ctx.studio && ctx.studio.pid ? await windowOf(ctx.studio.pid()) : '';
@@ -62,7 +73,7 @@ module.exports = (ctx) => {
     return {
         /**
          * The conversations, pinned first (in pin order, each { pinned }), then the newest message first. When the site cannot
-         * be reached: the copy kept here, with { cached: true }
+         * be reached or is in trouble: the copy kept here, with { cached: true }
          */
         'chat.list': async () => {
             const a = api.account();
@@ -76,10 +87,10 @@ module.exports = (ctx) => {
                 }
                 return { ...out, conversations: sortConversations(out.conversations || [], pins()) };
             } catch (e) {
-                if (!(a && !session.aborted && e instanceof ApiError && e.status === 0 && e.code === 'network')) throw e;
+                if (!(a && !session.aborted && away(e))) throw e;
                 await chatCache.ready(a.id);
                 if (session.aborted) throw e;
-                return { ok: true, cached: true, conversations: sortConversations(chatCache.list(a.id), pins()) };
+                return { ok: true, cached: true, conversations: sortConversations(chatCache.list(a.id).map(asKept), pins()) };
             }
         },
         'chat.messages': async (id, q) => {
@@ -93,7 +104,7 @@ module.exports = (ctx) => {
                 if (a && !session.aborted) chatCache.putMessages(a.id, id, out);
                 return out;
             } catch (e) {
-                if (!(a && !session.aborted && !query && e instanceof ApiError && e.status === 0 && e.code === 'network')) throw e;
+                if (!(a && !session.aborted && !query && away(e))) throw e;
                 await chatCache.ready(a.id);
                 if (session.aborted) throw e;
                 return { ok: true, cached: true, messages: chatCache.messages(a.id, id) };
@@ -113,7 +124,7 @@ module.exports = (ctx) => {
          * "Send Studio screenshot": a picture of Blender's window (Ybtianke Studio), sent as an image into the conversation.
          * 404 'no-studio-window' when Blender's window is not there (or minimised). o.preview: only taken and shown first →
          * { token, preview (a smaller data: picture), name, size }; o.token: send the one shown (410 'shot-gone' when it is
-         * too old). No o: taken and sent at once
+         * too old; one that did not go is kept, for the same call again). No o: taken and sent at once
          */
         'chat.studioShot': async (id, cid, o) => {
             need(validId(id) && validId(cid || 'x'));
@@ -125,25 +136,24 @@ module.exports = (ctx) => {
                 const small = shot.image.getSize().width > 960 ? shot.image.resize({ width: 960 }) : shot.image;
                 return { token, preview: `data:image/jpeg;base64,${small.toJPEG(80).toString('base64')}`, name: shot.name, size: shot.png.length };
             }
-            let png;
-            let name;
-            if (o && o.token !== undefined) {
-                const kept = previews.take(session, id, o.token);
-                if (!kept) {
-                    throw said(410, 'shot-gone', '这张截图已过期，请重新截图。', 'This screenshot is too old; take it again.');
-                }
-                ({ png, name } = kept);
-            } else {
-                ({ png, name } = await captureStudio());
-                session.throwIfAborted();
+            const kept = o && o.token !== undefined ? previews.take(session, id, o.token) : null;
+            if (o && o.token !== undefined && !kept) {
+                throw said(410, 'shot-gone', '这张截图已过期，请重新截图。', 'This screenshot is too old; take it again.');
             }
-            const max = fileLimit(session);
-            if (png.length > max) throw tooLarge(max);
-            send('chat-file', { id, cid, name, size: png.length });
-            const form = new FormData();
-            if (cid) form.append('cid', cid);
-            form.append('file', new Blob([png], { type: 'image/png' }), name);
-            return postForm(id, cid, form);
+            const { png, name } = kept || await captureStudio();
+            session.throwIfAborted();
+            try {
+                const max = fileLimit(session);
+                if (png.length > max) throw tooLarge(max);
+                send('chat-file', { id, cid, name, size: png.length });
+                const form = new FormData();
+                if (cid) form.append('cid', cid);
+                form.append('file', new Blob([png], { type: 'image/png' }), name);
+                return await postForm(id, cid, form);
+            } catch (e) {
+                if (kept) previews.back(session, id, o.token, kept);
+                throw e;
+            }
         },
         /**
          * Are meetings there on this site (a meeting server is set up)? false hides Meetings. The site's flag
@@ -165,7 +175,7 @@ module.exports = (ctx) => {
             need(validId(id) && typeof text === 'string' && text.trim() && validId(cid || 'x'));
             need(mentions === undefined || mentions === null || (Array.isArray(mentions) && mentions.length <= 20 && mentions.every((x) => validId(String(x)))));
             const m = Array.isArray(mentions) && mentions.length ? { mentions: [...new Set(mentions.map(String))] } : {};
-            return api.post(`/chat/api/c/${encodeURIComponent(id)}/messages`, { text: text.slice(0, 4000), cid, ...m });
+            return sending(() => api.post(`/chat/api/c/${encodeURIComponent(id)}/messages`, { text: text.slice(0, 4000), cid, ...m }));
         },
         /** Pick a file and send it ({ cancelled } when none was picked) */
         'chat.sendFile': async (id, cid) => {
@@ -211,13 +221,29 @@ module.exports = (ctx) => {
             ctx.drafts.set(a.id, id, text);
             return true;
         },
+        /** Messages written here that did not reach the site before the app was closed (kept like the drafts) */
+        'chat.unsent': async () => {
+            const a = api.account();
+            const session = api.sessionSignal();
+            if (!a) return [];
+            const all = await ctx.drafts.unsent(a.id);
+            return session.aborted ? [] : all;
+        },
+        /** All messages that are on their way or were not sent, each { cid, conv, text, at … }: false when nobody is signed in */
+        'chat.saveUnsent': (list) => {
+            need(Array.isArray(list) && list.length <= 200 && list.every((m) => m && typeof m === 'object' && validId(m.cid) && validId(m.conv) && typeof m.text === 'string'));
+            const a = api.account();
+            if (!a) return false;
+            ctx.drafts.setUnsent(a.id, list);
+            return true;
+        },
         /**
          * A recording or pasted/dropped file, with optional replyTo (sequence) and voice (milliseconds):
          * { name, type, bytes (Uint8Array | ArrayBuffer), text?, shots?: [task ids] (≤5), mentions?: [account ids] (≤20) }.
          * A dropped or pasted file that is on disk comes as { path } instead of bytes: only a path the person gave the app
          * (net/upload.js grants), read from disk as it is sent. Larger than the account's limit: 413 file-too-large
          */
-        'chat.sendData': async (id, cid, o) => {
+        'chat.sendData': (id, cid, o) => sending(async () => {
             need(validId(id));
             const session = api.sessionSignal();
             const max = fileLimit(session);
@@ -231,8 +257,12 @@ module.exports = (ctx) => {
             const { form, name, size } = chatDataForm(cid, o, file, max);
             send('chat-file', { id, cid, name, size });
             return postForm(id, cid, form);
+        }),
+        /** Read up to message `through` (the newest one the person saw): later ones stay unread. Without it: everything */
+        'chat.read': (id, through) => {
+            need(validId(id) && (through === undefined || (Number.isSafeInteger(through) && through > 0)));
+            return api.post(`/chat/api/c/${encodeURIComponent(id)}/read`, through ? { readThroughSeq: through } : {}).then(() => { checkUnread(); return true; });
         },
-        'chat.read': (id) => { need(validId(id)); return api.post(`/chat/api/c/${encodeURIComponent(id)}/read`).then(() => { checkUnread(); return true; }); },
         'chat.translate': (id, seq, to) => {
             need(validId(id) && Number.isSafeInteger(seq) && seq > 0);
             return api.post(`/chat/api/c/${encodeURIComponent(id)}/messages/${seq}/translate`, to === 'zh' || to === 'en' ? { to } : {});
@@ -260,6 +290,10 @@ module.exports = (ctx) => {
             if (!buf) return '';
             return `data:${type};base64,${buf.toString('base64')}`;
         },
+        /** A call rings (title: who calls, body: which call): a notification with Answer and Decline when the window is not in front */
+        'call.ring': (id, title, body) => { need(validId(id)); return ringing.ring(id, str(title, 120) || 'Ybtianke', str(body, 200)); },
+        /** It rings no more */
+        'call.ringEnd': (id) => { need(validId(id)); return ringing.end(id); },
         'notices.list': (before) => api.get(`/notices/api?limit=50${/^\d{1,20}$/.test(String(before || '')) ? `&before=${before}` : ''}`),
         'notices.read': (ids) => api.post('/notices/api/read', ids === 'all' ? { all: true } : { ids: (Array.isArray(ids) ? ids : []).map(String).filter((x) => /^\d{1,20}$/.test(x)).slice(0, 500) }),
     };

@@ -19,13 +19,12 @@ const HEAD_BYTES = 1024 * 1024;
 class Stopped extends Error {}
 /** Ended because it was stopped, not because it failed (Stopped, or a transfer stopped while waiting its turn) */
 const isStopped = (err) => err instanceof Stopped || Boolean(err && err.stopped);
-/** The pieces could not go up: status is the server's refusal, or 0 when the connection stayed lost; said: the server's own
+/** The pieces could not go up: status is the server's refusal, or 0 when the connection stayed lost; why: the server's own
  *  reason ({ error } in its answer) */
 class PieceError extends Error {
-    constructor(status, said = '') {
-        super(said || (status ? `HTTP ${status}` : 'connection lost'));
+    constructor(status, why = '') {
+        super(why || (status ? `HTTP ${status}` : 'connection lost'));
         this.status = status;
-        this.said = said;
     }
 }
 

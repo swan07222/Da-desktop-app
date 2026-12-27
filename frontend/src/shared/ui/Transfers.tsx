@@ -4,17 +4,17 @@ import { createStore, useStore } from '../lib/store';
 import { cx, IconButton } from './bits';
 import './transfers.css';
 
-/** Uploads and downloads of this tab. The panel stays while people move between pages. */
 /**
- * queued: waiting for its turn (nothing moves yet); open: a finished file's "Show in folder"; retry: a failed one's "Retry"
- * (run() answers true once a new transfer is on its way: this row then goes)
+ * The uploads and downloads of this PC, on every page. queued: waiting for its turn (nothing moves yet); open: a finished file's "Show in
+ * folder"; retry: a failed one's "Retry" (run() answers true once a new transfer is on its way: this row then goes); gone: the row was
+ * dismissed (the main process forgets that transfer too)
  */
 type Transfer = {
     id: number; kind: 'up' | 'down'; name: string; pct: number | null; text: string; state: 'queued' | 'running' | 'done' | 'failed';
     /** bytes moved and the whole size (0: not known yet), for "12.3 / 48 MB" */
     received?: number; total?: number;
     pause?: { label: string; run: () => void };
-    cancel?: () => void; open?: { label: string; run: () => void }; retry?: { label: string; run: () => Promise<boolean> };
+    cancel?: () => void; open?: { label: string; run: () => void }; retry?: { label: string; run: () => Promise<boolean> }; gone?: () => void;
 };
 
 const store = createStore<Transfer[]>([]);
@@ -24,14 +24,13 @@ export const dockItems = () => store.get();
 let nextId = 0;
 const patch = (id: number, p: Partial<Transfer>) => store.set(store.get().map((item) => (item.id === id ? { ...item, ...p } : item)));
 const drop = (id: number) => store.set(store.get().filter((item) => item.id !== id));
+const dismiss = (item: Transfer) => { drop(item.id); item.gone?.(); };
 
-/** Something moves now (a transfer only waiting for its turn does not count: the lists keep updating meanwhile) */
-export const transfersBusy = () => store.get().some((item) => item.state === 'running');
 const isActive = (item: Transfer) => item.state === 'running' || item.state === 'queued';
 
-export function addTransfer(kind: 'up' | 'down', name: string, cancel?: () => void, { queued = false } = {}) {
+export function addTransfer(kind: 'up' | 'down', name: string, cancel?: () => void, { queued = false, gone }: { queued?: boolean; gone?: () => void } = {}) {
     const id = (nextId += 1);
-    store.set([{ id, kind, name, pct: 0, text: kind === 'up' ? t('ui.Transfers.startingUpload') : t('ui.Transfers.waitingForTheServer'), state: queued ? 'queued' : 'running', cancel }, ...store.get()]);
+    store.set([{ id, kind, name, pct: 0, text: kind === 'up' ? t('ui.Transfers.startingUpload') : t('ui.Transfers.waitingForTheServer'), state: queued ? 'queued' : 'running', cancel, gone }, ...store.get()]);
     let finished = false;
     return {
         controls(name: string, pause?: Transfer['pause']) {
@@ -123,11 +122,11 @@ export function TransferDock() {
                         {item.state === 'failed' && item.retry && <button type="button" className="btn btn-small" disabled={trying.includes(item.id)} onClick={() => retry(item)}>{item.retry.label}</button>}
                         {isActive(item) && item.cancel
                             ? <button type="button" className="btn btn-small" onClick={item.cancel}>{t('common.cancel')}</button>
-                            : <IconButton label={t('ui.Transfers.dismiss')} onClick={() => drop(item.id)} />}
+                            : <IconButton label={t('ui.Transfers.dismiss')} onClick={() => dismiss(item)} />}
                     </li>
                 ))}
             </ul>
-            {finishedCount > 1 && !closed && <button type="button" className="wk-dock-clear" onClick={() => items.filter(done).forEach((item) => drop(item.id))}>{t('ui.Transfers.clearFinished')}</button>}
+            {finishedCount > 1 && !closed && <button type="button" className="wk-dock-clear" onClick={() => items.filter(done).forEach(dismiss)}>{t('ui.Transfers.clearFinished')}</button>}
         </aside>
     );
 }

@@ -18,6 +18,8 @@ const validId = (v) => typeof v === 'string' && ID_RE.test(v) && v !== '.' && v 
 
 /** The workbench address of one task: what is done with it (claim, download, uploads) goes under this */
 const taskPath = (org, taskId) => `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}`;
+/** The same task on the team's review desk: a leader hands in a fix of their own there */
+const teamTaskPath = (taskId) => `/team/review/tasks/${encodeURIComponent(taskId)}`;
 
 /** The tray's text for an unread count */
 const badgeText = (n) => (n > 99 ? '99+' : n > 0 ? String(n) : '');
@@ -105,7 +107,9 @@ const SITE = {
     media: [
         re(`/${S}/work/tasks/${S}/(?:thumb|preview|source|comparison|result/white|marks/${S})`),
         re(`/briefs/${S}/(?:file|thumb)/[A-Za-z]{1,20}/${N}`), re(`/chat/files/${S}/${N}`), re(`/avatar/${S}`),
-        re(`/(?:dispatch/projects/${S}/tasks|client/projects/${S}/shots)/${S}/thumb`), re('/static/(?:img|media)/[A-Za-z0-9_.-]{1,120}')
+        re(`/(?:dispatch/projects/${S}/tasks|client/projects/${S}/shots)/${S}/thumb`), re('/static/(?:img|media)/[A-Za-z0-9_.-]{1,120}'),
+        // reviewing an upload: its comparison video, the client's clip and the frames marked earlier, on both desks
+        re(`/(?:reviewer|team/review)/tasks/${S}/(?:compare|source|marks/${S})`)
     ]
 };
 
@@ -129,5 +133,5 @@ function sitePath(kind, url) {
     return list.some((r) => r.test(p)) ? p + u.search : '';
 }
 
-module.exports = { externalUrl, validId, taskPath, badgeText, compareVersions, sitePath };
+module.exports = { externalUrl, validId, taskPath, teamTaskPath, badgeText, compareVersions, sitePath };
 

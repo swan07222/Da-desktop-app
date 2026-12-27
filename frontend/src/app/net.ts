@@ -120,7 +120,8 @@ export async function siteRequest(method: string, url: URL, headers: Headers, bo
         return { status: r.status, body: text ? (r.data as string) : json(r.data), type: text ? 'text/plain' : 'application/json', page: false, url: url.href, redirected: out };
     } catch (err) {
         if (isBridgeError(err)) {
-            if (err.status === 0) throw new TypeError('Failed to fetch');
+            // (with the main process's own words for it, when it has some: a wrong PC clock, a proxy …)
+            if (err.status === 0) { const { zh, en } = err as { zh?: string; en?: string }; throw Object.assign(new TypeError('Failed to fetch'), { zh, en }); }
             if (err.code === 'signed-out') return { status: 401, body: 'null', type: 'application/json', page: false, url: url.href, redirected: true };
             return { status: err.status || 500, body: errorBody(err.message || err.code), type: 'application/json', page: false, url: url.href, redirected: false };
         }

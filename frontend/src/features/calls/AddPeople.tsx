@@ -30,7 +30,7 @@ export function AddPeople({ call, me, onClose }: { call: CallView; me: string; o
     };
     return (
         <Modal title={t('calls.addPeople')} onClose={onClose} className="call-add">
-            <input type="search" className="call-add-search" autoFocus value={q} placeholder={t('calls.searchPeople')} aria-label={t('calls.searchPeople')} onChange={(e) => setQ(e.target.value)} />
+            <input type="search" className="call-add-search" data-autofocus value={q} placeholder={t('calls.searchPeople')} aria-label={t('calls.searchPeople')} onChange={(e) => setQ(e.target.value)} />
             <ul className="call-add-list">
                 {!d && !failed && <li className="call-add-none">{t('calls.loading')}</li>}
                 {failed && <li className="call-add-none" role="alert">{loadFailed()} <button type="button" className="call-tool" onClick={retry}>{t('chat.dialogs.retryLoadingContacts')}</button></li>}

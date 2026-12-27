@@ -1,0 +1,7 @@
+/* The rail's banner says it already (the note of app/PageHost.tsx Stale is for the screens without the rail) */
+.dk-app:has(.dk-offline-note) ~ .m3d-stale { display: none; }
+
+/* Search: a line of the list (role=option: no button inside it) */
+.dk-search-hit { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r); color: var(--c-text); cursor: pointer; }
+.dk-search-hit[aria-selected=true] { background: var(--c-hover); }
+.dk-search-hit b { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -27,7 +27,7 @@ export function OfflineTop({ screen }: { screen: string }) {
             <div className="site-bar-right">
                 {waiting
                     ? <span className="dk-who">{s.account.name}</span>
-                    : <button type="button" className="btn btn-primary" onClick={showSignIn}><Ic name="user" />{t.signIn}</button>}
+                    : <button type="button" className="btn btn-primary" onClick={() => showSignIn()}><Ic name="user" />{t.signIn}</button>}
             </div>
         </header>
     );

@@ -18,13 +18,10 @@ module.exports = (ctx) => {
             need(row && row.state === 'interrupted' && validId(row.taskId));
             if (row.kind === 'down') return ctx.toStudio(row.taskId, row.name, '', { open: false });
             const group = ctx.org();
-            if (row.pkg && NAME_RE.test(row.pkg)) return ctx.uploadFromStudio(group, row.taskId, row.pkg);
+            // (a question about it comes back as { ask }: the window goes on with work.fromStudio or work.upload)
+            if (row.pkg && NAME_RE.test(row.pkg)) return { ...await ctx.uploadFromStudio(group, row.taskId, row.pkg), taskId: row.taskId, pkg: row.pkg };
             // A picked file needs a new user selection. Never trust a path from settings.
-            const session = ctx.api.sessionSignal();
-            const file = await ctx.pickFile({ zip: true });
-            session.throwIfAborted();
-            if (!file) return { cancelled: true };
-            return ctx.uploadPicked(group, row.taskId, file);
+            return { ...await ctx.uploadByHand(group, row.taskId), taskId: row.taskId };
         },
         'transfer.pause': (id, paused) => {
             need(typeof id === 'string' && typeof paused === 'boolean');
@@ -41,7 +38,8 @@ module.exports = (ctx) => {
             if (t && t.info.pendingKey) forgetPending(t.info.pendingKey);
             return transferList.cancel(id);
         },
-        'transfer.clear': () => transferList.clear(),
+        /** Take ended transfers off the list: this one, or all of them */
+        'transfer.clear': (id) => transferList.clear(typeof id === 'string' ? id : ''),
         /** Try a failed transfer again, started afresh the same way (an upload's checks run again): { id } of the new one, or null */
         'transfer.retry': (id) => {
             need(typeof id === 'string' && /^[0-9a-f]{12}$/.test(id));

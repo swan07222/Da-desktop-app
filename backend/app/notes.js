@@ -6,11 +6,11 @@
 
 const kept = new Set();
 
-/** Keep n until it is closed, clicked or failed; answers n */
+/** Keep n until it is closed, clicked, answered with one of its buttons, or failed; answers n */
 function keepNote(n) {
     kept.add(n);
     const drop = () => { kept.delete(n); };
-    for (const ev of ['close', 'click', 'failed']) n.on(ev, drop);
+    for (const ev of ['close', 'click', 'action', 'failed']) n.on(ev, drop);
     return n;
 }
 

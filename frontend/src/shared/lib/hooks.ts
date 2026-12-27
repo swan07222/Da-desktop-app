@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createStore, useStore } from './store';
 import type { Shared } from './types';
 
@@ -41,6 +41,15 @@ export function useClock<T>(pick?: (now: number) => T) {
         return () => { if (--clockUsers === 0) clearInterval(clockTimer); };
     }, []);
     return useStore(clock, (now): T | number => (pick ? pick(now) : now));
+}
+
+/** Whether a media query holds now, "(max-width: 1100px)" (followed while the window is resized) */
+export function useMedia(query: string) {
+    const list = useMemo(() => matchMedia(query), [query]);
+    return useSyncExternalStore(
+        useCallback((f: () => void) => { list.addEventListener('change', f); return () => list.removeEventListener('change', f); }, [list]),
+        () => list.matches
+    );
 }
 
 /** A function that keeps its identity across renders and calls the latest fn (for children in memo) */

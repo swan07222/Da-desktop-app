@@ -2,7 +2,8 @@
 # -Unsigned builds without a Windows code-signing certificate (Windows SmartScreen then warns and names no publisher). The
 # update is still signed with the release key, which installed apps check.
 # -Previous names the folder of the version people have now; by default the newest older release kept under dist/ is taken.
-# This script never uploads files. dist/ stays available for rollback.
+# This script never uploads files. dist/ stays available for rollback: a version is built once (one that was built before, or is
+# newer, stops the script), and the build before this one moves from dist/candidate to dist/release-<version>.
 param(
     [string]$Site = 'https://ybtianke.com',
     [ValidateRange(1, 100)][int]$Percent = 10,
@@ -28,10 +29,7 @@ $unpacked = "$output/win-unpacked"
 Write-Host "Desktop $version"
 
 if (-not $CheckCandidate) {
-    $older = Get-ChildItem dist -Filter 'Ybtianke-Setup-*.exe' -ErrorAction SilentlyContinue | ForEach-Object {
-        if ($_.Name -match '^Ybtianke-Setup-(\d+\.\d+\.\d+)\.exe$') { [version]$Matches[1] }
-    } | Where-Object { $_ -ge [version]$version }
-    if ($older) { throw "dist/ already has an installer of $version or newer." }
+    Invoke-ReleaseStep 'Not built before' { node scripts/candidates.js check $version }
     if (-not $Unsigned -and -not ($env:WIN_CSC_LINK -or $env:CSC_LINK -or $env:MODEL3D_CERT_THUMBPRINT)) {
         throw 'Configure the Windows code-signing certificate in MODEL3D_CERT_THUMBPRINT, WIN_CSC_LINK or CSC_LINK before a public release.'
     }
@@ -40,8 +38,11 @@ if (-not $CheckCandidate) {
 if (-not $CheckCandidate) {
     Invoke-ReleaseStep 'Desktop tests' { npm.cmd test --silent }
     Invoke-ReleaseStep 'Type check' { npm.cmd run typecheck --silent }
+    Invoke-ReleaseStep 'Keep the build before this one' { node scripts/candidates.js keep }
     Invoke-ReleaseStep 'Build Windows installer' { node scripts/build.js $Site --candidate }
     Invoke-ReleaseStep 'Smoke test' { node scripts/smoke.js --no-build }
+    # the smoke test runs the source: the packaged program is started too, with folders of its own
+    Invoke-ReleaseStep 'Start the packaged program' { node scripts/self-check.js "$unpacked/Ybtianke.exe" }
 }
 
 Invoke-ReleaseStep 'Verify complete and differential installer' { node scripts/check-upgrade.js $Previous $output }

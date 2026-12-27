@@ -26,20 +26,22 @@ export type RowData = {
     refused?: { at: string; text: string } | null;
     /** my claim's clock starts at my first download, or by itself at this time (ms); null: it is running */
     clockWaits?: number | null;
-    /** inspection fees the owner pays on abandoning (RMB fen) */
-    abandonFeeMinor?: number;
+    /** what the automatic check found in my version that waits for review: it can still be taken back and fixed */
+    warned?: { score: number | null; reasons: string[] } | null;
+    /** giving it up takes it back to the group, or to the people who repair; '' when it cannot be; the fee in RMB fen */
+    giveUp?: '' | 'group' | 'repair'; giveUpFeeMinor?: number;
+    /** an older site: abandoning apart from releasing, each with its fee (RMB fen) */
+    canAbandon?: boolean; abandonFeeMinor?: number; releaseFeeMinor?: number;
     timeMs: number; day: string; dayLabel: string; dueMs: number; pkg: string; zip: string;
     late: boolean; claimDue: { halfPayAt: number; releaseAt: number | null } | null;
     /** the fix deadline (24 h after the rejection), for the shot's owner; none during a second check */
     fixDue?: number | null;
-    /** review fees I pay if I release this rejected shot of mine (RMB fen); 0 when none */
-    releaseFeeMinor?: number;
     /** free to take in a bulk claim */
     batch?: boolean;
     /** mine: I may download it (owner, claimer or admin); own: I uploaded it, so a fix may keep its files */
     sub: { name: string; at: string; by: string; sha: string; version: string; size: number; team: boolean; comparison: boolean; mine: boolean; own?: boolean } | null;
     review: { team: boolean; by: string; at: string; reasons: string; note: NotePart[]; marks: Mark[]; upheld: { at: string; note: NotePart[] } | null } | null;
-    canAppeal: boolean; canAbandon: boolean; canFinalAbandon: boolean; compare: string; rejected: string;
+    canAppeal: boolean; canFinalAbandon: boolean; compare: string; rejected: string;
     /** cancel the review of my own upload still waiting: 'ok', 'locked' (a reviewer has it open) or ''; withdrawId: that version */
     withdraw?: 'ok' | 'locked' | ''; withdrawId?: string;
     history: History | null;

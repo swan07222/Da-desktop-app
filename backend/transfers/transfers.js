@@ -178,8 +178,9 @@ function createTransfers({ send = (_transfer) => {}, onBusy = (_busy) => {}, onC
                 return out;
             } finally { t.retrying = false; }
         },
-        clear() {
-            for (const [id, t] of all) if (!ACTIVE.has(t.info.state)) all.delete(id);
+        /** Ended ones off the list: this one, or all of them */
+        clear(id = '') {
+            for (const [key, t] of all) if (!ACTIVE.has(t.info.state) && (!id || key === id)) all.delete(key);
             return true;
         },
         /** Anything queued or moving (an update waits; quitting asks) */

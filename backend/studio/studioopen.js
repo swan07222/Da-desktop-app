@@ -6,7 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
+const { said } = require('../shared/helpers');
 const { createNowShare } = require('./nowshare');
 
 function createStudioOpen(ctx) {
@@ -19,11 +19,12 @@ function createStudioOpen(ctx) {
         signedIn: activeAccount,
         onSent: () => sendNow()
     });
-    const nowState = () => ({ now: nowValue, open: studio.running(), signedIn: activeAccount(), shared: nowShare.shared() });
+    const nowState = () => ({ now: nowValue, open: studio.running() && !studio.unsure(), signedIn: activeAccount(), shared: nowShare.shared() });
     const sendNow = () => send('studio-now', nowState());
     let studioWasOpen = false;
     /** Studio started or closed (its process ended, or an earlier one is gone): { studioOpen } follows */
     function lookAtStudio() {
+        if (studio.unsure()) return; // (asked of Windows at this moment: the next look knows)
         const open = studio.running();
         if (open === studioWasOpen) return;
         studioWasOpen = open;
@@ -61,6 +62,10 @@ function createStudioOpen(ctx) {
         const current = (now && now.package) || '';
         const wanted = target.includes('/') ? target.split('/').pop() : target;
         if (current && wanted && wanted !== 'practice' && current !== wanted && !(o && o.switch)) return { askSwitch: true, current, started: false };
+        const here = target && target !== 'practice' && !target.includes('/') ? studio.list().shots.find((x) => x.package === target) : null;
+        if (here && here.lacks === 'blend') {
+            throw said(409, 'no-blend', '这个镜头还没有起始 Blender 文件。请先添加它，再在 Studio 里打开。', 'This shot has no Blender file to start from yet. Add it, then open the shot in Studio.');
+        }
         send('studio-opening', { package: target, state: 'starting' });
         let out;
         try {
@@ -78,30 +83,16 @@ function createStudioOpen(ctx) {
         clearInterval(openingTimer);
         const since = Date.now();
         const openFile = path.join(studio.settings, 'open.json');
-        let looking = false; // one look at a time: tasklist can take seconds on a busy PC
-        const timer = setInterval(async () => {
-            if (looking) return;
-            looking = true;
-            try {
-            let ready = false;
-            if (out && out.started && out.pid) {
-                if (!studio.running()) { clearInterval(timer); send('studio-opening', { package: target, state: 'failed' }); return; }
-                try {
-                    // the window title is "N/A" until Blender's window is there
-                    const line = await new Promise((resolve, reject) => execFile('tasklist', ['/V', '/FI', `PID eq ${out.pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 5000 }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
-                    const cells = line.trim().split('","');
-                    ready = cells.length > 8 && !/^N\/A"?$/i.test(cells[cells.length - 1].replace(/"$/, ''));
-                } catch (_) { ready = false; }
-            } else {
-                // Blender was open already: ready once Studio took the shot (it removes open.json)
-                ready = !target || !fs.existsSync(openFile);
-            }
-            // another shot was opened while tasklist ran: this watcher is over and says nothing
-            if (timer !== openingTimer) { clearInterval(timer); return; }
-            if (ready) { clearInterval(timer); send('studio-opening', { package: target, state: 'ready' }); return; }
-            if (Date.now() - since > 180_000) { clearInterval(timer); send('studio-opening', { package: target, state: 'slow' }); }
-            } finally { looking = false; }
-        }, 1500);
+        const started = Boolean(out && out.started && out.pid);
+        const timer = setInterval(() => {
+            const end = (state) => { clearInterval(timer); send('studio-opening', { package: target, state }); };
+            if (started && !studio.running()) return end('failed');
+            // Studio itself says so: it took the shot (open.json is gone), or Blender's window runs (Studio's heartbeat names it).
+            // Not the window's title: Windows has its own word for "none" in each language
+            const ready = target ? !fs.existsSync(openFile) || (started && Boolean(studio.live())) : !started || Boolean(studio.live());
+            if (ready) return end('ready');
+            if (Date.now() - since > 180_000) end('slow');
+        }, 700);
         openingTimer = timer;
     }
 

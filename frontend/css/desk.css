@@ -94,6 +94,7 @@
 .dk-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 1120px; margin: 12px auto; padding: 10px 14px; border: 1px solid var(--c-warn-line); border-radius: var(--r); background: var(--c-warn-soft); color: var(--c-warn); }
 .dk-banner.is-bad { border-color: var(--c-red); background: var(--c-surface); color: var(--c-red); }
 .ac-main .dk-banner { margin: 0 0 16px; }
+.dk-tasks > .dk-banner { max-width: none; margin: 0 0 16px; }
 .dk-shared { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--c-line); border-radius: var(--r); background: var(--c-subtle); }
 .dk-shared .ic { width: 16px; height: 16px; }
 .dk-shared.is-off { color: var(--c-muted); }
@@ -143,12 +144,21 @@ html .ac-main.dk-settings:not(.ac-narrow) { max-width: 920px; }
 .dk-inline input { width: 280px; min-width: 0; }
 
 .dk-menu { position: relative; display: inline-block; }
-.dk-menu-list { box-shadow: var(--shadow-pop); position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 220px; padding: 4px; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-surface); }
+.dk-menu-list { box-shadow: var(--shadow-pop); position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max-content; min-width: 220px; max-width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 4px; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-surface); }
 .dk-menu-list.is-right { left: auto; right: 0; }
-.dk-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; height: var(--ctl-h); padding: 0 10px; border: 0; border-radius: var(--r); background: none; color: var(--c-text); font: 500 var(--fs-sm)/1 var(--font); text-align: left; cursor: pointer; }
+.dk-menu-list.is-up { top: auto; bottom: calc(100% + 4px); }
+.dk-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--ctl-h); padding: 4px 10px; border: 0; border-radius: var(--r); background: none; color: var(--c-text); font: 500 var(--fs-sm)/1 var(--font); text-align: left; cursor: pointer; }
 .dk-menu-item:hover:not(:disabled), .dk-menu-item:focus-visible { background: var(--c-hover); }
 .dk-menu-item:disabled { opacity: .45; cursor: not-allowed; }
-.dk-menu-item .ic { width: 16px; height: 16px; }
+.dk-menu-item .ic { width: 16px; height: 16px; flex: none; }
+.dk-menu-item .ic:not([class*="ic-"]) { background: none; } /* an item without an icon keeps its place in the column */
+.dk-menu-item.is-danger { color: var(--c-bad); }
+.dk-menu-item.is-danger:hover:not(:disabled) { background: var(--c-bad-soft); }
+/* a reason asked for in a dialog (features/tasks/RowMenu.tsx) */
+.dk-reason { display: grid; gap: 12px; }
+.dk-reason .ac-lead { margin: 0; }
+.dk-reason label { display: grid; gap: 6px; font-weight: 600; }
+.dk-reason textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); color: var(--c-text); font: inherit; font-weight: 400; resize: vertical; }
 .dk-act { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; }
 .dk-version { justify-content: flex-end; margin-top: 12px; }
 
@@ -160,7 +170,7 @@ html .ac-main.dk-settings:not(.ac-narrow) { max-width: 920px; }
 .dk-note-box b { display: block; margin-bottom: 2px; font-size: var(--fs-xs); color: var(--c-muted); text-transform: none; }
 .dk-note-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dk-note-text.is-clamped { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.dk-link { margin-top: 4px; padding: 0; border: 0; background: none; color: var(--c-text); font: 600 var(--fs-xs)/1.2 var(--font); text-decoration: underline; cursor: pointer; }
+.dk-link { margin: -1px 0 -5px; padding: 5px 0; border: 0; background: none; color: var(--c-text); font: 600 var(--fs-xs)/1.2 var(--font); text-decoration: underline; cursor: pointer; }
 
 /* ---------- signed in: the rail on the left (DingTalk-like), the screen on the right ---------- */
 .dk-app { --rail-width: 84px; display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); height: 100vh; height: 100dvh; min-width: 0; overflow: hidden; }
@@ -216,9 +226,6 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-split-detail .dk-actions { margin-bottom: 12px; }
 .dk-split-detail .dk-note-box { margin-bottom: 12px; }
 .dk-detail-video { display: block; width: 100%; max-height: 260px; margin-bottom: 12px; border-radius: var(--r); background: #000; }
-.dk-due { color: var(--c-muted); font-size: var(--fs-sm); }
-/* overdue: clear but calm (a thin line and the word), never a red page */
-.dk-due.is-late { color: var(--c-bad); font-weight: 600; }
 .dk-section { margin: 0 0 14px; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); }
 .dk-section > summary { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-weight: 700; cursor: pointer; list-style: none; }
 .dk-section > summary::-webkit-details-marker { display: none; }
@@ -236,13 +243,13 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-section[hidden] { display: none; }
 .dk-more { margin: 8px 14px 12px; }
 .wk-row { cursor: pointer; }
-.wk-row.is-picked { box-shadow: inset 3px 0 0 var(--c-act); background: var(--c-hover); }
+/* its left edge keeps the state's colour */
+.wk-row.is-picked, .wk-row.is-picked:hover { background: var(--c-hover); border-top-color: var(--c-text); border-right-color: var(--c-text); border-bottom-color: var(--c-text); }
 /* the task's code and name: the button that shows it on the right (looks like the text it was) */
-.wk-pick-btn { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.wk-pick-btn { min-width: 0; margin: -2px 0; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
 .wk-pick-btn:focus-visible { outline: 2px solid var(--c-act); outline-offset: 2px; border-radius: var(--r); }
 .dk-step { display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-h); padding: 0 10px; color: var(--c-muted); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
 .dk-step .ic { width: 14px; height: 14px; }
-.dk-step.is-done { color: var(--c-ok); }
 .dk-next, .dk-studio-btn { white-space: nowrap; }
 .dk-chip .ic { width: 12px; height: 12px; }
 .dk-chip:is(.is-ok, .is-ready, .is-approved, .is-final) { border-color: var(--c-ok-line); background: var(--c-ok-soft); color: var(--c-ok); }
@@ -261,15 +268,16 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-team-table tr.is-attention td:first-child { box-shadow: inset 3px 0 0 var(--c-warn); }
 .dk-team-table tr.is-open td { background: var(--c-subtle); }
 .dk-team-more td { border-top: 0 !important; }
-.dk-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 10px; font-size: var(--fs-sm); }
+.dk-facts { display: grid; grid-template-columns: fit-content(9.5em) 1fr; gap: 4px 16px; margin: 0 0 10px; font-size: var(--fs-sm); }
 .dk-facts dt { color: var(--c-muted); }
 .dk-facts dd { margin: 0; }
+.dk-facts dd.is-late { color: var(--c-bad); font-weight: 600; }
 .dk-live { display: inline-flex; align-items: center; gap: 6px; color: var(--c-muted); font-size: var(--fs-sm); }
 .dk-live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c-line-strong); }
 .dk-live.is-on::before { background: var(--c-online); }
 
 /* ---------- chat: translate, the Studio screenshot button ---------- */
-.dk-translate { margin-top: 4px; padding: 0; border: 0; background: none; color: var(--c-muted); font: 600 var(--fs-xs)/1.2 var(--font); cursor: pointer; }
+.dk-translate { margin: -1px 0 -5px; padding: 5px 0; border: 0; background: none; color: var(--c-muted); font: 600 var(--fs-xs)/1.2 var(--font); cursor: pointer; }
 .dk-translate:hover { color: var(--c-text); text-decoration: underline; }
 .dk-translated { margin-top: 4px; padding: 4px 8px; border-left: 2px solid var(--c-line-strong); color: var(--c-text-2); font-size: var(--fs-sm); white-space: pre-wrap; }
 
@@ -287,8 +295,11 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
     html .dk-main, html .ac-main:not(.ac-narrow) { padding: 20px 16px 56px; }
     html :is(.dk-head, .meet-head, .dk-settings) h1 { font-size: 27px; }
     .dk-split { grid-template-columns: minmax(0, 1fr); }
-    .dk-split-detail { position: static; max-height: none; order: -1; }
+    /* the details open under the task's row (TasksPage.tsx NARROW) */
+    .dk-split-detail { position: static; max-height: none; }
     .dk-split-detail.is-empty { display: none; }
+    .wk-detail-row { list-style: none; border-top: 1px solid var(--c-line); background: var(--c-subtle); }
+    .wk-detail-row .dk-split-detail { border: 0; border-radius: 0; background: none; }
 }
 @media (max-height: 640px) {
     .dk-rail-logo { display: none; }
@@ -314,17 +325,7 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .wk-why { margin: 0; overflow: hidden; color: var(--c-bad); font-size: var(--fs-sm); white-space: nowrap; text-overflow: ellipsis; }
 .wk-actions { align-items: center; }
 .wk-actions .wk-more { order: 11; }
-.wk-actions form { margin: 0; }
-.row-menu-list .dk-studio-btn { height: auto; min-height: 36px; border: 0; font-weight: 400; }
-.row-menu-list details { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--c-line); color: var(--c-text); text-decoration: none; }
-.row-menu-list .wk-appeal summary { width: auto; text-decoration: none; }
-.row-menu-list .wk-appeal-note, .row-menu-list .wk-appeal small { padding: 0 10px; color: var(--c-muted); font-size: var(--fs-xs); }
-.row-menu-list details > summary { display: flex; align-items: center; min-height: 36px; padding: 0 10px; border-radius: var(--r); font-size: var(--fs-sm); cursor: pointer; list-style: none; }
-.row-menu-list details > summary::-webkit-details-marker { display: none; }
-.row-menu-list details > summary:hover { background: var(--c-subtle); }
-.row-menu-list details form { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; border-top: 0; }
-.row-menu-list details textarea { width: 100%; min-width: 240px; box-sizing: border-box; }
-.row-menu-list details .btn { width: auto; justify-content: center; }
+.wk-more > .btn { min-width: 40px; padding-inline: 10px; justify-content: center; }
 .dk-facts-box { margin-bottom: 12px; }
 .dk-facts-box .wk-note, .dk-facts-box .wk-claim-deadline, .dk-facts-box .wk-next { margin: 0 0 10px; }
 .dk-away { margin: 24px 0; }
@@ -343,11 +344,6 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-advanced .dk-row-text > span { max-width: 640px; }
 
 /* Review (desk/ReviewPage.tsx): the status tabs, and the row's buttons on the right */
-.dk-review-table th:first-child { width: 20%; }
-.dk-review-table th:last-child { width: 286px; }
-.dk-review-table .dk-row-actions .btn { min-height: 32px; padding: 0 10px; }
-.dk-review-table .dk-row-actions .btn + .btn { margin-left: 0; }
-.dk-review-table .dk-row-actions > div { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 
 /* ---------- chat: quotes, side widths (the app's own rules, over the site's; pictures and the message menu: chat.css) ---------- */
 .dk-app .ch-row .ch-bubble { max-width: min(72%, 520px); }

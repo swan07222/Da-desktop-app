@@ -1,0 +1,113 @@
+/* Review (features/review): the list of uploads, and the screen of one upload: its video on the left, the decision on the right.
+   Linked on the Review page only (app/router.ts deskPage), before desk.css. */
+
+/* ---------- the list ---------- */
+.rv-list th:nth-child(1) { width: 15%; }
+.rv-list th:nth-child(3) { width: 14%; }
+.rv-list th:nth-child(4) { width: 14%; }
+.rv-list th:nth-child(5) { width: 16%; }
+.rv-list th:last-child { width: 178px; }
+.rv-list .is-open-here { cursor: pointer; }
+.rv-list .is-open-here:hover td { background: var(--c-subtle); }
+.rv-list tr:last-child td:first-child { border-bottom-left-radius: calc(var(--r-lg) - 1px); }
+.rv-list tr:last-child td:last-child { border-bottom-right-radius: calc(var(--r-lg) - 1px); }
+.rv-list tbody tr:focus-visible { outline: 2px solid var(--c-ink); outline-offset: -2px; }
+.rv-list .dk-row-actions > div { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.rv-list .dk-row-actions .btn { min-height: 32px; margin: 0; }
+.rv-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.rv-line { display: block; }
+.rv-note { margin: 12px 0 0; }
+.rv-more .btn { min-width: var(--ctl-h); padding: 0; font-size: 18px; }
+
+/* ---------- one upload: it fills the pane, and its two sides scroll on their own ---------- */
+.dk-pane:has(> .rv-shot) { overflow: hidden; scrollbar-gutter: auto; }
+html .dk-pane > main.rv-shot { display: flex; flex: 1; flex-direction: column; min-height: 0; max-width: none; padding: 0; }
+.rv-head { display: flex; flex: none; align-items: flex-start; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--c-line); background: var(--c-surface); }
+.rv-title { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.rv-title h1 { min-width: 0; margin: 0; font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; }
+.rv-title h1:focus { outline: none; } /* read out when the shot opens; nothing to press there */
+.rv-title p { flex: 1 0 100%; margin: 0; overflow-wrap: anywhere; }
+.rv-head-side { display: flex; flex: none; align-items: center; gap: 8px; }
+main .rv-strip { flex: none; max-width: none; margin: 0; padding: 8px 16px; border-width: 0 0 1px; border-radius: 0; }
+.rv-strip > span { flex: 1; min-width: 0; }
+.rv-body { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) clamp(320px, 34%, 400px); min-height: 0; }
+.rv-look { container-type: size; min-width: 0; padding: 14px 16px; overflow: auto; }
+.rv-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--c-line); background: var(--c-surface); }
+.rv-shot.is-large .rv-body { grid-template-columns: minmax(0, 1fr); }
+.rv-shot.is-large .rv-side { display: none; }
+
+/* ---------- the video: as large as the room leaves it, with everything under it in view ---------- */
+.rv-screen { position: relative; border-radius: var(--r); background: #000; overflow: hidden; }
+.rv-screen video { display: block; width: 100%; min-height: 150px; max-height: calc(100cqh - 118px); aspect-ratio: auto 16 / 9; object-fit: contain; }
+@container (max-width: 700px) { .rv-screen video { max-height: calc(100cqh - 158px); } }
+.rv-novideo { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 16px; background: #0a0a0a; color: #fff; text-align: center; }
+.rv-novideo p { margin: 0; }
+.rv-which { margin: 6px 0 2px; font-size: var(--fs-sm); }
+:is(.rv-which, .rv-look .rv-box) .btn { margin: 2px 0 2px 6px; }
+.rv-seek { position: relative; display: flex; align-items: center; height: 26px; }
+.rv-seek input { width: 100%; height: 24px; margin: 0; accent-color: var(--c-ink); cursor: pointer; }
+.rv-tick { position: absolute; bottom: 1px; width: 3px; height: 7px; margin-left: -1.5px; border-radius: 1px; background: var(--c-bad); pointer-events: none; }
+.rv-bars { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
+.rv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rv-clock { margin-left: 6px; color: var(--c-muted); font: var(--fs-xs)/1 var(--mono); white-space: nowrap; }
+.rv-clock b { color: var(--c-text); font-size: var(--fs-sm); }
+.rv-speed { display: inline-flex; gap: 2px; }
+.rv-speed .is-on { border-color: var(--c-ink); background: var(--c-ink); color: var(--c-on-ink); }
+.rv-keys { margin: 8px 0 0; color: var(--c-muted); font-size: var(--fs-xs); }
+.rv-look .workflow-history { margin-top: 10px; }
+.ic-pause { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000'%3E%3Crect x='6.5' y='5' width='3.6' height='14' rx='1'/%3E%3Crect x='13.9' y='5' width='3.6' height='14' rx='1'/%3E%3C/svg%3E"); }
+
+/* ---------- the decision: what to know first, the form, and the two buttons that stay in view ---------- */
+.rv-scroll { flex: 1; min-height: 0; padding: 14px 16px; overflow: auto; }
+.rv-box { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--c-line); border-radius: var(--r); background: var(--c-subtle); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.rv-box h2 { margin: 0 0 4px; font-size: var(--fs-sm); }
+.rv-box > p { margin: 0 0 6px; }
+.rv-box > :last-child { margin-bottom: 0; }
+.rv-box ul:not(.rm-list) { margin: 0; padding-left: 18px; }
+.rv-box .rm-list li { width: calc(50% - 4px); }
+.rv-box .rm-img img { width: 100%; }
+.rv-box .btn { margin-top: 6px; }
+.rv-box summary { padding: 2px 0; cursor: pointer; font-weight: 600; }
+.rv-box ul + details { margin-top: 6px; }
+.rv-words { white-space: pre-wrap; }
+.rv-why { border-left: 3px solid var(--c-act); }
+.rv-form { display: grid; gap: 14px; }
+.rv-form h2 { margin: 0; font-size: var(--fs-md); }
+.rv-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.rv-form legend, .rv-note-head label { padding: 0; font-size: var(--fs-sm); font-weight: 600; }
+.rv-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rv-picks label { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px 0 8px; border: 1px solid var(--c-line-strong); border-radius: var(--r); font-size: var(--fs-sm); cursor: pointer; }
+.rv-picks label:hover { background: var(--c-hover); }
+.rv-picks label:has(:checked) { border-color: var(--c-ink); box-shadow: inset 0 0 0 1px var(--c-ink); font-weight: 600; }
+.rv-form input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--c-ink); }
+.rv-note-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.rv-input { box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); color: var(--c-text); font: var(--fs)/1.5 var(--font); }
+.rv-input::placeholder { color: var(--c-muted); }
+textarea.rv-input { display: block; min-height: 84px; resize: vertical; }
+.rv-input[aria-invalid] { border-color: var(--c-bad); }
+.rv-need, .rv-failure { margin: 6px 0 0; color: var(--c-bad); font-size: var(--fs-sm); font-weight: 600; }
+.rv-marks h3 { margin: 0; font-size: var(--fs-sm); }
+.rv-marks h3 small { margin-left: 4px; color: var(--c-muted); font-weight: 400; }
+.rv-marks p { margin: 4px 0 0; }
+.rv-marks ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.rv-marks ul:not(:empty) { margin-top: 8px; }
+.rv-marks li { position: relative; display: grid; gap: 4px; align-content: start; width: auto; min-width: 0; overflow-wrap: anywhere; }
+.rv-marks .rm-img img { width: 100%; }
+.rv-marks li > .btn { position: absolute; top: 4px; right: 4px; background: var(--c-surface); }
+.rv-check { display: flex; gap: 8px; font-size: var(--fs-sm); line-height: 1.4; cursor: pointer; }
+.rv-check input { margin-top: 2px !important; }
+.rv-check small { display: block; color: var(--c-muted); font-size: var(--fs-xs); }
+.rv-third { margin: 0; padding: 8px 12px; border: 1px solid var(--c-warn-line); border-radius: var(--r); background: var(--c-warn-soft); color: var(--c-warn); font-size: var(--fs-sm); }
+.rv-form > .dk-muted { margin: 0; }
+.rv-foot { flex: none; padding: 10px 16px 12px; border-top: 1px solid var(--c-line); }
+.rv-foot > p { margin: 0 0 8px; }
+.rv-acts { display: flex; gap: 8px; }
+.rv-acts .btn { flex: 1; }
+.rv-foot > .btn { display: flex; margin: 6px auto 0; }
+
+/* ---------- drawing on a frame ---------- */
+.rv-marker .m3d-modal-body { padding: 12px 20px 16px; }
+.rv-marker-lead { margin: 0 0 8px; color: var(--c-muted); font-size: var(--fs-sm); }
+.rv-marker canvas { display: block; max-width: 100%; margin: 0 auto; border-radius: var(--r); background: #000; cursor: crosshair; touch-action: none; }
+.rv-marker-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.rv-marker-foot .rv-input { flex: 1; width: auto; min-width: 180px; }

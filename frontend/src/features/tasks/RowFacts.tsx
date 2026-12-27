@@ -1,6 +1,6 @@
 import { t } from '../../shared/i18n/i18n';
 import { w } from '../../shared/i18n/words';
-import { fmtBytes, fmtClock, fmtCnyMinor, fmtDur, fmtTime } from '../../shared/lib/format';
+import { fmtBytes, fmtClock, fmtCnyMinor, fmtDue, fmtDur, fmtTime } from '../../shared/lib/format';
 import { useClock } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { cx, Ic } from '../../shared/ui/bits';
@@ -9,7 +9,7 @@ import { halfWhy, HOUR, leftText } from './rowText';
 import type { RowData } from './rowTypes';
 
 /**
- * The task's panel on the right (pages/org-work.tsx Detail): everything the row no longer carries. Pay with fees and why it is
+ * The task's panel (TaskDetail.tsx): everything the row no longer carries. Pay with fees and why it is
  * halved, where the shot belongs, its file, the last upload's version line, the deadline block, what to do now and the reviewer's
  * note with the marked frames.
  */
@@ -25,6 +25,8 @@ export function RowFacts({ r, org }: { r: RowData; org: string }) {
             <NextHint r={r} />
             <dl className="dk-facts">
                 {!r.test && r.payMinor !== null && <><dt>{t('workbench.Row.pay')}</dt><dd><Pay r={r} pay={r.payMinor} /></dd></>}
+                {/* the shot's own due date; what I have to keep (full pay, the fix) is the line above */}
+                {r.dueMs > 0 && <><dt>{t('desk.tasks.due')}</dt><dd className={cx((r.state === 'todo' || r.state === 'fix') && r.dueMs < Date.now() && 'is-late')}>{fmtDue(r.dueMs)}</dd></>}
                 {where && <><dt>{words.where}</dt><dd>{where}</dd></>}
                 <dt>{words.file}</dt>
                 <dd>{r.file}{r.size > 0 ? ` · ${fmtBytes(r.size)}` : ''}{r.video && r.durationSec > 0 ? ` · ${fmtDur(r.durationSec)}` : ''}</dd>
@@ -44,16 +46,16 @@ export function RowFacts({ r, org }: { r: RowData; org: string }) {
     );
 }
 
-/** "Pay ¥3.99 − review fee ¥0.13 (3%) → ¥3.86": the amount the statement will show (fen from the server, so base − fee = pay exactly) */
+/** "¥3.99 − review fee ¥0.13 (3%) → ¥3.86": the amount the statement will show (fen from the server, so base − fee = pay exactly) */
 export function Pay({ r, pay }: { r: Pick<RowData, 'fees' | 'halfPay' | 'halfReasons'>; pay: number }) {
     const f = r.fees;
     const why = halfWhy(r);
     const half = r.halfPay && <> · <span title={why || undefined}>{t('workbench.Row.halfPay')}</span></>;
-    if (!f) return <span className="tt-pay">{t('workbench.Row.pay')} {fmtCnyMinor(pay)}{half}</span>;
+    if (!f) return <span className="tt-pay">{fmtCnyMinor(pay)}{half}</span>;
     const base = fmtCnyMinor(f.base);
     return (
         <span className="tt-pay" title={t('workbench.Row.inspectionFeeTitle', { base })}>
-            {t('workbench.Row.pay')} {base}{half}
+            {base}{half}
             <span className="tt-pay-fee"> − {t('workbench.Row.reviewFeeRate', { count: f.count, fee: fmtCnyMinor(f.fee) })} → </span>{fmtCnyMinor(f.pay)}
         </span>
     );
@@ -63,13 +65,12 @@ export function Pay({ r, pay }: { r: Pick<RowData, 'fees' | 'halfPay' | 'halfRea
 const hoursText = (h: number) => String(Math.round(h * 10) / 10);
 
 /**
- * One main deadline per shot, as a clock time (Beijing) with the time left: full pay until …, or once that passed the release;
+ * One main deadline per shot, as a clock time (Beijing's, said where the PC's own clock shows another) with the time left: full pay until …, or once that passed the release;
  * the release second and smaller. Nothing counts down before the clock starts (assigned or bulk-taken and not downloaded).
  */
 function Deadline({ r }: { r: RowData }) {
     const now = useClock();
     const d = r.claimDue;
-    const at = (ms: number) => `${fmtTime(ms)} ${t('workbench.Row.beijingTime')}`;
     if (r.state === 'fix' && r.claim === 'mine') {
         // the same for a fix: 24 h after the rejection, stopped while a second reviewer checks it
         if (r.next?.kind === 'appeal') return <p className="wk-claim-deadline"><span className="wk-countdown"><Ic name="clock" />{t('workbench.Row.fixClockPaused')}</span></p>;
@@ -78,7 +79,7 @@ function Deadline({ r }: { r: RowData }) {
         return (
             <p className={cx('wk-claim-deadline', left < 30 * 60000 && 'is-late')}>
                 <span className={cx('wk-countdown', left < 30 * 60000 && 'is-late')}>
-                    <Ic name="clock" />{left > 0 ? t('workbench.Row.fixDueAt', { time: at(r.fixDue), left: leftText(left) }) : t('workbench.Row.fixTimeIsUp')}
+                    <Ic name="clock" />{left > 0 ? t('workbench.Row.fixDueAt', { time: fmtDue(r.fixDue), left: leftText(left) }) : t('workbench.Row.fixTimeIsUp')}
                 </span>
             </p>
         );
@@ -91,7 +92,7 @@ function Deadline({ r }: { r: RowData }) {
     if (r.claim === 'mine' && r.clockWaits) {
         return (
             <p className="wk-claim-deadline">
-                <span><Ic name="clock" />{t('workbench.Row.clockWaits', { time: at(r.clockWaits) })}</span>
+                <span><Ic name="clock" />{t('workbench.Row.clockWaits', { time: fmtDue(r.clockWaits) })}</span>
             </p>
         );
     }
@@ -102,7 +103,7 @@ function Deadline({ r }: { r: RowData }) {
     if (r.test) {
         return release ? (
             <p className={cx('wk-claim-deadline', soon(release) && 'is-late')}>
-                <span className={cx('wk-countdown', soon(release) && 'is-late')}><Ic name="clock" />{t('workbench.Row.uploadBy', { time: at(release), left: leftText(release - now) })}</span>
+                <span className={cx('wk-countdown', soon(release) && 'is-late')}><Ic name="clock" />{t('workbench.Row.uploadBy', { time: fmtDue(release), left: leftText(release - now) })}</span>
             </p>
         ) : null;
     }
@@ -111,14 +112,14 @@ function Deadline({ r }: { r: RowData }) {
         <p className={cx('wk-claim-deadline', past && 'is-late')}>
             {!past ? (
                 <span className={cx('wk-countdown', soon(d.halfPayAt) && 'is-late')}>
-                    <Ic name="clock" />{t('workbench.Row.fullPayUntil', { time: at(d.halfPayAt), left: leftText(d.halfPayAt - now) })}
+                    <Ic name="clock" />{t('workbench.Row.fullPayUntil', { time: fmtDue(d.halfPayAt), left: leftText(d.halfPayAt - now) })}
                 </span>
             ) : (
                 <span className="wk-countdown is-late">
-                    <Ic name="clock" />{release ? t('workbench.Row.fullPayEndedReleaseAt', { time: at(release), left: leftText(release - now) }) : t('workbench.Row.pastTheFullPayTime')}
+                    <Ic name="clock" />{release ? t('workbench.Row.fullPayEndedReleaseAt', { time: fmtDue(release), left: leftText(release - now) }) : t('workbench.Row.pastTheFullPayTime')}
                 </span>
             )}
-            {!past && release && <small className="wk-release-at">{t('workbench.Row.releasedAt', { time: at(release) })}</small>}
+            {!past && release && <small className="wk-release-at">{t('workbench.Row.releasedAt', { time: fmtDue(release) })}</small>}
         </p>
     );
 }

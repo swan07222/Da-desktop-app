@@ -21,20 +21,22 @@ const STUBS = {
         export const post = (...a) => globalThis.__fix.post(...a); export const postJson = post;`,
     'shared/ui/overlay.tsx': `export const confirm = (...a) => globalThis.__fix.confirm(...a); export const toast = (x) => { globalThis.__fix.said.push(x); };
         toast.error = (x) => { globalThis.__fix.said.push(x); }; export const Modal = null; export const Dialog = null; export const Menu = null; export const MarkImage = null;`,
-    'shared/lib/live.ts': `export const liveSend = () => true; export const useConnected = () => true; export const useReconnect = () => {}; export const usePoll = () => {};
-        export const useLive = () => {}; export const useLiveSoon = (type, f) => { globalThis.__fix.live = f; };`,
+    'shared/lib/live.ts': `export const usePicture = () => ({ gone: false, lost() {}, again() {} }); export const liveSend = () => true; export const useConnected = () => true; export const useReconnect = () => {}; export const usePoll = () => {};
+        export const useLive = () => {}; export const useLiveSoon = (type, f) => { globalThis.__fix.live = f; }; export const isHidden = () => false; export const onShown = () => () => {};`,
     'features/studio/StudioButtons.tsx': 'export const showError = (e) => { globalThis.__fix.said.push(e.message); }; export const NextStep = null; export const OnThisPc = null; export const StudioButton = null;',
-    'app/router.ts': 'export const chatIdOf = () => null; export const go = () => {}; export const wasQuiet = () => false; export const openOutside = () => {};'
+    'app/router.ts': 'export const chatIdOf = () => null; export const chatPath = (id) => `/chat/c/${id}`; export const go = () => {}; export const wasQuiet = () => false; export const openOutside = () => {};'
 };
 
-async function load(entry) {
+/** more: stand-ins of this test only */
+async function load(entry, more = {}) {
+    const stubs = { ...STUBS, ...more };
     const out = await esbuild.build({
         entryPoints: [path.join(SRC, entry)], bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', jsx: 'automatic',
         define: { 'import.meta.env': '{"DEV":false}' }, external: ['react', 'react-dom', 'react/jsx-runtime', 'livekit-client'], loader: { '.css': 'empty' },
         plugins: [{ name: 'stand-ins', setup(b) {
             b.onLoad({ filter: /\.tsx?$/ }, (a) => {
                 const rel = path.relative(SRC, a.path).split(path.sep).join('/');
-                return rel in STUBS && rel !== entry ? { contents: STUBS[rel], loader: 'js' } : undefined;
+                return rel in stubs && rel !== entry ? { contents: stubs[rel], loader: 'js' } : undefined;
             });
         } }]
     });
@@ -324,19 +326,20 @@ test('drafts: they still work in this window when the main process cannot keep t
 
 test('drafts: a message that did not go is kept as words until it goes', async (t) => {
     const { chat, site, heard } = await chatHarness(t, 5);
+    const unsent = [];
+    site.other = (channel, list) => { if (channel === 'chat.saveUnsent') unsent.push(list.map((m) => m.text)); return null; };
     await chat.openConv('k');
     site.fail = { status: 0, code: 'network' };
     chat.send('k', 'not sent', null);
     chat.setDraft('k', { text: 'next' });
     await wait();
     heard.pagehide();
-    assert.deepEqual(site.saved.at(-1), ['k', 'not sent\nnext']);
+    assert.deepEqual([site.saved.at(-1), unsent.at(-1)], [['k', 'next'], ['not sent']], 'as a message of its own, not in the box');
     assert.equal(chat.chatState().drafts.k.text, 'next');
     site.fail = null;
     chat.retry(chat.chatState().pending[0]);
     await wait(20);
-    heard.pagehide();
-    assert.deepEqual(site.saved.at(-1), ['k', 'next']);
+    assert.deepEqual([unsent.at(-1), chat.chatState().drafts.k.text], [[], 'next']);
 });
 
 test('chat: a picked file waits with the words and the reply, and is tried again with the same cid', async (t) => {
@@ -384,7 +387,7 @@ function hooks(t) {
 test('tasks: the panel is read again on a change and with the list, keeps what it shows meanwhile, and can be tried again', async (t) => {
     const { fix } = win(t);
     const draw = hooks(t);
-    const { useTaskRow } = await load('features/tasks/TaskDetail.tsx');
+    const { useTaskRow } = await load('features/tasks/useTaskRow.ts');
     let row = { id: 't1', state: 'todo', size: 5 };
     fix.getJson = async (url) => { if (!row) throw new Error('down'); return { ...row, url }; };
     let id = 't1';
@@ -443,17 +446,19 @@ function buttons(node, out = {}) {
     return out;
 }
 
+/** What moves now, as the test says */
+const MOVING = { 'shared/lib/moving.ts': 'export const useAllMoving = () => globalThis.__fix.moving || {};' };
 test('offline shots: what failed stays offered, and "asked" is written only once the upload started', async (t) => {
     const { fix } = win(t);
     const draw = hooks(t);
-    const { LinkOffline } = await load('features/tasks/LinkOffline.tsx');
+    const { LinkOffline } = await load('features/tasks/LinkOffline.tsx', MOVING);
     let bad = true;
     const calls = [];
     fix.call = async (channel, x) => {
         if (channel === 'studio.matchTasks') return { link: ['a', 'b'].map((p) => ({ package: p, taskId: p, code: p })), ask: [{ package: 'c', taskId: 'c', code: 'C', zip: 'c.zip' }] };
         calls.push(channel);
         if (bad && (x === 'b' || channel === 'work.fromStudio')) throw new Error('down');
-        return true;
+        return channel === 'work.fromStudio' ? { id: 'up1' } : true;
     };
     const see = () => draw(() => LinkOffline({ org: 'o' }));
     see();
@@ -474,9 +479,65 @@ test('offline shots: what failed stays offered, and "asked" is written only once
     assert.equal(buttons(see())['desk.tasks.uploadPassedZip'], undefined);
 });
 
-test('download all: what was left out is said, with the shots and why', () => {
-    // backend/handlers/work.js answers { ids, failed: [{ taskId, name, code: the error's, zh, en }] }
-    const page = fs.readFileSync(path.join(SRC, 'features/tasks/TasksPage.tsx'), 'utf8');
-    assert.match(page, /x\.name \|\| x\.taskId/);
-    assert.match(page, /const n = some\.length - failed\.length/);
+test('finished shots that are not uploaded: one question for all of them, and none for one that is uploading', async (t) => {
+    const { fix } = win(t);
+    const draw = hooks(t);
+    const { LinkOffline } = await load('features/tasks/LinkOffline.tsx', MOVING);
+    const calls = [];
+    fix.call = async (channel, x, y) => {
+        if (channel === 'studio.matchTasks') return { link: [], ask: ['a', 'b', 'c'].map((p) => ({ package: p, taskId: `t-${p}`, code: p.toUpperCase(), zip: `${p}.zip` })) };
+        calls.push([channel, y || x]);
+        if (channel === 'work.fromStudio' && x === 't-b') throw new Error('down');
+        return channel === 'work.fromStudio' ? { id: `up-${x}` } : true;
+    };
+    const see = () => draw(() => LinkOffline({ org: 'o' }));
+    see();
+    await wait();
+    assert.match(JSON.stringify(see()), /askUploadMany/);
+    buttons(see())['desk.tasks.uploadAllN {"n":3}'].onClick();
+    await wait(10);
+    assert.deepEqual(calls, [['work.fromStudio', 'a'], ['studio.askedUpload', 'a'], ['work.fromStudio', 'b'], ['work.fromStudio', 'c'], ['studio.askedUpload', 'c']]);
+    assert.ok(buttons(see())['desk.tasks.uploadPassedZip'], 'the one that could not start stays, alone');
+    calls.length = 0;
+    buttons(see())['desk.tasks.notNow'].onClick();
+    await wait(5);
+    assert.deepEqual(calls, [['studio.askedUpload', 'b']]);
+    assert.equal(see(), null);
+    // started from its own row meanwhile
+    const again = hooks(t);
+    const look = () => again(() => LinkOffline({ org: 'o' }));
+    look();
+    await wait();
+    fix.moving = { 't-a': { up: { id: 'u' } }, 't-b': { down: { id: 'd' } } };
+    look();
+    assert.match(JSON.stringify(look()), /B, C/);
+    assert.doesNotMatch(JSON.stringify(look()), /A, B/);
+});
+
+test('download all: what was left out is said, with the shots and why', async () => {
+    const { errorAnswer } = require('../backend/app/guard');
+    const { errorOf } = require('../backend/net/response');
+    const { leftOut } = await load('features/tasks/rowText.ts');
+    // backend/handlers/work.js answers { ids, failed: [{ taskId, name, and why, as a refused call says it }] }
+    const left = (name, status, error, own) => ({ taskId: `id-${name}`, name, ...errorAnswer(Object.assign(errorOf(status, { ok: false, error }), own)).error });
+    const taken = 'Li Wei took this shot a minute ago';
+    const text = leftOut([left('T1', 409, taken), left('T2', 403, '', { zh: '不可以', en: 'You may not' }), left('T3', 409, taken), left('T4', 404, ''), left('', 409, taken)]);
+    assert.match(text, /T1, T3, id-: Li Wei took this shot a minute ago/, 'each reason once, with its shots');
+    assert.match(text, /T2: You may not/);
+    assert.match(text, /T4: .*no longer there/, 'no bare status');
+    assert.doesNotMatch(text, /http-|undefined/);
+    assert.match(leftOut(Array.from({ length: 7 }, (_, i) => left(`S${i}`, 409, taken))), /S4 …: Li Wei/, 'the first few by name');
+    // the toast counts the ones that went
+    assert.match(fs.readFileSync(path.join(SRC, 'features/tasks/TasksPage.tsx'), 'utf8'), /const n = some\.length - failed\.length/);
+});
+
+test('chat: an action the site refuses says why in its own words, a known code in ours, and never a bare code', async () => {
+    const { errorAnswer } = require('../backend/app/guard');
+    const { errorOf } = require('../backend/net/response');
+    const { reason } = await load('features/chat/errors.ts');
+    const say = (status, error) => reason(errorAnswer(errorOf(status, { ok: false, error })).error);
+    assert.equal(say(403, 'Only the person who made this group can rename it'), 'Only the person who made this group can rename it');
+    assert.equal(say(409, '只有创建者可以改名'), '只有创建者可以改名');
+    assert.match(say(403, 'not allowed'), /youAreNotAllowedTo/);
+    for (const [status, raw] of [[409, 'conflict'], [409, ''], [403, 'no-access'], [500, 'Internal Server Error here']]) assert.doesNotMatch(say(status, raw), /conflict|http-|no-access|Internal/, String(raw));
 });

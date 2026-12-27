@@ -21,7 +21,7 @@ const { withDatabase } = require('../backend/app/database');
 const { download, partOf } = require('../backend/transfers/files');
 const { createTransferFlow } = require('../backend/transfers/transferflow');
 
-const tmp = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-net-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+const tmp = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-net-')); t.after(() => fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })); return d; };
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i++) await tick(5); assert.ok(ok()); };
 const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s).reverse(), decryptString: (b) => Buffer.from(b).reverse().toString() };
@@ -188,6 +188,54 @@ test('an upload the site refuses in its check becomes a failed transfer, and wha
     await until(() => good.told.length === 1);
     assert.equal(good.flow.transferList.list()[0].state, 'done');
     assert.equal(good.flow.transferList.list()[0].result.waiting, false);
+});
+
+test('the site\'s own answers about an upload: "ok: false" while its check waits is no refusal, and one the check refuses is told', async (t) => {
+    const file = path.join(tmp(t), 'p1_t001-1.zip');
+    fs.writeFileSync(file, 'zip');
+    const asked = [];
+    let checks = [];
+    const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json' } });
+    // as the site answers (backend/src/modules/review/routes/team-fix-uploads.js, workbench/routes/uploads.js)
+    const fetch = async (url, o = {}) => {
+        const at = new URL(url).pathname;
+        asked.push(`${o.method || 'GET'} ${at}`);
+        if (at.endsWith('/refresh')) return json({ ok: true, accessToken: 'T', refreshToken: 'R2', account: ACCOUNT });
+        if (at.endsWith('/uploads')) return json({ id: 'up1', received: 0, chunk: 8 });
+        if (at.endsWith('/pack')) return json({ received: 3 });
+        if (at.endsWith('/finish')) return json({ id: 'up1', name: 'p1_t001-1.zip', state: 'queued', ok: false, text: '' });
+        return json(checks.shift());
+    };
+    const api = createApi({ fetch, site: () => 'https://s.test', version: '1', store: keptStore() });
+    const run = async (answers) => {
+        checks = answers;
+        const told = [];
+        const { flow } = flowOf(api);
+        flow.startUpload('g', 't1', file, async () => (end) => { told.push(end); }, {}, null, '', '/team/review/tasks/t1');
+        await until(() => told.length || flow.transferList.list()[0]?.state === 'failed');
+        return { last: flow.transferList.list()[0], told };
+    };
+    const good = await run([{ id: 'up1', state: 'checking', ok: false, text: '' }, { id: 'up1', state: 'done', ok: true, text: 'Uploaded' }]);
+    assert.deepEqual([good.last.state, good.told], ['done', [{ state: 'done', ok: true, text: 'Uploaded' }]]);
+    assert.ok(asked.includes('POST /team/review/tasks/t1/uploads/up1/finish'));
+    const bad = await run([{ id: 'up1', state: 'failed', ok: false, text: 'too dark' }]);
+    assert.deepEqual([bad.last.state, bad.last.text, bad.told.length], ['failed', 'too dark', 1]);
+    // any other "ok: false" is still a refusal
+    checks = [{ ok: false, message: 'no' }];
+    await assert.rejects(api.get('/x'), /no/);
+});
+
+test('a failed transfer says no bare code', async (t) => {
+    const file = path.join(tmp(t), 'p1_t001-1.zip');
+    fs.writeFileSync(file, 'zip');
+    for (const [err, text] of [[new ApiError(400), ''], [new ApiError(400, 'bad-answer'), ''], [new ApiError(400, 'x', 'The video is too dark'), 'The video is too dark']]) {
+        const { flow } = flowOf({ call: async () => { throw err; } });
+        flow.startUpload('g', 't1', file);
+        await until(() => flow.transferList.list()[0]?.state === 'failed');
+        const end = flow.transferList.list()[0];
+        assert.equal(end.text, text);
+        assert.equal(Boolean(end.hint.zh && end.hint.en), !text, 'the site\'s reason, or words of the app');
+    }
 });
 
 test('a broken database does not bring back the settings of long ago, and the old file stays', (t) => {

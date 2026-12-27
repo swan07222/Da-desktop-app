@@ -8,21 +8,21 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const CHANNELS = [
     'app.info', 'app.setSite', 'app.setLang', 'app.setTheme', 'app.setNotify', 'app.setStartAtLogin', 'app.checkUpdate', 'app.installUpdate',
     'app.openExternal', 'app.showItem', 'app.retry',
-    'auth.resume', 'auth.login', 'auth.twoFactor', 'auth.code', 'auth.join', 'auth.resend', 'auth.verify', 'auth.me', 'auth.logout', 'auth.canBriefs',
+    'auth.resume', 'auth.login', 'auth.twoFactor', 'auth.code', 'auth.join', 'auth.resend', 'auth.verify', 'auth.me', 'auth.logout', 'auth.canBriefs', 'auth.passwordForm', 'auth.setPassword',
     'chat.list', 'chat.messages', 'chat.send', 'chat.sendFile', 'chat.read', 'chat.translate', 'chat.typing', 'chat.download', 'chat.image',
     'notices.list', 'notices.read',
-    'work.page', 'work.claim', 'work.download', 'work.upload', 'work.toStudio', 'work.fromStudio',
-    'studio.state', 'studio.list', 'studio.add', 'studio.open', 'studio.drives', 'studio.handIn', 'studio.remove', 'studio.forceClose', 'studio.selftest', 'studio.update',
+    'work.page', 'work.claim', 'work.download', 'work.upload', 'work.withdraw', 'work.toStudio', 'work.fromStudio',
+    'studio.state', 'studio.list', 'studio.add', 'studio.addBlend', 'studio.open', 'studio.drives', 'studio.handIn', 'studio.remove', 'studio.forceClose', 'studio.selftest', 'studio.update',
     'studio.goBack', 'studio.guide', 'studio.folder', 'studio.now', 'studio.review', 'team.now',
     'briefs.list', 'briefs.get', 'briefs.feedback', 'briefs.sample', 'briefs.file',
     'transfer.history', 'transfer.recover', 'transfer.pause', 'transfer.limit', 'transfer.list', 'transfer.cancel', 'transfer.clear', 'transfer.retry',
     'site.visit', 'site.call', 'site.download',
     'work.toStudioAll', 'work.size', 'studio.matchTasks', 'studio.link', 'studio.askedUpload', 'studio.updateCheck', 'studio.updateFromSite', 'chat.pin', 'chat.sendData', 'app.alert',
-    'chat.studioShot', 'meet.available', 'auth.logoutCheck', 'app.setLast', 'app.setPcName', 'app.setReportErrors', 'app.reportError', 'app.goBack',
-    'me.scores', 'team.day', 'team.dayCsv', 'review.list', 'app.setInCall', 'site.cancel',
-    'chat.pickFile', 'chat.drafts', 'chat.saveDraft'
+    'chat.studioShot', 'meet.available', 'auth.logoutCheck', 'app.setLast', 'app.setPcName', 'app.chooseDownloads', 'app.setReportErrors', 'app.reportError', 'app.goBack',
+    'me.scores', 'team.day', 'team.dayCsv', 'review.list', 'review.open', 'review.lock', 'review.decide', 'app.setInCall', 'site.cancel',
+    'chat.pickFile', 'chat.drafts', 'chat.saveDraft', 'chat.unsent', 'chat.saveUnsent', 'call.ring', 'call.ringEnd'
 ];
-const EVENTS = ['live', 'live-state', 'net', 'unread', 'transfer', 'update', 'signed-out', 'open', 'chat-file', 'brief-sample', 'studio', 'studio-now', 'team-now', 'chat-list', 'chat-messages', 'studio-opening', 'chat-mention', 'upload'];
+const EVENTS = ['live', 'live-state', 'net', 'unread', 'transfer', 'update', 'signed-out', 'password-needed', 'open', 'chat-file', 'brief-sample', 'studio', 'studio-now', 'team-now', 'chat-list', 'chat-messages', 'studio-opening', 'chat-mention', 'upload', 'window-shown', 'call-action'];
 const allowed = new Set(CHANNELS);
 const listeners = new Map(); // event → Set of callbacks
 

@@ -1,0 +1,49 @@
+/* Calls: what the app sets over the site's own rules (css/base.css). The ringing card, the call bar, the meeting's tiles */
+
+/* ---------- a call rings: who, then two buttons with their words ---------- */
+.call-ring, .call-dock { box-sizing: border-box; }
+.call-ring { flex-wrap: wrap; z-index: 72; }
+.call-ring-text { flex-basis: 0; }
+.call-ring-act { display: flex; flex: 1 0 100%; gap: 8px; }
+.call-ring-act .call-tool { flex: 1; justify-content: center; min-height: 40px; font-size: var(--fs); font-weight: 600; }
+
+/* white on the dark theme's light green and red could not be read */
+.call-tool.is-accept, .call-btn.is-accept { border-color: var(--c-online); background: var(--c-online); color: var(--c-on-ink); }
+.call-tool.is-accept:hover { background: var(--c-online); filter: brightness(1.08); }
+.call-tool.is-end, .call-btn.is-end { color: var(--c-on-ink); }
+.call-asking { color: var(--c-on-ink); }
+
+/* ---------- the call bar: folded it is one line; open, its list scrolls inside, so it always fits the window ---------- */
+.call-dock { display: flex; flex-direction: column; max-height: calc(100vh - 230px); }
+.call-bar { flex: none; }
+.call-panel { min-height: 0; overflow-y: auto; }
+.call-caret { flex: none; margin-left: auto; color: var(--c-muted); transition: transform .15s ease; }
+.call-asking + .call-caret { margin-left: 0; }
+.call-dock.is-open .call-caret { transform: rotate(90deg); }
+
+/* On the chat screen it stands between the chat's top bar (or its search box) and the message box, wherever those are now */
+.ch-head, .ch-find-top, .ch-copy, .call-ring { anchor-name: --call-over; }
+body:has(.ch-shell) .call-dock {
+    top: calc(anchor(--call-over bottom, 56px) + 8px);
+    bottom: calc(anchor(--chat-box top, 0px) + 52px); /* (with room for the "new messages" button) */
+    align-self: start;
+    max-height: stretch;
+    z-index: 15; /* under the top bar's ⋯ menu */
+}
+/* the last lines of the other screens can be scrolled clear of it */
+body:has(.call-dock):not(:has(.ch-shell)) .dk-pane > main { padding-bottom: 96px; }
+
+/* the transfers beside it instead of under it (in a chat it is at the top, out of their way) */
+body:has(.call-dock):not(:has(.ch-shell)) .wk-dock { right: 370px; }
+
+/* in a meeting, notes and the transfers stand above its controls: Mute and Leave stay free */
+.meet-controls { anchor-name: --meet-controls; }
+body:has(.meet-controls) :is(.toast-stack, .wk-dock) { bottom: calc(anchor(--meet-controls top, 8px) + 8px); }
+
+/* ---------- people: their microphone as it is, and what a host can do, in words ---------- */
+.call-mic { display: inline-flex; color: var(--c-muted); }
+.call-mic.is-off { color: var(--c-bad); }
+.call-mini.has-words { width: auto; padding: 0 8px; border: 1px solid var(--c-line-strong); color: var(--c-text); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
+.call-person.is-ringing, .meet-tile.is-ringing { opacity: 1; }
+.meet-tile.is-ringing { border-style: dashed; }
+.meet-tile-actions { position: static; flex-wrap: wrap; justify-content: center; gap: 6px; }

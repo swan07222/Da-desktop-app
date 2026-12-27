@@ -1,9 +1,9 @@
-import { Component, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { Component, useEffect, useLayoutEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { on, type Transfer } from '../shared/lib/bridge';
 import { CallLayer } from '../features/calls/CallLayer';
 import { ConfirmHost, ToastHost, toast } from '../shared/ui/overlay';
-import { said, w as desk } from '../shared/i18n/words';
-import { errorText } from '../shared/lib/errorText';
+import { w as desk } from '../shared/i18n/words';
+import { errorText, whyFailed } from '../shared/lib/errorText';
 import { NoticeGate } from '../features/notices/NoticeGate';
 import { addTransfer, resetTransfers, TransferDock } from '../shared/ui/Transfers';
 import { misses } from '../shared/lib/api';
@@ -137,13 +137,17 @@ export function mirrorTransfers() {
         // the upload went through, but what came after it (the upload mark in Studio) did not: said once, with why
         if (x.afterFailed && !toldAfter.has(x.id)) {
             toldAfter.add(x.id);
-            toast.error([desk().afterFailed, x.text, said(x.hint)].filter(Boolean).join(' '));
+            toast.error([desk().afterFailed, whyFailed(x)].filter(Boolean).join(' '));
         }
         let it = mirrored.get(x.id);
         if (!it) {
             if (x.state !== 'running' && x.state !== 'retry' && x.state !== 'queued') return;
             // a queued one shows as waiting (the lists keep updating until it really moves)
-            it = addTransfer(x.kind, x.name, () => { void window.m3d.invoke('transfer.cancel', x.id); }, { queued: x.state === 'queued' });
+            it = addTransfer(x.kind, x.name, () => { void window.m3d.invoke('transfer.cancel', x.id); }, {
+                queued: x.state === 'queued',
+                // dismissed: the main process forgets it too (and what a failed one left half done)
+                gone: () => { void window.m3d.invoke('transfer.clear', x.id).catch(() => {}); }
+            });
             mirrored.set(x.id, it);
         }
         if (x.state === 'running' || x.state === 'retry' || x.state === 'queued') {
@@ -163,7 +167,7 @@ export function mirrorTransfers() {
             ? { label: desk().retry, run: () => window.m3d.invoke('transfer.retry', x.id).then((r) => Boolean(r), (e) => { toast(errorText(e)); return false; }) }
             : undefined;
         // retries stay quiet; one word at the end, the main process's own (what went wrong and what to do)
-        it.finish(x.state === 'done', [x.text || (x.state === 'stopped' ? t('common.cancel') : ''), x.state === 'failed' ? said(x.hint) : ''].filter(Boolean).join(' '), open, again);
+        it.finish(x.state === 'done', x.state === 'failed' ? whyFailed(x) : x.text || (x.state === 'stopped' ? t('common.cancel') : ''), open, again);
         // still being checked by the site: its answer comes to the same row
         if (!(x.state === 'done' && x.result?.waiting)) mirrored.delete(x.id);
     });
@@ -235,6 +239,10 @@ export function SiteApp({ first, view }: { first: PageObject; view: View }) {
         return () => { gone = true; turn += 1; stop(); };
     }, []);
     const { page, view: View, n } = state;
+    // a new screen starts at its top. What scrolls is the pane beside the rail (not the window), and it stays between screens; a
+    // screen that goes to a place of its own (a task named from elsewhere) does so after this
+    // biome-ignore lint/correctness/useExhaustiveDependencies: another screen (n) is the trigger
+    useLayoutEffect(() => { document.querySelector('.dk-pane')?.scrollTo(0, 0); }, [n]);
     const active = Boolean(page.shared.me?.active);
     const online = useStore(session).kind === 'online';
     // the rail once, above the page: moving between screens changes only the page under it

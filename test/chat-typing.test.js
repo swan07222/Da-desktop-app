@@ -8,7 +8,8 @@ const Module = require('module');
 
 const load = Module._load;
 Module._load = function (name, ...rest) { return name === 'electron' ? { desktopCapturer: {} } : load.call(this, name, ...rest); };
-const handlers = require('../backend/handlers/chat');
+const make = require('../backend/handlers/chat');
+const handlers = (ctx) => make({ hold: () => () => {}, ...ctx });
 Module._load = load;
 const { createCalls } = require('../backend/net/upload');
 const { ApiError } = require('../backend/net/response');

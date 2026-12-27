@@ -27,9 +27,16 @@ async function opened(open, target) {
     return true;
 }
 
-const errorText = (err) => (err && (err.said || err.message)) || 'error';
-/** A failed transfer: what went wrong, and what to do (one note at the end; the retries before it are quiet) */
-const failed = (err) => ({ text: errorText(err), hint: hintOf(err), status: err && err.status || 0 });
+/**
+ * A failed transfer, for the window (one note at the end; the retries before it are quiet): hint, what went wrong and what to do in both
+ * languages; or text, the site's own reason for its refusal. Never a code, a status or what a system said: those are for the log
+ */
+function failed(err) {
+    const hint = err && err.zh && err.en ? { zh: err.zh, en: err.en } : hintOf(err);
+    return { text: hint.en ? '' : String(err.message), hint, status: (err && err.status) || 0 };
+}
+/** The same in one language, for a notification of Windows */
+const errorText = (err, lang) => { const f = failed(err); return f.text || f.hint[lang === 'en' ? 'en' : 'zh']; };
 
 async function fileForm(fields, field, file) {
     const form = new FormData();

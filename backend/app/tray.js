@@ -26,8 +26,9 @@ function createAppTray(ctx) {
     }
     function quitApp() {
         const going = moving();
-        if (going) {
-            const pick = dialog.showMessageBoxSync({ type: 'warning', buttons: [T().quitAnyway, T().keepRunning], defaultId: 1, cancelId: 1, title: 'Ybtianke', message: T().quitWhileMoving(going) });
+        const ask = going ? T().quitWhileMoving(going) : ctx.busyWith() === 'sending' ? T().quitWhileSending : '';
+        if (ask) {
+            const pick = dialog.showMessageBoxSync({ type: 'warning', buttons: [T().quitAnyway, T().keepRunning], defaultId: 1, cancelId: 1, title: 'Ybtianke', message: ask });
             if (pick !== 0) return;
         }
         ctx.quitting = true;
@@ -39,7 +40,8 @@ function createAppTray(ctx) {
             { label: T().open, click: ctx.show },
             { label: statusLine(), click: ctx.show, muted: true },
             { type: 'separator' },
-            ...(ctx.updates && ctx.updates.ready() ? [{ label: T().restartUpdate, click: () => { ctx.updates.install(); } }] : []),
+            // the window says what a restart has to wait for, or that it could not start; while it waits, so does this line
+            ...(ctx.updates && ctx.updates.ready() ? [{ label: T().updateWaits[ctx.updates.status().waiting] || T().restartUpdate, click: () => { if (!ctx.updates.install()) ctx.show(); } }] : []),
             { label: T().checkUpdates, click: () => { ctx.show(); ctx.send('open', { screen: 'settings' }); ctx.updates && ctx.updates.check(true); } },
             { label: T().startAtLogin, checked: startAtLogin(), click: () => setStartAtLogin(!startAtLogin()) },
             { type: 'separator' },

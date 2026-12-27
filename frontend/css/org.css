@@ -192,46 +192,6 @@ body.og-body {
 
 /* Precheck list */
 
-/* Transfer panel */
-.wk-dock {
-    position: fixed;
-    right: 18px;
-    bottom: 56px; /* above the Messaging button (42px high at the bottom right) */
-    z-index: 50;
-    width: min(380px, calc(100vw - 32px));
-    border: 1px solid var(--c-ink);
-    border-radius: var(--r-lg);
-    background: #222325;
-    color: var(--c-line);
-    box-shadow: none;
-    overflow: hidden;
-}
-.wk-dock[hidden] { display: none; }
-.wk-dock-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.wk-dock-title { font-weight: 700; }
-.wk-dock-sum { margin-left: auto; font-size: 12px; color: var(--c-faint); }
-.wk-dock-caret { transform: rotate(90deg); transition: transform .15s ease; }
-.wk-dock.is-collapsed .wk-dock-caret { transform: none; }
-.wk-dock.is-collapsed .wk-dock-list { display: none; }
-/* Collapsed: a small pill above the Messaging button */
-.wk-dock.is-collapsed { width: auto; max-width: calc(100vw - 32px); border-radius: 2px; }
-.wk-dock.is-collapsed .wk-dock-head { padding: 7px 14px; }
-.wk-dock-list { max-height: 46vh; margin: 0; padding: 0 8px 8px; overflow-y: auto; list-style: none; }
-.wk-tr { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-top: 1px solid rgba(148, 163, 184, .15); }
-.wk-tr-ico { flex: 0 0 26px; height: 26px; border-radius: var(--r); display: grid; place-items: center; background: rgba(148, 163, 184, .16); font-weight: 700; }
-.wk-tr.is-up .wk-tr-ico { color: #d89a3a; }
-.wk-tr.is-down .wk-tr-ico { color: var(--c-brand); }
-.wk-tr.is-failed .wk-tr-ico { background: var(--c-red); color: #fff; }
-.wk-tr-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.wk-tr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-family: var(--mono); }
-.wk-tr-bar { height: 4px; border-radius: var(--r-sm); background: rgba(148, 163, 184, .25); overflow: hidden; }
-.wk-tr-bar span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--c-brand); transition: width .2s ease; }
-.wk-tr.is-up .wk-tr-bar span { background: #d89a3a; }
-.wk-tr.is-done .wk-tr-bar span { background: var(--c-ink); }
-.wk-tr.is-failed .wk-tr-bar { display: none; }
-.wk-tr-text { font-size: var(--fs-xs); color: var(--c-faint); font-variant-numeric: tabular-nums; }
-.wk-tr.is-failed .wk-tr-text { color: var(--c-bad-line); }
-
 @media (max-width: 680px) {
     .wk-row { grid-template-columns: auto minmax(0, 1fr); }
     .wk-actions { grid-column: 1 / -1; justify-content: stretch; }
@@ -242,7 +202,6 @@ body.og-body {
     .wk-tabs { padding-right: 28px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
     .wk-select { min-width: 0; height: 36px; }
     .wk-select select { flex: 1 1 auto; min-width: 0; }
-    .wk-dock { right: 8px; bottom: 52px; }
 }
 
 @media (max-width: 680px) {
@@ -259,6 +218,7 @@ body.og-body {
 .wk-claim button:where(:not(.btn-primary)) { font: inherit; font-size: 12.5px; background: var(--c-surface); cursor: pointer; }
 .og-upload-msg.is-ok { color: var(--c-ok); font-weight: 600; }
 .wk-tc {
+    min-height: 24px;
     padding: 0 6px;
     border: 1px solid var(--c-bad-line);
     border-radius: 2px;
@@ -330,7 +290,7 @@ body.og-body {
 .wk-live.is-checking { border-color: var(--c-brand-line); background: var(--c-brand-soft); }
 
 /* Shot deleted / reassigned by the dispatcher: row fades, buttons disabled */
-.wk-row.is-gone { opacity: .75; }
+.wk-row.is-gone { opacity: .85; }
 .wk-row.is-gone .wk-actions a, .wk-row.is-gone .wk-actions button { pointer-events: none; opacity: .5; }
 
 /* Status tabs: underlined tabs, counts in pills */
@@ -380,11 +340,6 @@ body.og-body {
 body.og-body { display: flex; flex-direction: column; min-height: 100vh; }
 body.og-body main { flex: 1 0 auto; }
 
-/* Transfer panel: light progress bar (the old dark grey was invisible on the dark panel) */
-.wk-tr-bar span, .wk-tr.is-up .wk-tr-bar span, .wk-tr.is-done .wk-tr-bar span { background: #ecebe6; }
-.wk-tr.is-down .wk-tr-ico, .wk-tr.is-up .wk-tr-ico { color: #ecebe6; }
-.wk-tr.is-done .wk-tr-ico { background: #ecebe6; color: #0a0a0a; }
-
 /* Source + blockout overlay comparison (workbench "Compare" popup) */
 .ovl-dialog { width: min(920px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 16px; border: 1px solid var(--c-line); border-radius: var(--r); background: var(--c-surface); color: var(--c-text); }
 .ovl-dialog::backdrop { background: var(--backdrop); }
@@ -407,11 +362,11 @@ body.og-body main { flex: 1 0 auto; }
 
 /* Pre-upload compare: a small link on its own line below the check results, not squeezed into the two check columns */
 
-/* Claimed over 1 hour without submitting: static marker (no blinking, not harsh) — red left strip + very light background + one line of red text; a notice at the top */
-.wk-row.is-overdue { background-color: #fdf6f5; box-shadow: inset 3px 0 0 var(--c-bad); }
-.wk-row.is-overdue::before { content: attr(data-overdue-text); grid-column: 1 / -1; grid-row: 1; display: block; margin: 0; color: var(--c-bad); font-size: 12.5px; font-weight: 600; }
+/* Past the full-pay time and not uploaded: a red left strip and a very light ground (no blinking); the row says "Overdue" */
+.wk-row.is-overdue { background-color: var(--c-bad-soft); box-shadow: inset 3px 0 0 var(--c-bad); }
 /* upload that passed: checks, package name and sha256 folded away */
 .wk-tech { margin: -4px 0 12px; color: var(--c-muted); font-size: var(--fs-xs); }
+.wk-live .wk-tech { margin: 0; }
 .wk-tech summary { width: fit-content; cursor: pointer; }
 .wk-tech p { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 /* pay on a row: inspection fees and the net amount */
@@ -434,12 +389,8 @@ body.og-body main { flex: 1 0 auto; }
 .wk-row.is-approved, .wk-row.is-approved:hover, .wk-row.is-phase-approved:hover { border-left-color: var(--c-line-strong); }
 .wk-note.is-ok, .wk-live.is-done { background: var(--c-surface); border-color: var(--c-line-strong); color: var(--c-text); }
 
-/* Workbench row ⋯ menu (styled in base.css, only adjusted here) */
-.wk-more > summary { min-width: 34px; justify-content: center; }
-.wk-more .row-menu-list form { border-top: 0; margin-top: 0; padding-top: 0; }
 /* Phones: the status tabs stay one row that scrolls sideways (the open tab is scrolled into view, parts.tsx);
    the 2×2 grid grew to three rows once the group had five or six tabs */
-.wk-claim-deadline { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; color: var(--c-warn); font-size: var(--fs-sm); }
 .wk-row { scroll-margin-top: calc(var(--bar-h) + 16px); }
 
 /* Tasker interface (redone 2026-11-25) */
@@ -450,19 +401,11 @@ body.og-body main { flex: 1 0 auto; }
 .wk-claim-deadline time { font-weight: 600; color: var(--c-text); font-variant-numeric: tabular-nums; }
 .wk-claim-deadline small { color: var(--c-muted); }
 .wk-claim-deadline .ic { width: 14px; height: 14px; }
+.wk-claim-deadline > span:not(.wk-countdown) .ic { margin-right: 5px; vertical-align: -2px; }
 .wk-claim-deadline.is-late, .wk-claim-deadline.is-late time { color: var(--c-bad); }
 /* "Next step": a quiet text label, not a black pill */
 .wk-next-lbl, html .wk-next-lbl { padding: 0; border: 0; background: none; color: var(--c-muted); font-weight: 600; }
 .wk-next-lbl::after { content: "·"; margin-left: 6px; color: var(--c-line-strong); }
-
-/* Final give-up (repair group): a small visible button on the card that expands to enter a reason */
-
-/* Disagree with a rejection: request a re-review */
-.wk-appeal { margin-top: 8px; color: var(--c-text); }
-.wk-appeal summary { width: fit-content; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.wk-appeal form { display: grid; gap: 8px; max-width: 560px; margin-top: 8px; justify-items: start; }
-.wk-appeal textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); font: inherit; resize: vertical; }
-.wk-appeal small { color: var(--c-muted); }
 
 /* Compact list: shots with no in-row action take one line (density.js) */
 @media (min-width: 761px) {
@@ -482,22 +425,14 @@ body.og-body main { flex: 1 0 auto; }
 /* Rejected cards: the first marked issue stands out at the top of the reviewer's note */
 .wk-first-mark { margin: 6px 0 2px; padding: 6px 10px; border-left: 3px solid var(--c-bad); background: var(--c-surface); color: var(--c-text); }
 .is-compact .wk-row:not(.is-open) .wk-note.is-bad { display: block; }
-/* Final abandon: the reason's label above the box, and who reads it */
-.wk-final-reason { display: grid; gap: 4px; width: min(300px, calc(100vw - 48px)); padding: 4px 6px 0; font-size: var(--fs-xs); font-weight: 600; }
-.wk-final-reason textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--c-line-strong); border-radius: var(--r); font: inherit; font-size: var(--fs-sm); font-weight: 400; resize: vertical; }
-.wk-final-note { display: block; max-width: 300px; padding: 4px 6px 6px; color: var(--c-muted); font-size: var(--fs-xs); white-space: normal; }
 /* Phones: the offline, preview and empty-state buttons, mark times and frames are finger sized */
 @media (max-width: 760px) {
     .og-modal-close {  width: 40px; height: 40px; }
 }
 /* half pay and back-to-pool times of a batch, one per line */
-.wk-more > summary { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; cursor: pointer; }
-.wk-more .row-menu-list button:disabled { opacity: .5; cursor: default; }
 /* bulk take: a box on each free row, the button above the list */
-.wk-release { display: inline-flex; }
-/* when a claimed shot goes back to the pool (Row.tsx), and the note under the second-check button */
-.wk-release-at { display: block; opacity: .75; font-size: var(--fs-xs); }
-.wk-appeal-note { margin: .3em 0; color: var(--c-text-2); font-size: var(--fs-xs); }
+/* when a claimed shot goes back to the pool (RowFacts.tsx) */
+.wk-release-at { display: block; font-size: var(--fs-xs); }
 
 /* QC score of the uploaded package (areas/workbench/QcScore.tsx): under the row, full width */
 .wk-qc-btn { white-space: nowrap; }

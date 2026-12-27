@@ -63,7 +63,9 @@ function createGrants({ now = () => Date.now() } = {}) {
 function tooLarge(max) {
     const mb = Math.floor(max / 1048576 * 100) / 100;
     const size = mb >= 1 ? `${mb} MB` : `${Math.floor(max / 1024 * 100) / 100} KB`;
-    return Object.assign(new ApiError(413, 'file-too-large', `The file is larger than ${size}.`), { zh: `文件超过 ${size}，不能发送。`, en: `The file is larger than ${size}, so it cannot be sent.` });
+    return Object.assign(new ApiError(413, 'file-too-large', `The file is larger than ${size}.`), {
+        zh: `文件超过 ${size}，不能发送。请压缩，或分成几个小文件再发。`, en: `The file is larger than ${size}, so it cannot be sent. Compress it, or split it into smaller files.`
+    });
 }
 
 /**
@@ -76,7 +78,7 @@ function checkUploadPath(p, grants, max) {
     let st;
     try { st = fs.lstatSync(c); } catch (_) { st = null; }
     if (!st || !st.isFile()) {
-        throw Object.assign(new ApiError(404, 'no-file', 'The file is not there any more'), { zh: '文件已经不在了。', en: 'The file is not there any more.' });
+        throw Object.assign(new ApiError(404, 'no-file', 'The file is not there any more'), { zh: '文件已经不在了，请重新选择。', en: 'The file is not there any more: choose it again.' });
     }
     if (st.size > max) throw tooLarge(max);
     return { path: c, size: st.size, name: path.basename(c) };

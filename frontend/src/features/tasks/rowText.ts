@@ -1,11 +1,15 @@
 import { t } from '../../shared/i18n/i18n';
-import { fmtCnyMinor, fmtTime } from '../../shared/lib/format';
+import { errorText } from '../../shared/lib/errorText';
+import { fmtCnyMinor, fmtDue, fmtTime } from '../../shared/lib/format';
 import type { RowData } from './rowTypes';
 
 export const HOUR = 3600e3;
 
 /** My unsubmitted shot past its full-pay time: the server's clock (claimDue), the moment the pay drops, as in the countdown */
 export const isOverdue = (r: RowData, now: number) => r.claim === 'mine' && r.state === 'todo' && !r.test && Boolean(r.claimDue) && now >= r.claimDue!.halfPayAt;
+
+/** The film or project a task belongs to: its name without the code at its end ("Canyon · T002"), which is shown on its own */
+export const filmOf = (r: Pick<RowData, 'code' | 'name'>) => (r.code && r.name.endsWith(` · ${r.code}`) ? r.name.slice(0, -r.code.length - 3) : r.name);
 
 export const memberOf = (r: RowData) => r.claimName || t('workbench.Row.notTakenYet');
 
@@ -28,18 +32,28 @@ export function halfWhy(r: Pick<RowData, 'halfReasons'>) {
     return parts.length ? t('workbench.Row.halfWhy', { why: parts.join('; ') }) : '';
 }
 
-/** The abandon confirm, naming the review fees the owner bears (RMB fen from the server) */
-export const abandonText = (r: Pick<RowData, 'abandonFeeMinor'>) => t('workbench.Row.abandonConfirmFee', { fee: fmtCnyMinor(r.abandonFeeMinor || 0) });
+/** One way to give my task up: action for the site, where it goes, what it costs (this round's review fees, RMB fen) */
+export type GiveUp = { action: 'release' | 'abandon'; fee: number };
+/**
+ * How I may give this task up, as the site says it (giveUp: back to the group, or to the people who repair). An older site named both
+ * ways apart, each with its fee
+ */
+export function giveUpsOf(r: Pick<RowData, 'state' | 'claim' | 'giveUp' | 'giveUpFeeMinor' | 'canAbandon' | 'abandonFeeMinor' | 'releaseFeeMinor'>): GiveUp[] {
+    if (r.giveUp !== undefined) return r.giveUp ? [{ action: r.giveUp === 'repair' ? 'abandon' : 'release', fee: r.giveUpFeeMinor || 0 }] : [];
+    const out: GiveUp[] = [];
+    if (r.claim === 'mine' && (r.state === 'todo' || r.state === 'fix')) out.push({ action: 'release', fee: r.state === 'fix' ? r.releaseFeeMinor || 0 : 0 });
+    if (r.canAbandon) out.push({ action: 'abandon', fee: r.abandonFeeMinor || 0 });
+    return out;
+}
 
-/** Releasing my rejected shot charges this round's review fees: the confirm says how much */
-export const releaseFixText = (r: Pick<RowData, 'releaseFeeMinor'>) => (r.releaseFeeMinor ? t('workbench.Row.releaseFixConfirm', { fee: fmtCnyMinor(r.releaseFeeMinor) }) : t('workbench.Row.releaseConfirm'));
-
-/** The release confirm: taking the shot back after full pay ends keeps half pay (task-policy.js newClaim) */
-export function releaseText(r: Pick<RowData, 'test' | 'clockWaits'> & { claimDue?: { halfPayAt: number } | null }) {
-    const base = t('workbench.Row.releaseConfirm');
+/** What giving it up does, said before it happens: where it goes, what it costs, and that full pay does not wait (task-policy.js newClaim) */
+export function giveUpText(g: GiveUp, r: Pick<RowData, 'test' | 'clockWaits'> & { claimDue?: { halfPayAt: number } | null }) {
+    const cost = g.fee ? t('workbench.Row.giveUpFee', { fee: fmtCnyMinor(g.fee) }) : t('workbench.Row.giveUpFree');
+    if (g.action === 'abandon') return `${t('workbench.Row.giveUpRepair')} ${cost}`;
+    const base = `${t('workbench.Row.giveUpGroup')} ${cost}`;
     const d = r.claimDue;
-    if (r.test || !d || r.clockWaits) return base;
-    return Date.now() < d.halfPayAt ? `${base} ${t('workbench.Row.releaseHalfAfter', { time: fmtTime(d.halfPayAt) })}` : `${base} ${t('workbench.Row.releaseAlreadyHalf')}`;
+    if (g.fee || r.test || !d || r.clockWaits) return base;
+    return `${base} ${Date.now() < d.halfPayAt ? t('workbench.Row.releaseHalfAfter', { time: fmtDue(d.halfPayAt) }) : t('workbench.Row.releaseAlreadyHalf')}`;
 }
 
 /** "2 h 5 min" from now; never below one minute */
@@ -48,4 +62,13 @@ export function leftText(ms: number) {
     const h = Math.floor(min / 60);
     if (!h) return t('workbench.Row.leftM', { m: min });
     return min % 60 ? t('workbench.Row.leftHm', { h, m: min % 60 }) : t('workbench.Row.leftH', { h });
+}
+
+/** A task "download all" left out, and why: as a refused call says it */
+export type Left = { taskId: string; name: string; status?: number; code?: string; message?: string; zh?: string; en?: string };
+/** Why tasks were left out, each reason once with the shots it is for (the first few) */
+export function leftOut(failed: Left[]) {
+    const by = new Map<string, string[]>();
+    for (const x of failed) { const why = errorText(x); by.set(why, [...(by.get(why) || []), x.name || x.taskId]); }
+    return [...by].map(([why, codes]) => `${codes.slice(0, 5).join(', ')}${codes.length > 5 ? ' …' : ''}: ${why}`).join(' ');
 }

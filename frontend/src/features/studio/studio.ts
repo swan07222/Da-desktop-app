@@ -31,20 +31,26 @@ export function loadStudio(): Promise<void> {
 
 let users = 0;
 let timers: ReturnType<typeof setInterval>[] = [];
-let setup = 0; // asked for at most 5 minutes: a PC without Studio in the app does not keep asking
-/** A screen that shows Studio's state: the timers run while at least one does */
+/** Back in this window, maybe from Studio's installer: Studio is looked at again at once */
+const lookAgain = () => { if (!document.hidden) void loadStudio(); };
+/** A screen that shows Studio's state: it is looked at when the screen opens, and the timers run while at least one does */
 function use() {
     start();
     if (users++ === 0) {
-        // while Blender runs, or while Studio is still being set up on this PC, its state is asked again (every 10 s, 3 s while
-        // setting up); the main process tells about most other changes itself
+        if (studio.get().state) void loadStudio();
+        // while Blender runs, or while there is no Studio on this PC, its state is asked again (every 10 s, 3 s while setting
+        // up); the main process tells about most other changes itself (it sees a Studio that was installed meanwhile)
         timers = [
-            setInterval(() => { const s = studio.get().state; if (s?.running && !document.hidden) void loadStudio(); }, 10_000),
-            setInterval(() => { const s = studio.get().state; if (s && !s.installed && !document.hidden && setup++ < 100) void loadStudio(); }, 3_000)
+            setInterval(() => { const s = studio.get().state; if (s && (s.running || !s.installed)) lookAgain(); }, 10_000),
+            setInterval(() => { if (studio.get().state?.installing) lookAgain(); }, 3_000)
         ];
+        window.addEventListener('focus', lookAgain);
     }
     return () => {
-        if (--users === 0) { timers.forEach(clearInterval); timers = []; }
+        if (--users > 0) return;
+        timers.forEach(clearInterval);
+        timers = [];
+        window.removeEventListener('focus', lookAgain);
     };
 }
 

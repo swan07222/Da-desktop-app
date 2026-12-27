@@ -1,21 +1,10 @@
-import { getJson, post } from '../../shared/lib/api';
+import { post } from '../../shared/lib/api';
 import { path } from '../../shared/lib/path';
 import { loadList } from './conversations';
 import { cancelEdit } from './drafts';
 import { reason } from './errors';
 import { replaceMsg, set, state, version } from './state';
 import type { Msg } from './types';
-
-/** One message changed (edited, recalled) somewhere: fetched again if it is loaded here */
-export async function refreshMsg(id: string, seq: number) {
-    if (!state().msgs[id]?.some((m) => m.seq === seq)) return;
-    const v = version(id);
-    try {
-        const d = await getJson<{ message: Msg }>(path`/chat/api/c/${id}/messages/${seq}`);
-        if (v !== version(id)) return;
-        replaceMsg(id, d.message);
-    } catch { /* the next poll shows it */ }
-}
 
 export const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '👌', '🎉'];
 

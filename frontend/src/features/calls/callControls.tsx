@@ -64,15 +64,22 @@ export function AdmitButtons({ account }: { account: string }) {
     );
 }
 
-/** What a host can do to someone in the meeting: mute them, or take them out (asked first) */
-export function HostActions({ account, name }: { account: string; name: string }) {
+/** Whether a person is heard: their microphone as it is, not a button */
+export function MicState({ mic }: { mic: 'on' | 'off' | '' }) {
+    if (!mic) return null;
+    const words = mic === 'off' ? t('calls.meet.micOff') : t('calls.meet.micOn');
+    return <span className={cx('call-mic', mic === 'off' && 'is-off')} role="img" aria-label={words} title={words}><Ic name={mic === 'off' ? 'mic-off' : 'mic'} /></span>;
+}
+
+/** What a host can do to someone in the meeting: mute them (while they are heard), or take them out (asked first) */
+export function HostActions({ account, name, mic }: { account: string; name: string; mic: 'on' | 'off' | '' }) {
     const remove = async () => {
         if (await confirm(t('calls.meet.removeConfirm', { name }), { danger: true, ok: t('calls.meet.remove') })) await calls().host('remove', { account });
     };
     return (
         <>
-            <button type="button" className="call-mini" onClick={act(() => calls().host('mute', { account }))} title={t('calls.meet.muteThem')} aria-label={t('calls.meet.muteThem')}><Ic name="mic-off" /></button>
-            <button type="button" className="call-mini" onClick={act(remove)} title={t('calls.meet.remove')} aria-label={t('calls.meet.remove')}><Ic name="x" /></button>
+            {mic === 'on' && <button type="button" className="call-mini has-words" onClick={act(() => calls().host('mute', { account }))} aria-label={t('calls.meet.muteName', { name })}>{t('calls.meet.muteThem')}</button>}
+            <button type="button" className="call-mini has-words" onClick={act(remove)} aria-label={t('calls.meet.removeName', { name })}>{t('calls.meet.remove')}</button>
         </>
     );
 }

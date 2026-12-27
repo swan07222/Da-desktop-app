@@ -27,6 +27,8 @@ const busy = new Set<(on: boolean) => void>();
 export const onPage = (fn: Listener) => { listener = fn; return () => { if (listener === fn) listener = nobody; }; };
 export const onBusy = (fn: (on: boolean) => void) => { busy.add(fn); return () => { busy.delete(fn); }; };
 export const setPage = (p: PageObject) => { current = p; };
+/** Signed out: the page shown says who it was for, and one still on its way is that person's too */
+export const forgetPage = () => { current = null; turn += 1; };
 const setBusy = (d: number) => { pending += d; busy.forEach((f) => f(pending > 0)); };
 
 type VisitOptions = {
@@ -36,6 +38,8 @@ type VisitOptions = {
     keep?: boolean;
     replace?: boolean;
     quiet?: boolean;
+    /** the site is known to be out of reach: a chat address is not asked for, the chats kept on this PC are shown */
+    away?: boolean;
 };
 
 export function safeDecode(s: string) {
@@ -43,8 +47,10 @@ export function safeDecode(s: string) {
 }
 export const hashElement = () => (location.hash ? document.getElementById(safeDecode(location.hash.slice(1))) : null);
 
+/** A page that did not open; with the main process's own words for it, when it had some (a wrong PC clock, a proxy …) */
 export class VisitError extends Error {
-    constructor(message: string, readonly status: number) { super(message); }
+    readonly code?: string;
+    constructor(message: string, readonly status: number, more: { code?: string; zh?: string; en?: string } = {}) { super(message); Object.assign(this, more); }
 }
 
 // ---------- which addresses are files, pages of the site, or the app's own pages
@@ -52,7 +58,7 @@ const DESK = /^\/desk\/(studio|settings|team|review)$/;
 /** One id in an address (a conversation, a work group): the same rule as the main process's (backend/shared/rules.js S) */
 const ID = '[A-Za-z0-9_.:-]{1,120}';
 /** The website's pages the app draws itself: chat, meetings, and a group's tasks (each tab of it) */
-const APP = new RegExp(`^/(?:chat(?:/c/${ID})?|meet(?:/[A-Za-z0-9_-]{1,80})?|${ID}/work(?:/(?:fix|review|approved))?)$`);
+const APP = new RegExp(`^/(?:chat(?:/c/${ID})?|meet(?:/[A-Za-z0-9_-]{1,80})?|${ID}/work(?:/(?:fix|review|approved|final))?)$`);
 const CHAT = new RegExp(`^/chat(?:/c/(${ID}))?/?$`);
 /** The chat page's conversation in an address: '' for the list, null when the address is not the chat page */
 export function chatIdOf(pathname: string): string | null {
@@ -90,8 +96,24 @@ export function deskPage(pathname: string): PageObject | null {
     const base = current?.shared ?? offlineShared();
     // the site's menu stays, with nothing in it marked open
     const nav = base.nav.map((g) => ({ ...g, on: false, items: g.items.map((it) => ({ ...it, on: false })) }));
-    return { page: `desk-${name}`, title: `${deskTitle(name)} · Ybtianke`, css: name === 'team' || name === 'review' ? ['account', 'org'] : ['account', 'auth'], bodyClass: 'ac-body dk-body', props: {}, shared: { ...base, lang: getLang(), path: pathname, nav, navHit: false }, url: pathname, v: current?.v ?? '' };
+    return { page: `desk-${name}`, title: `${deskTitle(name)} · Ybtianke`, css: name === 'team' ? ['account', 'org'] : name === 'review' ? ['account', 'org', 'review'] : ['account', 'auth'], bodyClass: 'ac-body dk-body', props: {}, shared: { ...base, lang: getLang(), path: pathname, nav, navHit: false }, url: pathname, v: current?.v ?? '' };
 }
+
+/**
+ * The chat screen without the site's answer: its page holds no chats itself, and the ones kept on this PC come from the main
+ * process, which says so (chat.list, chat.messages). null: another address, or nobody let in is signed in
+ */
+function chatPage(pathname: string): PageObject | null {
+    const open = chatIdOf(pathname);
+    const base = current?.shared ?? offlineShared();
+    if (open === null || !base.me?.active) return null;
+    return {
+        page: 'chat', title: `${t('common.chat')} · Ybtianke`, css: ['account', 'chat'], bodyClass: 'ch-body', url: pathname, v: current?.v ?? '',
+        props: { me: base.me.id, admin: base.me.admin, open }, shared: { ...base, lang: getLang(), path: '/chat', navHit: false }
+    };
+}
+/** No answer from the site, or one that says it is in trouble */
+const isAway = (e: { status?: number; code?: string }) => e.code === 'network' || e.status === 408 || (e.status ?? 0) >= 500;
 
 /** The error page drawn here when the site's answer had no page in it */
 function errorPage(status: number, at: string): PageObject {
@@ -141,7 +163,7 @@ export async function visit(href: string, o: VisitOptions = {}): Promise<PageObj
     if (method === 'GET' && isFile(url.pathname, url.search)) { startDownload(url.pathname + url.search); return null; }
     if (method === 'GET' && !isAppPage(url.pathname)) { openOutside(url.href); return null; }
     const mine = (turn += 1);
-    const desk = method === 'GET' ? deskPage(url.pathname) : null;
+    const desk = method === 'GET' ? deskPage(url.pathname) ?? (o.away ? chatPage(url.pathname) : null) : null;
     if (desk) {
         if (!o.keep) history[url.href === location.href || o.replace ? 'replaceState' : 'pushState']({ m3d: 1 }, '', url.pathname + url.search + url.hash);
         current = desk;
@@ -163,8 +185,10 @@ export async function visit(href: string, o: VisitOptions = {}): Promise<PageObj
                 res = await call<Answer>('site.visit', url.pathname + url.search, { method, body, ...(data?.multipart ? { multipart: data.multipart } : {}), from });
             }
         } catch (err) {
-            const e = err as { status?: number; message?: string };
-            throw new VisitError(e?.message || String(e?.status ?? ''), e?.status ?? 0);
+            const e = (err || {}) as { status?: number; message?: string; code?: string; zh?: string; en?: string };
+            const page = method === 'GET' && isAway(e) ? chatPage(url.pathname) : null;
+            if (!page) throw new VisitError(e.message || String(e.status ?? ''), e.status ?? 0, { code: e.code, zh: e.zh, en: e.en });
+            res = { page };
         }
         if (res.external !== undefined) { openOutside(res.external); return null; }
         if (mine !== turn) return null;
@@ -185,6 +209,9 @@ export async function visit(href: string, o: VisitOptions = {}): Promise<PageObj
         if (!o.quiet) setBusy(-1);
     }
 }
+
+/** The person went on within the screen shown: a page they asked for before, and that is still on its way, does not come over it */
+export const stay = () => { if (pending) turn += 1; };
 
 /** Opens a page through the router; a failure says so (the page shown stays) */
 export const go = (href: string, o: VisitOptions = {}) => visit(href, o).catch((err) => { onFail(err); return null; });

@@ -8,6 +8,7 @@ import { FestivalBanner } from '../../shared/ui/FestivalBanner';
 import { useEffect, useState } from 'react';
 import { call, on, type AppInfo, type UpdateStatus } from '../../shared/lib/bridge';
 import { getLang } from '../../shared/i18n/i18n';
+import { fmtBytes, fmtTime } from '../../shared/lib/format';
 import { confirm, toast } from '../../shared/ui/overlay';
 import { Loading } from '../../shared/ui/ScreenState';
 import { Ic } from '../../shared/ui/bits';
@@ -15,25 +16,42 @@ import { openOutside } from '../../app/router';
 import { errorText } from '../../shared/lib/errorText';
 import { useStore } from '../../shared/lib/store';
 import { account, changeLang, signOutAsk } from '../session/session';
+import { recoverTransfer } from '../studio/handIn';
 import { setTheme, theme, type Theme } from './theme';
 import { autoTranslate, setAutoTranslate } from '../chat/Translate';
-import { w } from '../../shared/i18n/words';
+import { notNow, restartNow, updateAsked, updateSays, useSecondsTo } from '../shell/UpdateBanner';
+import { said, w } from '../../shared/i18n/words';
 
-function updateText(u: UpdateStatus | null) {
+function updateText(u: UpdateStatus | null, seconds: number) {
     const t = w();
     if (!u) return '';
+    const v = u.latest?.version || '';
     switch (u.state) {
         case 'checking': return t.checking;
-        case 'none': return t.upToDate;
-        case 'available': return u.latest?.declined ? t.updateDeclined(u.latest.version) : u.latest?.version || '';
-        case 'downloading': return `${u.latest?.version || ''} ${Math.round(u.percent || 0)}%`.trim();
-        case 'ready': return (u.latest?.downgrade ? t.updateOlder : t.updateReady)(u.latest?.version || '');
-        case 'error': return `${t.updateError}${u.error ? `: ${errorText({ message: u.error })}` : ''}`;
+        // given out step by step: there is a newer one, and it is not this PC's turn yet
+        case 'none': return u.held && v ? t.updateHeld(v) : t.upToDate;
+        case 'available': return u.latest?.declined ? t.updateDeclined(v) : v && t.studioNew(v);
+        case 'downloading': return [said(u.says), t.updateDownloading(v, Math.round(u.percent || 0))].filter(Boolean).join(' ');
+        case 'ready': return updateSays(u, seconds) || (u.latest?.downgrade ? t.updateOlder : t.updateReady)(v);
+        case 'error': return said(u.says) || `${t.updateError}${u.error ? `: ${errorText({ message: u.error })}` : ''}`;
         default: return '';
     }
 }
 
-/** A newer Ybtianke Studio from the site (signed in): checked on asking, installed when Studio is closed */
+/** What is new in the version on its way and in this one, in the site's own words (the main process keeps them) */
+function WhatsNew({ u }: { u: UpdateStatus | null }) {
+    const t = w();
+    if (!u) return null;
+    // (going back to an older one, its news is old news)
+    const next = u.latest && !u.latest.downgrade && u.latest.version !== u.version ? u.latest : null;
+    const rows = [{ version: next?.version || '', text: said(next?.notes) }, { version: u.version, text: said(u.notes) }].filter((x) => x.version && x.text);
+    return <>{rows.map((x) => <div key={x.version} className="st-news"><h3>{t.whatsNew(x.version)}</h3><p>{x.text}</p></div>)}</>;
+}
+
+/**
+ * A newer Ybtianke Studio on the site (signed in), looked for on asking. Studio installs its own updates, so the button opens it
+ * for that; a Studio too old for it (or none) is fetched from the site's download page
+ */
 function StudioUpdate() {
     const t = w();
     const [s, setS] = useState<{ current: string; latest: { version: string; size: number } | null; available: boolean } | null>(null);
@@ -45,9 +63,10 @@ function StudioUpdate() {
     const install = async () => {
         setBusy(true);
         try {
-            const out = await call<{ updated: boolean; version?: string }>('studio.updateFromSite');
-            toast(out.updated ? t.studioUpdated(out.version || '') : t.studioUpToDate);
-            await check();
+            const out = await call<{ version?: string; opened?: boolean; page?: string }>('studio.updateFromSite');
+            if (out.page) openOutside(out.page);
+            toast(out.opened ? t.studioOpened(out.version || '') : out.page ? t.studioByHand : t.studioUpToDate);
+            if (!out.opened && !out.page) await check();
         } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
     };
     return (
@@ -90,7 +109,7 @@ function TransferHistory() {
         setBusy(true);
         try {
             if (row.kind === 'up' && !(await confirm(t.resumeUpload + ' ' + row.name, { ok: t.resumeFile }))) return;
-            await call('transfer.recover', row.id);
+            await recoverTransfer(row.id);
             await load();
         } catch (e) { fail(e); } finally { setBusy(false); }
     };
@@ -104,7 +123,7 @@ function TransferHistory() {
         <div style={{ maxHeight: '40vh', overflowY: 'auto' }}>{rows.map(row =>
             <div key={row.id} className="dk-row">
                 <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{row.kind === 'up' ? '↑' : '↓'} {row.name}<br />
-                    <small className="dk-muted">{labels[row.state]} · {new Date(row.at).toLocaleString(getLang())}{row.total > 0 ? ' · ' + (row.total / 1048576).toFixed(1) + ' MB' : ''}</small>
+                    <small className="dk-muted">{labels[row.state]} · {fmtTime(row.at)}{row.total > 0 ? ' · ' + fmtBytes(row.total) : ''}</small>
                 </span>
                 {row.state === 'interrupted' && <button className="btn btn-small" disabled={busy} onClick={() => void recover(row)}>
                     {row.kind === 'up' && !row.pkg ? t.chooseTransfer : t.resumeFile}
@@ -139,6 +158,7 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
     const saveSite = async () => {
         try { const out = await call<{ site: string }>('app.setSite', site); setSite(out.site); toast(t.saved); } catch (e) { fail(e); }
     };
+    const seconds = useSecondsTo(update?.restartAt || 0);
     const th = useStore(theme);
     const auto = useStore(autoTranslate);
     const savePc = async () => {
@@ -206,14 +226,18 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
                 <h2><Ic name="download" />{t.updates}</h2>
                 <div className="dk-row">
                     <span>{t.appVersion} {info.version}
-                        <small data-update-state={update?.state || ''}>{updateText(update)}</small>
+                        <small data-update-state={update?.state || ''}>{updateText(update, seconds)}</small>
                     </span>
                     {update?.state === 'ready'
-                        ? <button type="button" className="btn btn-primary" onClick={() => void call('app.installUpdate').catch(fail)}>{t.restart}</button>
+                        ? <span className="dk-inline">
+                            {updateAsked(update) && !update.required && <button type="button" className="btn" onClick={notNow}>{t.updateNotNow}</button>}
+                            {!update.waiting && <button type="button" className="btn btn-primary" onClick={restartNow}>{t.restart}</button>}
+                        </span>
                         : <button type="button" className="btn" aria-busy={busy || update?.state === 'checking'} disabled={busy || update?.state === 'checking' || update?.state === 'downloading'} onClick={() => void check()}>{t.checkUpdates}</button>}
                 </div>
                 {update?.state === 'downloading' && <progress aria-label={t.updates} value={update.percent} max={100} />}
                 {!signedIn && <p className="dk-note">{t.updateNote}</p>}
+                <WhatsNew u={update} />
             </section>
             {me && <TransferHistory key={me.id} />}
             {/* Advanced: folded; set once, or for when something goes wrong */}
@@ -228,6 +252,10 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
                         {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n}</option>)}
                     </select>
                 </label>
+                {me && <div className="dk-row">
+                    <span>{t.downloadDir}<br /><small className="dk-muted">{info.downloadDir || t.downloadDirNone}</small></span>
+                    <button type="button" className="btn" onClick={() => void call<string>('app.chooseDownloads').then((downloadDir) => setInfo((i) => i && { ...i, downloadDir })).catch(fail)}>{t.change}</button>
+                </div>}
                 {/* the PC's name stays signed out too: it is written into USB hand-ins, the offline tasker's way */}
                 <div className="dk-row">
                     <label htmlFor="dk-pc">{t.pcName}<br /><small className="dk-muted">{t.pcNameHint}</small></label>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getJson, post } from '../../shared/lib/api';
+import { on } from '../../shared/lib/bridge';
 import { fmtTimeFull } from '../../shared/lib/format';
 import { useShared } from '../../shared/lib/hooks';
 import { t } from '../../shared/i18n/i18n';
@@ -9,8 +10,10 @@ import { Dialog } from '../../shared/ui/overlay';
 type Item = { id: string; title: string; body: string; at: string; by: string; teams?: string[] };
 type Pending = { ack: Item[]; once: Item[]; waiting: number };
 
-// Put off ("Later") for this run of the app: it comes back at the next start (the leader still has to confirm it for the group)
+// Put off ("Later") for this run of the app: it comes back at the next start (the leader still has to confirm it for the group),
+// and for another person who signs in here
 const later = new Set<string>();
+on('signed-out', () => later.clear());
 
 /**
  * Project-group announcements over any page: one the person's group has to confirm stays in the middle of the screen until

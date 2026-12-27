@@ -5,9 +5,10 @@
 //     lists apart from the shots and opens read-only ("Inspect", desk.peek): it can never be taken for the tasker's own shot,
 //     and the next review of the same task replaces it. Studio opens it through app/settings/open.json { package:
 //     'review-…/<shot>' } (flow.py _take_open_request).
-//   - mode 'fix': a working shot in jobs/<shot>, linked to the task by work/site.json (as work.toStudio links it), so Studio
-//     opens it editable and "Upload from Studio" sends the fixed work back. A shot already in Studio is opened as it is; it is
-//     downloaded again only when the site has a newer upload and the local copy holds no work of its own.
+//   - mode 'fix': a working shot in jobs/<shot>, linked to the task by work/site.json (as work.toStudio links it) with the review
+//     desk it came from, so Studio opens it editable and "Upload from Studio" sends the fixed work back to that desk
+//     (work/workflow.js). A shot already in Studio is opened as it is; it is downloaded again only when the site has a newer
+//     upload and the local copy holds no work of its own.
 // Never through an address that claims the shot (/download, /package of the workbench): only the result addresses, which
 // leave the claim alone. Addresses are tried with HEAD (a GET only where HEAD is not answered), the files come as transfers
 // (progress, Stop; an update waits for them), and everything is unpacked in tmp/ first: a shot in jobs/ is replaced only
@@ -31,6 +32,9 @@ const PROJECT_OF = /^(p-\d{8}-[0-9a-f]{6,16})-[^/]+$/;
 const NEXT = new Set([400, 403, 404, 409, 410]);
 /** Answers to HEAD that mean "this address does not do HEAD": asked again with GET */
 const NO_HEAD = new Set([405, 501]);
+/** The review desk an address belongs to; '' for the workbench's and the dispatchers' */
+const deskOf = (p) => (/^\/team\/review\//.test(p) ? 'team' : /^\/reviewer\//.test(p) ? 'reviewer' : '');
+const SHA_RE = /^[0-9a-f]{64}$/i;
 
 const hasVideo = (folder) => { try { return fs.readdirSync(path.join(folder, 'target')).some((n) => VIDEO_TYPES.includes(path.extname(n).toLowerCase())); } catch (_) { return false; } };
 const blendIn = (folder) => {
@@ -72,8 +76,8 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
     }
 
     /**
-     * The first address that answers with the file: { path, version, name } (the body is not read: download() fetches it).
-     * version: what tells one upload from the next (ETag, else time, size and name)
+     * The first address that answers with the file: { path, version, name, sha } (the body is not read: download() fetches it).
+     * version: what tells one upload from the next (ETag, else time, size and name); sha: the file's SHA-256 when the site says it
      */
     async function find(input) {
         let last = null;
@@ -96,7 +100,8 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
                 const name = (/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition) || [])[1] || '';
                 // the site's own number for the upload (X-M3D-Version: its submission), else the file's ETag; never file times alone
                 const version = r.headers.get('x-m3d-version') || r.headers.get('etag') || [r.headers.get('last-modified') || '', r.headers.get('content-length') || '', name].join('|');
-                return { path: p, version, name: decodeName(name) };
+                const sha = r.headers.get('x-content-sha256') || '';
+                return { path: p, version, name: decodeName(name), sha: SHA_RE.test(sha) ? sha.toLowerCase() : '' };
             }
             if (!NEXT.has(r.status) && !(r.status >= 300 && r.status < 400)) last = new ApiError(r.status, `http-${r.status}`);
         }
@@ -148,9 +153,9 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
         }
         // Studio's import, in the exclusive queue (it reads the jobs/ folder to name the shot)
         const out = await exclusive(() => studio.helper('import', zip, dest));
-        if (!out || !out.ok) throw said(422, 'not-a-shot', (out && out.zh) || '这个文件不能在 Studio 里打开。', (out && out.en) || 'Studio cannot open this file.');
+        if (!out || !out.ok) throw said(422, 'not-a-shot', (out && out.zh) || '这个文件不能在 Studio 里打开。请联系分发人员。', (out && out.en) || 'Studio cannot open this file. Contact your coordinator.');
         const names = [...(out.made || []), ...(out.there || [])];
-        if (names.length !== 1) throw said(422, 'not-a-shot', '这个文件里没有一个完整的镜头。', 'This file does not hold exactly one shot.');
+        if (names.length !== 1) throw said(422, 'not-a-shot', '这个文件里没有一个完整的镜头。请联系分发人员。', 'This file does not hold exactly one shot. Contact your coordinator.');
         return names[0];
     }
 
@@ -175,14 +180,14 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
         const taskId = String(input.taskId || '');
         const mode = input.mode === undefined ? 'review' : input.mode;
         // org: the task's work group when the window knows it; an admin or project reviewer without one leaves it out
-        if ((org && !validId(org)) || !validId(taskId) || !MODES.includes(mode)) throw said(400, 'bad-request', '请求有误。', 'Bad request.');
+        if ((org && !validId(org)) || !validId(taskId) || !MODES.includes(mode)) throw new ApiError(400, 'bad-request');
         let url = '';
         if (input.url !== undefined && input.url !== null && input.url !== '') {
             url = sitePath('file', String(input.url));
-            if (!url) throw said(400, 'bad-request', '这不是本网站的文件地址。', 'Not a file address of this site.');
+            if (!url) throw new ApiError(400, 'bad-request', 'not a file address of this site');
         }
-        if (!api.signedIn()) throw said(401, 'offline-mode', '请先登录。', 'Sign in first.');
-        if (!studio.state().python) throw said(409, 'no-studio', '没有安装 Ybtianke Studio。', 'Ybtianke Studio is not installed.');
+        if (!api.signedIn()) throw new ApiError(401, 'offline-mode');
+        if (!studio.state().python) throw new ApiError(409, 'no-studio');
         await studio.setup().catch(() => {});
         fs.mkdirSync(jobs, { recursive: true });
 
@@ -192,8 +197,11 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
             if (there) {
                 // already in Studio: open it as it is, unless the site has a newer upload and nothing here would be lost
                 try { found = await find({ org, taskId, url }); } catch (e) { if (e.status === 0) found = null; else if (e.code === 'no-upload') found = null; else throw e; }
-                const newer = found && there.site.version !== found.version;
+                const newer = found && there.site.version !== found.version && !(found.sha && studio.madeHere?.(there.package, found.sha));
                 if (!newer || hasLocalWork(there.package)) {
+                    // a copy an earlier version of the app fetched does not know its desk (returned: the tasker's own task, of no desk)
+                    const kept = studio.siteOf?.(there.package) || {};
+                    if (found && kept.mode === 'fix' && kept.desk === undefined && !kept.returned) studio.updateSite?.(there.package, { desk: deskOf(found.path) });
                     const out = await studio.open(there.package);
                     return {
                         ok: true, package: there.package, mode, fresh: false, started: Boolean(out && out.started), ...asks(out),
@@ -232,7 +240,7 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
                         throw e;
                     }
                 });
-                studio.setSite(pkg, { taskId, org, code: String(input.code || '').slice(0, 100), downloadedAt: new Date().toISOString(), mode: 'fix', version: found.version });
+                studio.setSite(pkg, { taskId, org, code: String(input.code || '').slice(0, 100), downloadedAt: new Date().toISOString(), mode: 'fix', version: found.version, desk: deskOf(found.path) });
                 const out = await studio.open(pkg);
                 return { ok: true, package: pkg, mode, fresh: true, started: Boolean(out && out.started), ...asks(out) };
             } finally {
@@ -249,7 +257,7 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
             const file = await fetchFile(found, dir, signal);
             const part = path.join(dir, 'unpacked');
             const pkg = await unpack(file, part, { repair: false, taskId });
-            if (!blendIn(path.join(part, pkg))) throw said(422, 'no-blend', '最新上传里没有 Blender 文件。', 'The latest upload holds no Blender file.');
+            if (!blendIn(path.join(part, pkg))) throw said(422, 'no-blend', '最新上传里没有 Blender 文件。请让上传的人重新上传完整的 ZIP。', 'The latest upload holds no Blender file. Ask the person who made it for a complete ZIP.');
             await exclusive(async () => {
                 await fsp.rm(dest, { recursive: true, force: true, maxRetries: 3 });
                 fs.mkdirSync(dest, { recursive: true });

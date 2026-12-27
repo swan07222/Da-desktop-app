@@ -8,13 +8,14 @@ const { nativeTheme, BrowserWindow, Notification, screen, shell } = require('ele
 const { externalUrl } = require('../shared/rules');
 const { keepNote } = require('./notes');
 const { placeOn } = require('./bounds');
+const { keepPage } = require('./page');
 
 /** "Still running" is said once, the first time the window is closed to the tray */
 let told = false;
 
 /** The app's window, on its own page. ctx: what index.js shares; presence: online for the others while it is in front */
 function createAppWindow(ctx, presence) {
-    const { settings, icon, T, log, live, reporter } = ctx;
+    const { settings, icon, T, log, live } = ctx;
     const bounds = placeOn(settings.get('bounds', null), screen.getAllDisplays().map((d) => d.workArea));
     // the chosen theme (Settings) before the first paint: no light flash in the dark theme, and the title bar follows
     const chosen = settings.get('theme', 'system');
@@ -30,7 +31,10 @@ function createAppWindow(ctx, presence) {
     });
     win.removeMenu();
     if (settings.get('maximized', false)) win.maximize();
-    const startHidden = process.argv.includes('--hidden') || settings.get('hiddenAfterUpdate', false) === true;
+    // after an update that was installed while the app was hidden, only when the installer itself starts it (--updated): a start
+    // by hand always shows the window
+    const startHidden = process.argv.includes('--hidden') || process.argv.includes('--self-check')
+        || (process.argv.includes('--updated') && settings.get('hiddenAfterUpdate', false) === true);
     settings.set('hiddenAfterUpdate', false);
     win.once('ready-to-show', () => { if (!startHidden) win.show(); });
     const remember = () => {
@@ -65,15 +69,7 @@ function createAppWindow(ctx, presence) {
         return { action: 'deny' };
     });
     wc.on('will-attach-webview', (e) => e.preventDefault());
-    // the page crashed or was reloaded: whatever call it was in is over (an update may restart the app again), and a crashed
-    // page is loaded again
-    wc.on('render-process-gone', (_e, d) => {
-        ctx.inCall = false;
-        reporter.report('window', { message: `window gone: ${d && d.reason}` }).catch(() => {});
-        if (d && d.reason !== 'clean-exit' && !ctx.quitting && !win.isDestroyed()) setTimeout(() => { if (!win.isDestroyed()) win.loadURL('app://m3d/index.html'); }, 1000);
-    });
-    wc.on('did-start-navigation', (d) => { if (d && d.isMainFrame && !d.isSameDocument) ctx.inCall = false; });
-    win.loadURL('app://m3d/index.html');
+    keepPage(win, ctx); // (loads it)
     return win;
 }
 

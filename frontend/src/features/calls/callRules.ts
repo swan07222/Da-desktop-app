@@ -1,4 +1,4 @@
-import type { CallView, ChatMessage } from './callTypes';
+import type { Active, CallPerson, CallView, ChatMessage } from './callTypes';
 
 /** The calls' small rules, with no state: chat order, who speaks, the lobby, what the captions panel says */
 /** Messages from others after the last one I read */
@@ -62,6 +62,14 @@ export const CAPTIONS_GRACE_MS = 15_000;
 export function captionsNote(lines: number, live: boolean, onForMs: number): '' | 'waiting' | 'noService' {
     if (lines > 0) return '';
     return !live && onForMs >= CAPTIONS_GRACE_MS ? 'noService' : 'waiting';
+}
+
+/** A person's microphone as this window knows it: on, off, or '' (they are still being called, or I am not connected yet) */
+export function micOf(p: Pick<CallPerson, 'id' | 'state'>, me: string, active: Active): 'on' | 'off' | '' {
+    if (p.state !== 'joined') return '';
+    if (p.id === me) return active.muted ? 'off' : 'on';
+    if (!active.mutedIds) return '';
+    return active.mutedIds.includes(p.id) ? 'off' : 'on';
 }
 
 /** May add people to the call: anyone in a direct call; in a room's meeting, its hosts (the server refuses anyone else) */

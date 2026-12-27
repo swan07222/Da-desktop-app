@@ -89,7 +89,7 @@ test('upload: only ZIP files, and a final refusal stops with its status', async 
         call: async () => ({ ok: true, id: 'u', received: 0, chunk: 1024 }),
         authed: async () => json(413, { ok: false, error: 'too large' })
     };
-    await assert.rejects(uploadResult(api, { org: 'g', taskId: 't', file }), (e) => e instanceof PieceError && e.status === 413 && e.said === 'too large');
+    await assert.rejects(uploadResult(api, { org: 'g', taskId: 't', file }), (e) => e instanceof PieceError && e.status === 413 && e.message === 'too large');
 });
 
 test('finish verdicts: done+ok passed, failed refused', () => {

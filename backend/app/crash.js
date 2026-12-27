@@ -3,8 +3,8 @@
 
 const { app, dialog } = require('electron');
 
-/** busy(): a call, a transfer or Studio is going on; quitting(): called just before the app restarts */
-function watchCrashes({ log, reporter, lang, busy, quitting }) {
+/** busy(): a call, a transfer or Studio is going on; restart(): start the app again (with a ready update, when there is one) */
+function watchCrashes({ log, reporter, lang, busy, restart }) {
     // an error nothing caught: written to logs/main.log (scrubbed), and reported when reporting is on. One that was thrown
     // (not a rejected promise) may have left the app half broken: once nothing is busy the person is offered a restart
     let offeredRestart = false;
@@ -22,7 +22,7 @@ function watchCrashes({ log, reporter, lang, busy, quitting }) {
                 type: 'warning', title: 'Ybtianke', buttons: en ? ['Restart', 'Later'] : ['重新启动', '稍后'], defaultId: 0, cancelId: 1,
                 message: en ? 'Something went wrong inside Ybtianke.' : 'Ybtianke 内部出错了。',
                 detail: en ? 'Restart it so it works properly again. Your work in Studio is not affected.' : '请重新启动，让它恢复正常。Studio 里的工作不受影响。'
-            }).then(({ response }) => { if (response === 0) { quitting(); app.relaunch(); app.quit(); } }, () => {});
+            }).then(({ response }) => { if (response === 0) restart(); }, () => {});
         };
         ask();
     }

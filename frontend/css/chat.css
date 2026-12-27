@@ -52,6 +52,9 @@ body.ch-body { display: flex; flex-direction: column; height: 100vh; margin: 0; 
 .ch-item-top time { flex: none; color: var(--c-faint); font-size: var(--fs-xs); }
 .ch-preview { flex: 1; min-width: 0; overflow: hidden; color: var(--c-muted); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
 .ch-item.is-unread .ch-preview { color: var(--c-text); }
+/* begun here and not sent, or it did not go */
+.ch-mark { flex: none; color: var(--c-warn); font-size: var(--fs-xs); font-weight: 600; }
+.ch-mark.is-unsent { color: color-mix(in srgb, var(--c-bad) 65%, var(--c-text)); } /* (readable on the row that is open too) */
 .ch-unread { flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 2px; background: var(--c-act); color: var(--c-act-ink); font: 700 11px/20px var(--display); text-align: center; }
 
 .ch-av { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; background: var(--c-ink); color: var(--c-on-ink); font: 600 14px/1 var(--font); background-size: cover; background-position: center; }
@@ -60,6 +63,10 @@ body.ch-body { display: flex; flex-direction: column; height: 100vh; margin: 0; 
 .ch-notices { flex: 1; overflow-y: auto; background: var(--c-surface); }
 .ch-notices .nt-list li:first-child > :is(a, div) { border-top: 0; }
 .ch-notices .nt-empty { padding: 24px 16px; }
+/* an unread one's dot stands beside its words: they are cut at their own edge, which took the dot too */
+.ch-notices .nt-list li > :is(a, button) { position: relative; }
+.ch-notices .nt-what { position: static; }
+.ch-notices .nt-dot { top: 15px; left: 9px; margin: 0; }
 .ch-av.is-sm { width: 30px; height: 30px; font-size: var(--fs-xs); align-self: flex-end; }
 
 /* Message area */
@@ -79,6 +86,22 @@ body.ch-body { display: flex; flex-direction: column; height: 100vh; margin: 0; 
 .ch-msgs { flex: 1; min-height: 0; padding: 16px 20px 8px; overflow-y: auto; }
 .ch-msgs[hidden] { display: none; }
 .ch-more.btn { display: flex; width: fit-content; margin: 0 auto 12px; }
+/* the copy kept on this PC is shown */
+.ch-copy { flex: none; margin: 0; padding: 6px 20px; border-bottom: 1px solid var(--c-line); background: var(--c-subtle); color: var(--c-text-2); font-size: var(--fs-sm); }
+/* What lies over the window leaves the message box free: notes stay over the list of chats, the transfers stand above the box (and
+   above the button below) */
+.ch-composer { anchor-name: --chat-box; }
+.toast-stack { max-width: 288px; }
+.toast .dk-link { flex: none; white-space: nowrap; }
+body:has(.ch-composer) .wk-dock { bottom: calc(anchor(--chat-box top, 0px) + 8px); }
+body:has(.ch-to-new) .wk-dock { bottom: calc(anchor(--chat-box top, 0px) + 52px); }
+/* newer messages than the ones on the screen: over the end of the list, above the box */
+.ch-to-new { position: relative; flex: none; z-index: 2; height: 0; }
+.ch-to-new .btn { position: absolute; bottom: 10px; left: 50%; border-color: var(--c-act); background: var(--c-act); color: var(--c-act-ink); box-shadow: 0 2px 10px rgb(0 0 0 / .25); white-space: nowrap; transform: translateX(-50%); }
+.ch-to-new .btn:hover { background: var(--c-act-hover); }
+.ch-to-new .ic { width: 14px; height: 14px; transform: rotate(90deg); }
+.ch-gap { justify-content: center; padding: 8px 0 12px; }
+.ch-msgs:has(+ .ch-to-new) .ch-gap { padding-bottom: 52px; }
 .ch-day { width: max-content; margin: 12px auto; padding: 2px 10px; border-radius: var(--r); color: var(--c-muted); font-weight: 600; font-size: var(--fs-xs); }
 .ch-row { display: flex; align-items: flex-end; gap: 8px; margin-top: 10px; }
 .ch-row.is-mine { justify-content: flex-end; }
@@ -235,6 +258,9 @@ html[data-theme="dark"] .ch-row.is-mine .ch-retry { color: #a01a25; }
 .ch-unsent .ch-retry:hover { text-decoration: underline; }
 /* a message that did not go: send again, change it, or drop it */
 .ch-unsent { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 14px; }
+.ch-why { flex-basis: 100%; margin-top: 4px; color: var(--c-bad); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.ch-row.is-mine .ch-why { color: #ff9ba0; }
+html[data-theme="dark"] .ch-row.is-mine .ch-why { color: #a01a25; }
 .ch-unsent .ch-retry { display: inline-flex; align-items: center; min-height: 28px; font-size: var(--fs-sm); }
 /* mine too: over `.ch-row.is-mine .ch-bubble` (the dark bubble) */
 .ch-bubble.is-recalled, .ch-row.is-mine .ch-bubble.is-recalled { border-style: dashed; border-color: var(--c-line-strong); background: transparent; color: var(--c-muted); }
@@ -274,6 +300,10 @@ html[data-theme="dark"] .ch-row.is-mine .ch-retry { color: #a01a25; }
 .ch-file-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-file-dl { flex: none; width: 16px; height: 16px; color: inherit; }
 .ch-file.is-gone { opacity: .75; }
+/* (a picture has no dark bubble of its own around it, also in my own messages) */
+.ch-file.is-lost, .ch-row.is-mine .ch-file.is-lost { border-color: var(--c-line-strong); background: var(--c-surface); color: var(--c-text); font: inherit; line-height: 1.4; text-align: left; cursor: pointer; }
+.ch-row .ch-file.is-lost .ch-file-ext { background: var(--c-subtle); color: var(--c-text-2); }
+.ch-row .ch-file.is-lost small { color: var(--c-muted); }
 .ch-system { width: min(440px, 92%); margin: 14px auto; padding: 10px 14px; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); font-size: var(--fs-sm); text-align: center; }
 .ch-system > b { display: block; margin-bottom: 2px; }
 .ch-system p { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -337,6 +367,7 @@ a.ch-shot-chip:hover { border-color: var(--c-ink); }
 .ch-composer.is-editing textarea { border-color: var(--c-ink); }
 .ch-file-draft { padding: 6px 16px; border-bottom: 1px solid var(--c-line); }
 .ch-file-draft span { flex: 1; }
+.ch-file-draft > .ic { flex: none; }
 .ch-file-draft .ch-x { display: inline-flex; align-items: center; justify-content: center; }
 .ch-shot-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 0; }
 .ch-offer { height: 24px; padding: 0 8px; border: 1px dashed var(--c-ink); border-radius: var(--r); background: var(--c-brand-soft); color: var(--c-ink); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
@@ -382,6 +413,7 @@ a.ch-shot-chip:hover { border-color: var(--c-ink); }
 .ch-quote { display: grid; gap: 1px; width: 100%; margin: 0 0 5px; padding: 2px 8px; border: 0; border-left: 3px solid var(--c-act); border-radius: var(--r); background: var(--c-subtle, #f8f8f7); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ch-quote b { overflow: hidden; font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
 .ch-quote span { display: -webkit-box; overflow: hidden; color: var(--c-muted); font-size: var(--fs-sm); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ch-quote i { padding-right: 2px; } /* (a slanted last letter is not cut off) */
 .ch-row.is-mine .ch-quote { background: rgb(128 128 128 / .22); }
 .ch-row.is-mine .ch-quote span, .ch-row.is-mine .ch-fwd, .ch-row.is-mine .ch-voice small { color: inherit; opacity: .75; }
 .ch-fwd { display: block; margin-bottom: 3px; color: var(--c-muted); font-size: var(--fs-xs); font-style: italic; }
@@ -412,7 +444,8 @@ html[data-theme="dark"] .ch-row.is-mine .ch-voice-bar i { background: currentCol
 .ch-attach, .ch-mic, .ch-replies .ch-chip { border: 1px solid var(--c-line); background: var(--c-subtle); color: var(--c-text-2); }
 .ch-attach:hover, .ch-mic:hover, .ch-replies .ch-chip:hover { background: var(--c-hover); border-color: var(--c-line-strong); }
 .ch-mic .ic { width: 18px; height: 18px; }
-.ch-recording { align-items: center; }
+.ch-recording, .ch-held { align-items: center; }
+.ch-held { flex-wrap: wrap; }
 .ch-rec-dot { flex: none; width: 10px; height: 10px; border-radius: 5px; background: var(--c-bad, #d92d20); animation: ch-rec 1s ease-in-out infinite alternate; }
 @keyframes ch-rec { to { opacity: .35; } }
 .ch-rec-time { font-variant-numeric: tabular-nums; }

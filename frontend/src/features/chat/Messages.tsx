@@ -4,19 +4,21 @@ import { t } from '../../shared/i18n/i18n';
 import { fmtBytes } from '../../shared/lib/format';
 import { useNow } from '../../shared/lib/hooks';
 import { splitLinks } from '../../shared/lib/links';
+import { usePicture } from '../../shared/lib/live';
 import { path } from '../../shared/lib/path';
 import { useMenuKeys } from '../../shared/ui/menuKeys';
 import { unconfirmed } from './unsent';
 import { placeMessageMenu } from './messageMenu';
 import { cx, Ic, IconButton } from '../../shared/ui/bits';
+import { w } from '../../shared/i18n/words';
 import { confirm, Dialog, toast } from '../../shared/ui/overlay';
 import { Loading } from '../../shared/ui/ScreenState';
 import { systemLabel } from './ChatList';
 import { clock, dayKey, dayLabel, Face } from './parts';
 import { ShotCard, ShotChip } from './Shots';
 import {
-    cancelPending, discardPending, editPending, loadNewer, loadOlder, openConv, reopen, loadReplies, recallMsg, retry, setDraft, SHOT_CODE, startEdit, startReply, useChat, wantShots,
-    type Msg, type Pending, type ReadMark, type Shot
+    cancelPending, discardPending, editPending, firstUnread, focusShown, loadNewer, loadOlder, openConv, reopen, loadReplies, recallMsg, retry, sayAtEnd, setDraft, SHOT_CODE, startEdit, startReply,
+    useChat, wantShots, type Msg, type Pending, type ReadMark, type Shot
 } from './store';
 import { ForwardDialog, Forwarded, ReactRow, Reactions, ReplyQuote, VoiceNote } from './extras';
 
@@ -60,14 +62,15 @@ function Rich({ text, codes }: { text: string; codes: Record<string, Shot | null
 /** The kind of a file, from its name: a short tag on the card */
 const extOf = (name: string) => (/\.([a-z0-9]{1,5})$/i.exec(name)?.[1] || '').toUpperCase();
 
-/** A message that did not go: try again, change it, or drop it (one that always fails must not stay for ever) */
+/** A message that did not go, and why: try again, change it, or drop it (one that always fails must not stay for ever) */
 function Unsent({ p }: { p: Pending }) {
     const edit = () => { editPending(p); setTimeout(() => window.dispatchEvent(new Event('m3d:compose'))); };
     const drop = () => void confirm(t('chat.Messages.discardUnsentQ'), { ok: t('chat.Messages.discard'), danger: true }).then((yes) => { if (yes) discardPending(p); });
     return (
         <span className="ch-unsent">
-            <button type="button" className="ch-retry" onClick={() => retry(p)}>{t('chat.Messages.notSentRetry')}</button>
-            {!p.voice && <button type="button" className="ch-retry" onClick={edit}>{t('chat.Messages.edit')}</button>}
+            <span className="ch-why" role="alert">{t('chat.Messages.notSentWhy', { why: p.why || '' })}</span>
+            <button type="button" className="ch-retry" onClick={() => retry(p)}>{t('common.tryAgain')}</button>
+            {!p.voice && !p.studio && <button type="button" className="ch-retry" onClick={edit}>{t('chat.Messages.edit')}</button>}
             <button type="button" className="ch-retry" onClick={drop}>{t('chat.Messages.discard')}</button>
         </span>
     );
@@ -89,15 +92,37 @@ function ReadCount({ r }: { r: Readers }) {
         </span>
     );
 }
+/** A picture in a message; one that did not come (the site is away) is named in its place, and can be asked for again */
+function Photo({ href, name, onImage, onPhoto }: { href: string; name: string; onImage: () => void; onPhoto: (src: string, name: string) => void }) {
+    const { gone, lost, again } = usePicture();
+    if (gone) {
+        return (
+            <button type="button" className="ch-file is-lost" onClick={again}>
+                <span className="ch-file-ext"><Ic name="refresh" /></span>
+                <span className="ch-file-name"><b>{name}</b><small>{t('chat.Messages.photoNotLoaded')}</small></span>
+            </button>
+        );
+    }
+    return (
+        <a className="ch-photo" href={href} data-native onClick={(e) => { e.preventDefault(); onPhoto(href, name); }}>
+            <img src={href} alt={name} loading="lazy" onLoad={onImage} onError={lost} />
+        </a>
+    );
+}
+
 type BubbleProps = {
     conv: string; item: Item; mine: boolean; read: boolean; readers?: Readers; codes: Record<string, Shot | null>; shots: Record<string, Shot | null>;
-    canChange: boolean; menu: boolean; hit: boolean; onMenu: (seq: number) => void; onImage: () => void; onPhoto: (src: string, name: string) => void;
+    canChange: boolean; menu: boolean; hit: boolean;
+    /** the message this one answers was recalled */
+    answersGone: boolean;
+    onMenu: (seq: number) => void; onImage: () => void; onPhoto: (src: string, name: string) => void;
     onHide: (seq: number) => void; onJump: (seq: number) => void; onForward: (seq: number) => void;
 };
 
-const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, shots, canChange, menu, hit, onMenu, onImage, onPhoto, onHide, onJump, onForward }: BubbleProps) {
+const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, shots, canChange, menu, hit, answersGone, onMenu, onImage, onPhoto, onHide, onJump, onForward }: BubbleProps) {
     const { msg, sending } = item;
-    const sendingText = sending && !sending.failed && !sending.file;
+    const up = sending?.file || sending?.studio; // a file on its way
+    const sendingText = sending && !sending.failed && !up;
     const { quote, body } = quoteOf(msg ? msg.text : sending!.text);
     const text = msg ? msg.text : sending!.text;
     const file = msg?.file;
@@ -133,12 +158,13 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, sh
             onContextMenu={msg ? (e) => { e.preventDefault(); onMenu(msg.seq); } : undefined}>
             <div className={cx('ch-bubble', photo && 'is-photo')} title={clock(item.at)}>
                 {msg?.forwarded && <Forwarded name={msg.forwarded.fromName || ''} />}
-                {(msg?.reply || sending?.reply) && <ReplyQuote q={(msg?.reply || sending?.reply)!} onClick={msg?.reply ? () => onJump(msg.reply!.seq) : undefined} />}
-                {sending?.file && (
+                {(msg?.reply || sending?.reply) && <ReplyQuote q={(msg?.reply || sending?.reply)!} gone={answersGone} onClick={msg?.reply ? () => onJump(msg.reply!.seq) : undefined} />}
+                {sending?.studio && <span className="ch-photo is-up"><img src={sending.studio.preview} alt={w().shotPreviewTitle} onLoad={onImage} /></span>}
+                {sending && up && (
                     <span className="ch-file is-up">
-                        <span className="ch-file-ext">{sending.voice ? <Ic name="mic" /> : extOf(sending.file.name) || <Ic name="clip" />}</span>
+                        <span className="ch-file-ext">{sending.voice ? <Ic name="mic" /> : extOf(up.name) || <Ic name="clip" />}</span>
                         <span className="ch-file-name">
-                            <b>{sending.voice ? t('chat.Messages.voiceMessage') : sending.file.name}</b>
+                            <b>{sending.voice ? t('chat.Messages.voiceMessage') : sending.studio ? w().shotPreviewTitle : up.name}</b>
                             {!sending.failed && <small role="status">{sending.progress ? `${sending.progress}%` : t('chat.Messages.sending')}</small>}
                         </span>
                         {!sending.failed && <button type="button" className="ch-file-stop" title={t('chat.Messages.stopSending')} aria-label={t('chat.Messages.stopSending')} onClick={() => cancelPending(sending)}><Ic name="x" /></button>}
@@ -148,11 +174,7 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, sh
                 {file && expired && (
                     <span className="ch-file is-gone"><span className="ch-file-ext"><Ic name="clock" /></span><span className="ch-file-name"><b>{file.name}</b><small>{t('chat.Messages.fileExpired')}</small></span></span>
                 )}
-                {file && !expired && file.image && (
-                    <a className="ch-photo" href={href} data-native onClick={(e) => { e.preventDefault(); onPhoto(href, file.name); }}>
-                        <img src={href} alt={file.name} loading="lazy" onLoad={onImage} />
-                    </a>
-                )}
+                {file && !expired && file.image && <Photo href={href} name={file.name} onImage={onImage} onPhoto={onPhoto} />}
                 {file && !expired && !file.image && !voice && (
                     <a className="ch-file" href={`${href}?download=1`} data-native download={file.name} title={t('chat.Messages.download')}>
                         <span className="ch-file-ext">{extOf(file.name) || <Ic name="clip" />}</span>
@@ -160,6 +182,7 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, sh
                         <Ic name="download" className="ch-file-dl" />
                     </a>
                 )}
+                {msg?.unreadable && <span className="ch-recalled">{t('chat.Messages.unreadable')}</span>}
                 {quote && <div className="ch-quote">{quote}</div>}
                 {body && <div className="ch-text"><Rich text={body} codes={codes} /></div>}
                 {body && msg && !mine && <Translate conv={conv} seq={msg.seq} text={body} />}
@@ -248,6 +271,9 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     const pending = useChat((s) => s.pending);
     const more = useChat((s) => Boolean(s.more[id]));
     const behind = useChat((s) => Boolean(s.behind[id]));
+    const cached = useChat((s) => Boolean(s.cached[id]));
+    const unread = useChat((s) => s.convs.find((c) => c.id === id)?.unread || 0);
+    const endShown = useChat((s) => s.atEnd);
     const failed = useChat((s) => s.failed[id]);
     const toEnd = useChat((s) => s.toEnd);
     const focus = useChat((s) => s.focus);
@@ -276,6 +302,8 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     }, [readKey]);
     const box = useRef<HTMLDivElement>(null);
     const atEnd = useRef(true);
+    // where the reader is: kept for what comes next, and told to the chat page (a message is read when the end is on the screen)
+    const look = (el: HTMLElement) => { atEnd.current = near(el); sayAtEnd(atEnd.current && loaded && !behind); };
     const shown = useRef({ first: 0, toEnd: -1, behind: false });
     const [menu, setMenu] = useState(0);
     const [hit, setHit] = useState(0);
@@ -290,14 +318,25 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     const onHide = useRef((seq: number) => setHidden((h) => { const next = [...h, seq]; saveHidden(where.current.me, where.current.id, next); return next; })).current;
     const [forward, setForward] = useState(0);
     const onForward = useRef((seq: number) => setForward(seq)).current;
-    // a reply's quote: the message it answers, shown in the middle and marked for a moment (when it is loaded)
-    const onJump = useRef((seq: number) => {
-        const el = box.current?.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
-        if (!el) return;
-        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const rowOf = (seq: number) => box.current?.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
+    // shown in the middle and marked for a moment; it stays there while the pictures above it load, unless the reader moves on
+    const held = useRef(0);
+    const show = (seq: number, behavior: ScrollBehavior = 'auto') => {
+        rowOf(seq)?.scrollIntoView({ block: 'center', behavior });
+        held.current = seq;
         setHit(seq);
-        setTimeout(() => setHit((h) => (h === seq ? 0 : h)), 2400);
-    }).current;
+        setTimeout(() => { setHit((h) => (h === seq ? 0 : h)); if (held.current === seq) held.current = 0; }, 2400);
+    };
+    // a reply's quote: the message it answers. One that is not loaded is loaded first (the layout effect below shows it)
+    const onJump = useRef((seq: number) => { if (rowOf(seq)) show(seq, 'smooth'); else void openConv(where.current.id, seq); }).current;
+    // new ones came while the reader was further up: to the first of them, and when that one is on the screen, to the end
+    const toNew = () => {
+        const seq = firstUnread(id);
+        const row = seq ? rowOf(seq)?.getBoundingClientRect() : undefined;
+        const view = box.current?.getBoundingClientRect();
+        box.current?.focus({ preventScroll: true }); // the button goes; the arrow keys then move the messages
+        void openConv(id, row && view && row.bottom > view.top && row.top < view.bottom ? 0 : seq);
+    };
 
     // one Item per message (and per message being sent), kept while the message object is the same: the bubbles (memo) see the
     // same item and do not draw again when something else in the list changes
@@ -309,6 +348,9 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
         // a text still "sending" whose message the live push already brought: shown once (unsent.ts)
         ...unconfirmed(pending, list, me, id).map((p) => itemOf(p, () => ({ key: `p${p.key}`, from: me, at: new Date(p.at), sending: p })))
     ], [list, pending, id, me, hiddenSet]);
+
+    // recalled messages: a reply shows their words no more either
+    const recalled = useMemo(() => new Set(list.filter((m) => m.recalled).map((m) => m.seq)), [list]);
 
     // shot cards and shot codes in what is shown
     useEffect(() => {
@@ -330,31 +372,23 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
         const el = box.current!;
         const first = list[0]?.seq || 0;
         const was = shown.current;
-        if (was.toEnd !== toEnd) el.scrollTop = el.scrollHeight;
+        // a message looked for (a search result, the one a reply answers, the first unread one): shown once, when it is there. One
+        // this person deleted for themselves: the next one
+        const wanted = focus?.conv === id && list.some((m) => m.seq === focus.seq) ? items.find((x) => x.msg && x.msg.seq >= focus.seq)?.msg?.seq : 0;
+        if (wanted) { show(wanted); focusShown(focus!.n); }
+        else if (was.toEnd !== toEnd) el.scrollTop = el.scrollHeight;
         else if (was.first && first < was.first) el.scrollTop = el.scrollHeight - fromEnd;
         // newer ones loaded under an old message: read on from here
         else if (stick && !was.behind) el.scrollTop = el.scrollHeight;
         shown.current = { first, toEnd, behind };
-        atEnd.current = near(el);
-    }, [items, more, behind, toEnd, list, fromEnd, stick]);
-    // a search result: shown in the middle and marked for a moment
-    const done = useRef(0);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: looks for the message again once more items are drawn (a trigger)
-    useEffect(() => {
-        if (!focus || focus.conv !== id || done.current === focus.n) return;
-        const el = box.current?.querySelector<HTMLElement>(`[data-seq="${focus.seq}"]`);
-        if (!el) return;
-        done.current = focus.n;
-        el.scrollIntoView({ block: 'center' });
-        atEnd.current = box.current ? near(box.current) : true;
-        setHit(focus.seq);
-        const timer = setTimeout(() => setHit(0), 2400);
-        return () => clearTimeout(timer);
-    }, [focus, id, items]);
+        look(el);
+    }, [items, more, behind, toEnd, list, fromEnd, stick, focus]);
     // the window got smaller (on-screen keyboard, the box of a long message)
+    const looking = useRef(look);
+    looking.current = look;
     useEffect(() => {
         const el = box.current!;
-        const ro = new ResizeObserver(() => { if (atEnd.current) el.scrollTop = el.scrollHeight; });
+        const ro = new ResizeObserver(() => { if (atEnd.current) el.scrollTop = el.scrollHeight; looking.current(el); });
         ro.observe(el);
         return () => ro.disconnect();
     }, []);
@@ -365,7 +399,10 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
         document.addEventListener('click', h, true);
         return () => document.removeEventListener('click', h, true);
     }, [menu]);
-    const onImage = useRef(() => { if (atEnd.current && box.current) box.current.scrollTop = box.current.scrollHeight; }).current;
+    const onImage = useRef(() => {
+        if (held.current) rowOf(held.current)?.scrollIntoView({ block: 'center' });
+        else if (atEnd.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+    }).current;
     const onPhoto = useRef((src: string, name: string) => setPhoto({ src, name })).current;
 
     let day = '';
@@ -374,11 +411,15 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     let system = false;
     const blank = loaded && !items.length;
     return (
+        <>
+        {cached && <p className="ch-copy" role="status">{t('chat.Messages.fromCopy')}</p>}
         <div className="ch-msgs" ref={box} tabIndex={-1} style={{ overflowAnchor: 'none' }}
+            onWheel={() => { held.current = 0; }}
             onScroll={(e) => {
                 const el = e.currentTarget;
-                atEnd.current = near(el);
-                if (el.scrollTop < 40 && more && list.length) void loadOlder(id);
+                look(el);
+                // (not from the copy on this PC: only the site has older ones, and the button says so)
+                if (el.scrollTop < 40 && more && list.length && !cached) void loadOlder(id);
             }}>
             {more && <button type="button" className="btn btn-small ch-more" onClick={() => void loadOlder(id)}>{t('chat.Messages.loadEarlierMessages')}</button>}
             {!loaded && !failed && <Loading />}
@@ -413,7 +454,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                                     read={Boolean(m) && mine && peerRead >= m!.seq}
                                     readers={m && mine && readersOf ? readersOf(m.seq) : undefined}
                                     canChange={Boolean(m && mine && m.changeUntil && Date.parse(m.changeUntil) > now && !m.recalled)}
-                                    menu={Boolean(m) && menu === m!.seq} hit={Boolean(m) && hit === m!.seq}
+                                    menu={Boolean(m) && menu === m!.seq} hit={Boolean(m) && hit === m!.seq} answersGone={recalled.has((m || item.sending)?.reply?.seq || 0)}
                                     onMenu={setMenu} onImage={onImage} onPhoto={onPhoto} onHide={onHide} onJump={onJump} onForward={onForward} />
                             </>
                         )}
@@ -421,7 +462,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                 );
             })}
             {behind && (
-                <div className="ch-chips">
+                <div className="ch-chips ch-gap">
                     <button type="button" className="btn btn-small" onClick={() => void loadNewer(id)}>{t('chat.Messages.loadNewerMessages')}</button>
                     <button type="button" className="btn btn-small" onClick={() => void openConv(id)}>{t('chat.Messages.latestMessages')}</button>
                 </div>
@@ -434,5 +475,9 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                 </Dialog>
             )}
         </div>
+        {unread > 0 && loaded && !endShown && (
+            <div className="ch-to-new"><button type="button" className="btn btn-small" onClick={toNew}><Ic name="chevron" />{t('chat.Messages.newMessages', { n: unread })}</button></div>
+        )}
+        </>
     );
 }

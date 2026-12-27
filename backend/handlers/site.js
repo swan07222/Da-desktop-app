@@ -103,7 +103,10 @@ module.exports = (ctx) => {
                 let r = await api.authed(first, post ? { method: 'POST', signal: run.signal, headers, body: new URLSearchParams(str(o.body, 200_000)) } : { headers, signal: run.signal });
                 for (let i = 0; r.status >= 300 && r.status < 400; i++) {
                     const to = redirectPath(r, settings.site());
+                    // a password has to be chosen first: the window has a step of its own for it, no page and no browser
+                    const gate = api.gate(r);
                     await discard(r);
+                    if (gate && gate.code === 'password-needed') throw gate;
                     const next = sitePath('page', to);
                     if (!next || i > 4) return { external: to || '/' };
                     session.throwIfAborted();
@@ -112,7 +115,7 @@ module.exports = (ctx) => {
                 }
                 const body = await bodyOf(r);
                 session.throwIfAborted();
-                if (!body || typeof body !== 'object' || !body.page) throw errorOf(r.status, body);
+                if (!body || typeof body !== 'object' || !body.page) throw api.gate(r, body) || errorOf(r.status, body);
                 if (body.page === 'no-access') throw new ApiError(403, 'no-access');
                 return { page: body, url: at, redirected: at !== first, status: r.status };
             } finally { run.end(); }
@@ -145,6 +148,7 @@ module.exports = (ctx) => {
                 if (/^\/chat\/api\/c\/[^/]+\/(read|messages)$/.test(p.split('?')[0]) && method === 'POST') checkUnread();
                 const answer = await bodyOf(r);
                 session.throwIfAborted();
+                api.gate(r, answer); // (told to the window, which shows that step)
                 // a call's join answer names its media server (LiveKit): the window may reach that one, nothing else
                 if (method === 'POST' && CALL_JOIN.test(p.split('?')[0]) && answer && typeof answer.url === 'string' && answer.token) allowMedia(answer.url);
                 return { status: r.status, data: answer };

@@ -28,13 +28,14 @@ const FOLDERS = ['jobs', 'finished', 'tmp', 'help', 'models'];
 
 /**
  * root: Documents\Ybtianke Studio; source: the Studio app folder inside the installed Ybtianke Studio (it may not be there);
- * program: is Ybtianke Studio installed (a folder an older app set up counts without it); spawn / run: child processes (tests pass stubs); onChange(kind): the shots or now.json changed
- * @param {{root: string, source?: string, spawn?: typeof nodeSpawn, run?: typeof runFile,
- *   program?: () => boolean, onChange?: (kind: string) => void, onExit?: (result: {code?: number | null, error?: boolean}) => void,
+ * program: is Ybtianke Studio installed (a folder an older app set up counts without it); whole: its installer is done (while
+ * it copies, half a Studio is there); exe: its program file; spawn / run: child processes (tests pass stubs); onChange(kind): the shots or now.json changed
+ * @param {{root: string, source?: string, exe?: string, spawn?: typeof nodeSpawn, run?: typeof runFile,
+ *   program?: () => boolean, whole?: () => boolean, onChange?: (kind: string) => void, onExit?: (result: {code?: number | null, error?: boolean}) => void,
  *   keep?: {get?: (key: string, fallback: number) => unknown, set?: (key: string, pid: number) => void, isBlender?: (pid: number) => boolean},
  *   window?: {id?: string, exe?: string, name?: string}, log?: (event: unknown) => void}} options
  */
-function createStudio({ root, source = '', program = () => true, spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {}, window = {}, log = () => {} }) {
+function createStudio({ root, source = '', exe = '', program = () => true, whole = () => true, spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {}, window = {}, log = () => {} }) {
     const app = path.join(root, 'app');
     const settings = path.join(app, 'settings');
     const { python, pyEnv, helper, helperWith, studioPy } = createStudioPython({ root, run });
@@ -83,11 +84,8 @@ function createStudio({ root, source = '', program = () => true, spawn = nodeSpa
         fs.mkdirSync(settings, { recursive: true });
         if (!running()) recoverRepairs(root);
         const want = sourceVersion();
-        if (!want) return Promise.resolve({ changed: false, missing: !isFile(path.join(app, 'version.json')) });
-        const wants = safeParse(want) || {};
-        const { have, big } = installed(app);
-        let plan = installPlan(have, wants, big);
-        if (!plan && !blender() && source && isFile(path.join(source, 'blender', 'blender.exe'))) plan = { parts: false, blender: true, ffmpeg: false };
+        if (!want || !whole()) return Promise.resolve({ changed: false, missing: !isFile(path.join(app, 'version.json')) });
+        const { have, wants, plan } = planNow(want);
         if (!plan) {
             // an older set-up's full copy of Blender and FFmpeg: linked to the installer's, once, while Studio is closed
             if (!running() && !relinked) {
@@ -96,20 +94,50 @@ function createStudio({ root, source = '', program = () => true, spawn = nodeSpa
             }
             return Promise.resolve({ changed: false });
         }
-        if (running()) return Promise.reject(new StudioError('studio-open', '请先关闭 Ybtianke Studio，再重新打开本应用以完成更新。', 'Close Ybtianke Studio, then open the app again to finish its update.'));
+        if (running()) return Promise.reject(new StudioError('studio-open', '请关闭 Ybtianke Studio，它的更新才能完成。', 'Close Ybtianke Studio so its update can finish.'));
         // Studio's own swap (update._replace) with the installer's add-on, which knows the parts it brings
         const swap = (staging) => helperWith('swap', [staging], { addon: path.join(source, 'addon') });
-        installing ||= install({ source, app, had: have, wants, plan, progress, swap })
-            .catch((e) => { throw e instanceof StudioError ? e : new StudioError(e.code || 'swap', e.zh, e.en || String(e.message || e), e.details || ''); })
-            .finally(() => { installing = null; });
+        installing ||= install({ source, app, had: have, wants, plan, progress, swap }).finally(() => { installing = null; });
         return installing;
+    }
+
+    /** want: the installed program's version.json (its text) → what is there, what it brings, and what of that to put in (null: nothing) */
+    function planNow(want) {
+        const wants = safeParse(want) || {};
+        const { have, big, stay } = installed(app);
+        let plan = installPlan(have, wants, big, stay);
+        if (!plan && !blender() && source && isFile(path.join(source, 'blender', 'blender.exe'))) plan = { parts: false, blender: true, ffmpeg: false };
+        return { have, wants, plan };
+    }
+    /** Would setup() put something in now? */
+    function setupDue() {
+        const want = sourceVersion();
+        return Boolean(want && whole() && planNow(want).plan);
+    }
+    /** Studio on this PC in one line: another one when the program, Blender or the folder's parts are installed, updated or removed */
+    const mark = () => JSON.stringify([sourceVersion(), program(), whole(), blender(), own().tool]);
+
+    /**
+     * Open Studio's own program (its window comes to the front when it is open already) → true, or false when it is not
+     * installed. It looks for its own updates, and installs one when it is closed
+     */
+    function openProgram() {
+        if (!exe || !isFile(exe)) return Promise.resolve(false);
+        /** @type {NodeJS.ProcessEnv} */
+        const env = {};
+        for (const [k, v] of Object.entries(process.env)) if (!/^(ELECTRON_|NODE_)/i.test(k)) env[k] = v;
+        return new Promise((resolve, reject) => {
+            const c = spawn(exe, [], { cwd: path.dirname(exe), env, detached: true, stdio: 'ignore' });
+            c.once('error', (e) => reject(new StudioError('open-failed', 'Ybtianke Studio 没有打开。请从“开始”菜单打开它。', 'Ybtianke Studio did not open. Open it from the Start menu.', String(e && e.message || e))));
+            c.once('spawn', () => { c.unref(); resolve(true); });
+        });
     }
 
     // ---------- The shots and Blender ----------
 
     // The shot list (shotlist.js) and Blender as a process (launch.js) need each other: the closures are only called later
     const shots = createShotList({ root, source, own, running: () => running(), python, helper, onChange, log });
-    const { running, pid, live, forceClose, open } = createLauncher({
+    const { running, unsure, pid, live, forceClose, open } = createLauncher({
         root, installing: () => installing, installed: usable, blender, python, pyEnv, run, spawn, keep, window, onChange, onExit,
         problemOf: shots.problemOf,
         closed: () => { shots.applyMarks().catch(() => {}); }
@@ -121,7 +149,7 @@ function createStudio({ root, source = '', program = () => true, spawn = nodeSpa
     };
     const { problemOf: _, ...shotCalls } = shots;
     return {
-        root, app, settings, state, setup, open, running, pid, readNow, watch, stopWatching,
+        root, app, settings, state, setup, setupDue, mark, openProgram, open, running, unsure, pid, live, readNow, watch, stopWatching,
         helper, studioPy, forceClose, guide,
         ...shotCalls
     };

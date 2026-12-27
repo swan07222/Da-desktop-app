@@ -4,9 +4,9 @@ import { Avatar, cx, Ic } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
 import { AddPeople } from './AddPeople';
 import { askAlerts } from './callAlerts';
-import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelect, MuteButtons } from './callControls';
+import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelect, MicState, MuteButtons } from './callControls';
 import { LiveCaptions } from './Captions';
-import { unreadChat } from './callRules';
+import { micOf, unreadChat } from './callRules';
 import { act, sayCallError } from './callErrors';
 import { splitLinks } from '../../shared/lib/links';
 import { calls, useCalls } from './callStore';
@@ -47,7 +47,6 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
     const room = call.room!;
     const hosts = new Set(room.hosts || [room.host]);
     const talking = new Set(active.speaking);
-    const mutedOthers = new Set(active.mutedIds || []);
     const waiting = room.waiting || [];
     const screenBy = active.screen ? (active.sharing ? me : active.screen) : '';
     const presenter = call.people.find((p) => p.id === screenBy);
@@ -93,9 +92,9 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
                     <ul className={cx('meet-grid', screenBy && 'is-strip')} aria-label={t('calls.meet.people')}>
                         {call.people.map((p) => (
                             <Tile key={p.id} p={p} me={p.id === me} host={hosts.has(p.id)} talking={talking.has(p.id)}
-                                muted={p.id === me ? active.muted : p.state === 'joined' && mutedOthers.has(p.id)}
+                                mic={micOf(p, me, active)}
                                 presenting={p.id === screenBy}
-                                actions={room.amHost && p.id !== me && p.state === 'joined' && !hosts.has(p.id) ? <HostActions account={p.id} name={p.name} /> : null} />
+                                actions={room.amHost && p.id !== me && p.state === 'joined' && !hosts.has(p.id) ? <HostActions account={p.id} name={p.name} mic={micOf(p, me, active)} /> : null} />
                         ))}
                     </ul>
                 </div>
@@ -259,8 +258,8 @@ function MeetingChat({ list, me, onClose }: { list: ChatMessage[]; me: string; o
 /** Whether this browser can share a screen: desktop browsers can, phone browsers have no screen picker */
 export const canShareScreen = () => typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 
-function Tile({ p, me, host, talking, muted, presenting, actions }: {
-    p: CallPerson; me: boolean; host: boolean; talking: boolean; muted: boolean; presenting: boolean; actions: React.ReactNode;
+function Tile({ p, me, host, talking, mic, presenting, actions }: {
+    p: CallPerson; me: boolean; host: boolean; talking: boolean; mic: 'on' | 'off' | ''; presenting: boolean; actions: React.ReactNode;
 }) {
     return (
         <li className={cx('meet-tile', talking && 'is-talking', p.state === 'ringing' && 'is-ringing')}>
@@ -274,7 +273,7 @@ function Tile({ p, me, host, talking, muted, presenting, actions }: {
                 {presenting && <span className="meet-badge is-on"><Ic name="video" />{t('calls.meet.presenting')}</span>}
                 {p.state === 'ringing' && <small>{t('calls.ringing')}</small>}
                 {p.lang && p.state === 'joined' && <small>{p.lang === 'en' ? 'EN' : '中'}</small>}
-                {muted && <span className="meet-muted-ic" role="img" title={t('calls.meet.micOff')} aria-label={t('calls.meet.micOff')}><Ic name="mic-off" /></span>}
+                <MicState mic={mic} />
             </span>
             {actions && <span className="meet-tile-actions">{actions}</span>}
         </li>

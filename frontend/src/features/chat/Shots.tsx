@@ -1,12 +1,14 @@
 import { t } from '../../shared/i18n/i18n';
+import { usePicture } from '../../shared/lib/live';
 import { cx, Ic } from '../../shared/ui/bits';
 import type { Shot } from './store';
 
 /** A shot inside a message: thumbnail, project · code, status, open */
 export function ShotCard({ s }: { s: Shot }) {
+    const { gone, lost } = usePicture();
     return (
         <a className="ch-shot" href={s.url} title={t('chat.Shots.openShot', { code: s.code })}>
-            <span className="ch-shot-thumb">{s.thumbnail ? <img src={s.thumbnail} alt="" loading="lazy" /> : <Ic name="cube" />}</span>
+            <span className="ch-shot-thumb">{s.thumbnail && !gone ? <img src={s.thumbnail} alt="" loading="lazy" onError={lost} /> : <Ic name="cube" />}</span>
             <span className="ch-shot-text">
                 <b>{s.code}</b>
                 <small>{s.projectTitle}</small>

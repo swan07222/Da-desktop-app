@@ -1,0 +1,3 @@
+/* Team now: the columns take what their words need, so that a row's buttons stand side by side */
+.dk-team-table.dk-now { table-layout: auto; }
+.dk-team-table.dk-now td.dk-row-actions { width: 1%; white-space: nowrap; }

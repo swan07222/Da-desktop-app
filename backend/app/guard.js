@@ -28,8 +28,9 @@ function errorAnswer(err) {
     return {
         ok: false,
         error: {
-            status, code, message: String(err && (err.said || err.message) || 'error').slice(0, 1000), retryAfter: err && err.retryAfter, ...words, hint: hintOf(err),
-            ...(err && err.data && typeof err.data.page === 'string' ? { page: err.data.page } : {})
+            status, code, message: String((err && err.message) || 'error').slice(0, 1000), retryAfter: err && err.retryAfter, ...words, hint: hintOf(err),
+            // (a password is chosen in the app's own step, never in the browser)
+            ...(err && err.data && typeof err.data.page === 'string' && code !== 'password-needed' ? { page: err.data.page } : {})
         }
     };
 }

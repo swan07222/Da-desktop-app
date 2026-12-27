@@ -8,8 +8,9 @@ const path = require('path');
 const { createHash } = require('crypto');
 const { isLink, isDir, isFile, sha256File } = require('../shared/fsutil');
 const { NAME_RE } = require('../shared/shots');
-const { fileStamp, readJson, same } = require('./files');
-const { setZipsAside } = require('./repairs');
+const { fileStamp, inside, readJson, same } = require('./files');
+const { setZipsAside, replaceFolder } = require('./repairs');
+const { StudioError, noShot } = require('./errors');
 
 /** A shot's ZIP as a browser names a second download of it: "x-repair (1).zip", which Studio does not read as a repair */
 const COPY_RE = /^([a-z0-9]+(?:_[a-z0-9]+)*-\d+(?:-repair)?) \(\d+\)(?=\.zip$)/i;
@@ -22,7 +23,11 @@ const unpackedAlready = (jobs, name) => {
     return stamp !== null && same(readJson(path.join(jobs, '.unpacked.json'), {})[name], stamp.slice(1));
 };
 
-/** A shot folder's files, as Studio takes them (jobs.py shot_files): no links, no work/ → Map of "a/b" → path, in order */
+/**
+ * A shot folder's files, as Studio takes them (jobs.py shot_files): no links, no work/ → Map of "a/b" → path, in order. With the
+ * reviewer's notes of an unpacked offline batch, which lie beside its shots in _review/<shot>/ (out of the ZIP itself Studio takes them the
+ * same way, job_archive.py): without them a returned shot would go back as a first version
+ */
 function shotFiles(dir) {
     const out = [];
     const walk = (at, rel) => {
@@ -36,7 +41,16 @@ function shotFiles(dir) {
         }
     };
     walk(dir, '');
-    return new Map(out);
+    const files = new Map(out);
+    const beside = path.join(path.dirname(dir), '_review');
+    const notes = path.join(beside, path.basename(dir));
+    if (isDir(notes) && !isLink(beside) && !isLink(notes)) {
+        for (const n of fs.readdirSync(notes).sort()) {
+            const p = path.join(notes, n);
+            if (!isLink(p) && isFile(p) && !files.has(`review/${n}`)) files.set(`review/${n}`, p);
+        }
+    }
+    return files;
 }
 const sameFile = async (a, b) => fs.statSync(a).size === fs.statSync(b).size && await sha256File(a) === await sha256File(b);
 
@@ -61,6 +75,62 @@ async function copyShot(files, target) {
         await fsp.cp(p, to, { force: false, errorOnExist: true, preserveTimestamps: true });
     }
     fs.renameSync(part, target);
+}
+
+/** The file a shot is begun from, in what came (shot.py start) */
+const bringsBlend = (files) => [...files.keys()].some((r) => /^(?:start\.blend|model_3d\/[^/]+\.blend)$/i.test(r));
+
+/**
+ * A shot here has its video only (a website task brings no Blender file) and nobody has worked on it: the version that came, with its
+ * Blender file, takes its place. The task it belongs to (work/site.json) stays with it; the old folder goes to previous-shots/
+ */
+async function complete(jobs, name, files) {
+    const holder = path.join(jobs, `.complete-${name}`);
+    await fsp.rm(holder, { recursive: true, force: true });
+    try {
+        const made = path.join(holder, name);
+        await copyShot(files, made);
+        const work = path.join(jobs, name, 'work');
+        if (isDir(work) && !isLink(work)) await fsp.cp(work, path.join(made, 'work'), { recursive: true, preserveTimestamps: true });
+        replaceFolder(path.dirname(jobs), name, made);
+    } finally {
+        await fsp.rm(holder, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+    }
+}
+
+/** What a .blend begins with: as it is, or packed with zstd (Blender 3 and later) or gzip */
+const BLEND_STARTS = [Buffer.from('BLENDER'), Buffer.from([0x28, 0xb5, 0x2f, 0xfd]), Buffer.from([0x1f, 0x8b])];
+async function isBlend(file) {
+    const f = await fsp.open(file, 'r');
+    try {
+        const { buffer, bytesRead } = await f.read(Buffer.alloc(7), 0, 7, 0);
+        return BLEND_STARTS.some((s) => bytesRead >= s.length && buffer.subarray(0, s.length).equals(s));
+    } finally { await f.close(); }
+}
+
+/**
+ * The Blender file a shot is begun from, picked by the person: a copy of it, whole, as jobs/<shot>/start.blend. Only for a shot that
+ * lacks one (lacks(name)); the file picked is not touched
+ */
+async function addBlend(jobs, name, file, lacks) {
+    const folder = path.join(jobs, name);
+    if (!isDir(folder) || isLink(folder)) throw noShot();
+    const target = path.join(folder, 'start.blend');
+    if (!lacks(name) || fs.existsSync(target)) throw new StudioError('has-blend', '这个镜头已经有 Blender 文件了。', 'This shot has its Blender file already.');
+    const good = !isLink(file) && isFile(file) && await isBlend(file).catch((e) => {
+        throw new StudioError('unreadable', '无法读取这个文件。它可能正在别的程序里打开：请先在那里关闭，再试一次。', 'This file could not be read. It may be open in another program: close it there, then try again.', String((e && e.message) || e));
+    });
+    if (!good) throw new StudioError('not-blend', '这不是 Blender 文件（.blend）。请重新选择。', 'This is not a Blender file (.blend). Choose another one.');
+    const part = path.join(folder, '.start.blend.part');
+    try {
+        await fsp.copyFile(file, part);
+        fs.renameSync(part, target);
+    } catch (e) {
+        await fsp.rm(part, { force: true }).catch(() => {});
+        if (e && e.code === 'ENOSPC') throw new StudioError('disk-full', '磁盘空间不够。清理出空间后再试。', 'The disk is full. Free some space, then try again.');
+        throw e;
+    }
+    if (!inside(folder, target)) throw noShot();
 }
 
 /**
@@ -88,13 +158,15 @@ async function addVersion(jobs, name, files) {
 /**
  * Shots from a USB stick or a shared folder: shot folders (copied whole, but never their work/ folder: local state comes
  * from no one else), batch or shot ZIPs (copied into jobs/, Studio's unpacking then runs), or a folder holding those.
- * running(): Studio is open; unpack(): Studio's unpacking (studio.js) → the ZIPs it could not take
+ * running(): Studio is open; unpack(): Studio's unpacking (studio.js) → the ZIPs it could not take; lacks(name): the shot here waits
+ * for its Blender file (then the version that came takes its place)
+ * A ZIP that can never be used (damaged, no shots in it) is not kept in jobs/: the person's own file is where it was, and errors says why.
  * Nothing here is written over: another version of a shot waits beside it (errors then has the words), and another ZIP of a
  * name already taken (every batch is called the same) gets a mark in its name (launcher.py _add_zip). One named as its shot keeps the name; the earlier ZIP, unpacked by then, goes to
  * previous-shots/
  * → { added: [names], there: [names], skipped: [names], errors: [{ zh, en, zip? | shot? }] }
  */
-async function addShots(jobs, paths, { running, unpack }) {
+async function addShots(jobs, paths, { running, unpack, lacks = (/** @type {string} */ _name) => false, exclusive = (/** @type {() => Promise<any>} */ work) => work() }) {
     fs.mkdirSync(jobs, { recursive: true });
     /** @type {{ added: string[], there: string[], skipped: string[], errors: any[], waiting?: boolean }} */
     const out = { added: [], there: [], skipped: [], errors: [] };
@@ -113,6 +185,8 @@ async function addShots(jobs, paths, { running, unpack }) {
         } else out.skipped.push(path.basename(p));
     }
     let zips = 0;
+    /** ZIPs copied into jobs/ by this very call */
+    const copied = new Set();
     for (const [kind, p] of todo) {
         let name = path.basename(p);
         if (kind === 'zip') name = name.replace(COPY_RE, '$1');
@@ -123,7 +197,10 @@ async function addShots(jobs, paths, { running, unpack }) {
                 await copyShot(files, target);
                 out.added.push(name);
             } else if (await sameShot(files, target)) out.there.push(name);
-            else out.errors.push({ shot: name, ...await addVersion(jobs, name, files) });
+            else if (lacks(name) && bringsBlend(files)) {
+                await exclusive(() => complete(jobs, name, files));
+                out.added.push(name);
+            } else out.errors.push({ shot: name, ...await addVersion(jobs, name, files) });
         } else {
             if (fs.existsSync(target)) {
                 if (await sameFile(target, p)) { out.there.push(name); continue; }
@@ -136,7 +213,7 @@ async function addShots(jobs, paths, { running, unpack }) {
                                 en: `Another ${name} still waits for Studio to unpack it. Close Ybtianke Studio, then add this one again.` });
                             continue;
                         }
-                        out.errors.push(...await unpack());
+                        out.errors.push(...await unpacked());
                     }
                     setZipsAside(path.dirname(jobs), its[1].toLowerCase(), [name]);
                 } else name = `${path.parse(name).name}~${(await sha256File(p)).slice(0, 12)}${path.extname(name)}`;
@@ -147,13 +224,45 @@ async function addShots(jobs, paths, { running, unpack }) {
             await fsp.copyFile(p, part);
             fs.renameSync(part, target);
             out.added.push(name);
+            copied.add(name);
             zips += 1;
         }
     }
     // Studio open: the ZIPs wait in jobs/ for Studio's own list to unpack them
     if (zips && running()) out.waiting = true;
-    else if (zips) out.errors.push(...await unpack());
+    else if (zips) {
+        const errors = await unpacked();
+        for (const e of errors) {
+            if (!e.own || !copied.has(e.zip) || e.passing || e.code === 'disk-full' || (e.conflicts || []).length) continue;
+            out.added = out.added.filter((n) => n !== e.zip);
+            await fsp.rm(path.join(jobs, e.zip), { force: true, maxRetries: 3 }).catch(() => {});
+        }
+        // a ZIP that was there before says so in the list, not here; what stopped all of them is said once
+        const said = new Set();
+        out.errors.push(...errors.filter((e) => (e.own ? copied.has(e.zip) : !said.has(e.en) && said.add(e.en))));
+    }
     return out;
+
+    /** Studio's unpacking → what it could not take. A shot of a ZIP that met one here without its Blender file takes its place first */
+    async function unpacked() {
+        const errors = await unpack();
+        let done = 0;
+        for (const e of errors) {
+            const zip = path.join(jobs, path.basename(String(e.zip || '')));
+            for (const name of (Array.isArray(e.conflicts) ? e.conflicts : []).filter((n) => NAME_RE.test(String(n)))) {
+                if (!lacks(name) || !isFile(zip)) continue;
+                // where Studio put the version that came (jobs.py import_zip: a folder named by the ZIP's sha256)
+                const came = path.join(jobs, '.incoming', (await sha256File(zip)).slice(0, 16), name);
+                const files = inside(jobs, came) && isDir(came) ? shotFiles(came) : new Map();
+                if (!bringsBlend(files)) continue;
+                await exclusive(() => complete(jobs, name, files));
+                await fsp.rm(came, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+                done += 1;
+            }
+        }
+        // (read once more: that ZIP and its shot are the same now)
+        return done ? unpack() : errors;
+    }
 }
 
-module.exports = { addShots };
+module.exports = { addShots, addBlend };

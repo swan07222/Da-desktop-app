@@ -1,4 +1,5 @@
-# Fast checks on every push and pull request: desktop type checks, window build, desktop tests, Python lint and format.
+# Fast checks on every push and pull request: desktop type checks, window build, desktop tests, Python lint and format. Beside
+# them the app is packaged, and both the packaged program and the source are started once (nothing is published, no secrets).
 # Studio has its own repository (Da-ybstudio), which is not checked out here: the few tests that compare the app with
 # Studio's files are skipped.
 name: check
@@ -40,3 +41,29 @@ jobs:
 
       - name: Check
         run: npm run check
+
+  # What the tests cannot see: the installer script compiles, the package has every file it needs and the program starts from it
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.15.0'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Package (unsigned, no site address)
+        run: node scripts/build.js
+
+      - name: Start the packaged program
+        run: node scripts/self-check.js dist/win-unpacked/Ybtianke.exe
+
+      - name: Smoke test
+        run: node scripts/smoke.js --no-build

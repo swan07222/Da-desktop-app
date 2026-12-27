@@ -7,14 +7,15 @@ The client's idea: one desktop app that is the **fixing tool for tasks**, with *
 - **Signed in**: the company sees the tasker's **live task situation**: which shot, what step, the current check score.
 
 ## One app, two parts
-- **Ybtianke (Electron, formerly Model3D)** is the home window: sign-in, chats, calls, notices, workbench, briefs, transfers, settings, and
+- **Ybtianke (Electron, formerly Model3D)** is the home window: sign-in, chats, calls, notices, tasks, review, transfers, settings, and
   the **Studio home** (local shots, open in Studio, check results, hand-in, upload). It looks like the website.
 - **Ybtianke Studio** (formerly Model3D Studio; source in its own repository, Da-ybstudio, formerly the Offline-tasker-tool repository: Blender 5.3 + the `model3d_studio` add-on + FFmpeg + the client's skills) is
   where shots are fixed and checked. 3D editing cannot be done in Electron, so Studio stays a Blender add-on; the app
   installs it, opens shots in it and reads its results.
 - They talk **through files only** (no local server, no ports):
   - app → Studio: shot folders the app puts in `jobs/`, plus `jobs/<package>/work/site.json`
-    `{ taskId, org, code, downloadedAt }` for shots that came from the website; Blender is started with the shot to open.
+    `{ taskId, org, code, downloadedAt }` for shots that came from the website; a returned shot also gets the reviewer's words and
+    marked frames in `jobs/<package>/review/` (`notes.txt`, `mark-1.jpg` …), which Studio shows; Blender is started with the shot to open.
   - Studio → app: `app/settings/now.json` (see below), the existing job status files, and the finished ZIP in `finished/`.
 
 ## Folders
@@ -33,9 +34,9 @@ The client's idea: one desktop app that is the **fixing tool for tasks**, with *
 | | Not signed in: offline tasker | Signed in |
 |---|---|---|
 | Network | none (the app makes no request; only the optional update check when the person presses it) | website API only |
-| Shots come from | USB stick or shared folder → "Add shots" (folders or batch ZIPs into `jobs/`) | Workbench "Download to Studio" (the task ZIP into `jobs/`, with `site.json`), or USB as offline |
+| Shots come from | USB stick or shared folder → "Add shots" (folders or batch ZIPs into `jobs/`) | Tasks → Take, or Fix for a returned one (the task ZIP into `jobs/`, with `site.json`), or USB as offline |
 | Fix and check | Studio (Choose → Prepare → Work → Check), same packer and checker | same |
-| Hand-in | "Copy to USB" (Studio's `upload.to_usb`, folder `Ybtianke-hand-in`; `Model3D-hand-in` on older sticks is still read) | "Upload" to the task (resumable pieces), the website's QC runs again; USB still possible |
+| Hand-in | "Copy to USB" (Studio's `upload.to_usb`, folder `Ybtianke-hand-in`; `Model3D-hand-in` on older sticks is still read) | "Upload" to the task (resumable pieces), the website's QC runs again; USB for shots of no website task |
 | Chat, calls, notices, briefs | hidden | yes |
 | Live status | nothing is sent | sent while signed in (below) |
 
@@ -49,7 +50,7 @@ The client's idea: one desktop app that is the **fixing tool for tasks**, with *
   every 60 s; `{ studioOpen: false }` when Blender closes. Signing out stops it.
 - The server keeps the latest per account (5 minutes, then "not working now"), and sends it over the live socket to the
   person's **team leader** and **admins**; the website shows it in a "Now" column (team page for leaders, people list for
-  admins). The tasker sees in the app exactly what is shared ("Your team leader can see: shot SH010, Fix, score 4.5").
+  admins), and the app under **Team now**, where somebody who closed Studio is listed as "Studio closed". The tasker sees in the app exactly what is shared ("Your team leader can see: shot SH010, Fix, score 4.5").
 
 ## Meetings
 The website's calls (WebRTC, `/chat/api/.../calls`) are used as they are: the app's chat screen has the same call layer.

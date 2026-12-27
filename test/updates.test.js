@@ -8,10 +8,23 @@ const { EventEmitter } = require('events');
 const os = require('os');
 const path = require('path');
 
-const updater = Object.assign(new EventEmitter(), { installs: 0, args: [], quitAndInstall(...a) { this.installs += 1; this.args.push(a); } });
+const updater = new EventEmitter();
+// the installers started: what each was started with, whether it can start (starts), and whether the app quit for it
+let runs = [];
+let starts = true;
+let quits = 0;
 const fakes = {
-    electron: { app: { getVersion: () => '1.0.0', getPath: () => os.tmpdir(), quit() {}, on() {} }, Notification: { isSupported: () => false } },
-    'electron-updater': { autoUpdater: updater }
+    electron: { app: { getVersion: () => '1.0.0', getPath: () => os.tmpdir(), quit() { quits += 1; }, on() {} }, Notification: { isSupported: () => false } },
+    'electron-updater': { autoUpdater: updater },
+    child_process: {
+        ...require('child_process'),
+        spawn: (file, args) => {
+            runs.push([path.basename(file), args]);
+            const child = Object.assign(new EventEmitter(), { unref() {} });
+            setImmediate(() => child.emit(starts ? 'spawn' : 'error', new Error('blocked')));
+            return child;
+        }
+    }
 };
 const load = Module._load;
 Module._load = function (name, ...rest) { return name in fakes ? fakes[name] : load.call(this, name, ...rest); };
@@ -23,8 +36,10 @@ const fs = require('fs');
 const { releaseMessage } = require('../backend/updates/signature');
 const { keepInstaller } = require('../backend/updates/installers');
 
-const tick = () => new Promise((r) => setImmediate(r));
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5)); };
+// one app at a time: the one of the test before would refuse this test's download, and delete it
+test.beforeEach(() => updater.removeAllListeners());
+const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); assert.ok(ok()); };
 
 // a test key pair, and a downloaded "installer" with a release the site would answer, signed by it
 const pair = crypto.generateKeyPairSync('ed25519');
@@ -37,14 +52,14 @@ function signedRelease(version, { body = `installer ${version}`, sign = true } =
     return { file, out: { update: 'offer', latest } };
 }
 
-test('a ready update waits while busy (a call), installs once free, and a failed install lets the app go on', async (t) => {
+test('a ready update waits while busy (a call), installs once free, and an installer that cannot start lets the app go on', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
-    let busy = true;
-    let failed = 0;
+    let busy = 'call';
+    let leaving = 0;
     const r = signedRelease('1.0.1');
     const u = createUpdates({
         site: () => 'https://platform.test', release: async () => r.out, trusted: [PUB], texts: () => ({ updateReady: '', updateReadyBody: () => '' }), icon: () => null,
-        onChange() {}, beforeInstall() {}, installFailed: () => { failed += 1; }, busy: () => busy, idle: () => true,
+        onChange() {}, beforeInstall: () => { leaving += 1; }, busy: () => busy, idle: () => true,
         installers: path.join(os.tmpdir(), 'm3d-test-installers')
     });
     await u.check(true);
@@ -54,18 +69,24 @@ test('a ready update waits while busy (a call), installs once free, and a failed
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
     assert.equal(u.ready(), true);
     assert.equal(u.install(), false, 'busy: not now');
-    assert.equal(u.status().waiting, true);
-    t.mock.timers.tick(60_000);   // the automatic try while away: still busy
-    await tick();
-    assert.equal(updater.installs, 0);
+    assert.equal(u.status().waiting, 'call', 'it says what for');
+    t.mock.timers.tick(60_000);   // still in the call
+    assert.equal(runs.length, 0);
 
-    busy = false;
-    assert.equal(u.install(), true);
-    await tick();
-    assert.equal(updater.installs, 1);
-    assert.deepEqual(updater.args.at(-1), [true, true], 'silent, no installer pages, and the app started again');
-    updater.emit('error', new Error('could not run the installer'));
-    assert.equal(failed, 1, 'the app is told the install did not happen');
+    busy = '';
+    starts = false;
+    t.mock.timers.tick(5000);     // the call ended: what was asked for goes on by itself
+    t.mock.timers.reset();
+    await until(() => runs.length === 1);
+    assert.deepEqual(runs[0][1], ['--updated', '/S', '--force-run'], 'silent, no installer pages, and the app started again');
+    await until(() => u.status().says);
+    assert.match(u.status().says.en, /could not start/);
+    assert.deepEqual([quits, leaving], [0, 0], 'the app stays');
+
+    starts = true;
+    assert.equal(u.install(), true, 'asked for again');
+    await until(() => quits === 1);
+    assert.equal(leaving, 1);
 });
 
 test('going back runs the kept installer of the version before silently, the app started again after it', () => {
@@ -73,9 +94,9 @@ test('going back runs the kept installer of the version before silently, the app
     assert.deepEqual(GO_BACK_ARGS, ['/S', '--force-run']);
 });
 
-test('one installer run per process: no second install, and none at quit, once quitAndInstall has started', async () => {
-    updater.installs = 0;
-    updater.args = [];
+test('one installer run per process: no second install, and none at quit, once it has started', async () => {
+    runs = [];
+    quits = 0;
     const r = signedRelease('1.0.2');
     const u = createUpdates({
         site: () => 'https://platform.test', release: async () => r.out, trusted: [PUB], texts: () => ({ updateReady: '', updateReadyBody: () => '' }), icon: () => null,
@@ -89,9 +110,8 @@ test('one installer run per process: no second install, and none at quit, once q
     assert.equal(u.install(), true);
     u.quitting();
     assert.equal(updater.autoInstallOnAppQuit, false);
-    await tick();
-    assert.equal(updater.installs, 1);
-    assert.deepEqual(updater.args, [[true, true]]);
+    await until(() => quits === 1);
+    assert.equal(runs.length, 1);
 });
 
 test('an unsigned, wrongly signed or changed download is never installed, not even at quit', async () => {
@@ -100,11 +120,11 @@ test('an unsigned, wrongly signed or changed download is never installed, not ev
         ['changed file', signedRelease('1.0.4', { body: 'something else' })],
         ['other key', (() => { const r = signedRelease('1.0.5'); r.out.latest.signature = crypto.sign(null, Buffer.from('x'), crypto.generateKeyPairSync('ed25519').privateKey).toString('base64'); return r; })()]
     ];
+    runs = [];
     for (const [name, r] of cases) {
-        updater.installs = 0;
         const states = [];
         const u = createUpdates({
-            site: () => 'https://platform.test', release: async () => r.out, trusted: [PUB], texts: () => ({ updateUnsafe: 'unsafe' }), icon: () => null,
+            site: () => 'https://platform.test', release: async () => r.out, trusted: [PUB], texts: () => ({}), icon: () => null,
             onChange: (st) => states.push(st.state), beforeInstall() {}, busy: () => false, idle: () => true, installers: path.join(os.tmpdir(), 'm3d-test-installers')
         });
         await u.check(true);
@@ -116,8 +136,9 @@ test('an unsigned, wrongly signed or changed download is never installed, not ev
         u.quitting();
         assert.equal(updater.autoInstallOnAppQuit, false, name);
         assert.equal(states.at(-1), 'error', name);
+        assert.match(u.status().says.en, /safety check/, `${name}: it says so`);
         assert.equal(fs.existsSync(r.file), false, `${name}: the refused download is deleted`);
-        assert.equal(updater.installs, 0);
+        assert.equal(runs.length, 0);
     }
 });
 

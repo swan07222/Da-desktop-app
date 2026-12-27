@@ -6,8 +6,9 @@ const MAX_FILE = 50 * 1024 * 1024;
 
 /** Chat state for the whole tab: messages being sent and drafts survive moving to another page. */
 const empty = (): State => ({
-    convs: [], ready: false, current: '', msgs: {}, more: {}, behind: {}, failed: {}, pending: [], mentions: {}, drafts: {}, notice: '', toEnd: 0, opened: 0,
-    editing: null, focus: null, shots: {}, codes: {}, replies: null, pins: [], replying: {}, maxFile: MAX_FILE
+    convs: [], ready: false, kept: false, current: '', msgs: {}, more: {}, behind: {}, cached: {}, failed: {}, pending: [], mentions: {}, drafts: {}, notice: '', toEnd: 0, opened: 0,
+    atEnd: false, away: false, notices: false,
+    editing: null, focus: null, shots: {}, codes: {}, replies: null, pins: [], replying: {}, maxFile: MAX_FILE, voices: {}
 });
 
 const store = createStore(empty());
@@ -50,6 +51,12 @@ export const merge = (a: Msg[], b: Msg[]) => {
     return [...by.values()].sort((x, y) => x.seq - y.seq);
 };
 
+/** Two parts of a conversation as one list when they touch (b's version of a message counts); null when some between are missing */
+export function join(a: Msg[], b: Msg[]) {
+    if (!a.length || !b.length) return a.length ? a : b;
+    return b[0].seq <= a[a.length - 1].seq + 1 && a[0].seq <= b[b.length - 1].seq + 1 ? merge(a, b) : null;
+}
+
 // A push may already have delivered this message, with a more recent edit or reaction.
 export function insertSent(list: Msg[], msg: Msg) {
     if (!list.length || list[list.length - 1].seq < msg.seq) return [...list, msg];
@@ -57,7 +64,10 @@ export function insertSent(list: Msg[], msg: Msg) {
     return list[at].seq === msg.seq ? list : list.toSpliced(at, 0, msg);
 }
 
-export function replaceMsg(id: string, msg: Msg) {
+/** Messages that changed (edited, recalled, reacted to): renewed where they are loaded, never added */
+export function renewMsgs(id: string, got: Msg[]) {
     const list = state().msgs[id];
-    if (list) set({ msgs: { ...state().msgs, [id]: list.map((m) => (m.seq === msg.seq ? msg : m)) } });
+    const by = new Map(got.map((m) => [m.seq, m]));
+    if (list?.some((m) => by.has(m.seq))) set({ msgs: { ...state().msgs, [id]: list.map((m) => by.get(m.seq) || m) } });
 }
+export const replaceMsg = (id: string, msg: Msg) => renewMsgs(id, [msg]);

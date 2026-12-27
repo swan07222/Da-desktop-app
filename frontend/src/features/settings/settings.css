@@ -1,0 +1,4 @@
+/* What is new in a version, in Settings */
+.st-news { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--c-line); }
+.st-news h3 { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 600; }
+.st-news p { margin: 0; color: var(--c-text-2); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }

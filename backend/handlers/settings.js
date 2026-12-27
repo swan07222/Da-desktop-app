@@ -8,10 +8,11 @@ const path = require('path');
 const { nativeTheme } = require('electron');
 const { validId } = require('../shared/rules');
 const { setStartAtLogin } = require('../app/login');
+const { builtInSite } = require('../app/settings');
 const { ApiError } = require('../net/api');
 
 module.exports = (ctx) => {
-    const { api, settings, studio, lang, notifyOn, signedOut, setViewing, refreshTray, need, str } = ctx;
+    const { api, settings, studio, lang, notifyOn, signedOut, setViewing, refreshTray, str, said, APP_DIR } = ctx;
     return {
         /**
          * What the window shows now ({ screen, id }: e.g. { screen: 'chats', id: <conversation> }): reopened there next time,
@@ -35,16 +36,20 @@ module.exports = (ctx) => {
             } catch (_) { /* Studio then names its hand-in without it */ }
             return v;
         },
+        /** Another folder for downloads, picked by the person → the folder in use ('' when none is chosen yet) */
+        'app.chooseDownloads': async () => await ctx.downloadDir(true) || settings.get('downloadDir', ''),
         /** Send error reports to the site (off by default) */
         'app.setReportErrors': (on) => { settings.set('reportErrors', on === true); return on === true; },
-        /** A new site address: kept when a Ybtianke site answers there */
+        /** A new site address: kept when a Ybtianke site answers there. An app built for a site stays with it (its own address is always taken) */
         'app.setSite': async (value) => {
             // an installed app takes https, or http only on this computer (settings.clean)
             const site = settings.clean(value);
-            need(site, 'not an address (https only)');
+            if (!site) throw said(400, 'not-an-address', '请输入以 https:// 开头的网站地址。', 'Enter a site address that starts with https://.');
+            const own = settings.clean(builtInSite(APP_DIR).siteUrl);
+            if (own && site !== own) throw said(403, 'built-in', '这个安装包的网站地址是固定的，不能更改。', 'This app was made for one site: its address cannot be changed.');
             let ok = false;
             try {
-                const r = await fetch(`${site}/api/v1/app/release?platform=windows`, { headers: api.clientHeaders(), signal: AbortSignal.timeout(10_000) });
+                const r = await ctx.fetch(`${site}/api/v1/app/release?platform=windows`, { headers: api.clientHeaders(), signal: AbortSignal.timeout(10_000) });
                 ok = r.ok && (await r.json()).ok === true;
             } catch (_) { ok = false; }
             if (!ok) throw new ApiError(0, 'not-model3d', 'not a Ybtianke site');

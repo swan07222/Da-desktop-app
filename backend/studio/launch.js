@@ -7,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { NAME_RE } = require('../shared/shots');
-const { StudioError, noStudio } = require('./errors');
+const { StudioError, noStudio, noShot } = require('./errors');
 const { readJson, writeJsonAtomic } = require('./files');
 
 /** Studio's heartbeat older than this: Blender is not responding (it writes every ~3 s, a long render step can pause it) */
@@ -67,13 +67,24 @@ function createLauncher({ root, installing, installed, blender, python, pyEnv, r
     const running = () => Boolean(own() || pid());
 
     /**
+     * A process has the number Studio's Blender had, and Windows has not said yet what it is: another program may have got that
+     * number since. running() says yes meanwhile (no second Blender, no shot touched), but nobody is told that Studio is open
+     */
+    function unsure() {
+        const known = /** @type {any} */ (keep.isBlender || {}).known;
+        if (own() || !known) return false;
+        const p = pid();
+        return p > 0 && !known(p);
+    }
+
+    /**
      * What the open Studio says of itself (tmp/studio-status.json, written every few seconds while Blender runs: studio.py
      * heartbeat): a long task and how far it is, and stale: true when it stopped writing (Blender not responding). null when
      * Studio is closed or is a version that does not write it.
      */
     function live() {
         const p = pid();
-        if (!p) return null;
+        if (!p || unsure()) return null;
         const s = readJson(path.join(root, 'tmp', 'studio-status.json'), null);
         if (!s || typeof s !== 'object' || Number(s.pid) !== p) return null;
         const at = Date.parse(String(s.at || ''));
@@ -105,7 +116,7 @@ function createLauncher({ root, installing, installed, blender, python, pyEnv, r
      * problem of its last check, from its result.json) or { card: finding id, frame: number }; Studio decides what it can do
      */
     async function open(pkg = '', at = null) {
-        if (pkg && !NAME_RE.test(pkg) && !REVIEW_RE.test(pkg) && pkg !== 'practice') throw new StudioError('no-shot', '没有这个镜头。', 'There is no such shot.');
+        if (pkg && !NAME_RE.test(pkg) && !REVIEW_RE.test(pkg) && pkg !== 'practice') throw noShot();
         const setup = installing();
         if (setup) await setup;
         if (!installed()) throw noStudio();
@@ -153,7 +164,7 @@ function createLauncher({ root, installing, installed, blender, python, pyEnv, r
         return where;
     }
 
-    return { running, pid, live, forceClose, open };
+    return { running, unsure, pid, live, forceClose, open };
 }
 
 module.exports = { createLauncher };

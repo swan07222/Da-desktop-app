@@ -1,4 +1,4 @@
-export type TaskTab = 'todo' | 'fix' | 'review' | 'approved';
+export type TaskTab = 'todo' | 'fix' | 'review' | 'approved' | 'final';
 
 /** One scope per group, production and refresh. Never publish a response from a previous scope. */
 export function tabRequests<T>(current: TaskTab, hasRows: (k: TaskTab) => boolean,
@@ -14,7 +14,7 @@ export function tabRequests<T>(current: TaskTab, hasRows: (k: TaskTab) => boolea
     }
     for (const k of ['todo', 'fix'] as const) if (hasRows(k)) void select(k);
     async function warmHistory() {
-        for (const k of ['review', 'approved'] as const) {
+        for (const k of ['review', 'approved', 'final'] as const) {
             if (disposed) break;
             if (hasRows(k)) await select(k);
         }

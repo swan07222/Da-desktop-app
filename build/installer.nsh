@@ -11,11 +11,180 @@
   ${if} ${isUpdated}
     SetSilent silent
   ${endIf}
+  ; (left by an installation that did not finish: see customCheckAppRunning)
+  !insertmacro ybPlain $INSTDIR
   ; up to 1.1.4 the app was "Model3D" (Programs\Model3D\Model3D.exe): the new version goes into Programs\Ybtianke. The old
   ; uninstaller, found through its own Windows entry, removes the old folder; a folder the person chose themselves is kept
   ${if} $INSTDIR == "$LOCALAPPDATA\Programs\Model3D"
     StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Ybtianke"
   ${endIf}
+!macroend
+
+; ---------- Ybtianke is closed before its files are replaced or removed ----------
+; Only Ybtianke itself: its program file in this very folder. The builder's own check ends every program whose path begins with
+; this folder's path, and that is Ybtianke Studio too, in the folder beside it (Programs\Ybtianke Studio), with the work open in it.
+; Started by the app (an update, going back a version), the app is ending by itself: it gets about 15 seconds for that.
+!macro customCheckAppRunning
+  !ifdef BUILD_UNINSTALLER
+    !define YB_APP "un.ybApp"
+  !else
+    !define YB_APP "ybApp"
+  !endif
+  Push ""
+  Call ${YB_APP}
+  Pop $R0
+  ${if} ${isUpdated}
+  ${orIf} ${isForceRun}
+    StrCpy $R1 0
+    ${doWhile} $R0 > 0
+      ${if} $R1 >= 45
+        ${break}
+      ${endIf}
+      Sleep 250
+      IntOp $R1 $R1 + 1
+      Push ""
+      Call ${YB_APP}
+      Pop $R0
+    ${loop}
+  ${elseIf} $R0 > 0
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDOK +2
+    Quit
+  ${endIf}
+  ${if} $R0 > 0
+    DetailPrint "$(appClosing)"
+    StrCpy $R1 0
+    ${do}
+      Push "end"
+      Call ${YB_APP}
+      Pop $R0
+      ${if} $R0 = 0
+        ${break}
+      ${endIf}
+      IntOp $R1 $R1 + 1
+      ${if} $R1 >= 3
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY +2
+        Quit
+        StrCpy $R1 0
+      ${endIf}
+      Sleep 500
+    ${loop}
+    ; Windows lets go of its files a moment later
+    Sleep 300
+  ${endIf}
+  !ifndef BUILD_UNINSTALLER
+    ; The version there now is removed by its own uninstaller, and up to 1.1.11 that one has the builder's check. "\." after its
+    ; folder is the same folder for Windows, and no program's path begins with it: nothing more is ended (what had to end has
+    ; ended above). The new version writes the entry anew
+    ReadRegStr $R0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ${if} $R0 != ""
+      !insertmacro ybPlain $R0
+      WriteRegStr SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation "$R0\."
+    ${endIf}
+  !endif
+!macroend
+
+; A folder's path without "\." or "\" at its end
+!macro ybPlain PATH
+  Push $0
+  StrCpy $0 ${PATH} 2 -2
+  ${if} $0 == "\."
+    StrCpy ${PATH} ${PATH} -2
+  ${endIf}
+  StrCpy $0 ${PATH} 1 -1
+  ${if} $0 == "\"
+    StrCpy ${PATH} ${PATH} -1
+  ${endIf}
+  Pop $0
+!macroend
+
+; ybApp: Push "" and Pop how many of the app's processes run; Push "end" ends them and Pop tells how many are left. Theirs is
+; Ybtianke.exe, or Model3D.exe (the name up to 1.1.4), in $INSTDIR or, when installing, in the folder of the version there now
+!macro ybAppFunction NAME
+Function ${NAME}
+  Exch $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R5
+  Push $R6
+  Push $R7
+  Push $R8
+  Push $R9
+  StrCpy $R8 $INSTDIR
+  !insertmacro ybPlain $R8
+  StrCpy $R9 $R8
+  !ifndef BUILD_UNINSTALLER
+    ReadRegStr $R9 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+    !insertmacro ybPlain $R9
+  !endif
+  StrCpy $R7 0 ; how many
+  ; The plug-in was unpacked a moment ago: while a virus scanner still holds its file, a call does nothing and leaves what it was
+  ; given, which is no address (using it ended the installer). It is asked again, for 10 seconds; without it nobody can be looked
+  ; for, and the installation goes on. Once it has answered it stays loaded
+  StrCpy $R3 0
+  ${do}
+    System::Alloc 556 ; a PROCESSENTRY32W
+    Pop $R2
+    ${if} $R2 U> 65535
+      ${break}
+    ${endIf}
+    StrCpy $R2 0
+    IntOp $R3 $R3 + 1
+    ${if} $R3 > 40
+      ${break}
+    ${endIf}
+    Sleep 250
+  ${loop}
+  ${if} $R2 = 0
+    Goto done
+  ${endIf}
+  System::Call 'kernel32::CreateToolhelp32Snapshot(i 2, i 0) p .R1'
+  System::Call '*$R2(i 556)'
+  System::Call 'kernel32::Process32FirstW(p R1, p R2) i .R3'
+  ${doWhile} $R3 != 0
+    System::Call '*$R2(i, i, i .R3, i, i, i, i, i, i, &w260 .R4)'
+    ${if} $R4 == "${APP_EXECUTABLE_FILENAME}"
+    ${orIf} $R4 == "Model3D.exe"
+      ; SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE
+      System::Call 'kernel32::OpenProcess(i 0x101001, i 0, i R3) p .R5'
+      ${if} $R5 = 0
+        ; started as administrator: it cannot be ended from here, but it counts, and the person is asked to close it
+        System::Call 'kernel32::OpenProcess(i 0x1000, i 0, i R3) p .R5'
+      ${endIf}
+      ${if} $R5 != 0
+        System::Call 'kernel32::QueryFullProcessImageNameW(p R5, i 0, w .R6, *i ${NSIS_MAX_STRLEN})'
+        ${if} $R6 == "$R8\$R4"
+        ${orIf} $R6 == "$R9\$R4"
+          IntOp $R7 $R7 + 1
+          ${if} $R0 == "end"
+            System::Call 'kernel32::TerminateProcess(p R5, i 0)'
+            System::Call 'kernel32::WaitForSingleObject(p R5, i 5000) i .R6'
+            ${if} $R6 = 0
+              IntOp $R7 $R7 - 1
+            ${endIf}
+          ${endIf}
+        ${endIf}
+        System::Call 'kernel32::CloseHandle(p R5)'
+      ${endIf}
+    ${endIf}
+    System::Call 'kernel32::Process32NextW(p R1, p R2) i .R3'
+  ${loop}
+  System::Free $R2
+  System::Call 'kernel32::CloseHandle(p R1)'
+  done:
+  StrCpy $R0 $R7
+  Pop $R9
+  Pop $R8
+  Pop $R7
+  Pop $R6
+  Pop $R5
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Exch $R0
+FunctionEnd
 !macroend
 
 ; The app was called "Model3D" before it took the site's name (Ybtianke): the old shortcuts go, the new ones are made by the installer.
@@ -49,6 +218,12 @@
   !pragma warning pop
   Caption "Ybtianke ${VERSION}"
   BrandingText "Ybtianke ${VERSION}"
+  ; (here: a function of its own, once the builder's names for the program file are there)
+  !ifdef BUILD_UNINSTALLER
+    !insertmacro ybAppFunction un.ybApp
+  !else
+    !insertmacro ybAppFunction ybApp
+  !endif
 !macroend
 
 ; Keep Windows' localized navigation, focus and screen reader support.
@@ -151,9 +326,11 @@ Function ybExistingLeave
   Abort
   ${if} ${FileExists} "$ybDir\$ybUninst"
     ; the uninstaller runs from a copy, as during an update, so that the folder can go with it; it closes the app if it is open
+    ; ("\.": see customCheckAppRunning)
     HideWindow
     CopyFiles /SILENT "$ybDir\$ybUninst" "$PLUGINSDIR\old-uninstaller.exe"
-    ExecWait '"$PLUGINSDIR\old-uninstaller.exe" /S /currentuser _?=$ybDir' $0
+    !insertmacro ybPlain $ybDir
+    ExecWait '"$PLUGINSDIR\old-uninstaller.exe" /S /currentuser _?=$ybDir\.' $0
     Delete "$ybDir\$ybUninst"
     RMDir "$ybDir"
   ${endIf}

@@ -10,6 +10,7 @@ const os = require('os');
 const path = require('path');
 const { createReview } = require('../backend/studio/review');
 const { ApiError } = require('../backend/net/api');
+const { failed } = require('../backend/shared/helpers');
 
 const PKG = 'p1_t003-1';
 
@@ -96,7 +97,7 @@ test('review: nothing to find, signed out, no Studio, bad input: refused in word
     assert.deepEqual(out.probed, []);
     await assert.rejects(setup(t, { python: false }).review.run({ org: 'g', taskId: 't3' }), (e) => e.code === 'no-studio');
     for (const bad of [{ org: 'g' }, { org: '../x', taskId: 't3' }, { org: 'g', taskId: 't3', mode: 'edit' }, { org: 'g', taskId: 't3', url: 'https://evil.test/x' }, { org: 'g', taskId: 't3', url: '/admin' }]) {
-        await assert.rejects(setup(t).review.run(bad), (e) => e.status === 400 && Boolean(e.zh && e.en), JSON.stringify(bad));
+        await assert.rejects(setup(t).review.run(bad), (e) => e.status === 400 && Boolean(failed(e).hint.zh && failed(e).hint.en), JSON.stringify(bad));
     }
 });
 

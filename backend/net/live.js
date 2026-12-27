@@ -11,7 +11,12 @@ const EVICTED = 4001; // pushed out by a newer connection of the same account: w
 const RESTART = 1012; // the site restarts: come back soon
 const SILENT_MS = 70_000; // the site pings every 25 s: nothing for this long means the connection is dead
 
-function createLive({ site, api, onEvent, onState = (_online) => {}, WebSocket = WebSocketImpl }) {
+/**
+ * connect: how an encrypted connection is made (net/connect.js: Windows' proxy and certificates); onError(err): one could not be
+ * @param {{ site: () => string, api: any, onEvent: (event: string, data: any) => void, onState?: (online: boolean) => void,
+ *   onError?: (err: any) => void, connect?: Function, WebSocket?: any }} options
+ */
+function createLive({ site, api, onEvent, onState = (_online) => {}, onError = (_err) => {}, connect: createConnection = undefined, WebSocket = WebSocketImpl }) {
     let ws = null;
     let wanted = false;
     let generation = 0;
@@ -54,7 +59,10 @@ function createLive({ site, api, onEvent, onState = (_online) => {}, WebSocket =
         const url = `${base.replace(/^http/, 'ws')}/live/ws`;
         let sock;
         try {
-            sock = new WebSocket(url, { headers: { ...api.clientHeaders(), Authorization: `Bearer ${api.accessToken()}` }, handshakeTimeout: 15_000, perMessageDeflate: false });
+            sock = new WebSocket(url, {
+                headers: { ...api.clientHeaders(), Authorization: `Bearer ${api.accessToken()}` }, handshakeTimeout: 15_000, perMessageDeflate: false,
+                ...(createConnection && url.startsWith('wss:') ? { createConnection } : {})
+            });
         } catch (_) {
             return schedule();
         }
@@ -89,7 +97,7 @@ function createLive({ site, api, onEvent, onState = (_online) => {}, WebSocket =
             setOnline(false);
             schedule();
         });
-        sock.on('error', () => { /* 'close' follows */ });
+        sock.on('error', (err) => { onError(err); /* 'close' follows */ });
         sock.on('close', (code) => {
             // a late close of a replaced socket must not stop the new one's watchdog or flip the online flag
             if (ws !== sock) return;

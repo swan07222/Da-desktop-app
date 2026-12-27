@@ -45,10 +45,16 @@ async function keepInstaller(dir, file, version, release = null) {
         return false; // going back is then by hand
     }
 }
-/** The newest kept installer older than this version, or null */
-function previousInstaller(dir, current) {
-    return keptInstallers(dir).find((x) => compareVersions(x.version, current) < 0) || null;
+/** The newest kept installer older than this version, or null; not: versions never to go back to */
+function previousInstaller(dir, current, not = []) {
+    return keptInstallers(dir).find((x) => compareVersions(x.version, current) < 0 && !not.includes(x.version)) || null;
+}
+/** The installers kept of one version go (a version the site took back) */
+async function dropInstaller(dir, version) {
+    for (const x of keptInstallers(dir).filter((k) => k.version === version)) {
+        await fs.promises.rm(x.file, { force: true });
+        await fs.promises.rm(releaseFile(x.file), { force: true });
+    }
 }
 
-
-module.exports = { keptInstallers, keepInstaller, previousInstaller, keptRelease, KEEP };
+module.exports = { keptInstallers, keepInstaller, previousInstaller, keptRelease, dropInstaller, KEEP };

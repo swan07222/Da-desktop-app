@@ -16,6 +16,8 @@ const NOT_SHIPPED = /^(settings|previous)(\/|$)|^\.update-|(^|\/)__pycache__(\/|
 const BIG = ['blender', 'ffmpeg'];
 /** What the app last copied of Blender and FFmpeg (an update of Studio never brings them, so its version.json may not say) */
 const BIG_FILE = path.join('settings', 'bundled.json');
+/** The version the person went back from in Studio ({ not: { tool, bundleRevision } }, written by its update.py) */
+const STAY_FILE = path.join('settings', 'stay.json');
 
 /** recovery.py NAMES of a Studio app folder, read from its own file (this file's list when it cannot be read) */
 function updateNames(appDir) {
@@ -31,11 +33,14 @@ function updateNames(appDir) {
 /**
  * What to install from the installer's version.json (want) over the installed one (have, null when none or unreadable); big:
  * the Blender / FFmpeg pins last copied. Studio's parts only when there are none or the installer's are newer (an update
- * Studio installed itself is never taken back); Blender and FFmpeg when their pins differ. null: nothing to do
+ * Studio installed itself is never taken back); Blender and FFmpeg when their pins differ. stay: the version the person went
+ * back from is not put in again by itself, as in Studio's own window (Da-ybstudio app/studio/setup.js). null: nothing to do
+ * @param {any} have @param {any} want @param {any} [big] @param {any} [stay]
  */
-function installPlan(have, want, big = null) {
+function installPlan(have, want, big = null, stay = null) {
     if (!want) return null;
     const revision = (v) => Number.isSafeInteger(v.bundleRevision) && v.bundleRevision > 0 ? v.bundleRevision : 0;
+    if (have && stay && stay.tool === want.tool && revision(stay) === revision(want)) return null;
     const parts = !have || compareNumbers(numbers(want.tool), numbers(have.tool)) > 0
         || (want.tool === have.tool && revision(want) > revision(have));
     const pins = big || have || {};
@@ -250,12 +255,13 @@ async function swapIn(app, staging, names, swap) {
     }
 }
 
-/** The installed version.json (null when there is none or it cannot be read) and the Blender / FFmpeg pins last copied */
+/** The installed version.json (null when there is none or it cannot be read), the Blender / FFmpeg pins last copied, and the version gone back from */
 function installed(app) {
     let text = '';
     try { text = fs.readFileSync(path.join(app, 'version.json'), 'utf8'); } catch (_) { text = ''; }
     const have = text ? safeParse(text) : null;
-    return { have: have && typeof have === 'object' ? have : null, big: readJson(path.join(app, BIG_FILE)) };
+    const stay = (readJson(path.join(app, STAY_FILE)) || {}).not;
+    return { have: have && typeof have === 'object' ? have : null, big: readJson(path.join(app, BIG_FILE)), stay: stay && typeof stay === 'object' ? stay : null };
 }
 
 module.exports = { linkOrCopy, copyBeside, relink, UPDATE_NAMES, NOT_SHIPPED, updateNames, installPlan, swapParts, recordJournal, install, installed };
