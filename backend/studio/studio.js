@@ -29,13 +29,14 @@ const FOLDERS = ['jobs', 'finished', 'tmp', 'help', 'models'];
 /**
  * root: Documents\Ybtianke Studio; source: the Studio app folder inside the installed Ybtianke Studio (it may not be there);
  * program: is Ybtianke Studio installed (a folder an older app set up counts without it); whole: its installer is done (while
- * it copies, half a Studio is there); exe: its program file; spawn / run: child processes (tests pass stubs); onChange(kind): the shots or now.json changed
+ * it copies, half a Studio is there); exe: its program file; spawn / run: child processes (tests pass stubs); onChange(kind): the shots or now.json changed;
+ * lang(): the app's language, for Studio
  * @param {{root: string, source?: string, exe?: string, spawn?: typeof nodeSpawn, run?: typeof runFile,
  *   program?: () => boolean, whole?: () => boolean, onChange?: (kind: string) => void, onExit?: (result: {code?: number | null, error?: boolean}) => void,
  *   keep?: {get?: (key: string, fallback: number) => unknown, set?: (key: string, pid: number) => void, isBlender?: (pid: number) => boolean},
- *   window?: {id?: string, exe?: string, name?: string}, log?: (event: unknown) => void}} options
+ *   window?: {id?: string, exe?: string, name?: string}, lang?: () => string, log?: (event: unknown) => void}} options
  */
-function createStudio({ root, source = '', exe = '', program = () => true, whole = () => true, spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {}, window = {}, log = () => {} }) {
+function createStudio({ root, source = '', exe = '', program = () => true, whole = () => true, spawn = nodeSpawn, run = runFile, onChange = () => {}, onExit = () => {}, keep = {}, window = {}, lang = () => '', log = () => {} }) {
     const app = path.join(root, 'app');
     const settings = path.join(app, 'settings');
     const { python, pyEnv, helper, helperWith, studioPy } = createStudioPython({ root, run });
@@ -138,7 +139,7 @@ function createStudio({ root, source = '', exe = '', program = () => true, whole
     // The shot list (shotlist.js) and Blender as a process (launch.js) need each other: the closures are only called later
     const shots = createShotList({ root, source, own, running: () => running(), python, helper, onChange, log });
     const { running, unsure, pid, live, forceClose, open } = createLauncher({
-        root, installing: () => installing, installed: usable, blender, python, pyEnv, run, spawn, keep, window, onChange, onExit,
+        root, installing: () => installing, installed: usable, blender, python, pyEnv, run, spawn, keep, window, lang, onChange, onExit,
         problemOf: shots.problemOf,
         closed: () => { shots.applyMarks().catch(() => {}); }
     });

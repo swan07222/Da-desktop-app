@@ -781,3 +781,8 @@ html[data-theme="dark"] .ch-main { background: var(--c-bg); }
 
 html[data-theme="dark"] .ch-found-text mark { color: #0a0a0a; }
 html[data-theme="dark"] :is(.tt-pay.is-test) { color: var(--c-warn); }
+/* Tasks of several places (work groups, general projects), and a project's own lists */
+.wo-places { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0 0 16px; border-bottom: 1px solid var(--c-line); }
+.wo-places .wk-tab { display: inline-flex; align-items: center; gap: 6px; margin-bottom: -1px; padding: 8px 14px; border-bottom: 2px solid transparent; color: var(--c-muted); font-weight: 600; text-decoration: none; }
+.wo-places .wk-tab:hover { color: var(--c-text); }
+.wo-places .wk-tab.is-active { border-bottom-color: var(--c-act); color: var(--c-text); }

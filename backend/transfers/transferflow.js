@@ -11,7 +11,7 @@ const { keepNote } = require('../app/notes');
 const { isActive, pct } = require('../shared/shots');
 const { ApiError } = require('../net/api');
 const { retryable } = require('../net/response');
-const { download, uploadResult, finishVerdict, partOf, safeName, isStopped } = require('./files');
+const { download, uploadResult, uploadTaskFile, fileKey, finishVerdict, partOf, safeName, isStopped } = require('./files');
 const { createHistory } = require('./history');
 const { createTransfers } = require('./transfers');
 const { said, failed, errorText } = require('../shared/helpers');
@@ -270,6 +270,30 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
     }
 
     /**
+     * A file for a general project's task, or from a client (files.js uploadTaskFile), as a transfer. The window finds its row by
+     * into and fileKey, and hands the file in by the id the site gave it (uploadId, once all of it arrived)
+     */
+    function startTaskFile(into, file) {
+        const going = [...transferList.values()].find((t) => t.info.into === into && t.info.fileKey === fileKey(file) && isActive(t.info.state) && !t.ctrl.signal.aborted);
+        if (going) return { id: going.info.id };
+        const t = transferStart('up', path.basename(file), { into, fileKey: fileKey(file) }, () => startTaskFile(into, file));
+        t.run((signal) => uploadTaskFile(api, {
+            into, file, signal,
+            on: {
+                start: (received, total) => t.update({ received, total, resumed: received > 0, pct: pct(received, total) }),
+                progress: (received, total) => t.update({ received, total, state: 'running', text: '', pct: pct(received, total) }),
+                retry: (seconds) => t.update({ state: 'retry', text: String(seconds) }),
+                back: () => t.update({ state: 'running', text: '' })
+            }
+        })).then((uploadId) => t.update({ state: 'done', pct: 100, text: '', uploadId }), (err) => {
+            const stopped = t.signal.aborted || isStopped(err);
+            t.update({ state: stopped ? 'stopped' : 'failed', ...(stopped ? { text: '' } : failed(err)) });
+            if (!stopped) transferNote(false, T().uploadFailed, t.info.name);
+        }).catch(() => { /* recorded on the transfer above */ }).finally(() => t.done());
+        return { id: t.id };
+    }
+
+    /**
      * The site's check of an upload it took: asked until it has an answer, or there is none to come (signed out, the upload is
      * gone, a day). One it refused becomes a failed transfer. checked(end): { state, ok, text }, whichever way it ended
      */
@@ -295,15 +319,17 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
         }
     }
 
-    async function pickFile({ zip = false } = {}) {
+    /** The files picked in the system's dialog ([]: none) */
+    async function pickFiles({ zip = false, many = false } = {}) {
         const r = await dialog.showOpenDialog(ctx.win, {
-            title: zip ? T().chooseZip : T().chooseFile, properties: ['openFile'],
+            title: zip ? T().chooseZip : T().chooseFile, properties: many ? ['openFile', 'multiSelections'] : ['openFile'],
             filters: zip ? [{ name: T().zip, extensions: ['zip'] }] : [{ name: T().allFiles, extensions: ['*'] }]
         });
-        return r.canceled || !r.filePaths[0] ? '' : r.filePaths[0];
+        return r.canceled ? [] : r.filePaths;
     }
+    const pickFile = async (o = {}) => (await pickFiles(o))[0] || '';
 
-    return { downloadDir, transferList, transferHistory: history, pauseTransfer, transferStart, transferNote, startDownload, runDownload, rememberPending, forgetPending, resumePending, stopForSignOut, startUpload, pickFile };
+    return { downloadDir, transferList, transferHistory: history, pauseTransfer, transferStart, transferNote, startDownload, runDownload, rememberPending, forgetPending, resumePending, stopForSignOut, startUpload, startTaskFile, pickFile, pickFiles };
 }
 
 module.exports = { createTransferFlow };

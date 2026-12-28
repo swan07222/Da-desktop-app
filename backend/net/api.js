@@ -234,11 +234,12 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
 
     /**
      * A form the site answers with a redirect to a page that says how it went (?msg= / ?ok= or ?err=): claim, release, brief
-     * feedback and samples. → { ok, message }
+     * feedback and samples. data: the body, or a function that starts a stream of it (opts.headers: its type and length).
+     * → { ok, message }
      */
     async function form(path, data, opts = {}) {
         const started = lifetime;
-        const r = await authed(path, { method: 'POST', body: data, timeoutMs: opts.timeoutMs ?? 30_000, signal: opts.signal });
+        const r = await authed(path, { method: 'POST', body: data, headers: opts.headers, timeoutMs: opts.timeoutMs ?? 30_000, signal: opts.signal });
         const gate = gated(r);
         if (gate) { await discard(r); throw gate; }
         const to = redirectPath(r, site());

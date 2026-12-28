@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { getJson, postJson } from '../../shared/lib/api';
-import { on } from '../../shared/lib/bridge';
+import { call, on } from '../../shared/lib/bridge';
 import { fmtAgo, fmtMinute, fmtTimeFull } from '../../shared/lib/format';
 import { t } from '../../shared/i18n/i18n';
 import { createStore, useStore } from '../../shared/lib/store';
@@ -45,8 +45,9 @@ async function loadBell(how: 'more' | 'refresh' | 'first' = 'first') {
     const kind = FILTERS[bell().filter] || '';
     const before = how === 'more' && bell().items.length ? bell().items[bell().items.length - 1].id : '';
     if (how !== 'refresh') put({ loading: true, failed: false });
+    const newest = `/notices/api?limit=30${kind ? `&kind=${kind}` : ''}`;
     try {
-        const d = await getJson<Answer>(`/notices/api?limit=30${kind ? `&kind=${kind}` : ''}${before ? `&before=${before}` : ''}`, { cache: 'no-store' });
+        const d = await getJson<Answer>(`${newest}${before ? `&before=${before}` : ''}`, { cache: 'no-store' });
         if (mine !== turn) return;
         if (how === 'refresh') {
             const fresh = new Set(d.items.map((n) => n.id));
@@ -60,6 +61,10 @@ async function loadBell(how: 'more' | 'refresh' | 'first' = 'first') {
         if (mine !== turn) return;
         if (how !== 'refresh') put({ loading: false, failed: true });
         else if (!bell().ready) put({ failed: true });
+        // nothing to show yet: what this PC last saw (at stays 0, so the list is asked for again when it is opened)
+        if (bell().ready) return;
+        const kept = await call<Answer | null>('site.kept', newest).catch(() => null);
+        if (mine === turn && !bell().ready && kept?.items) put({ items: kept.items, unread: kept.unread, hasMore: false, ready: true, failed: false });
     }
 }
 function setBellFilter(filter: string) {

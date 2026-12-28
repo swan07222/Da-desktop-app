@@ -2,7 +2,7 @@
 
 // The tasker's live task situation, shared with their team leader and the admins while they are signed in (MERGE.md "Live
 // status"): Studio writes app/settings/now.json; this sends POST /api/v1/app/now
-//   { taskId, code, step, checking, score, outcome, active, studioOpen }
+//   { taskId, code, step, checking, score, outcome, active, studioOpen }   (score only once a check has given one: the site takes no null there)
 // when it changes and at most once a minute (also once a minute while the tasker is working, so the site keeps showing it),
 // and { studioOpen: false } when Studio closes. The shot's task comes from jobs/<package>/work/site.json; a local shot (from a
 // USB stick) is sent without its name. Nothing is sent while signed out. A 404 (the site has no such route yet) is ignored.
@@ -10,7 +10,10 @@
 
 const EVERY_MS = 60_000;
 
-/** What is sent for a now.json (null: Studio is not open) */
+/**
+ * What is sent for a now.json (null: Studio is not open)
+ * @returns {Record<string, any>}
+ */
 function bodyOf(now, site, studioOpen) {
     if (!studioOpen) return { studioOpen: false };
     const n = now || {};
@@ -19,7 +22,7 @@ function bodyOf(now, site, studioOpen) {
         code: site && typeof site.code === 'string' && site.code ? site.code : null,
         step: n.step || 'choose',
         checking: n.checking === true,
-        score: n.check && typeof n.check.score === 'number' ? n.check.score : null,
+        ...(n.check && typeof n.check.score === 'number' ? { score: n.check.score } : {}),
         outcome: n.check && typeof n.check.outcome === 'string' ? n.check.outcome : null,
         active: n.active === true,
         studioOpen: true

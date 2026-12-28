@@ -104,7 +104,7 @@ export function ConfirmHost() {
 type Note = { id: number; text: ReactNode; action?: ReactNode; bad?: boolean };
 let show: (n: Omit<Note, 'id'>) => void = () => {};
 export function toast(text: ReactNode, action?: ReactNode) { if (text) show({ text, action }); }
-toast.error = (text: ReactNode) => { if (text) show({ text, bad: true }); };
+toast.error = (text: ReactNode, action?: ReactNode) => { if (text) show({ text, action, bad: true }); };
 
 function Toast({ note, onDone }: { note: Note; onDone: () => void }) {
     // held open while the pointer is on it or focus is in it (keyboard users tabbing to its button or link)

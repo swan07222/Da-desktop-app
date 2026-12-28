@@ -14,7 +14,7 @@ import { Face, peerOf, presence, ProjectFace, Typing } from './parts';
 import { CallButton } from '../calls/CallLayer';
 import { chatIdOf, chatPath, stay } from '../../app/router';
 import {
-    chatShown, closeConv, hookDrafts, loadList, markRead, openConv, poll, sayNotices, stageFile, start, togglePin, typingHint, useChat, type Conv
+    addFiles, chatShown, closeConv, hookDrafts, loadList, markRead, openConv, poll, sayNotices, start, togglePin, typingHint, useChat, type Conv
 } from './store';
 
 type Props = { me: string; admin: boolean; open: string };
@@ -180,10 +180,7 @@ export default function Chat({ me, admin, open }: Props) {
                     e.preventDefault();
                     depth.current = 0;
                     setDrop(false);
-                    const f = e.dataTransfer.files[0];
-                    if (!f || !current) return;
-                    stageFile(current, f);
-                    if (e.dataTransfer.files.length > 1) toast(t('page.chat.oneFileAtATime', { name: f.name }));
+                    if (current) addFiles(current, [...e.dataTransfer.files]);
                 }}>
                 {noticesOn && (
                     <>

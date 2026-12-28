@@ -50,6 +50,7 @@ const { createReview } = require('./studio/review');
 const { createTeamNow } = require('./team/teamnow');
 const { createChatCache } = require('./chat/chatcache');
 const { createDrafts } = require('./app/drafts');
+const { createCopies } = require('./app/copies');
 const { createReporter } = require('./app/reporter');
 const { need, str, said } = require('./shared/helpers');
 const { createStudioOpen } = require('./studio/studioopen');
@@ -137,6 +138,7 @@ if (!check && !app.requestSingleInstanceLock()) {
         log: (text) => log.write('studio', text),
         // Studio's windows join the app's taskbar button (Da-ybstudio: addon/model3d_studio/taskbar.py)
         window: { id: APP_USER_MODEL_ID, exe: app.isPackaged ? process.execPath : '', name: 'Ybtianke' },
+        lang,
         keep: {
             get: (k, d) => settings.get(k, d),
             set: (k, v) => settings.set(k, v),
@@ -166,6 +168,7 @@ if (!check && !app.requestSingleInstanceLock()) {
         onError: (e) => log.write('chat-cache', e.code || e.name)
     });
     const drafts = createDrafts(app.getPath('userData'), safeStorage, { site: () => settings.site(), onError: (e) => log.write('drafts', e.code || e.name) });
+    const copies = createCopies(app.getPath('userData'), safeStorage, { site: () => settings.site(), onError: (e) => log.write('copies', e.code || e.name) });
     const teamNow = createTeamNow({ get: () => api.get('/api/v1/app/now'), onChange: (v) => send('team-now', v) });
     const reporter = createReporter({
         on: () => settings.get('reportErrors', false) === true, signedIn: () => activeAccountSafe(),
@@ -195,7 +198,7 @@ if (!check && !app.requestSingleInstanceLock()) {
 
     // ---------- What the handlers and the helper modules share ----------
     const ctx = {
-        api, settings, studio, studioRoot, review, chatCache, drafts, teamNow, reporter, live, log,
+        api, settings, studio, studioRoot, review, chatCache, drafts, copies, teamNow, reporter, live, log,
         lang, T, icon, notifyOn, send, show, restart, activeAccount, accountChanged, signedOut, refreshTray,
         // (consts further down) is something going on, what it is ('' for nothing), and hold('sending'): something began that an
         // update and "Quit" must wait for; it answers the function that says it is over
@@ -244,6 +247,7 @@ if (!check && !app.requestSingleInstanceLock()) {
         nowShare.stop();
         chatCache.clear();
         drafts.clear();
+        copies.clear();
         ctx.grants.clear();
         teamNow.clear();
         resetAlerts();

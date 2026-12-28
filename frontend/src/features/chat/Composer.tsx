@@ -8,7 +8,7 @@ import { cx, Ic, IconButton } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
 import {
     attachShot, cancelEdit, cancelReply, chatState, dropVoice, holdVoice, micPress, pickAttachment, previewStudioShot, sendStudioShot, detachShot, type ShotPreview, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping,
-    setDraft, SHOT_CODE, stageFile, useChat, useDraft, wantShots
+    addFiles, filesOf, removeFile, sendFiles, setDraft, SHOT_CODE, stageFile, useChat, useDraft, wantShots
 } from './store';
 import { canRecord, isFullVoice, recClock, ReplyIcon, replyLine, useRecorder, VoiceNote } from './extras';
 import { version } from './state';
@@ -148,7 +148,8 @@ export function Composer({ id, title }: { id: string; title: string }) {
         e.preventDefault();
         const value = draft.text.trim();
         if (editing) { if (value) void saveEdit(value); return; }
-        if (!value && !draft.file && !draft.shots.length) return;
+        const files = filesOf(draft);
+        if (!value && !files.length && !draft.shots.length) return;
         // words put back into the box can be longer than one message: the end would be cut off
         if (value.length > MAX) { toast.error(tooLong()); return; }
         setDraft(id, { text: '', shots: [] });
@@ -159,7 +160,8 @@ export function Composer({ id, title }: { id: string; title: string }) {
         const named = (name: string) => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s,.!?;:，。！？；：、)）])`, 'u').test(value);
         const mentions = (members || []).filter((m) => m.name && named(m.name)).map((m) => m.id).slice(0, 20);
         if (replying) cancelReply(id);
-        send(id, value, draft.file, draft.shots, undefined, mentions, { reply: replying });
+        if (files.length > 1) void sendFiles(id, value, files, draft.shots, mentions, replying);
+        else void send(id, value, draft.file, draft.shots, undefined, mentions, { reply: replying });
         mic.current!.sent();
         text.current?.focus();
     }
@@ -204,9 +206,14 @@ export function Composer({ id, title }: { id: string; title: string }) {
                 </div>
             )}
             {draft.file && !editing && (
-                <div className="ch-file-draft ch-attach-draft">
-                    {draft.file instanceof File && draft.file.type.startsWith('image/') ? <FileThumb file={draft.file} /> : <Ic name="clip" />}<span>{draft.file.name}</span>
-                    <IconButton label={t('chat.Composer.removeAttachment')} onClick={() => { stageFile(id, null); attach.current?.focus(); }} />
+                <div className="ch-files-draft">
+                    {filesOf(draft).map((file, i) => (
+                        // biome-ignore lint/suspicious/noArrayIndexKey: the same file can be there twice; a row keeps nothing of its own
+                        <div className="ch-file-draft ch-attach-draft" key={`${i}:${file.name}`}>
+                            {file instanceof File && file.type.startsWith('image/') ? <FileThumb file={file} /> : <Ic name="clip" />}<span>{file.name}</span>
+                            <IconButton label={t('chat.Composer.removeAttachment')} onClick={() => { removeFile(id, i); attach.current?.focus(); }} />
+                        </div>
+                    ))}
                 </div>
             )}
             {(draft.shots.length > 0 || offers.length > 0) && !editing && (
@@ -290,11 +297,10 @@ export function Composer({ id, title }: { id: string; title: string }) {
                         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); }
                     }}
                     onPaste={(e) => {
-                        const f = e.clipboardData.files[0];
-                        if (!f || editing) return;
+                        const files = [...e.clipboardData.files];
+                        if (!files.length || editing) return;
                         e.preventDefault();
-                        stageFile(id, f);
-                        if (e.clipboardData.files.length > 1) toast(t('page.chat.oneFileAtATime', { name: f.name }));
+                        addFiles(id, files);
                     }} />
                 {voice ? (
                     <button className="ch-send ch-mic" type="button" title={t('chat.Composer.recordVoice')} aria-label={t('chat.Composer.recordVoice')} onClick={record}><Ic name="mic" /></button>

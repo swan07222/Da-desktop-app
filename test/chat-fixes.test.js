@@ -45,7 +45,7 @@ function alerts(t, site, o = {}) {
     shown.length = 0;
     const dir = tmp(t);
     const account = { id: 'a1', status: 'active' };
-    const chatCache = main('chat/chatcache.js').createChatCache(dir, safe, { saveMs: 5 });
+    const chatCache = { dir, ...main('chat/chatcache.js').createChatCache(dir, safe, { saveMs: 5 }) };
     const asked = [];
     const sent = [];
     const session = new AbortController();
@@ -82,6 +82,36 @@ test('a recalled, edited or marked message is read again: the copy on this PC an
     // one it does not have would stand apart from the rest
     chatCache.renewMessages('a1', 'c1', [msg(9, 'far away')]);
     assert.equal(chatCache.messages('a1', 'c1').length, 3);
+});
+
+test('a message deleted for everyone leaves the copy on this PC, the quotes of it and its notification; a late answer does not bring it back', async (t) => {
+    const list = { conversations: [conv('c1', 2)] };
+    const { al, chatCache, asked } = alerts(t, (p) => (p === '/chat/api/conversations' ? list : { messages: [] }));
+    al.observeChats('a1', { conversations: [] });
+    al.observeChats('a1', list);
+    assert.equal(shown.length, 1);
+    chatCache.putList('a1', list);
+    const reply = { seq: 2, from: 'other', fromName: 'Bo', text: 'a secret', file: '' };
+    const all = [msg(1, 'one'), msg(2, 'a secret'), msg(3, 'answer', { reply }), msg(4, 'also secret')];
+    chatCache.putMessages('a1', 'c1', { messages: all });
+    al.liveEvent('chat', { id: 'c1', seq: 2, change: 'edit' });
+    al.liveEvent('chat', { id: 'c1', seq: 2, change: 'delete' });
+    assert.ok(shown[0].closed, 'its words are not left on the screen');
+    const kept = () => JSON.stringify([chatCache.list('a1'), chatCache.messages('a1', 'c1')]);
+    assert.doesNotMatch(kept(), /a secret|m2/);
+    chatCache.putMessages('a1', 'c1', { messages: all });
+    chatCache.renewMessages('a1', 'c1', [all[1]]);
+    assert.doesNotMatch(kept(), /a secret/);
+    assert.deepEqual(chatCache.messages('a1', 'c1').map((m) => m.seq), [1, 2, 3, 4], 'the numbers have no gap');
+    // while this PC was away: the list names it, also for messages still to be read from disk
+    await chatCache.flush();
+    const next = main('chat/chatcache.js').createChatCache(chatCache.dir, safe, { saveMs: 5 });
+    next.putList('a1', { conversations: [conv('c1', 4, { deleted: [2, 4] })] });
+    await next.ready('a1');
+    assert.deepEqual(next.messages('a1', 'c1').map((m) => m.text), ['one', '', 'answer', '']);
+    await next.flush();
+    await wait(350);
+    assert.ok(!asked.includes('/chat/api/c/c1/messages/2'), 'there is nothing to read again');
 });
 
 test('what happened while the connection was away is caught up, in the copy and in the window, without asking for every chat', async (t) => {
@@ -319,6 +349,7 @@ test('the window is told when it is hidden, minimised and shown again (its page 
 // ---------- the window
 
 const esbuild = require('esbuild');
+const { PAGE_TIMERS } = require('./window-kit');
 const React = require('react');
 const SRC = path.join(ROOT, 'frontend', 'src');
 const STUBS = {
@@ -350,7 +381,7 @@ async function load(entry, real = [], stubs = {}) {
     });
     const mod = { exports: {} };
     // biome-ignore lint/security/noGlobalEval: the bundle just built from the window's own sources
-    new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require);
+    new Function('module', 'exports', 'require', PAGE_TIMERS + out.outputFiles[0].text)(mod, mod.exports, require);
     return mod.exports;
 }
 
@@ -551,10 +582,14 @@ test('chat: words on their way when the app is closed are kept, come back as not
     // the next start
     const next = await chats(t, { k: 5, far: 2 });
     next.site.unsent = [...kept, { cid: 'cid-old-1', conv: 'far', at: '', text: 'never went', shots: [], after: 2, why: 'No connection.' }];
+    // it goes again by itself, and there is still no answer: it stays, marked
+    next.site.more['chat.send'] = (id, text, cid) => { next.site.again = [id, text, cid]; throw down; };
     next.tell('signed-out');
     next.chat.start('me');
-    await until(() => next.state().msgs.far);
-    assert.deepEqual(next.state().pending.map((p) => [p.text, p.failed, p.why]), [['last words', true, 'chat.store.closedWhileSending'], ['never went', true, 'No connection.']]);
+    await until(() => next.state().msgs.far && next.site.again);
+    await wait();
+    assert.deepEqual(next.site.again, ['k', 'last words', 'cid-last-1'], 'as the same message; the refused one waits for a press');
+    assert.deepEqual(next.state().pending.map((p) => [p.text, p.failed, p.why]), [['last words', true, next.state().pending[0].why], ['never went', true, 'No connection.']]);
     assert.equal(next.chat.waitingIn(next.state(), 'k'), 'unsent', 'marked in the list');
     // one of them had arrived: it is shown once, as sent
     next.push('k', { seq: 6, from: 'me', text: 'last words' });
@@ -624,6 +659,82 @@ test('chat: a recall or an edit elsewhere changes the open chat, also while that
     assert.equal(state().replying.k.seq, 4);
     tell('chat-messages', { id: 'k', changed: true, messages: [{ seq: 4, from: 'you', text: '', recalled: true }] });
     assert.equal(state().replying.k, undefined);
+});
+
+test('chat: a message deleted for everyone leaves the open chat with the answers to it, what was being written about it, and what waits', async (t) => {
+    const { chat, site, state, tell, seqs } = await chats(t);
+    site.all.k[3].reply = { seq: 2, from: 'you', fromName: 'Li', text: 'm2', file: '' };
+    await chat.openConv('k');
+    const gone = () => state().msgs.k.filter((m) => m.deleted).map((m) => m.seq);
+    chat.startReply('k', state().msgs.k[1]);
+    tell('live', { event: 'chat', data: { id: 'k', seq: 2, change: 'delete' } });
+    assert.deepEqual([gone(), state().replying.k, state().msgs.k[3].reply.gone], [[2], undefined, true]);
+    assert.doesNotMatch(JSON.stringify(state().msgs), /"m2"/);
+    chat.setDraft('k', { text: 'my draft' });
+    chat.startEdit('k', state().msgs.k[2]);
+    // told by the list after a time without a connection
+    tell('chat-list', { conversations: [{ ...state().convs[0], deleted: [2, 3] }] });
+    assert.deepEqual([gone(), state().editing, state().drafts.k.text], [[2, 3], null, 'my draft']);
+    const { msgs } = state();
+    tell('chat-list', { conversations: [{ ...state().convs[0], deleted: [2, 3] }] });
+    assert.equal(state().msgs, msgs, 'the same list again draws nothing');
+    // an older answer does not bring it back
+    tell('chat-messages', { id: 'k', changed: true, messages: [site.all.k[1]] });
+    tell('chat-messages', { id: 'k', messages: site.all.k, after: 0 });
+    assert.deepEqual([gone(), seqs()], [[2, 3], [1, 2, 3, 4, 5]]);
+    tell('window-shown', { shown: false }); // the draft is saved now
+});
+
+test('chat: heard of before the chat was loaded, it is not shown when the answer comes; a refused deletion changes nothing', async (t) => {
+    const { chat, w, state, tell } = await chats(t);
+    tell('live', { event: 'chat', data: { id: 'k', seq: 2, change: 'delete' } });
+    await chat.openConv('k');
+    assert.ok(state().msgs.k[1].deleted);
+    const asked = [];
+    w.post = async (to) => { asked.push(to); if (to.includes('/5/')) throw { status: 403, message: 'You cannot delete this message' }; return {}; };
+    await chat.deleteMsg('k', 5);
+    assert.deepEqual([state().notice, state().msgs.k[4].deleted], ['You cannot delete this message', undefined]);
+    await chat.deleteMsg('k', 4);
+    assert.ok(state().msgs.k[3].deleted);
+    assert.deepEqual(asked, ['/chat/api/c/k/messages/5/delete', '/chat/api/c/k/messages/4/delete']);
+});
+
+test('chat: "Delete for everyone" is there where the site allows it, also on somebody else\'s message, a recalled one and a notice', async (t) => {
+    const { chat, site, w, questions } = await chats(t, { k: 5 }, { also: ['features/chat/Messages.tsx', 'shared/lib/hooks.ts'] });
+    const k = site.all.k;
+    Object.assign(k[0], { recalled: true, text: '', mayDelete: true });
+    Object.assign(k[1], { from: 'system', system: { kind: 'call' }, mayDelete: true });
+    k[2].mayDelete = true;
+    k[4].reply = { seq: 3, fromName: 'Li', text: 'm3' };
+    await chat.openConv('k');
+    const ui = drawn(t, chat, 'Messages', { id: 'k', me: 'me', title: 'T' });
+    const row = (seq) => ui.all((x) => x.props?.['data-seq'] === seq);
+    const offered = async (seq) => {
+        ui.press(ui.all((x) => x.type === 'button' && x.props['aria-haspopup'] === 'menu', row(seq))[0]);
+        await ui.later();
+        const out = buttons(ui, row(seq)).filter((x) => /deleteForAll/.test(x)).length;
+        return out;
+    };
+    assert.deepEqual([await offered(1), await offered(2), await offered(4), await offered(3)], [1, 1, 0, 1]);
+    const asked = [];
+    w.post = async (to) => { asked.push(to); return {}; };
+    ui.press('chat.Messages.deleteForAll');
+    await ui.later();
+    assert.equal(questions.at(-1)[0], 'chat.Messages.deleteForAllQ');
+    assert.deepEqual(asked, ['/chat/api/c/k/messages/3/delete']);
+    assert.deepEqual([row(3).length, row(4).length], [0, 1], 'nothing says that it was there');
+    assert.match(ui.words(ui.all('.ch-quote')[0]), /chat\.Messages\.messageDeleted/);
+});
+
+test('chat: when all that is loaded was deleted, what was said before it is fetched', async (t) => {
+    const { chat, site, seqs } = await chats(t, { k: 70 }, { also: ['features/chat/Messages.tsx', 'shared/lib/hooks.ts'] });
+    site.all.k.slice(10).forEach((m) => Object.assign(m, { text: '', recalled: true, deleted: true }));
+    await chat.openConv('k');
+    const ui = drawn(t, chat, 'Messages', { id: 'k', me: 'me', title: 'T' });
+    await ui.later();
+    assert.equal(seqs()[0], 1);
+    assert.deepEqual(ui.all((x) => x.props?.['data-seq'] > 0).length, 10);
+    assert.equal(ui.all('.ch-hello').length, 0);
 });
 
 test('chat: "someone mentioned you" goes when the message was read, here or on another device', async (t) => {
@@ -1133,19 +1244,31 @@ const LI = { id: 'li', name: 'Li Na', email: 'li@x.test', status: 'active', role
 const NEWS = { items: [{ id: 'n1', at: at(1), kind: 'released', text: '', what: 'Shot released', code: 'T001', note: '', url: '', projectId: 'p', projectTitle: 'Film', read: false }], unread: 4, hasMore: false };
 
 /** The rail of someone signed in: news, what the site has of notices */
-async function rail(t) {
+async function rail(t, who = LI) {
     const w = win(t);
     const asked = [];
     w.news = NEWS;
     w.getJson = async (url) => { asked.push(url); return url.startsWith('/notices/api?') ? w.news : {}; };
-    const app = await load(['features/shell/Shell.tsx', 'features/chat/store.ts', 'features/notices/Bell.tsx', 'features/session/session.ts', 'shared/lib/hooks.ts', 'shared/lib/live.ts', 'shared/lib/api.ts']);
+    const app = await load(['features/shell/Shell.tsx', 'features/chat/store.ts', 'features/notices/Bell.tsx', 'features/notices/waiting.tsx', 'features/session/session.ts', 'shared/lib/hooks.ts', 'shared/lib/live.ts', 'shared/lib/api.ts']);
     app.startLive();
-    app.session.set({ kind: 'online', account: LI });
+    app.session.set({ kind: 'online', account: who });
     const ui = drawn(t, app, 'ShellFrame', {});
     await ui.later();
     const items = () => ui.all('.dk-rail-item').filter((x) => x.type === 'a').map((x) => [x.props.title, ui.words(ui.all('.dk-rail-badge', [x]))].filter(Boolean).join(' '));
     return { ...w, w, app, ui, asked, items };
 }
+
+test('the rail of an offline tasker: Tasks says that it is on the website, and only a press opens the browser; announcements to confirm count on Notices (D3, D11)', async (t) => {
+    const { app, ui, items } = await rail(t, { ...LI, roles: ['tasker_offline'] });
+    const web = () => ui.all('.dk-rail-item').filter((x) => x.type === 'a' && x.props.href === '/g/offline');
+    assert.equal(web().length, 1);
+    assert.match(ui.words(web()), /↗/);
+    assert.ok(!items().includes('Tasks'), 'nothing that looks like a screen of the app');
+    app.waitingNotices.set(2);
+    ui.now();
+    assert.equal(items()[1], 'Notices 6');
+    assert.match(ui.words(ui.all('.nb-strip')), /ui\.NoticeGate\.waiting/);
+});
 
 test('notices: in the rail with how many are unread, opened in the app; signed out, the next person sees none of them', async (t) => {
     const { app, ui, w, tell, went, asked, items } = await rail(t);
@@ -1196,6 +1319,31 @@ test('the rail: a message that names me marks its chat up to that message, so re
     const { app, tell } = await rail(t);
     tell('chat-mention', { id: 'c1', seq: 7, fromName: 'Li' });
     assert.deepEqual(app.chatState().mentions, { c1: 7 });
+});
+
+test('announcements: each waits for this person\'s own confirmation, with its files; one that did not reach the site stays', async (t) => {
+    const w = win(t);
+    const item = { id: 'a1', title: 'New rule', body: 'Read it', at: at(1), by: 'Li', files: [{ n: 0, name: 'rule.pdf', size: 2048, type: 'application/pdf' }], corrected: at(2) };
+    const posts = [];
+    w.getJson = async () => ({ list: [item, { ...item, id: 'a2', title: 'Second', files: [] }], waiting: 2 });
+    w.post = async (url) => { posts.push(url); if (posts.length === 1) throw down; return { list: [{ ...item, id: 'a2', title: 'Second', files: [] }], waiting: 1 }; };
+    const app = await load(['features/notices/NoticeGate.tsx', 'features/notices/waiting.tsx', 'shared/lib/hooks.ts']);
+    const ui = drawn(t, app, 'NoticeGate');
+    await ui.later();
+    assert.match(ui.words(), /New rule.*ui\.NoticeGate\.corrected.*rule\.pdf/s);
+    // how many wait is a line in the flow of the screens (the rail's pane), not a box over them (D5)
+    assert.equal(app.waitingNotices.get(), 2);
+    assert.equal(ui.all('.nb-banner').length, 0);
+    assert.match(drawn(t, app, 'NoticeStrip', { path: '/chat' }).words(), /ui\.NoticeGate\.waiting \{"n":2\}/);
+    assert.equal(drawn(t, app, 'NoticeStrip', { path: '/notices?q=a' }).words(), '', 'not over the list itself');
+    ui.press('ui.NoticeGate.readIt');
+    await ui.later();
+    assert.match(ui.words(), /New rule.*ui\.NoticeGate\.notSaved/s);
+    ui.press('ui.NoticeGate.readIt');
+    await ui.later();
+    assert.deepEqual(posts, ['/notices/a1/ack.json', '/notices/a1/ack.json']);
+    assert.match(ui.words(), /Second/);
+    assert.doesNotMatch(ui.words(), /New rule|notSaved/);
 });
 
 test('an announcement put off with "Later" is shown to the next person who signs in here', async (t) => {
@@ -1522,4 +1670,62 @@ test('one banner says that the site is away, also when it answers with nothing b
     tell('net', { online: true });
     app.misses.set(0);
     assert.deepEqual(banner(), []);
+});
+
+// ---------- several files at once, and lost messages that go again (as in the phone app)
+
+const pic = (name, size = 5) => ({ path: `C:\\${name}`, name, size, type: 'image/png' });
+
+test('chat: several files wait together, at most 9; each goes as its own message, in order, the words with the last', async (t) => {
+    const { chat, site, state } = await chats(t, { k: 5 });
+    await chat.openConv('k');
+    chat.addFiles('k', [pic('a.png'), pic('b.png')]);
+    chat.addFiles('k', Array.from({ length: 9 }, (_, i) => pic(`${i}.png`)));
+    assert.equal(chat.filesOf(state().drafts.k).length, 9);
+    assert.match(state().notice, /atMostFiles/);
+    for (let i = 8; i > 2; i--) chat.removeFile('k', i);
+    assert.deepEqual(chat.filesOf(state().drafts.k).map((f) => f.name), ['a.png', 'b.png', '0.png']);
+    const went = [];
+    let going = 0;
+    let seq = 5;
+    site.more['chat.sendData'] = async (id, cid, o) => {
+        going += 1;
+        assert.equal(going, 1, 'one after another');
+        await wait(5);
+        going -= 1;
+        went.push([o.name, o.text || '', o.replyTo ?? null]);
+        // the second gets no answer: the third goes all the same
+        if (o.name === 'b.png') throw down;
+        seq += 1;
+        return { message: { seq, from: 'me', at: at(seq) } };
+    };
+    await chat.sendFiles('k', 'look', chat.filesOf(state().drafts.k), [], [], { seq: 3 });
+    assert.deepEqual(went, [['a.png', '', 3], ['b.png', '', null], ['0.png', 'look', null]]);
+    assert.deepEqual(state().pending.map((p) => [p.file.name, p.failed, p.unsure]), [['b.png', true, true]]);
+});
+
+test('chat: a message the connection lost goes again by itself when it is back, as the same message; a refused one waits', async (t) => {
+    const { chat, site, state, tell } = await chats(t, { k: 5 });
+    await chat.openConv('k');
+    const tried = [];
+    let answer = () => { throw down; };
+    site.more['chat.send'] = (id, text, cid) => { tried.push([text, cid]); return answer(text); };
+    void chat.send('k', 'one', null);
+    void chat.send('k', 'two', null);
+    await wait(5);
+    assert.deepEqual(state().pending.map((p) => [p.text, p.failed]), [['one', true], ['two', true]]);
+    const cids = state().pending.map((p) => p.cid);
+    // still away: the first try ends the round, and each stays where it was
+    tell('live-state', true);
+    await wait(5);
+    assert.deepEqual([tried.length, state().pending.map((p) => p.cid)], [3, cids]);
+    let seq = 5;
+    answer = (text) => { if (text === 'two') throw { status: 400, code: 'too-long', message: 'no', zh: '不行', en: 'no' }; seq += 1; return { message: { seq, from: 'me', text, at: at(seq) } }; };
+    tell('live-state', true);
+    await wait(10);
+    assert.deepEqual(tried.slice(3), [['one', cids[0]], ['two', cids[1]]]);
+    assert.deepEqual(state().pending.map((p) => [p.text, p.failed, Boolean(p.unsure)]), [['two', true, false]]);
+    tell('live-state', true);
+    await wait(5);
+    assert.equal(tried.length, 5, 'what the site refused is not sent again by itself');
 });

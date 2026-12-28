@@ -17,6 +17,7 @@ function previewOf(last: Last | null, me: string): ReactNode {
     if (!last) return <span className="ch-preview is-none">{t('chat.ChatList.noMessagesYet')}</span>;
     const who = last.from === me ? `${t('chat.ChatList.you')}: ` : '';
     let body: ReactNode;
+    if (last.deleted) return <span className="ch-preview"><i>{t('chat.Messages.messageDeleted')}</i></span>;
     if (last.recalled) body = <i>{t('chat.ChatList.recalled')}</i>;
     else if (last.system) body = systemLabel(last.system);
     else if (last.unreadable) body = <i>{t('chat.Messages.unreadable')}</i>;
@@ -100,6 +101,7 @@ export function useSearch(q: string, conv = '') {
     const inConv = conv && `&conversation=${encodeURIComponent(conv)}`;
     // limited: too many searches in a short time (429): said so instead of "search failed"; partial: the site did not look
     // through all the old messages
+    const deleted = useChat((s) => s.deleted);
     const [s, setS] = useState<{ q: string; results: Found[]; more: boolean; busy: boolean; failed: boolean; limited?: boolean; partial?: boolean }>({ q: '', results: [], more: false, busy: false, failed: false });
     useEffect(() => {
         const query = q.trim();
@@ -123,7 +125,8 @@ export function useSearch(q: string, conv = '') {
             .then((d) => setS((x) => (x.q === query && x.results.length === offset ? { ...x, results: [...x.results, ...d.results], more: d.more } : x)), () => {})
             .finally(() => { moreBusy.current = false; });
     };
-    return { ...s, loadMore };
+    // (what was deleted since is not to be read here either)
+    return { ...s, results: s.results.filter((r) => !deleted[r.conversation]?.has(r.seq)), loadMore };
 }
 
 /** The found text with the words looked for marked */
@@ -204,7 +207,10 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
     // the people by id, once per directory (not a search through everyone for every row on every key typed)
     const byId = useMemo(() => new Map((people?.people || []).map((p) => [p.id, p])), [people]);
     const listed = useMemo(() => convs.filter(isListed), [convs]);
-    const shown = useMemo(() => listed.filter((c) => !q || c.title.toLowerCase().includes(q)), [listed, q]);
+    // only what is unread; the one being read stays while it is open
+    const [unread, setUnread] = useState(false);
+    const waiting = listed.filter((c) => c.unread > 0).length;
+    const shown = useMemo(() => listed.filter((c) => (!q || c.title.toLowerCase().includes(q)) && (!unread || c.unread > 0 || c.id === current)), [listed, q, unread, current]);
     const sections = useMemo(() => {
         const pinSet = new Set(pins);
         const out = new Map<Section, Conv[]>();
@@ -225,6 +231,12 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
                 <input ref={search} className="ch-search" type="search" placeholder={label} aria-label={label} value={filter} onChange={(e) => setFilter(e.target.value)} />
                 <button className="ch-new ic-only" type="button" title={t('chat.ChatList.newMessage')} aria-label={t('chat.ChatList.newMessage')} onClick={onNew}><Ic name="plus" /></button>
             </div>
+            {listed.length > 0 && (
+                <div className="nt-chips ch-filter" role="group" aria-label={t('ui.Bell.show')}>
+                    <button type="button" className={cx('nt-chip', !unread && 'is-on')} aria-pressed={!unread} onClick={() => setUnread(false)}>{t('ui.Bell.filter.all')}</button>
+                    <button type="button" className={cx('nt-chip', unread && 'is-on')} aria-pressed={unread} onClick={() => setUnread(true)}>{t('chat.ChatList.unread')}{waiting > 0 && ` ${waiting}`}</button>
+                </div>
+            )}
             <div className="ch-list-scroll">
                 {!q && <FestivalBanner lang={getLang()} />}
                 {ORDER.map((s) => {
@@ -240,6 +252,7 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
                     );
                 })}
                 {q && !shown.length && <p className="ch-list-none">{t('chat.ChatList.noChatsMatch')}</p>}
+                {!q && unread && listed.length > 0 && !shown.length && <p className="ch-list-none">{t('chat.ChatList.noUnread')}</p>}
                 {q.length >= 2 && (
                     <section className="ch-sec" aria-label={t('chat.ChatList.section.messages')} aria-busy={found.busy}>
                         <h2 className="ch-sec-head">{t('chat.ChatList.section.messages')}</h2>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n/i18n';
 import { createStore, useStore } from '../lib/store';
 import { cx, IconButton } from './bits';
@@ -91,9 +91,13 @@ export function TransferDock() {
     };
     const newest = items[0]?.id ?? 0;
     const active = items.filter(isActive).length;
-    const failed = items.some((item) => item.state === 'failed');
+    const failures = items.filter((item) => item.state === 'failed').length;
+    const failed = failures > 0;
     const finishedCount = items.filter(done).length;
+    // (one that failed is said here only: it opens for that too)
+    const had = useRef(failures);
     useEffect(() => { if (newest) setClosed(false); }, [newest]);
+    useEffect(() => { if (failures > had.current) setClosed(false); had.current = failures; }, [failures]);
     // Everything finished well: shrink to a small pill after 4 s so the panel stops covering the page (a failure stays open)
     useEffect(() => {
         if (!items.length || active || failed) return undefined;

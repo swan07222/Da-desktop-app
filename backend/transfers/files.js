@@ -32,6 +32,9 @@ async function headHash(file) {
     }
 }
 
+/** What the window knows a file it gave by (not the path itself) */
+const fileKey = (file) => crypto.createHash('sha256').update(file).digest('hex').slice(0, 16);
+
 /** A name Windows accepts for a file (the site's names may hold characters it does not) */
 const PROGRESS_MS = 200;      // the least time between two progress reports of a download
 
@@ -342,10 +345,23 @@ async function uploadResult(api, { org, taskId, base = taskPath(org, taskId), fi
     const chunk = Number(start.chunk ?? (8 * 1024 * 1024));
     on.session?.(start.id);
     on.start?.(start.received || 0, stat.size);
+    await piecesOf(api, { file, stat, from: Number(start.received ?? 0), chunk, url: (offset) => `${url}/${start.id}/pack?offset=${offset}`, signal, on, wait,
+        changed: 'The ZIP changed while it was being sent. Check the shot again and upload it again.' });
+    on.finishing?.();
+    const end = await finishWithRetry(() => api.call('POST', `${url}/${start.id}/finish`, undefined, { signal, states: true }), { signal, wait: wait || sleep, onRetry: on.retry });
+    return { state: String(end.state || ''), ok: Boolean(end.ok), text: String(end.text || '') };
+}
+
+/**
+ * The bytes of a file on this PC, sent in pieces to url(offset) from where the site has them (stat: the file as the upload was
+ * begun with; changed: what is said when it is another one by the end)
+ * @param {any} api @param {any} o
+ */
+async function piecesOf(api, { file, stat, from, chunk, url, signal, on = {}, wait, changed }) {
     const fh = await fsp.open(file, 'r');
     try {
         await sendPieces({
-            size: stat.size, from: Number(start.received ?? 0), chunk, signal, pieceHash: true, wait,
+            size: stat.size, from, chunk, signal, pieceHash: true, wait,
             read: async (offset, length) => {
                 const buf = Buffer.alloc(length);
                 const { bytesRead } = await fh.read(buf, 0, length, offset);
@@ -355,7 +371,7 @@ async function uploadResult(api, { org, taskId, base = taskPath(org, taskId), fi
             put: async (offset, bytes, sha) => {
                 let r;
                 try {
-                    r = await api.authed(`${url}/${start.id}/pack?offset=${offset}`, {
+                    r = await api.authed(url(offset), {
                         method: 'PUT', body: bytes, timeoutMs: 5 * 60e3, signal,
                         headers: { 'Content-Type': 'application/octet-stream', 'X-Piece-SHA256': sha }
                     });
@@ -371,15 +387,29 @@ async function uploadResult(api, { org, taskId, base = taskPath(org, taskId), fi
             onBack: () => on.back?.(),
             onRetry: (seconds) => on.retry?.(seconds)
         });
-        // Studio may have saved the shot again while it was sending: the pieces would then be from two versions
+        // saved again while it was sending (Studio, an editor): the pieces would then be from two versions
         const now = await fh.stat();
-        if (now.size !== stat.size || now.mtimeMs !== stat.mtimeMs || now.ino !== stat.ino) throw new ApiError(409, 'file-changed', 'The ZIP changed while it was being sent. Check the shot again and upload it again.');
+        if (now.size !== stat.size || now.mtimeMs !== stat.mtimeMs || now.ino !== stat.ino) throw new ApiError(409, 'file-changed', changed);
     } finally {
         await fh.close();
     }
-    on.finishing?.();
-    const end = await finishWithRetry(() => api.call('POST', `${url}/${start.id}/finish`, undefined, { signal, states: true }), { signal, wait: wait || sleep, onRetry: on.retry });
-    return { state: String(end.state || ''), ok: Boolean(end.ok), text: String(end.text || '') };
+}
+
+/**
+ * A file for a general project's task (into: the task's id), or from a client (into: 'client:<project>'), in pieces → the id
+ * the site keeps it under until it is handed in. The site knows the file by its name, size and time: sent again, it goes on
+ * from what arrived
+ * @param {any} api @param {any} o
+ */
+async function uploadTaskFile(api, { into, file, signal, on = {}, wait = sleep }) {
+    const stat = await fsp.stat(file);
+    const data = { into, name: path.basename(file), size: stat.size, modified: Math.floor(stat.mtimeMs) || 0 };
+    const start = await finishWithRetry(() => api.call('POST', '/work/uploads', data, { signal }), { signal, wait, onRetry: on.retry });
+    if (!start || typeof start.id !== 'string' || !/^[\w.-]{1,120}$/.test(start.id)) throw new ApiError(500, 'bad-answer');
+    on.start?.(Number(start.received) || 0, stat.size);
+    await piecesOf(api, { file, stat, from: Number(start.received ?? 0), chunk: Number(start.chunk ?? 8 * 1024 * 1024), signal, on, wait,
+        url: (offset) => `/work/uploads/${start.id}?offset=${offset}`, changed: 'The file changed while it was being sent. Remove it and choose it again.' });
+    return start.id;
 }
 
 /** Worth asking the site again: no answer, too slow, too many requests, or the site's own trouble */
@@ -410,4 +440,4 @@ function finishVerdict(end) {
     return { waiting, good };
 }
 
-module.exports = { finishWithRetry, download, partPath, partOf, digestOf, uploadResult, headHash, safeName, freePath, dispositionName, finishVerdict, Stopped, isStopped, PieceError, ZIP_RE };
+module.exports = { finishWithRetry, download, partPath, partOf, digestOf, uploadResult, uploadTaskFile, fileKey, headHash, safeName, freePath, dispositionName, finishVerdict, Stopped, isStopped, PieceError, ZIP_RE };

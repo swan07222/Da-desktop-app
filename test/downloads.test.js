@@ -140,14 +140,14 @@ test('site addresses: what the app\'s screens use (messages, tasks, Studio, meet
         ['file', '/g/work/tasks/t1/result'], ['file', '/dispatch/projects/p1/tasks/t1/result'],
         ['file', '/dispatch/projects/p1/tasks/t1/result/entry?path=model_3d%2Fa.blend&s=s1&dl=1'], ['file', '/team/review/tasks/t1/package'],
         ['file', `/g/work/download-all.zip?ids=${'p1-T001,'.repeat(500)}`], ['file', '/chat/files/c1/3?download=1'], ['file', '/briefs/b1/file/docs/0?dl=1'],
-        ['media', '/g/work/tasks/t1/thumb'], ['media', '/g/work/tasks/t1/preview?v=2'], ['media', '/chat/files/c1/3']
+        ['media', '/g/work/tasks/t1/thumb'], ['media', '/g/work/tasks/t1/preview?v=2'], ['media', '/chat/files/c1/3'], ['file', '/earnings/statements/s1/download']
     ];
     for (const [kind, url] of ok) assert.ok(sitePath(kind, url), `${kind} ${url.slice(0, 80)}`);
     assert.equal(sitePath('page', '/g/work/'), '/g/work', 'a trailing slash is dropped');
     const bad = [
         // the rest of the website opens in the browser
         ['page', '/'], ['page', '/admin'], ['page', '/dispatch'], ['page', '/dispatch/projects/p1'], ['page', '/account/password'],
-        ['form', '/admin/people/a1/roles'], ['POST', '/reviewer/tasks/t1/decision'], ['file', '/earnings/statements/s1/download'],
+        ['form', '/admin/people/a1/roles'], ['POST', '/reviewer/tasks/t1/decision'],
         ['GET', '/g/work/tasks/t1/rowx'], ['media', '/g/work'],
         // tricks
         ['page', 'https://evil.test/'], ['page', '//evil.test/x'], ['page', '/\\evil.test'], ['page', 'g/work'], ['page', ''], ['page', '/g/../chat'],

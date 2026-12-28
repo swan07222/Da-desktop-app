@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
+const { PAGE_TIMERS } = require('./window-kit');
 
 test('tasks: bulk tabs first, history once on demand and no late results from a previous group', async () => {
     const { tabRequests } = await load('features/tasks/tabRequests.ts');
@@ -141,7 +142,7 @@ async function load(entry, real = []) {
     });
     const mod = { exports: {} };
     // biome-ignore lint/security/noGlobalEval: the bundle just built from the window's own sources
-    new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require);
+    new Function('module', 'exports', 'require', PAGE_TIMERS + out.outputFiles[0].text)(mod, mod.exports, require);
     return mod.exports;
 }
 

@@ -21,20 +21,33 @@ import { ReviewPage } from '../features/review/ReviewPage';
 import Chat from '../features/chat/ChatPage';
 import Meet from '../features/calls/MeetPage';
 import Tasks from '../features/tasks/TasksPage';
+import NoticesPage from '../features/notices/NoticesPage';
+import BriefsPage from '../features/briefs/BriefsPage';
+import BriefPage from '../features/briefs/BriefPage';
+import GuidePage from '../features/guide/GuidePage';
+import WorkPage from '../features/work/WorkPage';
+import WorkItemPage from '../features/work/WorkItemPage';
+import WorkAgreePage from '../features/work/WorkAgreePage';
+import PlanPage from '../features/account/PlanPage';
+import EarningsPage from '../features/account/EarningsPage';
+import ClientPage from '../features/client/ClientPage';
+import ClientWorkPage from '../features/client/ClientWorkPage';
 import NotFound from '../features/shell/NotFoundPage';
 import ErrorPage from '../features/shell/ErrorPage';
 import NoAccess from '../features/shell/NoAccessPage';
 import ConfirmPassword from '../features/session/ConfirmPasswordPage';
 
 /**
- * The app's screens (the website's core/App.tsx, with only what the app shows): chat, meetings, a group's tasks, the pages a
+ * The app's screens (the website's core/App.tsx, with only what the app shows): chat, announcements, briefs, a project's guide,
+ * meetings, a group's tasks, a general project's tasks, my plan and pay, a client's projects, the pages a
  * form can lead to (not found, an error, no access, confirm your password), and the app's own (/desk/…). Any other website
  * page the site answers with (a redirect elsewhere) is offered in the browser (desk/pages.tsx OnWebsite). The page style
  * sheets are served by the app (dist/static/css/<name>.css).
  */
 type View = ComponentType<Record<string, unknown>>;
 const PAGES: Record<string, View> = {
-    chat: Chat as View, meet: Meet as View, 'org-work': Tasks as View, 404: NotFound as View, error: ErrorPage as View,
+    chat: Chat as View, meet: Meet as View, 'org-work': Tasks as View, notices: NoticesPage as View, briefs: BriefsPage as View, brief: BriefPage as View, documents: GuidePage as View,
+    work: WorkPage as View, 'work-item': WorkItemPage as View, 'work-agree': WorkAgreePage as View, plan: PlanPage as View, earnings: EarningsPage as View, client: ClientPage as View, 'client-work': ClientWorkPage as View, 404: NotFound as View, error: ErrorPage as View,
     'no-access': NoAccess as View, 'confirm-password': ConfirmPassword as View,
     'desk-studio': DeskStudio as View, 'desk-settings': DeskSettings as View, 'desk-team': TeamNow as View, 'desk-review': ReviewPage as View
 };
@@ -43,6 +56,8 @@ export async function loadPage(name: string) {
     return PAGES[name] || (OnWebsite as View);
 }
 
+/** The site names sheets of its own pages too: only the app's are asked for (frontend/css) */
+const SHEETS = new Set(['account', 'auth', 'briefs', 'chat', 'documents', 'notices', 'org', 'review', 'work']);
 const pageCss = () => new Map([...document.querySelectorAll<HTMLLinkElement>('link[data-page-css]')].map((l) => [l.dataset.pageCss!, l]));
 const loaded = (l: HTMLLinkElement) => new Promise<boolean>((r) => {
     if (l.sheet) return r(true);
@@ -57,7 +72,7 @@ export async function swapCss(list: string[]) {
     const before = document.querySelector('link[data-app-css]');
     const waits: Promise<boolean>[] = [];
     let prev: Element | null = document.querySelector('link[href="/styles.css"]');
-    for (const name of list.filter((n) => n !== 'base' && /^[a-z0-9-]{1,40}$/.test(n))) {
+    for (const name of list.filter((n) => SHEETS.has(n))) {
         let l = have.get(name);
         if (!l) {
             l = document.createElement('link');
@@ -188,6 +203,9 @@ export function Hosts({ active }: { active: boolean }) {
     );
 }
 
+/** The window's title: the screen and the app's own name (the site's pages end with the website's) */
+export const windowTitle = (title: string) => { const x = title.replace(/ · (?:延边天科|Yanbian Tianke|Ybtianke)$/, ''); return x && x !== 'Ybtianke' ? `${x} · Ybtianke` : 'Ybtianke'; };
+
 type State = { page: PageObject; view: View; n: number };
 
 export function SiteApp({ first, view }: { first: PageObject; view: View }) {
@@ -196,7 +214,7 @@ export function SiteApp({ first, view }: { first: PageObject; view: View }) {
     useEffect(() => {
         setPage(first);
         hashElement()?.scrollIntoView();
-        document.title = first.title;
+        document.title = windowTitle(first.title);
         document.body.className = first.bodyClass;
         dropCss(first.css);
     }, [first]);
@@ -214,7 +232,7 @@ export function SiteApp({ first, view }: { first: PageObject; view: View }) {
             void Promise.all([loadPage(page.page), swapCss(page.css), loadLocale(page.shared.lang, page.page)]).then(([next]) => {
                 if (mine !== turn) return;
                 setLang(page.shared.lang);
-                document.title = page.title;
+                document.title = windowTitle(page.title);
                 set((s) => ({ page, view: next, n: how.scroll || next !== s.view ? s.n + 1 : s.n }));
                 const flags = [...document.body.classList].filter((c) => c.startsWith('has-'));
                 document.body.className = [page.bodyClass, ...flags].join(' ').trim();
@@ -232,7 +250,7 @@ export function SiteApp({ first, view }: { first: PageObject; view: View }) {
                         main.focus({ preventScroll: true });
                     }
                     say('');
-                    setTimeout(() => { if (!gone) say(page.title); }, 100);
+                    setTimeout(() => { if (!gone) say(windowTitle(page.title)); }, 100);
                 });
             }).catch((err) => { console.error(err); });
         });

@@ -1,6 +1,7 @@
 import { createContext, useContext, useRef, useState, type FormHTMLAttributes, type ReactNode } from 'react';
 import { visit } from '../../app/router';
 import { errorText } from '../lib/errorText';
+import { useFormDraft } from '../lib/formDraft';
 import type { PageObject } from '../lib/types';
 import { confirm, toast } from './overlay';
 
@@ -17,6 +18,10 @@ type Props = Omit<FormHTMLAttributes<HTMLFormElement>, 'onSubmit'> & {
     before?: (data: FormData, form: HTMLFormElement) => boolean | void | Promise<boolean | void>;
     /** the page the server answered with */
     after?: (page: PageObject | null) => void;
+    /** the site took it (its page came back without an error) */
+    saved?: () => void;
+    /** what is typed is kept under this name until the site takes it (shared/lib/formDraft) */
+    draft?: string;
     /** stay where the page is scrolled to */
     keep?: boolean;
 };
@@ -25,10 +30,11 @@ type Props = Omit<FormHTMLAttributes<HTMLFormElement>, 'onSubmit'> & {
  * A form sent without reloading. The server answers as it always did (a redirect, or the page again with an error) and
  * that page is shown. A clicked button's name / value is included; a button may carry its own data-confirm.
  */
-export function Form({ action, method = 'post', encType, confirm: ask, danger, before, after, keep, children, ...rest }: Props) {
+export function Form({ action, method = 'post', encType, confirm: ask, danger, before, after, saved, draft = '', keep, children, ...rest }: Props) {
     const [pending, setPending] = useState(false);
     const ref = useRef<HTMLFormElement>(null);
     const busy = useRef(false);
+    const drop = useFormDraft(ref, draft);
 
     async function submit(e: React.FormEvent<HTMLFormElement>) {
         e.preventDefault();
@@ -57,6 +63,7 @@ export function Form({ action, method = 'post', encType, confirm: ask, danger, b
                 const body = multipart ? data : new URLSearchParams([...data].filter(([, v]) => typeof v === 'string') as [string, string][]);
                 page = await visit(to, { method: 'POST', body, keep });
             }
+            if (page && page.page !== 'error' && !page.props.error) { drop(); saved?.(); }
             after?.(page);
         } catch (err) {
             toast.error(errorText(err));

@@ -55,8 +55,8 @@ function createWorkFlow(ctx) {
         if (row.claim !== 'none' || take) return null;
         return {
             ask: 'take',
-            zh: '现在没有人在做这个任务。上传会重新领取它。如果你上次领取的时间已经用完，这次报酬减半。要上传吗？',
-            en: 'Nobody holds this task now. Uploading takes it for you again. If your time for it had run out before, it now pays half. Upload it?'
+            zh: '现在没有人在做这个任务。上传时会由你领取。如果你之前领取过、时间已经用完，这次报酬减半。要上传吗？',
+            en: 'Nobody holds this task now. Uploading takes it for you. If you had it before and your time ran out, it now pays half. Upload it?'
         };
     }
     /** This very ZIP is what the task has now, waiting for review or returned: sent again, it would only be returned again */

@@ -10,7 +10,7 @@ export type Channel =
     | 'auth.resume' | 'auth.login' | 'auth.twoFactor' | 'auth.code' | 'auth.join' | 'auth.resend' | 'auth.verify' | 'auth.me' | 'auth.logout' | 'auth.canBriefs' | 'auth.passwordForm' | 'auth.setPassword'
     | 'chat.list' | 'chat.messages' | 'chat.send' | 'chat.sendFile' | 'chat.sendData' | 'app.alert' | 'chat.read' | 'chat.translate' | 'chat.typing' | 'chat.download' | 'chat.image'
     | 'notices.list' | 'notices.read'
-    | 'work.page' | 'work.claim' | 'work.download' | 'work.upload' | 'work.withdraw' | 'work.toStudio' | 'work.fromStudio'
+    | 'work.page' | 'work.claim' | 'work.download' | 'work.upload' | 'work.sendFile' | 'work.withdraw' | 'work.toStudio' | 'work.fromStudio'
     | 'studio.state' | 'studio.list' | 'studio.add' | 'studio.addBlend' | 'studio.open' | 'studio.drives' | 'studio.handIn' | 'studio.remove' | 'studio.forceClose' | 'studio.selftest' | 'studio.update'
     | 'studio.goBack' | 'studio.guide' | 'studio.folder' | 'studio.now' | 'studio.review'
     | 'team.now'
@@ -19,7 +19,7 @@ export type Channel =
     | 'site.visit' | 'site.call' | 'site.download'
     | 'work.toStudioAll' | 'work.size' | 'studio.matchTasks' | 'studio.link' | 'studio.askedUpload' | 'studio.updateCheck' | 'studio.updateFromSite' | 'chat.pin'
     | 'chat.studioShot' | 'meet.available' | 'auth.logoutCheck' | 'app.setLast' | 'app.setPcName' | 'app.chooseDownloads' | 'app.setReportErrors' | 'app.reportError' | 'app.goBack'
-    | 'me.scores' | 'team.day' | 'team.dayCsv' | 'review.list' | 'review.open' | 'review.lock' | 'review.decide' | 'app.setInCall' | 'site.cancel'
+    | 'me.scores' | 'team.day' | 'team.dayCsv' | 'review.list' | 'review.open' | 'review.lock' | 'review.decide' | 'app.setInCall' | 'site.cancel' | 'site.kept'
     | 'chat.pickFile' | 'chat.drafts' | 'chat.saveDraft' | 'chat.unsent' | 'chat.saveUnsent' | 'call.ring' | 'call.ringEnd';
 
 /** What each event from the main process carries (backend/index.js and its modules send them) */
@@ -37,7 +37,7 @@ export type EventMap = {
     'password-needed': Record<string, never>;
     open: { screen?: string; id?: string; taskId?: string; package?: string; next?: string };
     'chat-file': { id: string; cid?: string; name: string; size: number };
-    'brief-sample': { id?: string; ok?: boolean; zh?: string; en?: string };
+    'brief-sample': { id: string; name: string; size: number };
     /** what changed in Studio ('shots', 'state', …) */
     studio: unknown;
     'studio-now': NowShared;
@@ -74,7 +74,7 @@ declare global {
 }
 
 /** zh, en: the main process's own words for it, when it has some */
-export type BridgeError = { status: number; code: string; message: string; retryAfter?: number; zh?: string; en?: string };
+export type BridgeError = { status: number; code: string; message: string; retryAfter?: number; zh?: string; en?: string; /** refused until this project's guide is read */ guide?: string };
 
 export const call = <T = unknown>(channel: Channel, ...args: unknown[]) => window.m3d.invoke(channel, ...args) as Promise<T>;
 export const on = <K extends EventName>(event: K, cb: (data: EventMap[K]) => void) => window.m3d.on(event, cb);
@@ -96,6 +96,8 @@ export type UpdateStatus = {
     required: boolean; percent: number; error: string; checkedAt: number; previous?: string | null;
     /** what went wrong, or what is being done about it, in words */
     says?: Words | null;
+    /** the version whose installer ran when the app last closed, and that did not go in ('' when none) */
+    missed?: string;
     /** a ready update that was asked for (or is required) waits until this ends */
     waiting?: '' | 'studio' | 'call' | 'transfer' | 'sending';
     /** the app restarts by itself at this time (ms), 0 when it does not */
@@ -123,6 +125,8 @@ export type Transfer = {
     /** a task's shot on its way into Studio (not a file for the Downloads folder) */
     studio?: boolean;
     package?: string; opened?: boolean; linked?: boolean; unchecked?: boolean; askSwitch?: boolean; canRetry?: boolean; current?: string; result?: { state: string; ok: boolean; text: string; good: boolean; waiting: boolean };
+    /** a file for a general project's task or from a client: whose it is, which file, and the id the site keeps it under once it is there */
+    into?: string; fileKey?: string; uploadId?: string;
     /** an upload that went through, but what comes after it (the upload mark in Studio) failed: text says why */
     afterFailed?: boolean;
 };

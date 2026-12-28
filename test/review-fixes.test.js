@@ -503,8 +503,12 @@ test('the decision: why somebody can only look, what a return and an approval me
     const second = show({ ...before, appeal: APPEAL, reasons: null });
     for (const x of [/not so/, /Lena/, /marks\/m1/, /Keep it returned/]) assert.match(second, x);
     assert.doesNotMatch(second, /<legend>/);
-    // both scores, only when they differ; the check's notes and the client's
+    // both scores when they differ, and always that Studio did not check it; the check's notes and the client's
     assert.match(show({ scores: { differ: true, site: 3.4, studio: 4.8, unchecked: false } }), /3\.4[\s\S]*4\.8/);
-    assert.doesNotMatch(show(), /4\.8|do not agree/);
+    assert.doesNotMatch(show(), /4\.8|do not agree|without a check/);
+    const unchecked = show({ scores: { differ: false, site: 3.4, studio: null, unchecked: true } });
+    assert.match(unchecked, /without a check in Studio[\s\S]*3\.4[\s\S]*Not checked/);
+    assert.doesNotMatch(unchecked, /do not agree/);
+    assert.doesNotMatch(show({ scores: { differ: false, site: null, studio: null, unchecked: true } }), /Website check|Passed/, 'nothing is said of a site check that may not have run');
     assert.match(show({ checks: { warnings: ['2 frames short'], unverified: ['camera path'] }, clientNotes: ['slower'] }), /slower[\s\S]*2 frames short[\s\S]*camera path/);
 });

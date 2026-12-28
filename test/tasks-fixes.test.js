@@ -167,7 +167,9 @@ test('upload: a task nobody holds is asked about first, then taken by the upload
     const h = handlers('../backend/handlers/work.js', w.ctx);
     const asks = await h['work.fromStudio']('t1', PKG);
     assert.equal(asks.ask, 'take');
-    assert.match(asks.en, /takes it for you again.*half/s);
+    // (also read by someone who never had the task: not "again")
+    assert.match(asks.en, /takes it for you\. If you had it before.*half/s);
+    assert.match(asks.zh, /由你领取。如果你之前领取过.*减半/);
     assert.ok(asks.zh);
     assert.equal(w.uploads.length, 0, 'nothing is sent before the answer');
     assert.deepEqual(await h['work.fromStudio']('t1', PKG, { take: true }), { id: 'up' });

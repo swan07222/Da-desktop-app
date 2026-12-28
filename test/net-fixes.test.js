@@ -312,15 +312,21 @@ test('chat.pickFile: gives the file\'s name, size, type and path, which chat.sen
     const file = path.join(tmp(t), 'a photo.PNG');
     fs.writeFileSync(file, 'png!');
     const grants = createGrants();
-    let picked = file;
+    const empty = path.join(tmp(t), 'empty.txt');
+    fs.writeFileSync(empty, '');
+    let picked = [file];
     const h = require('../backend/handlers/chat')({
-        api: { sessionSignal: () => new AbortController().signal, call: () => assert.fail('sent') }, grants, pickFile: async () => picked,
+        api: { sessionSignal: () => new AbortController().signal, call: () => assert.fail('sent') }, grants, pickFiles: async () => picked,
         said: (status, code, zh, en) => Object.assign(new ApiError(status, code, en), { zh, en })
     });
-    assert.deepEqual(await h['chat.pickFile'](), { path: file, name: 'a photo.PNG', size: 4, type: 'image/png' });
+    const photo = { path: file, name: 'a photo.PNG', size: 4, type: 'image/png' };
+    assert.deepEqual(await h['chat.pickFile'](), { files: [photo] });
     assert.equal(grants.has(file), true);
-    picked = '';
+    picked = [empty, file];
+    const some = await h['chat.pickFile']();
+    assert.deepEqual([some.files, some.failed.en], [[photo], 'This file is empty.'], 'one that cannot be sent does not stop the others');
+    picked = [];
     assert.deepEqual(await h['chat.pickFile'](), { cancelled: true });
-    picked = '\\\\server\\share\\a.png';
+    picked = ['\\\\server\\share\\a.png'];
     await assert.rejects(h['chat.pickFile'](), { code: 'not-local' });
 });

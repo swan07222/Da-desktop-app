@@ -8,6 +8,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { call, on, type AppInfo, type Words } from '../../shared/lib/bridge';
 import { mentioned, showChat, useChat } from '../chat/store';
 import { useBellLive, useUnreadNotices } from '../notices/Bell';
+import { NoticeStrip, useWaitingNotices } from '../notices/waiting';
 import { useLive } from '../../shared/lib/live';
 import { chatPath, go } from '../../app/router';
 import { t as tr } from '../../shared/i18n/i18n';
@@ -15,20 +16,23 @@ import { toast } from '../../shared/ui/overlay';
 import { misses } from '../../shared/lib/api';
 import { useShared } from '../../shared/lib/hooks';
 import { isAppPage, openOutside } from '../../app/router';
-import { useStore } from '../../shared/lib/store';
+import { createStore, useStore } from '../../shared/lib/store';
 import { Avatar, cx, Ic } from '../../shared/ui/bits';
 import { useMenuKeys } from '../../shared/ui/menuKeys';
 import { SkipLink, TestSite } from './PublicTop';
-import { account, personOf, session, signOutAsk } from '../session/session';
+import { account, personOf, session, signOutAsk, worksInGroup } from '../session/session';
 import { askSearch, SearchBox } from './Search';
+import { groupOf, isProjectPath, type Places, useMenuPlaces, words as placeWords } from './places';
 import { UpdateBanner } from './UpdateBanner';
+import { DeadlineNote } from '../tasks/Clocks';
+import { useDeadlineWatch } from '../tasks/deadlines';
 import { tasksDot, useTasksDot } from '../tasks/taskIndex';
 import { canWatch, useCanWatch } from '../team/teamNow';
 import { canReview, useCanReview } from '../review/review';
 import { said, w } from '../../shared/i18n/words';
 
 /** open: how it opens when its screen may be there already (else by its address) */
-type Item = { key: string; href: string; icon: string; name: string; on: boolean; badge?: number; dot?: boolean; open?: () => void };
+type Item = { key: string; href: string; icon: string; name: string; on: boolean; badge?: number; dot?: boolean; open?: () => void; /** more than the name says, as the button's hint */ title?: string };
 const NOTICES = '/chat/c/notices';
 
 /** Someone @mentioned me: a note with the way there (none when that conversation is open; the main process notifies the OS) */
@@ -42,6 +46,14 @@ function useMentions() {
     }), []);
 }
 
+/** Bumped when the account changed while the app is open: what was asked once per sign-in is asked again (features/session/AccountWatch) */
+const asks = createStore(0);
+export function askRightsAgain() {
+    meetAsked = null;
+    briefsAsked = null;
+    asks.set(asks.get() + 1);
+}
+
 /** Meetings only when the site has a meeting server and lets this person use it (meet.available, asked once per sign-in) */
 let meetAsked: Promise<boolean> | null = null;
 // the last answer: a rail drawn again starts from it, so Meetings does not drop out for a moment
@@ -49,13 +61,33 @@ let meetKnown = false;
 on('signed-out', () => { meetAsked = null; meetKnown = false; });
 function useMeetings(up: boolean) {
     const [yes, setYes] = useState(meetKnown);
+    const again = useStore(asks);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: another right of this person (again) asks once more (trigger)
     useEffect(() => {
         if (!up) return;
         let gone = false;
         const asked = meetAsked ??= call<boolean>('meet.available').then(Boolean, () => { if (meetAsked === asked) meetAsked = null; return false; });
         void asked.then((x) => { if (meetAsked === asked) meetKnown = x; if (!gone) setYes(x); });
         return () => { gone = true; };
-    }, [up]);
+    }, [up, again]);
+    return yes;
+}
+
+/** Briefs only for who gets them (team leaders): the site's own page decides (auth.canBriefs, asked once per sign-in) */
+let briefsAsked: Promise<boolean> | null = null;
+let briefsKnown = false;
+on('signed-out', () => { briefsAsked = null; briefsKnown = false; });
+function useBriefs(up: boolean) {
+    const [yes, setYes] = useState(briefsKnown);
+    const again = useStore(asks);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: another right of this person (again) asks once more (trigger)
+    useEffect(() => {
+        if (!up) return;
+        let gone = false;
+        const asked = briefsAsked ??= call<boolean>('auth.canBriefs').then(Boolean, () => { if (briefsAsked === asked) briefsAsked = null; return false; });
+        void asked.then((x) => { if (briefsAsked === asked) briefsKnown = x; if (!gone) setYes(x); });
+        return () => { gone = true; };
+    }, [up, again]);
     return yes;
 }
 
@@ -83,13 +115,22 @@ export const lastPath = (accountId: string) => { if (!accountId) return ''; try 
 /** The tasks of the person's work group: their own group, else the first work group the site's menu has */
 export function tasksHref(nav: { items: { href: string }[]; href: string }[]): string {
     const a = account();
-    if (a?.orgId) return `/${encodeURIComponent(a.orgId)}/work`;
+    if (a && worksInGroup(a)) return `/${encodeURIComponent(a.orgId)}/work`;
     for (const g of nav) {
-        for (const href of [g.href, ...g.items.map((it) => it.href)]) {
-            if (/^\/[^/]+\/work$/.test(href.split('?')[0])) return href.split('?')[0];
-        }
+        for (const href of [g.href, ...g.items.map((it) => it.href)]) if (groupOf(href)) return href.split('?')[0];
     }
     return '';
+}
+
+/** A screen of tasks: a work group's shots, or a general project's tasks (not a client's page of one) */
+const onTaskScreen = (path: string) => isProjectPath(path) || /^\/(?!client\/)[^/]+\/work(\/|$)/.test(path);
+
+/** The work groups whose deadlines are mine: my own and those in the site's menu (an admin has none) */
+function clockOrgs(nav: Parameters<typeof tasksHref>[0], admin: boolean) {
+    if (admin) return [];
+    const hrefs = [tasksHref(nav), ...nav.flatMap((g) => [g.href, ...g.items.map((it) => it.href)])];
+    const orgs = hrefs.map(groupOf).filter(Boolean);
+    return [...new Set(orgs.map(decodeURIComponent))].slice(0, 10);
 }
 
 /** The unread messages: the page's count, then the main process's (the tray badge) as it changes */
@@ -106,11 +147,12 @@ function useUnread(start: number) {
     return n;
 }
 
-function Account({ name, email, me }: { name: string; email: string; me: Parameters<typeof Avatar>[0]['person'] }) {
+function Account({ name, email, me, places }: { name: string; email: string; me: Parameters<typeof Avatar>[0]['person']; places: Places }) {
     const [open, setOpen] = useState(false);
     const box = useRef<HTMLDivElement>(null);
     useMenuKeys(open, () => setOpen(false), box);
     const t = w();
+    const openPage = (href: string) => { setOpen(false); void go(href); };
     return (
         <div className="dk-rail-me" ref={box}>
             <button type="button" className="dk-rail-avatar" aria-haspopup="menu" aria-expanded={open} title={name} onClick={() => setOpen(!open)}>
@@ -119,6 +161,8 @@ function Account({ name, email, me }: { name: string; email: string; me: Paramet
             {open && (
                 <div className="dk-rail-pop" role="menu">
                     <div className="dk-rail-who"><b>{name}</b>{email && <small>{email}</small>}</div>
+                    {places.plan && <button type="button" role="menuitem" className="dk-menu-item" onClick={() => openPage('/plan')}><Ic name="clock" />{placeWords.plan()}</button>}
+                    {places.pay && <button type="button" role="menuitem" className="dk-menu-item" onClick={() => openPage('/earnings')}><Ic name="database" />{placeWords.pay()}</button>}
                     {/* the language is in Settings only; the website is one item here (and in Settings → Advanced) */}
                     <button type="button" role="menuitem" className="dk-menu-item" onClick={() => { setOpen(false); openOutside('/start'); }}><Ic name="link" />{t.openWebsite}</button>
                     <button type="button" role="menuitem" className="dk-menu-item" onClick={() => { setOpen(false); void signOutAsk(); }}><Ic name="logout" />{t.signOut}</button>
@@ -146,7 +190,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     const ses = useStore(session);
     // a shot changed or returned while I look at another screen: the rail's dot (cleared when Tasks opens). Here, not in
     // the Tasks screen, which is not mounted then
-    useLive('work', () => { if (!/\/work(\/|$)/.test(location.pathname)) tasksDot.set(true); });
+    useLive('work', () => { if (!onTaskScreen(location.pathname)) tasksDot.set(true); });
     const net = useNet();
     // it answers, but only with errors: what is on the screen gets old as well
     const failing = useStore(misses) >= 3;
@@ -158,13 +202,16 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     const unread = useUnread(s.chatUnread || 0);
     const dot = useTasksDot();
     const meetings = useMeetings(net.up);
+    const briefs = useBriefs(net.up);
     useMentions();
     const t = w();
     // Chat switches use pushState without changing the page host's path.
     const currentChat = useChat((state) => state.current);
     const noticesOn = useChat((state) => state.notices);
     const path = !s.path.startsWith('/chat') ? s.path : noticesOn ? NOTICES : chatPath(currentChat);
-    const tasks = tasksHref(s.nav);
+    const places = useMenuPlaces(s.nav);
+    // no work group: the first general project they work in
+    const tasks = tasksHref(s.nav) || places.groups[0]?.href || places.projects[0]?.href || '';
     useEffect(() => {
         const here = location.pathname + location.search;
         const p = location.pathname;
@@ -173,20 +220,28 @@ export function ShellFrame({ children }: { children: ReactNode }) {
         if (me && isAppPage(p) && !p.startsWith('/desk/')) { try { localStorage.setItem(lastKey(me), here); localStorage.removeItem('m3d.lastPath'); } catch { /* private */ } }
         // the main process knows what is on screen: no notification for the chat being read
         const chat = /^\/chat\/c\/([^/]+)$/.exec(p);
-        const screen = chat || p === '/chat' ? 'chats' : /\/work(\/|$)/.test(p) ? 'tasks' : p.startsWith('/meet') ? 'meet' : p.startsWith('/desk/') ? p.slice(6) : '';
+        const screen = chat || p === '/chat' ? 'chats' : onTaskScreen(p) ? 'tasks' : p.startsWith('/meet') ? 'meet' : p.startsWith('/desk/') ? p.slice(6) : '';
         void call('app.setLast', { screen, id: chat ? decodeURIComponent(chat[1]) : '' }).catch(() => {});
     }, [path]);
     const acc = ses.kind === 'online' ? ses.account : null;
     // the app's own screens (/desk/…) may have no page account: the signed-in one stands in
     const me = s.me || personOf(acc);
     useBellLive(Boolean(me?.active));
+    useDeadlineWatch(me?.active ? clockOrgs(s.nav, Boolean(me.admin)) : []);
+    const onTasks = /^\/(?!client\/)([^/]+)\/work(?:\/|$)/.exec(path.split(/[?#]/)[0])?.[1] || '';
     const notices = useUnreadNotices();
+    const announcements = useWaitingNotices();
+    // an offline tasker's own list is a page of the website only: said on the button, and only a press opens the browser
+    const webTasks = acc && !worksInGroup(acc) && acc.orgId && acc.roles.includes('tasker_offline') ? `/${encodeURIComponent(acc.orgId)}/offline` : '';
     const items: Item[] = [
         { key: 'chat', href: '/chat', icon: 'chat', name: t.messages, on: path.startsWith('/chat') && path !== NOTICES, badge: unread, open: () => showChat('', !net.up) },
-        { key: 'notices', href: NOTICES, icon: 'bell', name: t.notices, on: path === NOTICES, badge: notices, open: () => showChat('notices', !net.up) },
-        ...(tasks ? [{ key: 'tasks', href: tasks, icon: 'list', name: t.tasks, on: /^\/[^/]+\/work(\/|$)/.test(path.split(/[?#]/)[0]), dot }] : []),
+        { key: 'notices', href: NOTICES, icon: 'bell', name: t.notices, on: path === NOTICES, badge: notices + announcements, open: () => showChat('notices', !net.up) },
+        ...(tasks ? [{ key: 'tasks', href: tasks, icon: 'list', name: t.tasks, on: onTaskScreen(path.split(/[?#]/)[0]), dot }] : []),
+        ...(webTasks ? [{ key: 'web-tasks', href: webTasks, icon: 'list', name: `${t.tasks} ↗`, title: t.tasksOnWebsite, on: false, open: () => openOutside(webTasks) }] : []),
+        ...(places.client ? [{ key: 'client', href: '/client', icon: 'folder', name: placeWords.client(), on: path.startsWith('/client') }] : []),
         { key: 'studio', href: '/desk/studio', icon: 'cube', name: t.studio, on: path.startsWith('/desk/studio') },
         ...(meetings ? [{ key: 'meet', href: '/meet', icon: 'video', name: t.meetings, on: path.startsWith('/meet') }] : []),
+        ...(briefs ? [{ key: 'briefs', href: '/briefs', icon: 'file', name: tr('desk.briefs'), on: path.startsWith('/briefs') }] : []),
         ...(reviews ? [{ key: 'review', href: '/desk/review', icon: 'eye', name: t.reviewRail, on: path.startsWith('/desk/review') }] : []),
         ...(watch ? [{ key: 'team', href: '/desk/team', icon: 'gauge', name: t.teamNow, on: path.startsWith('/desk/team') }] : []),
         { key: 'settings', href: '/desk/settings', icon: 'sliders', name: t.settings, on: path.startsWith('/desk/settings') }
@@ -202,7 +257,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
                         <Ic name="search" /><span className="dk-rail-txt">{t.searchTitle}</span>
                     </button>
                     {items.map((it) => (
-                        <a key={it.key} className={cx('dk-rail-item', it.on && 'is-on')} href={it.href} aria-current={it.on ? 'page' : undefined} title={it.name}
+                        <a key={it.key} className={cx('dk-rail-item', it.on && 'is-on')} href={it.href} aria-current={it.on ? 'page' : undefined} title={it.title || it.name}
                             onClick={it.open && ((e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); it.open!(); })}>
                             <Ic name={it.icon} />
                             <span className="dk-rail-txt">{it.key === 'studio' ? 'Studio' : it.name}</span>
@@ -210,15 +265,17 @@ export function ShellFrame({ children }: { children: ReactNode }) {
                         </a>
                     ))}
                     <div className="dk-rail-foot">
-                        {me && <Account name={me.name} email={acc?.email || me.email || ''} me={me} />}
+                        {me && <Account name={me.name} email={acc?.email || me.email || ''} me={me} places={places} />}
                     </div>
                 </nav>
                 <div className="dk-pane">
                     {(!net.up || failing) && <p className="dk-banner dk-offline-note" role="status">{said(net.says) || t.siteAway}</p>}
                     <UpdateBanner />
+                    <NoticeStrip path={path} />
+                    <DeadlineNote here={decodeURIComponent(onTasks)} />
                     {children}
                 </div>
-                <SearchBox tasks={tasks} />
+                <SearchBox tasks={isProjectPath(tasks) ? '' : tasks} />
             </div>
         </Framed.Provider>
     );

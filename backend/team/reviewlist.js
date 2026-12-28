@@ -20,6 +20,8 @@ const DESKS = [
 const TASK_PAGE = /^\/work\/review\/[A-Za-z0-9_.:%-]{1,200}$/;
 
 const text = (v, n = 200) => (typeof v === 'string' ? v.slice(0, n) : '');
+/** The site's "team → name" when this person may not see the name: "Harbor team → — · name hidden" is "Harbor team · name hidden" */
+const whoMade = (v) => v.replace(/ → —(?= · |$)/, '');
 
 /**
  * api: backend/net/api.js; status: 'pending' (default) | 'approved' | 'rejected' | 'all'
@@ -55,7 +57,7 @@ async function reviewList(api, status) {
             seen.add(id);
             const general = x.kind === 'work';
             items.push({
-                taskId: id, code: text(x.code, 100), name: text(x.name), project: text(x.project), worker: text(x.worker), org: text(x.org, 100),
+                taskId: id, code: text(x.code, 100), name: text(x.name), project: text(x.project), worker: whoMade(text(x.worker)), org: text(x.org, 100),
                 state: text(x.state, 30), revision: Number.isSafeInteger(x.revision) ? x.revision : 0, at: text(x.at, 40), desk,
                 file: x.zip !== false, canReview: x.canReview !== false, busyBy: text(x.busyBy, 100), url: file(encodeURIComponent(id)),
                 website: general ? (TASK_PAGE.test(text(x.href)) ? x.href : base) : `${base}/tasks/${encodeURIComponent(id)}`,
@@ -66,4 +68,4 @@ async function reviewList(api, status) {
     return desks.length ? { allowed: true, desks, items, more } : { allowed: false, desks, items };
 }
 
-module.exports = { reviewList };
+module.exports = { whoMade, reviewList };

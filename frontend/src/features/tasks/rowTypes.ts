@@ -19,7 +19,8 @@ export type RowData = {
     /** inspection fees taken from the pay, RMB fen: base − fee = pay exactly */
     fees?: { count: number; base: number; fee: number; pay: number } | null;
     /** why the pay is halved: late (at: the late upload, or when full pay ended), returned (n times), notAttempt (by whom, when) */
-    halfReasons?: { kind: 'late' | 'returned' | 'notAttempt'; at: number | null; n: number; by: string }[];
+    /** retaken: full pay was over already when they took the shot again (older sites do not say) */
+    halfReasons?: { kind: 'late' | 'returned' | 'notAttempt'; at: number | null; n: number; by: string; retaken?: boolean }[];
     /** a free shot: hours of full pay after taking it */
     fullPayHours?: number | null;
     /** my last upload was refused by the check and nothing newer was handed in */

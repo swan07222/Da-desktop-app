@@ -16,9 +16,11 @@ const { FLAG, PREFIX } = require('../backend/app/selfcheck');
 const MOST_MS = 180_000;
 /** After its answer it quits, mostly within a second (on a busy PC 50 s were seen, with nothing of ours left to do): it is ended then, and its answer counts */
 const QUIT_MS = 15_000;
+/** Once it has ended, its last words get this long to arrive (its helpers may live a moment longer and hold the output open) */
+const WORDS_MS = 2000;
 
 /** slow: it had to be ended after its answer @returns {Promise<{ ok: boolean, version: string, why: string, slow: boolean }>} */
-function selfCheck(exe, { args = [], most = MOST_MS, quit = QUIT_MS } = {}) {
+function selfCheck(exe, { args = [], most = MOST_MS, quit = QUIT_MS, words = WORDS_MS } = {}) {
     return new Promise((resolve) => {
         const { ELECTRON_RUN_AS_NODE: _node, ...env } = process.env;
         const child = spawn(path.resolve(exe), [...args, FLAG], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
@@ -51,8 +53,8 @@ function selfCheck(exe, { args = [], most = MOST_MS, quit = QUIT_MS } = {}) {
             resolve({ ok: !why, version: said, why, slow });
         };
         child.once('error', (e) => done(null, `it did not start: ${e.message}`));
-        // its helpers may live a moment longer and hold the output open: a little time for the last words, not until they end
-        child.once('exit', (code) => { child.once('close', () => done(code)); setTimeout(() => done(code), 2000); });
+        // a little time for the last words, not until its helpers end
+        child.once('exit', (code) => { child.once('close', () => done(code)); setTimeout(() => done(code), words).unref(); });
     });
 }
 

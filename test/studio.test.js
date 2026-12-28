@@ -234,19 +234,23 @@ test('Open in Studio: Blender with the add-on and the shot asked for; open.json 
         c.pid = 4242;
         c.exitCode = null;
         c.killed = false;
-        started.push({ file, args, env: o.env, cwd: o.cwd });
+        c.unref = () => {};
+        started.push({ file, args, env: o.env, cwd: o.cwd, detached: o.detached });
         c.end = (code) => { c.exitCode = code; c.emit('exit', code); };
         started.at(-1).child = c;
         return c;
     };
     const exits = [];
-    const studio = createStudio({ root, spawn, onExit: (x) => exits.push(x), keep: { get: (k, d) => kept[k] ?? d, set: (k, v) => { kept[k] = v; } } });
+    let lang = 'en';
+    const studio = createStudio({ root, spawn, lang: () => lang, onExit: (x) => exits.push(x), keep: { get: (k, d) => kept[k] ?? d, set: (k, v) => { kept[k] = v; } } });
     assert.deepEqual(await studio.open('p1_t001-1'), { started: true, pid: 4242 });
     assert.equal(started.length, 1);
     assert.equal(started[0].file, path.join(root, 'app', 'blender', 'blender.exe'));
     assert.deepEqual(started[0].args, ['--app-template', 'Model3D', '--offline-mode', '--disable-autoexec', '--window-maximized']);
     assert.equal(started[0].env.BLENDER_SYSTEM_SCRIPTS, path.join(root, 'app', 'scripts'));
     assert.equal(started[0].env.TEMP, path.join(root, 'tmp'));
+    assert.equal(started[0].env.MODEL3D_APP_LANG, 'en', "Studio speaks the app's language");
+    assert.equal(started[0].detached, true, 'it stays open when the app ends');
     assert.ok(!Object.keys(started[0].env).some((k) => /^ELECTRON_/.test(k)));
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'app', 'settings', 'open.json'))).package, 'p1_t001-1');
     assert.equal(kept.studioPid, 4242);
@@ -257,7 +261,70 @@ test('Open in Studio: Blender with the add-on and the shot asked for; open.json 
     assert.equal(studio.running(), false);
     assert.equal(kept.studioPid, 0);
     assert.deepEqual(exits, [{ code: 0 }]);
+    lang = 'zh';
+    await studio.open('p1_t001-1');
+    assert.equal(started[1].env.MODEL3D_APP_LANG, 'zh', 'as it is when Studio is opened');
+    started[1].child.end(0);
     await assert.rejects(studio.open('../evil'), /not in Studio any more/);
+});
+
+test('Blender stays open when the app ends, whatever ended it, and the next start finds it and hears that it closed', { skip: process.platform !== 'win32' && 'Windows' }, async (t) => {
+    const { spawn } = require('child_process');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-stays-'));
+    // a harmless program under Blender's name, so tasklist takes it for Blender
+    const exe = path.join(dir, 'blender.exe');
+    fs.copyFileSync(process.execPath, exe);
+    const pids = [];
+    const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (_) { return false; } };
+    const until = async (ready, what) => {
+        for (const end = Date.now() + 60_000; !ready() && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+        assert.ok(ready(), what);
+    };
+    t.after(async () => {
+        for (const pid of pids) if (alive(pid)) process.kill(pid);
+        await until(() => pids.every((pid) => !alive(pid)), 'the stand-ins ended');
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    });
+    // the app: opens Studio as launch.js does, says its number, then ends or waits to be ended
+    const app = `
+        const { spawn } = require('child_process');
+        const [launch, root, exe, how] = process.argv.slice(1);
+        const { createLauncher } = require(launch);
+        createLauncher({ root, installing: () => null, installed: () => true, blender: () => exe, python: () => '', pyEnv: () => ({}), run: null, problemOf: () => null,
+            spawn: (file, args, o) => spawn(file, ['-e', 'setTimeout(() => {}, 300000)'], o), keep: {}, window: {}, closed() {}, onChange() {}, onExit() {} })
+            .open().then(({ pid }) => { process.stdout.write(pid + '\\n', () => { if (how === 'quits') process.exit(0); }); if (how !== 'quits') setInterval(() => {}, 1000); });`;
+    for (const how of ['quits', 'is ended']) {
+        const root = path.join(dir, how);
+        const a = spawn(process.execPath, ['-e', app, require.resolve('../backend/studio/launch'), root, exe, how], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
+        const ended = new Promise((r) => { a.once('exit', r); });
+        const pid = Number(await new Promise((r) => { a.stdout.once('data', (d) => r(String(d))); }));
+        assert.ok(pid > 0);
+        pids.push(pid);
+        if (how !== 'quits') a.kill();
+        await ended;
+        await new Promise((r) => setTimeout(r, 500));
+        assert.ok(alive(pid), `the app ${how}: Blender is still open`);
+
+        // the next start of the app
+        const { createBlenderCheck } = require('../backend/studio/blendercheck');
+        const { createLauncher } = require('../backend/studio/launch');
+        const kept = { studioPid: pid };
+        let closed = 0;
+        const next = createLauncher({
+            root, installing: () => null, installed: () => true, blender: () => exe, python: () => '', pyEnv: () => ({}), run: null, problemOf: () => null,
+            spawn: () => { throw new Error('a second Blender'); }, window: {}, closed: () => { closed += 1; }, onChange() {}, onExit() {},
+            keep: { get: (k) => kept[k], set: (k, v) => { kept[k] = v; }, isBlender: createBlenderCheck(() => {}) }
+        });
+        assert.equal(next.pid(), pid);
+        await until(() => !next.unsure(), 'Windows says that it is Blender');
+        assert.deepEqual([next.running(), await next.open('practice')], [true, { started: false }], 'the open Blender is asked, no second one starts');
+        assert.equal(closed, 0);
+        if (how === 'quits') process.kill(pid); else assert.equal(await next.forceClose(), true);
+        await until(() => !alive(pid) && !next.running(), 'closed');
+        assert.equal(kept.studioPid, 0);
+        await new Promise((r) => setTimeout(r, 20));
+        assert.equal(closed, 1, 'what waits for Studio to close is done, once');
+    }
 });
 
 /** The add-on's own cards.json in the fake Studio folder, and a check of a shot with these findings */
@@ -325,7 +392,7 @@ test('Open at the problem: open.json gets the problem to stand on, only in the s
     const a = passed(root, 'p1_t001-1', { outcome: 'problems' });
     checked(a.f, [{ id: 'contact', level: 'fail', msg: 'x' }, { id: 'foot_slide', level: 'warn', msg: 'y' }]);
     shot(root, 'p1_t002-1');
-    const spawn = () => { const c = new EventEmitter(); c.pid = 7; c.exitCode = null; c.killed = false; return c; };
+    const spawn = () => { const c = new EventEmitter(); c.pid = 7; c.exitCode = null; c.killed = false; c.unref = () => {}; return c; };
     const studio = createStudio({ root, spawn, keep: { get: () => 0, set: () => {} } });
     const file = path.join(root, 'app', 'settings', 'open.json');
     const asked = () => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -353,7 +420,7 @@ test('the shot list follows Studio: when its process ends, and when now.json sho
     const changes = [];
     const kept = {};
     let child;
-    const spawn = () => { child = new EventEmitter(); child.pid = 4243; child.exitCode = null; child.killed = false; return child; };
+    const spawn = () => { child = new EventEmitter(); child.pid = 4243; child.exitCode = null; child.killed = false; child.unref = () => {}; return child; };
     const studio = createStudio({ root, spawn, onChange: (k) => changes.push(k), keep: { get: (k, d) => kept[k] ?? d, set: (k, v) => { kept[k] = v; } } });
     await studio.open('p1_t001-1');
     child.exitCode = 0;

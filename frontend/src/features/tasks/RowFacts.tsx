@@ -5,7 +5,7 @@ import { useClock } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { cx, Ic } from '../../shared/ui/bits';
 import { NoteText, ReviewMarks } from '../../shared/ui/review';
-import { halfWhy, HOUR, leftText } from './rowText';
+import { halfWhy, HOUR, isLate, leftText } from './rowText';
 import type { RowData } from './rowTypes';
 
 /**
@@ -107,7 +107,7 @@ function Deadline({ r }: { r: RowData }) {
             </p>
         ) : null;
     }
-    const past = now >= d.halfPayAt;
+    const past = isLate(r, now);
     return (
         <p className={cx('wk-claim-deadline', past && 'is-late')}>
             {!past ? (

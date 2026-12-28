@@ -129,6 +129,7 @@ test('the main button follows the work: take, download, open, upload; returned w
     assert.equal(see().step, 'upload');
     assert.deepEqual(await press(), ['work.fromStudio', 't1', 'p_1']);
     tell('transfer', { id: 'x3', kind: 'up', taskId: 't1', state: 'failed', text: 'no', pct: 3 });
+    assert.deepEqual(fix.said.splice(0), ['no'], 'not in Transfers (none was drawn here): said');
     // a free task whose passed ZIP is here: handing it in takes it (asked by the main process)
     r = row({ claim: 'none' });
     assert.equal(see().step, 'upload');
@@ -401,7 +402,7 @@ test('another screen starts at its top: the pane beside the rail is what scrolls
     globalThis.requestAnimationFrame = (f) => setTimeout(f, 0);
     t.after(() => { delete globalThis.requestAnimationFrame; });
     const none = 'export default () => null;';
-    const { SiteApp } = await load('app/PageHost.tsx', {
+    const { SiteApp, windowTitle } = await load('app/PageHost.tsx', {
         'features/calls/CallLayer.tsx': 'export const CallLayer = () => null;', 'features/notices/NoticeGate.tsx': 'export const NoticeGate = () => null;',
         'shared/ui/Transfers.tsx': 'export const addTransfer = () => {}; export const resetTransfers = () => {}; export const TransferDock = () => null;',
         'shared/ui/overlay.tsx': 'export const ConfirmHost = () => null; export const ToastHost = () => null; export const toast = () => {};',
@@ -411,9 +412,11 @@ test('another screen starts at its top: the pane beside the rail is what scrolls
         'app/router.ts': `export const hashElement = () => null; export const onBusy = () => () => {}; export const setPage = () => {}; export const wantsRail = () => true;
             export const onPage = (f) => { globalThis.__fix.page = f; return () => {}; };`,
         'features/team/TeamNowPage.tsx': 'export const TeamNow = () => null;', 'features/review/ReviewPage.tsx': 'export const ReviewPage = () => null;',
-        ...Object.fromEntries(['chat/ChatPage', 'calls/MeetPage', 'tasks/TasksPage', 'shell/NotFoundPage', 'shell/ErrorPage', 'shell/NoAccessPage', 'session/ConfirmPasswordPage'].map((x) => [`features/${x}.tsx`, none]))
+        ...Object.fromEntries(['chat/ChatPage', 'calls/MeetPage', 'tasks/TasksPage', 'shell/NotFoundPage', 'shell/ErrorPage', 'shell/NoAccessPage', 'session/ConfirmPasswordPage',
+            'notices/NoticesPage', 'briefs/BriefsPage', 'briefs/BriefPage', 'guide/GuidePage', 'work/WorkPage', 'work/WorkItemPage', 'work/WorkAgreePage', 'account/PlanPage', 'account/EarningsPage', 'client/ClientPage', 'client/ClientWorkPage'].map((x) => [`features/${x}.tsx`, none]))
     });
     const draw = hooks(t);
+    assert.deepEqual(['Chat · Yanbian Tianke', '消息 · 延边天科', 'Settings · Ybtianke', 'A · B', ''].map(windowTitle), ['Chat · Ybtianke', '消息 · Ybtianke', 'Settings · Ybtianke', 'A · B · Ybtianke', 'Ybtianke'], 'one name in the window\'s title (D11)');
     const page = (name) => ({ page: name, title: name, css: [], bodyClass: '', props: {}, shared: { lang: 'en', path: `/${name}`, me: { id: 'me', active: true } } });
     const first = page('desk-team');
     const see = () => draw(() => SiteApp({ first, view: () => null }));

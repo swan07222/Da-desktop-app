@@ -55,8 +55,14 @@ const TABS = '(?:fix|review|approved|final|completed)';
 const SITE = {
     /** pages shown in the app (GET, as page data) */
     page: [
-        re('/chat'), re(`/chat/c/${S}`), re('/briefs'), re(`/briefs/${S}`),
-        re('/notices'), re(`/notices/${S}`), re(`/${S}/work`), re(`/${S}/work/${TABS}`), re(`/${S}/work/claim`), re(`/${S}/work/tasks/${S}`),
+        re('/chat'), re(`/chat/c/${S}`), re('/briefs'), re(`/briefs/${S}`), re('/documents'),
+        // one shot, wherever it is now: the site leads on to its tab
+        re(`/work/shot/${S}`),
+        re('/notices'), re(`/${S}/work`), re(`/${S}/work/${TABS}`), re(`/${S}/work/claim`), re(`/${S}/work/tasks/${S}`),
+        // a general project's tasks and one of them; my plan and pay; a client's projects, one package, and a general project's work
+        re('/work'), re(`/work/items/${S}`), re('/plan'), re('/earnings'), re('/client'), re(`/client/projects/${S}`), re('/client/work'),
+        // the person's help conversation (the site leads on to it)
+        re('/chat/help'),
         // meeting rooms (calls): the list and one room
         re('/meet'), re(`/meet/${S}`),
         // the review desks as data (the app's Review screen: review.list reads them; the window draws its own list)
@@ -65,12 +71,16 @@ const SITE = {
     /** forms the pages send (POST, answered with a page) */
     form: [
         re(`/${S}/work/claim`), re(`/${S}/work/tasks/${S}/(?:claim|withdraw|appeal)`),
-        re(`/briefs/${S}/feedback`), re(`/notices/${S}/ack`)
+        re(`/briefs/${S}/feedback`), re(`/notices/${S}/ack`), re('/documents/guide/read'), re(`/documents/${S}/read`),
+        re('/work/(?:agree|next|my-hours)'), re(`/work/items/${S}/(?:claim|release|time|talk)`), re('/plan'),
+        re(`/client/projects/${S}/decision`), re('/client/work/(?:accept-all|files)'), re(`/client/work/${S}/decide`)
     ],
     /** JSON calls, by method */
     GET: [
         re('/chat/api/(?:conversations|people|quick-replies|unread|search|shots|reactions)'), re(`/chat/api/c/${S}/messages(?:/${N})?`),
-        re('/notices/api(?:/pending)?'), re(`/${S}/work/live\\.json`), re(`/${S}/work/tasks/${S}/(?:row|can-download\\.json|qc)`),
+        re('/notices/api(?:/pending)?'), re(`/${S}/work/live\\.json`), re(`/${S}/work/api/v1/deadlines`), re(`/${S}/work/tasks/${S}/(?:row|can-download\\.json|qc)`),
+        // the answer of a hand-in's check that takes long; a text file of a task, read in the page
+        re(`/work/jobs/${S}`), re(`/work/items/${S}/file/(?:source|v${N})/${N}`), re(`/client/work/${S}/file/${N}`),
         // calls and meetings, and the e-mail about unread messages
         re('/chat/api/calls'), re(`/chat/api/calls/${S}/chat`), re('/meet/api/rooms'), re(`/meet/api/r/${S}`),
         re(`/meet/api/rooms/${S}/notes/${S}`), re('/account/api/chat-mail'),
@@ -80,11 +90,13 @@ const SITE = {
         re('/api/v1/app/features'), re('/api/v1/app/scores'), re('/api/v1/app/day')
     ],
     POST: [
-        re(`/chat/api/c/${S}/(?:read|hide|typing|messages)`), re(`/chat/api/c/${S}/messages/${N}/(?:edit|recall|translate|react|forward)`),
-        re('/chat/api/(?:direct|ask-about-shot|groups)'), re('/notices/api/read'), re(`/notices/${S}/(?:seen|ack\\.json)`),
+        re(`/chat/api/c/${S}/(?:read|hide|typing|messages)`), re(`/chat/api/c/${S}/messages/${N}/(?:edit|recall|delete|translate|react|forward)`),
+        re('/chat/api/(?:direct|ask-about-shot|groups)'), re('/notices/api/read'), re(`/notices/${S}/ack\\.json`),
         re(`/${S}/work/tasks/${S}/source/start`),
         // the client's white-model QC on my uploaded package (GET reads the result, POST starts it)
         re(`/${S}/work/tasks/${S}/qc`),
+        // check my files of a general project's task, or hand them in
+        re(`/work/items/${S}/(?:check|submit)`),
         re(`/chat/api/c/${S}/call`),
         // group chats: invite, take someone out (the owner), leave, rename
         re(`/chat/api/c/${S}/(?:members|leave|rename)`), re(`/chat/api/c/${S}/members/${S}/remove`),
@@ -96,12 +108,15 @@ const SITE = {
     PUT: [re('/chat/api/quick-replies'), re('/account/api/chat-mail')],
     /** files saved to disk as a download (also what studio.review may be pointed at) */
     file: [
-        re(`/${S}/work/tasks/${S}/(?:download|package|repair-download|comparison|result|sha256|source)`), re(`/${S}/work/download-all\\.zip`),
-        re(`/briefs/${S}/file/[A-Za-z]{1,20}/${N}`), re(`/chat/files/${S}/${N}`),
+        re(`/${S}/work/tasks/${S}/(?:download|package|repair-download|comparison|result|sha256|source)`), re(`/${S}/work/download-all\\.zip`), re('/work/tasker-kit\\.zip'),
+        re(`/briefs/${S}/file/[A-Za-z]{1,20}/${N}`), re(`/chat/files/${S}/${N}`), re(`/notices/${S}/file/${N}`), re(`/documents/${S}/file`),
         // a task's uploaded work for review: the dispatch review's result and a file inside it, the team review's package
         re(`/dispatch/projects/${S}/tasks/${S}/result(?:/entry)?`), re(`/team/review/tasks/${S}/package`),
         // the project reviewer's copy of the upload (never claims the shot), and the team's day as a CSV
-        re(`/reviewer/tasks/${S}/package`), re('/api/v1/app/day\\.csv')
+        re(`/reviewer/tasks/${S}/package`), re('/api/v1/app/day\\.csv'),
+        // files of a general project's task, a pay statement, a client's deliveries
+        re(`/work/items/${S}/file/(?:source|v${N})/${N}`), re(`/earnings/statements/${S}/download`),
+        re(`/client/projects/${S}/delivery(?:/(?:unfinished|abandoned))?`), re(`/client/work/${S}/file/${N}`), re('/client/work/delivery\\.zip')
     ],
     /** pictures and videos shown inside the window (app://m3d/… answered from the site) */
     media: [
@@ -109,7 +124,8 @@ const SITE = {
         re(`/briefs/${S}/(?:file|thumb)/[A-Za-z]{1,20}/${N}`), re(`/chat/files/${S}/${N}`), re(`/avatar/${S}`),
         re(`/(?:dispatch/projects/${S}/tasks|client/projects/${S}/shots)/${S}/thumb`), re('/static/(?:img|media)/[A-Za-z0-9_.-]{1,120}'),
         // reviewing an upload: its comparison video, the client's clip and the frames marked earlier, on both desks
-        re(`/(?:reviewer|team/review)/tasks/${S}/(?:compare|source|marks/${S})`)
+        re(`/(?:reviewer|team/review)/tasks/${S}/(?:compare|source|marks/${S})`),
+        re(`/work/items/${S}/(?:file/(?:source|v${N})/${N}|marks/${S})`), re(`/client/projects/${S}/shots/${S}/preview`), re(`/client/work/${S}/file/${N}`)
     ]
 };
 

@@ -19,6 +19,9 @@ export type Session =
     | { kind: 'online'; account: Account; unchecked?: boolean };
 
 export const session = createStore<Session>({ kind: 'boot' });
+/** Bumped when the site refuses something a person was shown: their account is asked for again (AccountWatch) */
+export const accountDoubt = createStore(0);
+export const doubtAccount = () => accountDoubt.set(accountDoubt.get() + 1);
 /** Bumped when the language changes: the screens draw again */
 export const langTick = createStore(0);
 
@@ -111,12 +114,20 @@ export function personOf(a: Account | null): Shared['me'] {
     };
 }
 
-/** Home when signed in: Team now for admins and team leaders (watch: they may see it), a tasker's tasks, else Messages */
+/**
+ * Whether the app has this person's work group: its tasks are for who works online, repairs or runs it. A tasker who works offline
+ * has another list, only on the website (org-offline): Studio is their screen here
+ */
+export const worksInGroup = (a: Account | null) => Boolean(a?.orgId && a.roles.some((r) => r === 'tasker_online' || r === 'repair' || r === 'admin'));
+
+/** Home when signed in: Team now for admins and team leaders (watch: they may see it), a tasker's tasks (offline: Studio), a client's projects, else Messages */
 export function homeHref(a: Account | null = account(), watch = false) {
     if (!a) return '/desk/studio';
     if (watch || a.roles.includes('admin')) return '/desk/team';
-    if (a.orgId) return `/${encodeURIComponent(a.orgId)}/work`;
+    if (worksInGroup(a)) return `/${encodeURIComponent(a.orgId)}/work`;
     // a project reviewer (no work group): the review list
     if (a.roles.includes('review')) return '/desk/review';
+    if (a.roles.includes('client')) return '/client';
+    if (a.orgId && a.roles.includes('tasker_offline')) return '/desk/studio';
     return '/chat';
 }

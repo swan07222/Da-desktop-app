@@ -5,8 +5,10 @@ import type { RowData } from './rowTypes';
 
 export const HOUR = 3600e3;
 
-/** My unsubmitted shot past its full-pay time: the server's clock (claimDue), the moment the pay drops, as in the countdown */
-export const isOverdue = (r: RowData, now: number) => r.claim === 'mine' && r.state === 'todo' && !r.test && Boolean(r.claimDue) && now >= r.claimDue!.halfPayAt;
+/** Its full-pay time is over: as the site says (late), or by the clock since it was asked */
+export const isLate = (r: Pick<RowData, 'late' | 'claimDue'>, now: number) => Boolean(r.claimDue) && (r.late || now >= r.claimDue!.halfPayAt);
+/** My unsubmitted shot past its full-pay time: the moment the pay drops, as in the countdown */
+export const isOverdue = (r: RowData, now: number) => r.claim === 'mine' && r.state === 'todo' && !r.test && isLate(r, now);
 
 /** The film or project a task belongs to: its name without the code at its end ("Canyon · T002"), which is shown on its own */
 export const filmOf = (r: Pick<RowData, 'code' | 'name'>) => (r.code && r.name.endsWith(` · ${r.code}`) ? r.name.slice(0, -r.code.length - 3) : r.name);
@@ -26,11 +28,15 @@ export function dueOf(r: RowData): number {
 
 /** "Half pay: full pay ended Dec 11 14:30; marked not a real attempt by Li": '' when nothing is known */
 export function halfWhy(r: Pick<RowData, 'halfReasons'>) {
-    const parts = (r.halfReasons || []).map((x) => (x.kind === 'late' ? (x.at ? t('workbench.Row.halfWhyLateAt', { time: fmtTime(x.at) }) : t('workbench.Row.halfWhyLate'))
+    const parts = (r.halfReasons || []).map((x) => (x.kind === 'late' ? (x.retaken ? t('workbench.Row.halfWhyRetaken') : x.at ? t('workbench.Row.halfWhyLateAt', { time: fmtTime(x.at) }) : t('workbench.Row.halfWhyLate'))
         : x.kind === 'returned' ? t('workbench.Row.halfWhyReturned', { n: x.n })
             : x.by ? t('workbench.Row.halfWhyNotAttemptBy', { name: x.by, time: x.at ? fmtTime(x.at) : '' }) : t('workbench.Row.halfWhyNotAttempt')));
     return parts.length ? t('workbench.Row.halfWhy', { why: parts.join('; ') }) : '';
 }
+
+/** Shots this person gave up here: they leave the lists without a word (nobody took them away) */
+export const gaveUp = new Set<string>();
+export const giveUpDone = (id: string, done: boolean) => { if (done) gaveUp.add(id); else gaveUp.delete(id); };
 
 /** One way to give my task up: action for the site, where it goes, what it costs (this round's review fees, RMB fen) */
 export type GiveUp = { action: 'release' | 'abandon'; fee: number };

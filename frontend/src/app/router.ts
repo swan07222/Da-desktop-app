@@ -27,6 +27,8 @@ const busy = new Set<(on: boolean) => void>();
 export const onPage = (fn: Listener) => { listener = fn; return () => { if (listener === fn) listener = nobody; }; };
 export const onBusy = (fn: (on: boolean) => void) => { busy.add(fn); return () => { busy.delete(fn); }; };
 export const setPage = (p: PageObject) => { current = p; };
+/** The site's menu and person of now, for the app's own pages (they come without the site's answer) */
+export const setShared = (s: Shared) => { if (current) current = { ...current, shared: { ...current.shared, me: s.me, nav: s.nav } }; };
 /** Signed out: the page shown says who it was for, and one still on its way is that person's too */
 export const forgetPage = () => { current = null; turn += 1; };
 const setBusy = (d: number) => { pending += d; busy.forEach((f) => f(pending > 0)); };
@@ -40,6 +42,8 @@ type VisitOptions = {
     quiet?: boolean;
     /** the site is known to be out of reach: a chat address is not asked for, the chats kept on this PC are shown */
     away?: boolean;
+    /** the app opens it by itself (a start), nobody pressed anything: a page the app does not have is not opened in the browser */
+    own?: boolean;
 };
 
 export function safeDecode(s: string) {
@@ -57,8 +61,8 @@ export class VisitError extends Error {
 const DESK = /^\/desk\/(studio|settings|team|review)$/;
 /** One id in an address (a conversation, a work group): the same rule as the main process's (backend/shared/rules.js S) */
 const ID = '[A-Za-z0-9_.:-]{1,120}';
-/** The website's pages the app draws itself: chat, meetings, and a group's tasks (each tab of it) */
-const APP = new RegExp(`^/(?:chat(?:/c/${ID})?|meet(?:/[A-Za-z0-9_-]{1,80})?|${ID}/work(?:/(?:fix|review|approved|final))?)$`);
+/** The website's pages the app draws itself: chat, announcements, briefs, a project's guide, a general project's tasks, my plan and pay, a client's projects, meetings, a group's tasks (each tab of it), and one shot (the site leads on to its tab) */
+const APP = new RegExp(`^/(?:chat(?:/c/${ID}|/help)?|notices|briefs(?:/${ID})?|documents|work(?:/items/${ID})?|work/shot/${ID}|plan|earnings|client(?:/work|/projects/${ID})?|meet(?:/[A-Za-z0-9_-]{1,80})?|${ID}/work(?:/(?:fix|review|approved|final))?)$`);
 const CHAT = new RegExp(`^/chat(?:/c/(${ID}))?/?$`);
 /** The chat page's conversation in an address: '' for the list, null when the address is not the chat page */
 export function chatIdOf(pathname: string): string | null {
@@ -149,7 +153,7 @@ type Answer = { page?: PageObject; url?: string; redirected?: boolean; external?
  * Older servers ignore the flag. Deep links need the selected row even outside page one. */
 export function workPagePath(url: URL) {
     const href = url.pathname + url.search;
-    if (!/^\/[^/]+\/work(?:\/(?:fix|review))?$/.test(url.pathname) || url.hash ||
+    if (!/^\/(?!client\/)[^/]+\/work(?:\/(?:fix|review))?$/.test(url.pathname) || url.hash ||
         url.searchParams.has('open') || url.searchParams.has('find') || url.searchParams.has('deskList') ||
         url.searchParams.get('page') === 'all') return href;
     return href + (url.search ? '&' : '?') + 'deskList=1';
@@ -190,7 +194,13 @@ export async function visit(href: string, o: VisitOptions = {}): Promise<PageObj
             if (!page) throw new VisitError(e.message || String(e.status ?? ''), e.status ?? 0, { code: e.code, zh: e.zh, en: e.en });
             res = { page };
         }
-        if (res.external !== undefined) { openOutside(res.external); return null; }
+        if (res.external !== undefined) {
+            // a form refused with words on a page the app does not have (nothing free to take: /start?err=…): said here
+            const why = method === 'GET' ? '' : new URL(res.external, location.href).searchParams.get('err') || '';
+            if (why) throw new VisitError(why, 409, { zh: why, en: why });
+            if (!o.own) openOutside(res.external);
+            return null;
+        }
         if (mine !== turn) return null;
         // an answer with no page (and no address elsewhere): the error page, not nothing
         const next = res.page ?? errorPage(res.status || 500, url.pathname + url.search);

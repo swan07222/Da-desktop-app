@@ -9,7 +9,7 @@ const { badgeText, validId } = require('../shared/rules');
 const { sortConversations } = require('../chat/chatcache');
 const { noteFileLimit } = require('../chat/chatform');
 const { str } = require('../shared/helpers');
-const { keepNote } = require('./notes');
+const { keepNote, closeNotes } = require('./notes');
 
 /** A conversation's changes coming fast (many messages a second) are fetched once they pause this long */
 const CHAT_SETTLE_MS = 300;
@@ -83,7 +83,8 @@ function createAlerts(ctx) {
                 left.delete(id);
                 if (!initialized && !data.change) incoming.add(id);
                 // edited, recalled, a reaction: that message is read again (asking for newer ones would not bring it)
-                if (data.change && Number.isSafeInteger(seq) && seq > 0) changeSoon(id, seq);
+                if (data.change === 'delete') deleted(id, seq);
+                else if (data.change && Number.isSafeInteger(seq) && seq > 0) changeSoon(id, seq);
                 else chatSoon(id);
             }
             scheduleList();
@@ -137,6 +138,16 @@ function createAlerts(ctx) {
         const timer = setTimeout(() => { changeTimers.delete(key); messageChanged(id, seq, tries).catch(() => {}); }, tries > 1 ? CHANGE_AGAIN_MS : CHAT_SETTLE_MS);
         if (timer.unref) timer.unref();
         changeTimers.set(key, { id, timer });
+    }
+    /** Deleted for everyone: there is nothing to read again. The window hears it by the live event itself, the list comes next */
+    function deleted(id, seq) {
+        const a = api.account();
+        if (!a || !Number.isSafeInteger(seq) || seq <= 0) return;
+        const key = `${id}:${seq}`;
+        clearTimeout(changeTimers.get(key)?.timer);
+        changeTimers.delete(key);
+        chatCache.dropMessages(a.id, id, [seq]);
+        closeNotes(key);
     }
     async function messageChanged(id, seq, tries) {
         const a = api.account();
@@ -254,6 +265,7 @@ function createAlerts(ctx) {
         if (account?.status !== 'active' || account.id !== accountId || !Array.isArray(out.conversations)) return;
         const fresh = [];
         for (const c of out.conversations) {
+            for (const gone of Array.isArray(c.deleted) ? c.deleted : []) closeNotes(`${c.id}:${gone}`);
             const seq = Number(c.last?.seq ?? c.seq);
             if (!validId(c.id) || !Number.isSafeInteger(seq) || seq < 0) continue;
             const previous = latest.get(c.id);
@@ -291,7 +303,7 @@ function createAlerts(ctx) {
         const title = one ? first.title || T().newMessage : T().newInChats(list.length);
         const body = one ? wordsOf(first) : list.map((c) => c.title).filter(Boolean).join(T().comma);
         const id = one ? first.id : '';
-        const n = keepNote(new Notification({ title, body: body.slice(0, 200), icon: icon() }));
+        const n = keepNote(new Notification({ title, body: body.slice(0, 200), icon: icon() }), one ? `${id}:${first.last.seq}` : '');
         n.on('failed', (_event, error) => ctx.log?.write('notification', error));
         n.on('click', () => { if (started !== generation) return; ctx.show(); send('open', { screen: 'chats', id }); });
         n.show();

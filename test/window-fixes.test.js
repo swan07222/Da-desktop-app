@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
+const { PAGE_TIMERS } = require('./window-kit');
 const React = require('react');
 
 const SRC = path.join(__dirname, '..', 'frontend', 'src');
@@ -42,13 +43,13 @@ async function load(entry, more = {}) {
     });
     const mod = { exports: {} };
     // biome-ignore lint/security/noGlobalEval: the bundle just built from the window's own sources
-    new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require);
+    new Function('module', 'exports', 'require', PAGE_TIMERS + out.outputFiles[0].text)(mod, mod.exports, require);
     return mod.exports;
 }
 
 /** A window for one test: its session storage, page events, and what the main process and the site answer */
 function win(t, o = {}) {
-    const keys = ['sessionStorage', 'localStorage', 'window', 'document', '__fix'];
+    const keys = ['sessionStorage', 'localStorage', 'window', 'document', 'location', '__fix'];
     const had = keys.map((k) => Object.getOwnPropertyDescriptor(globalThis, k));
     const kept = new Map();
     const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: (k) => { kept.delete(k); } };
@@ -56,7 +57,7 @@ function win(t, o = {}) {
     const target = { addEventListener: (e, f) => { heard[e] = f; }, removeEventListener() {}, dispatchEvent() {} };
     const fix = { call: async () => null, getJson: async () => ({}), post: async () => ({}), confirm: async () => true, events: {}, said: [], ...o };
     const values = {
-        sessionStorage: store, localStorage: store, window: target, __fix: fix,
+        sessionStorage: store, localStorage: store, window: target, location: { pathname: '/chat', search: '' }, __fix: fix,
         document: { ...target, hidden: false, getElementById: () => null, createElement: () => ({ remove() {}, querySelectorAll: () => [] }), body: { appendChild() {} } }
     };
     for (const k of keys) Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: values[k] });
@@ -347,7 +348,7 @@ test('chat: a picked file waits with the words and the reply, and is tried again
     const picked = { path: 'C:\\shot.zip', name: 'shot.zip', size: 20, type: 'application/zip' };
     const sent = [];
     site.other = (channel, ...a) => {
-        if (channel === 'chat.pickFile') return picked;
+        if (channel === 'chat.pickFile') return { files: [picked] };
         if (channel !== 'chat.sendData') return null;
         sent.push(a);
         if (sent.length === 1) throw { status: 0, code: 'network' };

@@ -16,15 +16,20 @@ import type { Next } from '../studio/StudioButtons';
 import { qcLabel, type QcScore } from './QcScore';
 import type { HandUpload } from './QuickUpload';
 import type { RowProps } from './Row';
-import { giveUpsOf, giveUpText } from './rowText';
+import { giveUpDone, giveUpsOf, giveUpText } from './rowText';
 import type { RowData } from './rowTypes';
 
 /** The packing kit (the site's workbench/routes/index.js): signed-in workers and staff, whatever their group */
 const KIT_URL = '/work/tasker-kit.zip';
 
-/** One of the site's row forms, sent without its screen: the page it answers with is shown, and what it says (bits.tsx Flash) */
+/** One of the site's row forms, sent without its screen: the page it answers with is shown, and what it says (bits.tsx Flash). false: it did not get there */
 export async function sendRow(to: string, fields: Record<string, string>) {
-    try { await visit(to, { method: 'POST', body: new URLSearchParams(fields), keep: true }); } catch (e) { toast.error(errorText(e)); }
+    try { await visit(to, { method: 'POST', body: new URLSearchParams(fields), keep: true }); return true; } catch (e) { toast.error(errorText(e)); return false; }
+}
+/** Given up by this person: the list then takes the shot out without saying that somebody took it away (useRows) */
+async function giveUp(id: string, to: string, action: string) {
+    giveUpDone(id, true);
+    if (!(await sendRow(to, { action }))) giveUpDone(id, false);
 }
 
 /** Take my upload back from review: asked first, for the clock goes on → true when it is mine to work on again */
@@ -93,7 +98,7 @@ export function RowMenu({ p, base, next, hand, qc, own, free, look, fix }: {
                 },
                 ...giveUpsOf(r).map((g, _i, all) => ({
                     label: all.length > 1 && g.action === 'abandon' ? t('workbench.Row.abandon') : t('workbench.Row.giveUp'), icon: 'undo', danger: g.fee > 0, disabled: gone,
-                    onClick: () => void confirm(giveUpText(g, r), { ok: t('workbench.Row.giveUp'), danger: g.fee > 0 }).then((yes) => (yes ? sendRow(claim, { action: g.action }) : undefined))
+                    onClick: () => void confirm(giveUpText(g, r), { ok: t('workbench.Row.giveUp'), danger: g.fee > 0 }).then((yes) => (yes ? giveUp(r.id, claim, g.action) : undefined))
                 })),
                 r.canFinalAbandon && { label: t('common.finalAbandon'), icon: 'trash', danger: true, disabled: gone, title: t('workbench.Row.cannotBeDoneMoveIt'), onClick: () => setForm('final') }
             ]} />

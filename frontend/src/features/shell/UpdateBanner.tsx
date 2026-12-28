@@ -39,12 +39,18 @@ export function updateSays(u: UpdateStatus, seconds: number) {
     const t = w();
     if (u.restartAt) return t.updateCountdown(u.latest?.version || '', seconds);
     if (u.waiting) return [u.required ? t.updateNeeded : '', t.updateWaits[u.waiting]].filter(Boolean).join(' ');
-    return said(u.says);
+    return said(u.says) || (u.missed ? t.updateMissed(u.missed) : '');
 }
 export const restartNow = () => { void call('app.installUpdate').catch((e) => toast.error(errorText(e))); };
+/** The update that did not go in, once more: restarted for when it is there, else fetched first (the banner then offers the restart) */
+export const updateAgain = (u: UpdateStatus) => {
+    if (u.state === 'ready') restartNow(); else void call('app.checkUpdate').catch((e) => toast.error(errorText(e)));
+};
+/** The site's page with the installer, in the browser */
+export const updateByHand = () => { void call('app.openExternal', '/app').catch((e) => toast.error(errorText(e))); };
 export const notNow = () => { void call('app.installUpdate', 'later').catch((e) => toast.error(errorText(e))); };
 
-/** onlyWhenAsked: signed out, where the rest is in Settings: only what is about to happen to the window */
+/** onlyWhenAsked: signed out, where the rest is in Settings: only what is about to happen to the window, and an update that did not go in */
 export function UpdateBanner({ onlyWhenAsked = false }: { onlyWhenAsked?: boolean }) {
     const t = w();
     const [u] = useUpdate();
@@ -52,12 +58,23 @@ export function UpdateBanner({ onlyWhenAsked = false }: { onlyWhenAsked?: boolea
     const seconds = useSecondsTo(u?.restartAt || 0);
     // biome-ignore lint/correctness/useExhaustiveDependencies: the seconds there were when the countdown began
     const first = useMemo(() => (u?.restartAt ? Math.max(0, Math.ceil((u.restartAt - Date.now()) / 1000)) : 0), [u?.restartAt]);
-    const v = u?.latest?.version || '';
-    if (!u || !v || (onlyWhenAsked && !updateAsked(u))) return null;
+    const v = u?.latest?.version || u?.missed || '';
+    if (!u || !v || (onlyWhenAsked && !updateAsked(u) && !u.missed)) return null;
     if (u.state === 'downloading') {
         return <p className="dk-banner dk-update" role="status"><Ic name="download" /><span>{[said(u.says), t.updateDownloading(v, u.percent)].filter(Boolean).join(' ')}</span><progress aria-label={t.updates} max={100} value={u.percent} /></p>;
     }
     const asked = updateAsked(u);
+    if (u.missed && !asked && u.state !== 'checking') {
+        if (later === v) return null;
+        return (
+            <div className="dk-banner dk-update">
+                <span role="status">{(u.state === 'error' && said(u.says)) || updateSays(u, 0)}</span>
+                <button type="button" className="btn btn-primary btn-small" onClick={() => updateAgain(u)}>{t.updateTryAgain}</button>
+                <button type="button" className="btn btn-small" onClick={updateByHand}>{t.updateByHand}</button>
+                <button type="button" className="btn btn-small" onClick={() => setLater(v)}>{t.updateLater}</button>
+            </div>
+        );
+    }
     if (u.state !== 'ready' || (later === v && !asked && !u.says)) return null;
     const text = updateSays(u, seconds) || (u.latest?.downgrade ? t.updateOlderBanner : t.updateReadyBanner)(v);
     return (

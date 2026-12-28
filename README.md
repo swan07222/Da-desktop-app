@@ -21,6 +21,10 @@ What it does:
 - **Review** (team leaders, reviewers and admins): the uploads that wait, the comparison video frame by frame, frames to mark,
   and the decision: approve, or return with reasons and a note. An upload can be opened in Studio too, and a team leader can
   fix one there and hand it in.
+- **A general project's tasks**: mine and the ones free to take, handing files in (they keep uploading while other screens are open),
+  the reviews with their marks, questions, more time, giving a task back. With work groups too, each place is a tab above Tasks.
+- **My plan** and **My earnings**: in the menu under your initials.
+- **My projects** (clients): progress, deliveries to watch and download, signing off or asking for changes, and sending files.
 - **Studio**: the shots on this PC with the next step of each, Add shots (folders or ZIPs) and Copy to USB.
 - **Team now** (team leaders and admins): who works on which shot in Studio, and the figures of a day.
 - **Transfers**: pause or resume task ZIPs and downloads in the panel. Settings shows the last week of transfer history for
@@ -65,13 +69,14 @@ Only the screens the account's roles allow are shown.
   - `shared/lib/` — the bridge to main, API calls, stores, hooks, live events, formatting; `shared/ui/` — buttons, forms,
     dialogs, menus, the transfers dock; `shared/i18n/` — texts and the `locales/` files;
   - `features/` — one folder per part of the app: `session` (sign-in), `shell` (the rail and top bar), `chat`, `calls`
-    (meetings), `notices`, `tasks` (the tabs, and the picked task beside them or under its row in a narrow window), `studio`,
+    (meetings), `notices` (also the announcements), `briefs` (team leaders), `guide` (a project's guide and documents), `tasks` (the tabs, and the picked task beside them or under its row in a narrow window), `studio`,
+    `work` (a general project's tasks), `account` (my plan and pay), `client` (a client's projects),
     `team` (Team now), `review` (the list, the player, marked frames, the decision) and `settings`. The chat's state is split by concern (`state.ts`,
     `conversations.ts`, `drafts.ts`, `sending.ts`, …) and the screens take all of it from `chat/store.ts`. Directory lookups live in
     `chat/people.ts` and message submission in `chat/submitMessage.ts`.
     Other features can load the directory independently of the chat dialogs;
   - signed out: Sign in or Join, with offline Studio and Settings available directly; signed in: the rail with Search, Messages,
-    Notices, Tasks, Studio, Meetings (when the site has them), Review for the people who may review, Team now for leaders and
+    Notices, Tasks, My projects for clients, Studio, Meetings (when the site has them), Briefs for team leaders, Review for the people who may review, Team now for leaders and
     admins, and Settings. Every other website page opens in the browser;
   - styles: the website's colours and fonts (`css/base.css` and page CSS copied from the site, with the
     rules no screen of the app uses taken out: a sheet copied again from the site brings them back) plus `css/desk.css`;
@@ -164,6 +169,8 @@ Use a trusted Windows code-signing certificate. Set `MODEL3D_CERT_THUMBPRINT` fo
 ```powershell
 npm.cmd run release -- -Site https://ybtianke.com -Percent 10
 ```
+
+`-SkipChecks` (or `YBTIANKE_SKIP_CHECKS=1` when another script starts the release) leaves out the tests, type check, smoke test, trial start and upgrade check.
 
 The rollout share defaults to 10%. The upgrade check compares the candidate with the newest older release kept under `dist`; use `-Previous <folder>` to name another.
 

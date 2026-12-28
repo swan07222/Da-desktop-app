@@ -5,13 +5,17 @@ import { chatIdOf } from '../../app/router';
 import { isHidden } from '../../shared/lib/live';
 import { path } from '../../shared/lib/path';
 import { toast } from '../../shared/ui/overlay';
-import { cancelEdit, cancelReply, NO_DRAFT, savedText, setDraft, takeAttach } from './drafts';
+import { cancelEdit, cancelReply, NO_DRAFT, savedText, setDraft, takeAbout, takeAttach } from './drafts';
 import { errorText, reason } from './errors';
+import { dropDeleted, dropHeard } from './gone';
 import { w } from '../../shared/i18n/words';
 import { togglePin } from './pins';
 import { conv, forgetConv, generation, insertSent, join, lastSeq, me, merge, noteLimit, onReset, renewMsgs, resetChat, set, state, version, withConv } from './state';
 import type { Conv, Msg } from './types';
-import { saveUnsent, settle } from './unsent';
+import { saveUnsent, settle as settleSent } from './unsent';
+
+/** After messages came in */
+const settle = (id: string) => { dropHeard(id); settleSent(id); };
 
 /** Project channels are not listed on the chat page or counted there; a link to one still opens it */
 export const isListed = (c: { type: string }) => c.type !== 'project';
@@ -28,6 +32,8 @@ function takeList(d: List) {
         return !c || c.unread > 0 || c.seq < seq;
     }));
     set({ convs, ready: true, kept: Boolean(d.cached), mentions });
+    // deleted while this window had no connection
+    for (const c of convs) dropDeleted(c.id, c.deleted);
 }
 
 /** true: from the site; false: the copy kept on this PC (the site is out of reach), or a newer list came meanwhile */
@@ -47,8 +53,10 @@ export function hookChatEvents() {
     if (hooked) return;
     hooked = true;
     on('signed-out', resetChat);
-    on('live', (m: { event?: string; data?: { id?: unknown; gone?: unknown } }) => {
-        if (m?.event === 'chat' && m.data?.gone === true && typeof m.data.id === 'string') leftConv(m.data.id);
+    on('live', (m: { event?: string; data?: { id?: unknown; gone?: unknown; change?: unknown; seq?: unknown } }) => {
+        if (m?.event !== 'chat' || typeof m.data?.id !== 'string') return;
+        if (m.data.gone === true) leftConv(m.data.id);
+        if (m.data.change === 'delete') dropDeleted(m.data.id, [m.data.seq]);
     });
     on('chat-list', (d: List) => {
         if (!me || !Array.isArray(d?.conversations)) return;
@@ -59,6 +67,7 @@ export function hookChatEvents() {
         if (!d?.id || !Array.isArray(d.messages) || !state().msgs[d.id]) return;
         if (!d.changed) { take(d.id, d.messages, d.after); return; }
         renewMsgs(d.id, d.messages);
+        dropHeard(d.id);
         // recalled on another device while it was being changed here: there is nothing left to change
         const e = state().editing;
         if (e?.conv === d.id && d.messages.some((m) => m.seq === e.seq && m.recalled)) cancelEdit();
@@ -117,6 +126,7 @@ export async function openConv(id: string, seq = 0) {
         ...(id === state().current ? {} : { atEnd: false })
     });
     takeAttach();
+    takeAbout();
     await loadThread(id, seq);
 }
 
@@ -224,6 +234,7 @@ export async function loadOlder(id: string) {
         const d = await messages(id, `?before=${first.seq}`);
         if (v !== version(id)) return;
         set({ msgs: { ...state().msgs, [id]: [...d.messages.filter((m) => m.seq < (state().msgs[id]?.[0]?.seq ?? Infinity)), ...(state().msgs[id] || [])] }, more: { ...state().more, [id]: d.hasMore } });
+        dropHeard(id);
     } catch (err) {
         if (v === version(id) && id === state().current) set({ notice: reason(err) }); // the button stays: try again
     } finally {
@@ -265,10 +276,11 @@ export function addSent(id: string, msg: Msg, toEnd = 0) {
     if (last && msg.seq > last + 1) {
         set(end);
         const v = version(id);
-        void loadNewer(id).then(() => { if (v === version(id) && state().msgs[id] && !state().behind[id]) set({ msgs: { ...state().msgs, [id]: insertSent(state().msgs[id], msg) } }); });
+        void loadNewer(id).then(() => { if (v === version(id) && state().msgs[id] && !state().behind[id]) set({ msgs: { ...state().msgs, [id]: insertSent(state().msgs[id], msg) } }); dropHeard(id); });
         return;
     }
     set({ msgs: { ...state().msgs, [id]: insertSent(list || [], msg) }, ...end });
+    dropHeard(id);
     if (!list && id === state().current) void loadThread(id, 0);
 }
 
@@ -338,7 +350,7 @@ export function firstUnread(id: string) {
     let left = c.unread;
     const list = state().behind[id] ? [] : state().msgs[id] || [];
     for (let i = list.length - 1; i >= 0; i -= 1) {
-        if (list[i].from !== me) left -= 1;
+        if (list[i].from !== me && !list[i].deleted) left -= 1;
         if (!left) return list[i].seq;
     }
     return Math.max(1, c.seq - c.unread + 1);

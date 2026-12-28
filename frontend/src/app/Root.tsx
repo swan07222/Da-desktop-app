@@ -17,8 +17,9 @@ import { ChoosePassword, type PasswordForm } from '../features/session/ChoosePas
 import { lastPath } from '../features/shell/Shell';
 import { UpdateBanner } from '../features/shell/UpdateBanner';
 import { canWatch } from '../features/team/teamNow';
+import { AccountWatch } from '../features/session/AccountWatch';
 import { StudioPage } from '../features/studio/StudioPage';
-import { account, homeHref, langTick, leaveCall, loadWords, personOf, session, showSignIn, signedIn, signOutAsk } from '../features/session/session';
+import { account, homeHref, langTick, leaveCall, loadWords, personOf, session, showSignIn, signedIn, signOutAsk, worksInGroup } from '../features/session/session';
 import { said, w } from '../shared/i18n/words';
 import { errorText } from '../shared/lib/errorText';
 
@@ -205,7 +206,11 @@ async function enterNow(account: Account, generation: number, newPassword: boole
         : last && isAppPage(new URL(last, location.href).pathname) ? last : homeHref(account, watch);
     let page: PageObject | null;
     try {
-        page = (await visit(start, { replace: true, away: kept })) ?? deskPage('/desk/studio');
+        page = await visit(start, { replace: true, away: kept, own: true });
+        // (the last screen may be a page of the website now: another way to work, another group)
+        const home = homeHref(account, watch);
+        if (!page && start !== home && generation === sessionGeneration) page = await visit(home, { replace: true, own: true });
+        page ??= deskPage('/desk/studio');
     } catch (e) {
         if (generation !== sessionGeneration) return;
         const status = (e as { status?: number })?.status ?? 0;
@@ -258,10 +263,11 @@ export function App() {
                 const online = session.get().kind === 'online';
                 // Blender closed on a task: back to that task, its next step ready (the Tasks screen picks it)
                 if (d.screen === 'tasks' && online && d.taskId) {
-                    const org = account()?.orgId;
-                    const tasks = org ? `/${encodeURIComponent(org)}/work` : '';
+                    const me = account();
+                    const tasks = me && worksInGroup(me) ? `/${encodeURIComponent(me.orgId)}/work` : '';
                     if (/\/work(\/|$)/.test(location.pathname)) window.dispatchEvent(new CustomEvent('m3d:studio-closed', { detail: { taskId: d.taskId, next: d.next } }));
                     else if (tasks) void go(`${tasks}?open=${encodeURIComponent(d.taskId)}`);
+                    else if (me?.orgId) void go('/desk/studio'); // (an offline tasker's list is on the website)
                     return;
                 }
                 if (d.screen === 'studio') { void go('/desk/studio'); return; }
@@ -287,6 +293,6 @@ export function App() {
         return () => offs.forEach((f) => f());
     }, []);
     if (s.kind === 'boot') return null;
-    if (s.kind === 'online' && first) return <>{s.unchecked && <Recheck />}<SiteApp key={s.account.id} first={first.page} view={first.view} /></>;
+    if (s.kind === 'online' && first) return <>{s.unchecked ? <Recheck /> : <AccountWatch stopped={(a) => void enter(a)} />}<SiteApp key={s.account.id} first={first.page} view={first.view} /></>;
     return <OfflineApp />;
 }

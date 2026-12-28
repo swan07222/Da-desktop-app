@@ -14,6 +14,7 @@ import { createFeeds, type Live, type LiveUpload, type Taker } from './liveFeed'
 import { reload } from '../../app/router';
 import { movingNow } from '../../shared/lib/moving';
 import { fmtBytes } from '../../shared/lib/format';
+import { gaveUp } from './rowText';
 import type { RowData, Strip } from './rowTypes';
 
 /** The window's live.json feeds (one per work group and project, shared by its sections) */
@@ -191,7 +192,11 @@ export function useRows(org: string, tab: string, base: RowData[], complete = tr
         checkLate();
         if (d.taskIds) {
             const ids = new Set(d.taskIds);
-            const lost = now().filter((r) => !ids.has(r.id) && !ref.current.gone[r.id]);
+            for (const id of gaveUp) if (ids.has(id)) gaveUp.delete(id); // (here again, or still)
+            const out = now().filter((r) => !ids.has(r.id) && !ref.current.gone[r.id]);
+            const mine = out.filter((r) => gaveUp.has(r.id));
+            const lost = out.filter((r) => !gaveUp.has(r.id));
+            if (mine.length) update((l) => ({ moved: { ...l.moved, ...Object.fromEntries(mine.map((r) => [r.id, 'gone'])) } }));
             if (lost.length) update((l) => ({ gone: { ...l.gone, ...Object.fromEntries(lost.map((r) => [r.id, true as const])) } }));
         }
         if (d.uploads) showUploads(d.uploads);

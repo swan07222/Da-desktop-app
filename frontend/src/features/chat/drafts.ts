@@ -82,12 +82,33 @@ export function setDraft(id: string, change: Partial<Draft>) {
 
 export function useDraft(id: string) { return useChat((s) => s.drafts[id]) || NO_DRAFT; }
 
+/** At most this many files at once, as in the phone app */
+export const MAX_FILES = 9;
+/** The files with the message being written */
+export const filesOf = (d: Draft | undefined): Attachment[] => (d?.file ? [d.file, ...(d.more || [])] : []);
+export const asFiles = ([file, ...more]: Attachment[]): Pick<Draft, 'file' | 'more'> => ({ file: file ?? null, more: more.length ? more : undefined });
+const tooBig = (file: Attachment) => file.size > state().maxFile;
+const sayTooBig = (file: Attachment) => set({ notice: t('chat.store.fileIsTooLarge', { name: file.name, size: fmtBytes(state().maxFile, { trim: true }) }) });
+
+/** The one file with the message, in place of any there (null: none) */
 export function stageFile(id: string, file: Attachment | null) {
-    const max = state().maxFile;
-    if (file && file.size > max) { set({ notice: t('chat.store.fileIsTooLarge', { name: file.name, size: fmtBytes(max, { trim: true }) }) }); return; }
-    setDraft(id, { file });
+    if (file && tooBig(file)) { sayTooBig(file); return; }
+    setDraft(id, asFiles(file ? [file] : []));
     set({ notice: '' });
 }
+
+/** Files dropped, pasted or picked go after the ones already there; one that is too large, or one too many, stays out and is named */
+export function addFiles(id: string, files: Attachment[]) {
+    if (!files.length) return;
+    const have = filesOf(state().drafts[id]);
+    const fit = files.filter((f) => !tooBig(f));
+    const all = [...have, ...fit];
+    setDraft(id, asFiles(all.slice(0, MAX_FILES)));
+    set({ notice: all.length > MAX_FILES ? t('chat.store.atMostFiles', { n: MAX_FILES }) : '' });
+    const big = files.find(tooBig);
+    if (big) sayTooBig(big);
+}
+export const removeFile = (id: string, at: number) => setDraft(id, asFiles(filesOf(state().drafts[id]).filter((_, i) => i !== at)));
 
 export function attachShot(id: string, shot: Shot) {
     const d = state().drafts[id] || NO_DRAFT;
@@ -109,6 +130,17 @@ export function takeAttach() {
     try { sessionStorage.removeItem(ATTACH); } catch { /* read once anyway */ }
     if (!state().drafts[v.conv]) setDraft(v.conv, { text: savedText(v.conv) });
     attachShot(v.conv, v.shot);
+}
+
+/** ?about= of a link to a conversation ("Question about this amount" on My pay) starts the message, unless one is being written there */
+export function takeAbout() {
+    const query = new URLSearchParams(location.search);
+    const about = query.get('about');
+    const id = state().current;
+    if (!about || !id || !location.pathname.endsWith(`/${encodeURIComponent(id)}`)) return;
+    query.delete('about');
+    history.replaceState(history.state, '', location.pathname + (query.size ? `?${query}` : ''));
+    if (!state().drafts[id]?.text && !savedText(id)) setDraft(id, { text: about });
 }
 
 /** The words a reply shows of a message */

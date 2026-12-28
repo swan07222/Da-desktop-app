@@ -9,7 +9,7 @@ export type NavItem = {
     hint?: string;
 };
 /** A project in a project group's picker */
-export type NavProject = { id: string; name: string; href: string; on: boolean };
+export type NavProject = { id: string; name: string; href: string; on: boolean; /** my open tasks there */ badge?: number | null };
 export type NavGroup = {
     key: string; name: string; icon: string; href: string; low: boolean; items: NavItem[];
     /** 选过作业组以后在项目页面里也保持选中 */

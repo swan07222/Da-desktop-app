@@ -1,4 +1,4 @@
-import { Translate } from './Translate';
+import { askTranslation, Translate } from './Translate';
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { fmtBytes } from '../../shared/lib/format';
@@ -17,7 +17,7 @@ import { systemLabel } from './ChatList';
 import { clock, dayKey, dayLabel, Face } from './parts';
 import { ShotCard, ShotChip } from './Shots';
 import {
-    cancelPending, discardPending, editPending, firstUnread, focusShown, loadNewer, loadOlder, openConv, reopen, loadReplies, recallMsg, retry, sayAtEnd, setDraft, SHOT_CODE, startEdit, startReply,
+    cancelPending, deleteMsg, discardPending, editPending, firstUnread, focusShown, loadNewer, loadOlder, openConv, reopen, loadReplies, recallMsg, retry, sayAtEnd, setDraft, SHOT_CODE, startEdit, startReply,
     useChat, wantShots, type Msg, type Pending, type ReadMark, type Shot
 } from './store';
 import { ForwardDialog, Forwarded, ReactRow, Reactions, ReplyQuote, VoiceNote } from './extras';
@@ -105,8 +105,31 @@ function Photo({ href, name, onImage, onPhoto }: { href: string; name: string; o
     }
     return (
         <a className="ch-photo" href={href} data-native onClick={(e) => { e.preventDefault(); onPhoto(href, name); }}>
-            <img src={href} alt={name} loading="lazy" onLoad={onImage} onError={lost} />
+            {/* a small copy (the site gives the photo itself when it has none); the whole one opens on a press */}
+            <img src={`${href}?thumb=1`} alt={name} loading="lazy" onLoad={onImage} onError={lost} />
         </a>
+    );
+}
+
+/** The ⋯ beside a message and its menu, by keyboard too: ↑ ↓ Home End, Escape back to ⋯, Tab and a click outside close it */
+function Actions({ seq, menu, onMenu, children }: { seq: number; menu: boolean; onMenu: (seq: number) => void; children: ReactNode }) {
+    const actions = useRef<HTMLDivElement>(null);
+    useMenuKeys(menu, () => onMenu(0), actions);
+    return (
+        <div className="ch-actions" ref={actions}>
+            <button type="button" className="ch-act-btn" aria-haspopup="menu" aria-label={t('chat.Messages.messageActions')} title={t('chat.Messages.messageActions')} aria-expanded={menu} onClick={() => onMenu(menu ? 0 : seq)}>⋯</button>
+            {menu && <div className="row-menu-list ch-act-menu" role="menu" ref={placeMessageMenu}>{children}</div>}
+        </div>
+    );
+}
+
+/** Off everybody's screen, however old it is; the site says who may (msg.mayDelete) */
+function DeleteForAll({ conv, seq, onMenu }: { conv: string; seq: number; onMenu: (seq: number) => void }) {
+    return (
+        <button type="button" role="menuitem" className="is-danger" onClick={() => {
+            onMenu(0);
+            void confirm(t('chat.Messages.deleteForAllQ'), { ok: t('chat.Messages.deleteForAll'), danger: true }).then((yes) => { if (yes) void deleteMsg(conv, seq); });
+        }}><Ic name="trash" />{t('chat.Messages.deleteForAll')}</button>
     );
 }
 
@@ -130,9 +153,6 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, sh
     const cards = msg ? (msg.shots || []).map((id) => shots[id]).filter((s): s is Shot => Boolean(s)) : sending!.shots;
     const press = useRef<ReturnType<typeof setTimeout>>(undefined);
     useEffect(() => () => clearTimeout(press.current), []);
-    // the action menu by keyboard too: ↑ ↓ Home End, Escape back to ⋯, Tab and a click outside close it
-    const actions = useRef<HTMLDivElement>(null);
-    useMenuKeys(menu, () => onMenu(0), actions);
     const expired = Boolean(file && (file.expired || msg?.fileExpired));
     const photo = Boolean(file?.image && !expired && !text && !cards.length && !msg?.reply && !msg?.forwarded);
     const voice = Boolean(msg?.voice && file && !expired && !file.image);
@@ -143,13 +163,15 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, sh
     } : {};
     if (msg?.recalled) {
         return (
-            <div className={cx('ch-row', mine && 'is-mine')} data-seq={msg.seq}>
+            <div className={cx('ch-row', mine && 'is-mine', menu && 'has-menu')} data-seq={msg.seq} {...(msg.mayDelete ? longPress : {})}
+                onContextMenu={msg.mayDelete ? (e) => { e.preventDefault(); onMenu(msg.seq); } : undefined}>
                 <div className="ch-bubble is-recalled">
                     <span className="ch-recalled">{mine ? t('chat.Messages.youRecalled') : t('chat.Messages.messageRecalled')}</span>
                     {msg.original && (msg.original.text || msg.original.file) && (
                         <span className="ch-original" title={t('chat.Messages.onlyAdminsSeeThis')}>{t('chat.Messages.originally')}: {msg.original.text || msg.original.file?.name}</span>
                     )}
                 </div>
+                {msg.mayDelete && <Actions seq={msg.seq} menu={menu} onMenu={onMenu}><DeleteForAll conv={conv} seq={msg.seq} onMenu={onMenu} /></Actions>}
             </div>
         );
     }
@@ -185,7 +207,7 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, sh
                 {msg?.unreadable && <span className="ch-recalled">{t('chat.Messages.unreadable')}</span>}
                 {quote && <div className="ch-quote">{quote}</div>}
                 {body && <div className="ch-text"><Rich text={body} codes={codes} /></div>}
-                {body && msg && !mine && <Translate conv={conv} seq={msg.seq} text={body} />}
+                {body && msg && <Translate conv={conv} seq={msg.seq} text={body} own={mine} />}
                 {cards.length > 0 && <div className="ch-shots">{cards.map((s) => <ShotCard key={s.id} s={s} />)}</div>}
                 {(msg?.editedAt || (mine && (msg || sendingText))) && (
                     <span className="ch-meta">
@@ -204,39 +226,40 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, sh
                 {msg?.reactions && msg.reactions.length > 0 && <Reactions conv={conv} seq={msg.seq} list={msg.reactions} />}
             </div>
             {msg && (
-                <div className="ch-actions" ref={actions}>
-                    <button type="button" className="ch-act-btn" aria-haspopup="menu" aria-label={t('chat.Messages.messageActions')} title={t('chat.Messages.messageActions')} aria-expanded={menu} onClick={() => onMenu(menu ? 0 : msg.seq)}>⋯</button>
+                <Actions seq={msg.seq} menu={menu} onMenu={onMenu}>
                     {menu && (
-                        <div className="row-menu-list ch-act-menu" role="menu" ref={placeMessageMenu}>
+                        <>
                             <ReactRow conv={conv} seq={msg.seq} mine={(msg.reactions || []).filter((x) => x.mine).map((x) => x.emoji)} done={() => onMenu(0)} />
                             <button type="button" role="menuitem" onClick={() => { onMenu(0); startReply(conv, msg); }}><Ic name="reply" />{t('chat.Messages.reply')}</button>
                             {msg.text && <button type="button" role="menuitem" onClick={() => {
                                 onMenu(0);
                                 void navigator.clipboard.writeText(quoteOf(msg.text).body).then(() => toast(t('chat.Messages.copied')), () => toast.error(t('common.thatDidNotWorkPlease')));
                             }}><Ic name="copy" />{t('chat.Messages.copy')}</button>}
+                            {mine && body && <button type="button" role="menuitem" onClick={() => { onMenu(0); askTranslation(conv, msg.seq); }}><Ic name="translate" />{w().translate}</button>}
                             {!expired && <button type="button" role="menuitem" onClick={() => { onMenu(0); onForward(msg.seq); }}><Ic name="forward" />{t('chat.Messages.forward')}</button>}
                             {canChange && msg.text && !file && <button type="button" role="menuitem" onClick={() => { onMenu(0); startEdit(conv, msg); }}><Ic name="pencil" />{t('chat.Messages.edit')}</button>}
                             {canChange && <button type="button" role="menuitem" className="is-danger" title={t('chat.Messages.recallHint')} onClick={() => {
                                 onMenu(0);
                                 void confirm(t('chat.Messages.recallQ'), { ok: t('chat.Messages.recall'), danger: true }).then((yes) => { if (yes) void recallMsg(conv, msg.seq); });
                             }}><Ic name="undo" />{t('chat.Messages.recall')}</button>}
+                            {msg.mayDelete && <DeleteForAll conv={conv} seq={msg.seq} onMenu={onMenu} />}
                             <button type="button" role="menuitem" className="is-danger" onClick={() => {
                                 onMenu(0);
                                 void confirm(t('chat.Messages.deleteForMeQ'), { ok: t('chat.Messages.deleteForMe'), danger: true }).then((yes) => { if (yes) onHide(msg.seq); });
-                            }}><Ic name="trash" />{t('chat.Messages.deleteForMe')}</button>
-                        </div>
+                            }}><Ic name="eye-off" />{t('chat.Messages.deleteForMe')}</button>
+                        </>
                     )}
-                </div>
+                </Actions>
             )}
         </div>
     );
 });
 
 /** A notice from the server (delivery, client sign-off or change request): a card in the middle */
-function SystemCard({ m }: { m: Msg }) {
+function SystemCard({ m, conv, menu, onMenu }: { m: Msg; conv: string; menu: boolean; onMenu: (seq: number) => void }) {
     const s = m.system;
     return (
-        <div className="ch-system" data-seq={m.seq}>
+        <div className={cx('ch-system', menu && 'has-menu')} data-seq={m.seq} onContextMenu={m.mayDelete ? (e) => { e.preventDefault(); onMenu(m.seq); } : undefined}>
             <b>{systemLabel(s?.kind || '')}</b>
             <p>{m.text}</p>
             {s?.note && <p className="ch-system-note">{s.note}</p>}
@@ -244,6 +267,7 @@ function SystemCard({ m }: { m: Msg }) {
                 <time>{clock(new Date(m.at))}</time>
                 {s?.url && <a href={s.url}>{t('chat.Messages.openProject')} ↗</a>}
             </span>
+            {m.mayDelete && <Actions seq={m.seq} menu={menu} onMenu={onMenu}><DeleteForAll conv={conv} seq={m.seq} onMenu={onMenu} /></Actions>}
         </div>
     );
 }
@@ -266,7 +290,9 @@ function Hello({ id, title }: { id: string; title: string }) {
 }
 
 export function Messages({ id, me, title }: { id: string; me: string; title: string }) {
-    const list = useChat((s) => s.msgs[id]) || NONE;
+    const all = useChat((s) => s.msgs[id]) || NONE;
+    // a deleted message leaves nothing to see
+    const list = useMemo(() => (all.some((m) => m.deleted) ? all.filter((m) => !m.deleted) : all), [all]);
     const loaded = useChat((s) => Boolean(s.msgs[id]));
     const pending = useChat((s) => s.pending);
     const more = useChat((s) => Boolean(s.more[id]));
@@ -352,6 +378,19 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     // recalled messages: a reply shows their words no more either
     const recalled = useMemo(() => new Set(list.filter((m) => m.recalled).map((m) => m.seq)), [list]);
 
+    // everything loaded was deleted: what was said before it
+    const bare = more && !cached && all.length > 0 && !list.length;
+    // biome-ignore lint/correctness/useExhaustiveDependencies: another page may be empty as well (all is a trigger)
+    useEffect(() => { if (bare) void loadOlder(id); }, [bare, all, id]);
+    // what was opened of a message that is gone closes
+    const deleted = useChat((s) => s.deleted[id]);
+    useEffect(() => {
+        if (!deleted) return;
+        setMenu((x) => (deleted.has(x) ? 0 : x));
+        setForward((x) => (deleted.has(x) ? 0 : x));
+        setPhoto((x) => (x && [...deleted].some((seq) => x.src === path`/chat/files/${id}/${seq}`) ? null : x));
+    }, [deleted, id]);
+
     // shot cards and shot codes in what is shown
     useEffect(() => {
         const ids = new Set<string>();
@@ -370,11 +409,11 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     // biome-ignore lint/correctness/useExhaustiveDependencies: keeps the scroll place whenever the list changes (items, more are triggers)
     useLayoutEffect(() => {
         const el = box.current!;
-        const first = list[0]?.seq || 0;
+        const first = all[0]?.seq || 0;
         const was = shown.current;
         // a message looked for (a search result, the one a reply answers, the first unread one): shown once, when it is there. One
-        // this person deleted for themselves: the next one
-        const wanted = focus?.conv === id && list.some((m) => m.seq === focus.seq) ? items.find((x) => x.msg && x.msg.seq >= focus.seq)?.msg?.seq : 0;
+        // that was deleted, for everyone or by this person for themselves: the next one
+        const wanted = focus?.conv === id && all.some((m) => m.seq === focus.seq) ? items.find((x) => x.msg && x.msg.seq >= focus.seq)?.msg?.seq : 0;
         if (wanted) { show(wanted); focusShown(focus!.n); }
         else if (was.toEnd !== toEnd) el.scrollTop = el.scrollHeight;
         else if (was.first && first < was.first) el.scrollTop = el.scrollHeight - fromEnd;
@@ -382,7 +421,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
         else if (stick && !was.behind) el.scrollTop = el.scrollHeight;
         shown.current = { first, toEnd, behind };
         look(el);
-    }, [items, more, behind, toEnd, list, fromEnd, stick, focus]);
+    }, [items, more, behind, toEnd, all, fromEnd, stick, focus]);
     // the window got smaller (on-screen keyboard, the box of a long message)
     const looking = useRef(look);
     looking.current = look;
@@ -409,7 +448,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     let from = '';
     let last = 0;
     let system = false;
-    const blank = loaded && !items.length;
+    const blank = loaded && !items.length && !(more && !list.length);
     return (
         <>
         {cached && <p className="ch-copy" role="status">{t('chat.Messages.fromCopy')}</p>}
@@ -419,7 +458,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                 const el = e.currentTarget;
                 look(el);
                 // (not from the copy on this PC: only the site has older ones, and the button says so)
-                if (el.scrollTop < 40 && more && list.length && !cached) void loadOlder(id);
+                if (el.scrollTop < 40 && more && all.length && !cached) void loadOlder(id);
             }}>
             {more && <button type="button" className="btn btn-small ch-more" onClick={() => void loadOlder(id)}>{t('chat.Messages.loadEarlierMessages')}</button>}
             {!loaded && !failed && <Loading />}
@@ -441,7 +480,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                 return (
                     <Fragment key={item.key}>
                         {newDay && <div className="ch-day">{dayLabel(item.at)}</div>}
-                        {isSystem && m ? <SystemCard m={m} /> : (
+                        {isSystem && m ? <SystemCard m={m} conv={id} menu={menu === m.seq} onMenu={setMenu} /> : (
                             <>
                                 {group && (
                                     <div className={cx('ch-group-head', mine && 'is-mine')}>

@@ -8,7 +8,7 @@
 // A failure says the main process's own words ({ zh, en }); a sign-in gate (password, two-step) offers the website.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { call, on, type Transfer } from '../../shared/lib/bridge';
-import { openOutside } from '../../app/router';
+import { go, openOutside } from '../../app/router';
 import { cx, Ic } from '../../shared/ui/bits';
 import { confirm, toast } from '../../shared/ui/overlay';
 import { account } from '../session/session';
@@ -19,6 +19,7 @@ import { t as tr } from '../../shared/i18n/i18n';
 import { errorText, refused, whyFailed } from '../../shared/lib/errorText';
 import { fmtBytes } from '../../shared/lib/format';
 import { useMoving } from '../../shared/lib/moving';
+import { dockItems } from '../../shared/ui/Transfers';
 
 const ID = /^[A-Za-z0-9_.:-]{1,120}$/;
 /** No Studio on this PC that can be used: why, else ''. Every button that opens Studio is then switched off */
@@ -30,8 +31,12 @@ export function studioMissing(state: { installed: boolean; installing: boolean; 
 /** The work group to ask under: the one given when it is an id, else the signed-in account's */
 const orgOr = (org: string) => (ID.test(org) ? org : account()?.orgId || '');
 
-type Err = { zh?: string; en?: string; message?: string; code?: string; page?: string };
+type Err = { zh?: string; en?: string; message?: string; code?: string; page?: string; guide?: string };
 /** The words of a failure; the password and two-step gates of the site come with the page to open */
+/** A task that waits until the person has read the project's guide: why, with the way there */
+export const sayGuide = (why: string, production: string) =>
+    toast.error(why, <button type="button" className="dk-link" onClick={() => void go(`/documents?production=${encodeURIComponent(production)}`)}>{tr('desk.tasks.openGuide')}</button>);
+
 export function showError(e: unknown) {
     const x = (e || {}) as Err;
     const text = errorText(x);
@@ -40,7 +45,7 @@ export function showError(e: unknown) {
         openOutside(x.page);
         return;
     }
-    toast.error(text);
+    if (x.guide) sayGuide(text, x.guide); else toast.error(text);
 }
 
 /** "Opening Blender…" until the main process says Blender's window is there (studio-opening: ready, slow or failed) */
@@ -100,6 +105,9 @@ function keepFinished() {
     });
 }
 
+/** A failed transfer that has its row in Transfers */
+const dockSays = (x: Transfer) => dockItems().some((i) => i.state === 'failed' && i.name === x.name);
+
 /** How far a transfer is, in the words of a button */
 export function progressOf(x: Pick<Transfer, 'kind' | 'state' | 'pct' | 'paused' | 'text'>) {
     const t = w();
@@ -138,7 +146,8 @@ function useTransfer(set: (s: string) => void) {
             return;
         }
         if (x.state === 'done' && (y as { opened?: boolean }).opened && y.package) { void waitForStudio(y.package, set); void loadStudio(); return; }
-        if (x.state === 'failed' && !x.result) toast.error(whyFailed(x) || w().loadFailed);
+        // (Transfers says why, and opens for it: not a second time here)
+        if (x.state === 'failed' && !x.result && !dockSays(x)) toast.error(whyFailed(x) || w().loadFailed);
         else if (x.result) { if (x.result.good || x.result.waiting) toast(x.result.waiting ? w().uploadChecking : w().uploadPassed); else toast.error(x.result.text || w().uploadRefused); }
         else if (x.state === 'done' && x.text) toast(x.text);
         void loadStudio();

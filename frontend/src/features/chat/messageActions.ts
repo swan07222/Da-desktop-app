@@ -3,6 +3,7 @@ import { path } from '../../shared/lib/path';
 import { loadList } from './conversations';
 import { cancelEdit } from './drafts';
 import { reason } from './errors';
+import { dropDeleted, dropHeard } from './gone';
 import { replaceMsg, set, state, version } from './state';
 import type { Msg } from './types';
 
@@ -14,7 +15,7 @@ export async function reactMsg(id: string, seq: number, emoji: string) {
     try {
         const d = await post<{ message: Msg }>(path`/chat/api/c/${id}/messages/${seq}/react`, JSON.stringify({ emoji }), { headers: { 'content-type': 'application/json' } });
         if (v !== version(id)) return;
-        if (d?.message) replaceMsg(id, d.message);
+        if (d?.message) { replaceMsg(id, d.message); dropHeard(id); }
     } catch (err) {
         if (v !== version(id)) return;
         set({ notice: reason(err) });
@@ -41,6 +42,20 @@ export async function saveEdit(text: string) {
         void loadList().catch(() => {});
     } catch (err) {
         if (v !== version(e.conv)) return;
+        set({ notice: reason(err) });
+    }
+}
+
+/** For everyone, at any time, leaving nothing to see. The live event may come before the answer, or not at all */
+export async function deleteMsg(id: string, seq: number) {
+    const v = version(id);
+    try {
+        await post(path`/chat/api/c/${id}/messages/${seq}/delete`);
+        if (v !== version(id)) return;
+        dropDeleted(id, [seq]);
+        void loadList().catch(() => {});
+    } catch (err) {
+        if (v !== version(id)) return;
         set({ notice: reason(err) });
     }
 }

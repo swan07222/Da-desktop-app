@@ -30,7 +30,9 @@ function errorAnswer(err) {
         error: {
             status, code, message: String((err && err.message) || 'error').slice(0, 1000), retryAfter: err && err.retryAfter, ...words, hint: hintOf(err),
             // (a password is chosen in the app's own step, never in the browser)
-            ...(err && err.data && typeof err.data.page === 'string' && code !== 'password-needed' ? { page: err.data.page } : {})
+            ...(err && err.data && typeof err.data.page === 'string' && code !== 'password-needed' ? { page: err.data.page } : {}),
+            // refused until a project's guide is read: which one
+            ...(err && err.data && typeof err.data.guide === 'string' ? { guide: err.data.guide } : {})
         }
     };
 }

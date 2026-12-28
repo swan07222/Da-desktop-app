@@ -6,7 +6,7 @@ const MAX_FILE = 50 * 1024 * 1024;
 
 /** Chat state for the whole tab: messages being sent and drafts survive moving to another page. */
 const empty = (): State => ({
-    convs: [], ready: false, kept: false, current: '', msgs: {}, more: {}, behind: {}, cached: {}, failed: {}, pending: [], mentions: {}, drafts: {}, notice: '', toEnd: 0, opened: 0,
+    convs: [], ready: false, kept: false, current: '', msgs: {}, more: {}, behind: {}, cached: {}, failed: {}, pending: [], deleted: {}, mentions: {}, drafts: {}, notice: '', toEnd: 0, opened: 0,
     atEnd: false, away: false, notices: false,
     editing: null, focus: null, shots: {}, codes: {}, replies: null, pins: [], replying: {}, maxFile: MAX_FILE, voices: {}
 });
@@ -19,6 +19,11 @@ export const state = store.get;
 /** The largest file this person may attach, as the site says with its chats; a copy kept on this PC (cached) says nothing */
 export const noteLimit = (d: { maxAttachmentBytes?: number; cached?: boolean }) => { if (!d.cached) set({ maxFile: d.maxAttachmentBytes || MAX_FILE }); };
 export const chatState = state;
+/** Told each time the messages on their way, or not sent, change */
+export function watchPending(fn: (list: State['pending']) => void) {
+    let was = state().pending;
+    store.subscribe(() => { const list = state().pending; if (list !== was) { was = list; fn(list); } });
+}
 
 // A fresh generation also invalidates delayed work when the same account signs in again.
 export let generation = 0;
@@ -47,7 +52,8 @@ export const lastSeq = (id: string) => { const l = state().msgs[id]; return (l &
 export const merge = (a: Msg[], b: Msg[]) => {
     const by = new Map<number, Msg>();
     for (const m of a) by.set(m.seq, m);
-    for (const m of b) by.set(m.seq, m);
+    // (deleted is the last word: an older answer does not bring it back)
+    for (const m of b) if (!by.get(m.seq)?.deleted) by.set(m.seq, m);
     return [...by.values()].sort((x, y) => x.seq - y.seq);
 };
 
@@ -68,6 +74,6 @@ export function insertSent(list: Msg[], msg: Msg) {
 export function renewMsgs(id: string, got: Msg[]) {
     const list = state().msgs[id];
     const by = new Map(got.map((m) => [m.seq, m]));
-    if (list?.some((m) => by.has(m.seq))) set({ msgs: { ...state().msgs, [id]: list.map((m) => by.get(m.seq) || m) } });
+    if (list?.some((m) => by.has(m.seq))) set({ msgs: { ...state().msgs, [id]: list.map((m) => (m.deleted ? m : by.get(m.seq) || m)) } });
 }
 export const replaceMsg = (id: string, msg: Msg) => renewMsgs(id, [msg]);

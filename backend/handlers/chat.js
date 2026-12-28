@@ -31,7 +31,7 @@ const away = (e) => e instanceof ApiError && (e.code === 'network' || (e.status 
 const asKept = ({ online: _online, ...c }) => ({ ...c, typing: [], members: (c.members || []).map(({ online: _on, ...m }) => m) });
 
 module.exports = (ctx) => {
-    const { api, settings, live, chatCache, send, pins, checkUnread, pickFile, startDownload, need, str, said, grants, calls } = ctx;
+    const { api, settings, live, chatCache, send, pins, checkUnread, pickFile, pickFiles, startDownload, need, str, said, grants, calls } = ctx;
     /** A message goes out: an update and "Quit" wait until it is over (backend/app/busy.js), a second try and the reading of its file included */
     async function sending(run) {
         const over = ctx.hold('sending');
@@ -192,18 +192,27 @@ module.exports = (ctx) => {
             return postForm(id, cid, form);
         },
         /**
-         * Pick a file without sending it: { path, name, size, type } ({ cancelled: true } when none was picked). The path is
-         * granted like a dropped file's: chat.sendData(id, cid, { path, type, text … }) sends it, read from disk then
+         * Pick files without sending them: { files: [{ path, name, size, type }] } ({ cancelled: true } when none was picked;
+         * failed { zh, en }: why one of several is not among them). The paths are granted like dropped files':
+         * chat.sendData(id, cid, { path, type, text … }) sends one, read from disk then
          */
         'chat.pickFile': async () => {
             const session = api.sessionSignal();
-            const file = await pickFile();
-            if (!file || session.aborted) return { cancelled: true };
-            grants.grant(file);
-            if (!grants.has(file)) throw said(400, 'not-local', '不能直接发送网络位置上的文件，请先复制到这台电脑。', 'A file on a network location cannot be sent from there: copy it to this PC first.');
-            const f = checkUploadPath(file, grants, fileLimit(session));
-            if (!f.size) throw said(400, 'empty-file', '这个文件是空的。', 'This file is empty.');
-            return { path: f.path, name: f.name, size: f.size, type: typeOfName(f.name) };
+            const picked = await pickFiles({ many: true });
+            if (!picked.length || session.aborted) return { cancelled: true };
+            const files = [];
+            let failed = null;
+            for (const file of picked.slice(0, 50)) {
+                try {
+                    grants.grant(file);
+                    if (!grants.has(file)) throw said(400, 'not-local', '不能直接发送网络位置上的文件，请先复制到这台电脑。', 'A file on a network location cannot be sent from there: copy it to this PC first.');
+                    const f = checkUploadPath(file, grants, fileLimit(session));
+                    if (!f.size) throw said(400, 'empty-file', '这个文件是空的。', 'This file is empty.');
+                    files.push({ path: f.path, name: f.name, size: f.size, type: typeOfName(f.name) });
+                } catch (e) { failed ||= e; }
+            }
+            if (!files.length) throw failed;
+            return { files, ...(failed?.zh ? { failed: { zh: failed.zh, en: failed.en } } : {}) };
         },
         /** The messages being written and not sent, by conversation: { [id]: text } (kept encrypted on this PC until sign-out) */
         'chat.drafts': async () => {

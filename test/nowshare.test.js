@@ -44,7 +44,7 @@ test('the body: the task from site.json, the step, the check; a local shot goes 
     assert.deepEqual(bodyOf(now(), { taskId: 'task-1', code: 'SH010' }, true),
         { taskId: 'task-1', code: 'SH010', step: 'work', checking: false, score: 4.5, outcome: 'passed', active: true, studioOpen: true });
     assert.deepEqual(bodyOf(now({ package: 'p9_t001-1', check: null }), null, true),
-        { taskId: null, code: null, step: 'work', checking: false, score: null, outcome: null, active: true, studioOpen: true });
+        { taskId: null, code: null, step: 'work', checking: false, outcome: null, active: true, studioOpen: true }, 'no score: left out, the site answers 400 to a null (J1)');
     assert.deepEqual(bodyOf(now(), null, false), { studioOpen: false });
 });
 

@@ -5,14 +5,15 @@
 
 const { validId, taskPath } = require('../shared/rules');
 const { ApiError } = require('../net/api');
-const { safeName } = require('../transfers/files');
+const { safeName, fileKey } = require('../transfers/files');
+const { checkUploadPath } = require('../net/upload');
 const { errorAnswer } = require('../app/guard');
 const { NAME_RE } = require('../shared/shots');
 
 const TABS = { todo: '', fix: '/fix', review: '/review', approved: '/approved', final: '/final' };
 
 module.exports = (ctx) => {
-    const { api, org, mayDownload, startDownload, uploadByHand, uploadFromStudio, withdraw, toStudio, need, str } = ctx;
+    const { api, org, mayDownload, startDownload, uploadByHand, uploadFromStudio, withdraw, toStudio, need, str, grants, startTaskFile } = ctx;
     return {
         /** One tab of the tasker's workbench (the site's page as data): { props: { tabs, rows, paged, summary, … } } */
         'work.page': (tab, pageNo) => {
@@ -41,6 +42,16 @@ module.exports = (ctx) => {
         'work.upload': async (taskId, o) => {
             need(validId(taskId));
             return uploadByHand(org(), taskId, o && typeof o === 'object' ? o : {});
+        },
+        /**
+         * A file the person gave the window (picked, dropped), sent in pieces for a general project's task (into: its id) or from a client to
+         * their project (into: 'client:<id>'): { id, key } of the transfer; how far it is comes as 'transfer' events with this into and
+         * key (fileKey), and at the end the uploadId it is handed in by
+         */
+        'work.sendFile': (into, file) => {
+            need(validId(into) && !into.startsWith('add:'));
+            const at = checkUploadPath(file, grants, Number.MAX_SAFE_INTEGER);
+            return { ...startTaskFile(into, at.path), key: fileKey(at.path) };
         },
         /** Take an upload back from review: { ok, message } (the task is to do, or to fix, again; its clock went on) */
         'work.withdraw': async (taskId, submission) => {

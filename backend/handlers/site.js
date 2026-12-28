@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const { sitePath } = require('../shared/rules');
-const { ApiError, errorOf, bodyOf, redirectPath, discard } = require('../net/response');
+const { ApiError, errorOf, bodyOf, redirectPath, discard, retryable } = require('../net/response');
 const { safeName } = require('../transfers/files');
 const { CALL_JOIN } = require('../app/protocol');
 const { bytesOf } = require('../chat/chatform');
@@ -14,10 +14,15 @@ const { checkUploadPath, multipart, streamed } = require('../net/upload');
 const SITE_FILE_MAX = 4 * 1024 * 1024 * 1024;
 const SITE_BYTES_MAX = 20 * 1024 * 1024;
 const TYPE_RE = /^[a-z0-9][\w.+-]{0,60}\/[\w.+-]{1,100}(?:;[\w =.+-]{0,100})?$/i;
+/** The pages whose last answer is kept for a time without a connection (backend/app/copies.js), and the notices' newest page */
+const KEPT_PAGES = new Set(['org-work', 'notices', 'briefs', 'brief', 'documents', 'work', 'work-item', 'plan', 'earnings', 'client', 'client-work']);
+const KEPT_CALL = /^\/notices\/api\?limit=30(?:&kind=[a-z,-]{1,200})?$/;
+/** No answer, or a site in trouble (not one that says "slower") */
+const away = (e) => e instanceof ApiError && (e.code === 'network' || (e.status !== 0 && e.status !== 429 && retryable(e.status)));
 const typeOf = (t, or = 'application/octet-stream') => (typeof t === 'string' && TYPE_RE.test(t) ? t : or);
 
 module.exports = (ctx) => {
-    const { api, settings, checkUnread, allowMedia, startDownload, need, str, grants, calls, send } = ctx;
+    const { api, settings, checkUnread, allowMedia, startDownload, need, str, grants, calls, send, copies } = ctx;
 
     /**
      * A page's multipart form: { name, value } | { name, file: { name, type, path } } (a file the person gave the app, read from
@@ -88,7 +93,8 @@ module.exports = (ctx) => {
         // ---------- The site's own pages, shown in the window (only the addresses backend/shared/rules.js sitePath lists) ----------
         /**
          * A page's data (GET), or a form sent from a page (POST, urlencoded text) and the page it leads to. Redirects are
-         * followed while they stay on app pages; one elsewhere answers { external: path } (the window opens it in the browser)
+         * followed while they stay on app pages; one elsewhere answers { external: path } (the window opens it in the browser).
+         * The site out of reach: the page as it was last seen on this PC, when it is one that is kept
          */
         'site.visit': async (url, o) => {
             const session = api.sessionSignal();
@@ -98,6 +104,7 @@ module.exports = (ctx) => {
             const from = o && sitePath('page', o.from);
             const headers = { 'X-M3D-Page': '1', ...(from ? { 'X-M3D-From': from } : {}) };
             const run = calls.start(typeof o?.id === 'string' ? o.id : '');
+            const who = api.account()?.id || '';
             try {
                 let at = first;
                 let r = await api.authed(first, post ? { method: 'POST', signal: run.signal, headers, body: new URLSearchParams(str(o.body, 200_000)) } : { headers, signal: run.signal });
@@ -117,8 +124,22 @@ module.exports = (ctx) => {
                 session.throwIfAborted();
                 if (!body || typeof body !== 'object' || !body.page) throw api.gate(r, body) || errorOf(r.status, body);
                 if (body.page === 'no-access') throw new ApiError(403, 'no-access');
+                // (not the answer to a form, nor a search)
+                if (at === first && !post && r.ok && KEPT_PAGES.has(body.page) && !/[?&](?:q|find|ok|err|msg)=/.test(at)) void copies.put(who, at, body);
                 return { page: body, url: at, redirected: at !== first, status: r.status };
+            } catch (e) {
+                const kept = !post && away(e) && !session.aborted ? await copies.get(who, first) : null;
+                if (!kept || session.aborted) throw e;
+                return { page: kept, url: first, redirected: false, status: 200 };
             } finally { run.end(); }
+        },
+        /** The site's last answer to a call, kept on this PC (the notices' newest page); null when there is none */
+        'site.kept': async (url) => {
+            const p = sitePath('GET', url);
+            need(p && KEPT_CALL.test(p), 'not an app address');
+            const session = api.sessionSignal();
+            const kept = await copies.get(api.account()?.id || '', p);
+            return session.aborted ? null : kept;
         },
         /**
          * A JSON call a page makes: { status, data } as the site answered it (the window reads errors the site's way). data:
@@ -148,6 +169,7 @@ module.exports = (ctx) => {
                 if (/^\/chat\/api\/c\/[^/]+\/(read|messages)$/.test(p.split('?')[0]) && method === 'POST') checkUnread();
                 const answer = await bodyOf(r);
                 session.throwIfAborted();
+                if (method === 'GET' && r.ok && answer && KEPT_CALL.test(p)) void copies.put(api.account()?.id || '', p, answer);
                 api.gate(r, answer); // (told to the window, which shows that step)
                 // a call's join answer names its media server (LiveKit): the window may reach that one, nothing else
                 if (method === 'POST' && CALL_JOIN.test(p.split('?')[0]) && answer && typeof answer.url === 'string' && answer.token) allowMedia(answer.url);

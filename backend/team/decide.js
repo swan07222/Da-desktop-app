@@ -12,6 +12,7 @@
 const { ApiError } = require('../net/api');
 const { validId } = require('../shared/rules');
 const { need, said } = require('../shared/helpers');
+const { whoMade } = require('./reviewlist');
 
 const DESKS = { reviewer: '/reviewer', team: '/team/review' };
 const MAX_NOTE = 2000;
@@ -57,7 +58,7 @@ function shotOf(p, desk, taskId, base) {
     const s = p.scores && typeof p.scores === 'object' ? p.scores : {};
     return {
         desk, taskId, website: base, url: `${base}/package`,
-        shot: text(p.shot), code: text(p.code, 100), project: text(p.project), worker: text(p.worker), fixedBy: text(p.fixedBy),
+        shot: text(p.shot), code: text(p.code, 100), project: text(p.project), worker: whoMade(text(p.worker)), fixedBy: text(p.fixedBy),
         revision: num(p.revision), at: text(p.at, 40), test: Boolean(p.test), fps: num(p.fps),
         submission: p.submission, stamp: text(p.stamp, 100),
         compare: p.hasCompare ? `${base}/compare?s=${encodeURIComponent(p.submission)}` : '',

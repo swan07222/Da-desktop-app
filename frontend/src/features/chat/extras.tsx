@@ -17,13 +17,16 @@ export const ReplyIcon = ({ q }: { q: { text: string; file: string; voice?: bool
     return name ? <Ic name={name} className="ch-line-ic" /> : null;
 };
 
-/** The message a reply answers, at the top of the bubble; a click shows it */
-/** gone: the message it answers was recalled since (the site keeps its words with the reply) */
+/**
+ * The message a reply answers, at the top of the bubble; a click shows it. gone: it was recalled since, as the list loaded here
+ * says; q.gone: recalled or deleted, as the site says (with its words for it) or as heard here (without)
+ */
 export function ReplyQuote({ q, gone = false, onClick }: { q: Reply; gone?: boolean; onClick?: () => void }) {
+    const went = q.gone ? q.text || t('chat.Messages.messageDeleted') : gone ? t('chat.ChatList.recalled') : '';
     return (
-        <button type="button" className="ch-quote" onClick={onClick}>
+        <button type="button" className="ch-quote" onClick={q.gone && !gone ? undefined : onClick}>
             <b>{q.fromName}</b>
-            <span>{gone ? <i>{t('chat.ChatList.recalled')}</i> : <><ReplyIcon q={q} />{replyLine(q)}</>}</span>
+            <span>{went ? <i>{went}</i> : <><ReplyIcon q={q} />{replyLine(q)}</>}</span>
         </button>
     );
 }

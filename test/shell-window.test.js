@@ -150,6 +150,7 @@ const AROUND = {
     'features/settings/SettingsPage.tsx': 'export const SettingsPage = () => "SCREEN: settings";',
     'features/studio/StudioPage.tsx': 'export const StudioPage = () => "SCREEN: studio";',
     'features/shell/Shell.tsx': 'export const lastPath = () => ""; export const Shell = ({ children }) => children;',
+    'features/session/AccountWatch.tsx': 'export const AccountWatch = () => null;',
     'features/calls/callStore.ts': 'export const calls = () => ({ get: () => ({}), leave: async () => {} });',
     'features/review/review.ts': 'export const forgetReview = () => {};',
     'features/team/teamNow.ts': 'export const forgetTeamNow = () => {}; export const canWatch = async () => false;'
@@ -308,6 +309,25 @@ test('the banner says what "Restart now" waits for, takes it back with "Not now"
     assert.equal(a.s.text(), '', 'and it is quiet about this version');
     await a.now({ says: { zh: '安装程序没有启动。', en: 'The installer did not start.' } });
     assert.deepEqual([a.s.text().includes('The installer did not start.'), a.s.buttons()], [true, [EN.updateRestartNow, EN.updateLater]]);
+});
+
+test('an update that did not go in the last time is said, with a way to go on: again, or by hand from the website (D12)', async (t) => {
+    const EN = await words();
+    const missed = { ...READY, state: 'idle', latest: null, missed: '1.2.0' };
+    const a = await banner(t, missed);
+    assert.deepEqual([a.s.text().startsWith(EN.updateMissed('1.2.0')), a.s.buttons()], [true, [EN.updateTryAgain, EN.updateByHand, EN.updateLater]]);
+    await a.s.press(EN.updateTryAgain);
+    assert.deepEqual(a.asked.at(-1), ['app.checkUpdate'], 'nothing is here yet: fetched first');
+    await a.now({ state: 'ready', latest: { version: '1.2.0' }, required: true });
+    await a.s.press(EN.updateTryAgain);
+    assert.deepEqual(a.asked.at(-1), ['app.installUpdate']);
+    await a.s.press(EN.updateByHand);
+    assert.deepEqual(a.asked.at(-1), ['app.openExternal', '/app']);
+    await a.now({ state: 'ready', latest: { version: '1.2.0' }, waiting: 'call' });
+    assert.deepEqual(a.s.buttons(), [EN.updateNotNow], 'asked for: what it waits for');
+    await a.now({});
+    await a.s.press(EN.updateLater);
+    assert.equal(a.s.text(), '');
 });
 
 test('before the app restarts by itself the banner counts down, read out once; a required one cannot be put off (20)', async (t) => {
@@ -492,11 +512,12 @@ test('the rail begins with a search button that names its keys; pressing it open
     const { kept: _kept, ...m } = world(t, { 'app.info': INFO, 'meet.available': false }, { shared: { path: '/g/work', nav: [], me: null, chatUnread: 0 } });
     const { ShellFrame } = await load('features/shell/Shell.tsx', {
         ...FOUND, 'shared/lib/hooks.ts': 'export const useShared = () => globalThis.__fix.shared; export const useMounted = () => () => true;',
+        'features/tasks/Clocks.tsx': 'export const DeadlineNote = () => null;',
         'features/chat/store.ts': `export const useChat = (pick) => pick({ convs: ${JSON.stringify(CONVS)}, current: '', notices: false }); export const mentioned = () => {}; export const showChat = () => {};`,
         'features/notices/Bell.tsx': 'export const useBellLive = () => {}; export const useUnreadNotices = () => 0;', 'features/shell/PublicTop.tsx': 'export const SkipLink = () => null; export const TestSite = () => null;',
         'features/tasks/taskIndex.ts': 'export const allTasks = () => []; export const tasksDot = { set() {} }; export const useTasksDot = () => false;',
         'features/review/review.ts': 'export const canReview = async () => false; export const useCanReview = () => false;', 'features/team/teamNow.ts': 'export const canWatch = async () => false; export const useCanWatch = () => false;',
-        'features/session/session.ts': `export const account = () => (${JSON.stringify(ACCOUNT)}); export const personOf = () => null; export const session = { get: () => ({ kind: 'online', account: account() }), subscribe: () => () => {} }; export const signOutAsk = async () => {};`
+        'features/session/session.ts': `export const account = () => (${JSON.stringify(ACCOUNT)}); export const personOf = () => null; export const worksInGroup = () => true; export const session = { get: () => ({ kind: 'online', account: account() }), subscribe: () => () => {} }; export const signOutAsk = async () => {};`
     });
     const s = await screen(t, m, () => React.createElement(ShellFrame, {}, 'the screen')).draw();
     const first = s.one((el) => el.type === 'nav').inside.find((el) => el.type !== 'img');

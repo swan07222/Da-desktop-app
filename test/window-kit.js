@@ -9,6 +9,8 @@ const React = require('react');
 
 const SRC = path.join(__dirname, '..', 'frontend', 'src');
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+/** The window's long timers (a pause before the next try) do not keep a finished test running, as they keep no page open */
+const PAGE_TIMERS = 'const setTimeout = (f, ms, ...a) => { const x = globalThis.setTimeout(f, ms, ...a); if (ms >= 10_000) x?.unref?.(); return x; };\n';
 /** globalThis.__fix is the test's own world (see win): what the main process and the site answer, and what was said */
 const STUBS = {
     'shared/i18n/i18n.ts': 'export const getLang = () => "en"; export const t = (k, v) => v ? k + " " + JSON.stringify(v) : k; export const setLang = () => {}; export const loadLocale = async () => {};',
@@ -38,7 +40,7 @@ async function load(entry, stubs = {}) {
     });
     const mod = { exports: {} };
     // biome-ignore lint/security/noGlobalEval: the bundle just built from the window's own sources
-    new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require);
+    new Function('module', 'exports', 'require', PAGE_TIMERS + out.outputFiles[0].text)(mod, mod.exports, require);
     return mod.exports;
 }
 
@@ -86,4 +88,4 @@ function elements(node, pick, out = []) {
     return out;
 }
 
-module.exports = { SRC, wait, load, win, hooks, elements };
+module.exports = { PAGE_TIMERS, SRC, wait, load, win, hooks, elements };

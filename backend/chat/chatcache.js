@@ -17,6 +17,19 @@ const MAX_CONVS = 200;
 /** One write when the chats settle (a busy conversation changes many times a second) */
 const SAVE_MS = 3000;
 
+/** A quote of a message that is gone: who wrote it stays, the window says what became of it */
+const quoteGone = ({ seq, from, fromName }) => ({ seq, from, fromName, text: '', file: '', gone: true });
+
+/** The messages without what was deleted for everyone (gone: their numbers). Of such a message its number stays, so the copy has no hole */
+function withoutGone(list, gone) {
+    if (!gone?.size) return list;
+    const next = list.map((m) => {
+        if (gone.has(m.seq)) return m.deleted ? m : { seq: m.seq, from: m.from, at: m.at, text: '', file: null, recalled: true, deleted: true };
+        return m.reply && !m.reply.gone && gone.has(m.reply.seq) ? { ...m, reply: quoteGone(m.reply) } : m;
+    });
+    return next.some((m, i) => m !== list[i]) ? next : list;
+}
+
 function createChatCache(dir, safeStorage, { saveMs = SAVE_MS, site = () => '', onError = (_err) => {} } = {}) {
     const file = path.join(dir, 'chat-cache.bin');
     let data = null;
@@ -36,9 +49,24 @@ function createChatCache(dir, safeStorage, { saveMs = SAVE_MS, site = () => '', 
         if (data && data.account === accountId && data.site === site()) return data;
         clearTimeout(timer);
         timer = null;
-        data = { account: accountId, site: site(), conversations: null, messages: Object.create(null), saved: [] };
+        data = { account: accountId, site: site(), conversations: null, messages: Object.create(null), gone: new Map(), saved: [] };
         reading = !clearRetry && canSeal(safeStorage) ? read(data).catch(onError) : Promise.resolve();
         return data;
+    }
+    /** Every message kept passes here: an answer that was on its way when a message was deleted still brings its words */
+    const keep = (d, id, list) => { d.messages[id] = withoutGone(list, d.gone.get(id)); };
+    /** Deleted for everyone: known from now on, and out of what is kept. True when any was news (the list names them each time) */
+    function forget(d, id, seqs) {
+        const known = d.gone.get(id) || new Set();
+        const news = (Array.isArray(seqs) ? seqs : []).filter((x) => Number.isSafeInteger(x) && !known.has(x));
+        if (!news.length) return false;
+        for (const x of news) known.add(x);
+        d.gone.set(id, known);
+        if (d.messages[id]) keep(d, id, d.messages[id]);
+        if (d.conversations?.some((c) => c.id === id && c.last && known.has(c.last.seq) && !c.last.deleted)) {
+            d.conversations = d.conversations.map((c) => (c.id === id && c.last ? { ...c, last: { seq: c.last.seq, from: c.last.from, at: c.last.at, text: '', file: '', deleted: true } } : c));
+        }
+        return true;
     }
     function trim(d) {
         const ids = Object.keys(d.messages);
@@ -76,6 +104,7 @@ function createChatCache(dir, safeStorage, { saveMs = SAVE_MS, site = () => '', 
         // A network response can arrive while decrypting. Keep those messages and any explicit empty list.
         for (const [id, list] of Object.entries(d.messages)) messages[id] = mergeMessages(messages[id], list);
         d.messages = messages;
+        for (const id of d.gone.keys()) if (messages[id]) keep(d, id, messages[id]);
         trim(d);
         if (rewrite) save();
     }
@@ -143,6 +172,7 @@ function createChatCache(dir, safeStorage, { saveMs = SAVE_MS, site = () => '', 
             const d = load(accountId);
             const list = Array.isArray(out && out.conversations) ? out.conversations : [];
             d.conversations = list.slice(0, MAX_CONVS);
+            for (const c of list) forget(d, c.id, c.deleted);
             save();
             return out;
         },
@@ -152,7 +182,7 @@ function createChatCache(dir, safeStorage, { saveMs = SAVE_MS, site = () => '', 
             const d = load(accountId);
             const got = Array.isArray(out && out.messages) ? out.messages : [];
             if (!got.length) return out;
-            d.messages[id] = mergeMessages(d.messages[id], got);
+            keep(d, id, mergeMessages(d.messages[id], got));
             trim(d);
             save();
             return out;
@@ -166,10 +196,12 @@ function createChatCache(dir, safeStorage, { saveMs = SAVE_MS, site = () => '', 
             const have = d.messages[id];
             const by = new Map((Array.isArray(list) ? list : []).map((m) => [seqOf(m), m]));
             if (!have || !have.some((m) => by.has(seqOf(m)))) return false;
-            d.messages[id] = have.map((m) => by.get(seqOf(m)) || m);
+            keep(d, id, have.map((m) => by.get(seqOf(m)) || m));
             save();
             return true;
         },
+        /** Messages deleted for everyone: what the copy holds of them goes, also what is still being read from disk */
+        dropMessages(accountId, id, seqs) { if (forget(load(accountId), id, seqs)) save(); },
         /** The conversations with messages in the copy, the newest first: [{ id, seq, at }] of each one's newest message */
         newest(accountId) {
             const at = (m) => Date.parse(m.at) || 0;

@@ -92,6 +92,11 @@
 .dk-empty { margin: 12px 0 4px; color: var(--c-muted); }
 :is(.dk-team, .dk-day, .dk-review, .ac-main) > .dk-empty { padding: 24px; border: 1px dashed var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-subtle); text-align: center; }
 .dk-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 1120px; margin: 12px auto; padding: 10px 14px; border: 1px solid var(--c-warn-line); border-radius: var(--r); background: var(--c-warn-soft); color: var(--c-warn); }
+.wk-clocks { display: flex; gap: 10px; margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--c-line); border-radius: var(--r); background: var(--c-surface); font-size: var(--fs-sm); line-height: 1.7; }
+.wk-clocks .ic { margin-top: 3px; }
+.wk-clocks ul { margin: 0; padding: 0; list-style: none; }
+.wk-clocks.is-late { border-color: var(--c-bad-line); background: var(--c-bad-soft); }
+.wk-clocks li.is-late, .wk-clocks li.is-late .dk-link { color: var(--c-bad); font-weight: 600; }
 .dk-banner.is-bad { border-color: var(--c-red); background: var(--c-surface); color: var(--c-red); }
 .ac-main .dk-banner { margin: 0 0 16px; }
 .dk-tasks > .dk-banner { max-width: none; margin: 0 0 16px; }
@@ -202,6 +207,9 @@ html[data-theme="dark"] .dk-rail-logo {
 .dk-rail-who small { color: var(--c-muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .dk-pane { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; background: var(--c-bg); }
 .dk-pane > .dk-offline-note { margin: 10px 16px 0; max-width: none; }
+/* announcements still to be confirmed (notices/waiting.tsx): in the flow, it covers nothing */
+.dk-pane > .nb-strip { flex: none; margin: 10px 16px 0; max-width: none; padding: 6px 14px; }
+.nb-strip > span { flex: 1; min-width: 0; }
 /* the chat page fills the pane (it has its own columns) */
 body.ch-body .dk-pane { overflow: hidden; }
 body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-height: 0; max-width: none; }

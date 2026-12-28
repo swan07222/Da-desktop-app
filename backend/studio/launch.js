@@ -22,9 +22,9 @@ const MOST_FRAMES = 1_000_000;
 /**
  * root: Studio's folder; installing(): the set-up under way (or null); installed(): Studio is there to open; blender(): the
  * blender.exe to run ('' when none); python(), pyEnv(), run: Studio's Python; problemOf(pkg): the shot's first problem;
- * closed(): after Blender ended; keep, spawn, window, onChange, onExit: as createStudio's
+ * closed(): after Blender ended; keep, spawn, window, lang, onChange, onExit: as createStudio's
  */
-function createLauncher({ root, installing, installed, blender, python, pyEnv, run, spawn, problemOf, closed, keep, window, onChange, onExit }) {
+function createLauncher({ root, installing, installed, blender, python, pyEnv, run, spawn, problemOf, closed, keep, window, lang = () => '', onChange, onExit }) {
     const app = path.join(root, 'app');
     const settings = path.join(app, 'settings');
     let child = null;
@@ -57,7 +57,11 @@ function createLauncher({ root, installing, installed, blender, python, pyEnv, r
         if (c) return c.pid || 0;
         const kept = keptPid();
         if (isOpen(kept)) return kept;
-        if (kept && keep.set) keep.set('studioPid', 0);
+        if (kept && keep.set) {
+            // a Studio the app found open when it started has closed: no 'exit' event tells that one
+            keep.set('studioPid', 0);
+            setImmediate(closed);
+        }
         for (const file of [path.join(settings, 'blender-pid.json'), path.join(root, 'tmp', 'studio-status.json')]) {
             const p = namedPid(file);
             if (p !== kept && isOpen(p)) return p;
@@ -105,7 +109,6 @@ function createLauncher({ root, installing, installed, blender, python, pyEnv, r
         const sure = /** @type {any} */ (keep.isBlender || {}).sure;
         if (!own() && sure && !await sure(p)) return false;
         try { process.kill(p); } catch (_) { return false; }
-        if (keep.set) keep.set('studioPid', 0);
         onChange('state');
         return true;
     }
@@ -141,7 +144,11 @@ function createLauncher({ root, installing, installed, blender, python, pyEnv, r
             PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', TEMP: path.join(root, 'tmp'), TMP: path.join(root, 'tmp')
         });
         if (window.id) Object.assign(env, { MODEL3D_APP_ID: window.id, MODEL3D_APP_EXE: window.exe || '', MODEL3D_APP_NAME: window.name || '' });
-        const c = spawn(blender(), BLENDER_ARGS, { cwd: root, env, stdio: 'ignore', windowsHide: false, detached: false });
+        if (lang()) env.MODEL3D_APP_LANG = lang(); // Studio speaks the app's language, unless another one was chosen in Studio
+        // detached: Windows would end Blender together with the app (quit, updated, crashed or uninstalled), and the unsaved work in
+        // it. The next start of the app finds it again by its number (pid)
+        const c = spawn(blender(), BLENDER_ARGS, { cwd: root, env, stdio: 'ignore', windowsHide: false, detached: true });
+        c.unref();
         child = c;
         if (keep.set && c.pid) keep.set('studioPid', c.pid);
         c.on('error', () => { if (child === c) child = null; onExit({ error: true }); });

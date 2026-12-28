@@ -2,6 +2,8 @@
 # -Unsigned builds without a Windows code-signing certificate (Windows SmartScreen then warns and names no publisher). The
 # update is still signed with the release key, which installed apps check.
 # -Previous names the folder of the version people have now; by default the newest older release kept under dist/ is taken.
+# -SkipChecks (or YBTIANKE_SKIP_CHECKS=1, for callers that cannot pass it) leaves out the tests, type check, smoke test,
+# trial start and upgrade check: the installer goes out untried. The version check and the update signature stay.
 # This script never uploads files. dist/ stays available for rollback: a version is built once (one that was built before, or is
 # newer, stops the script), and the build before this one moves from dist/candidate to dist/release-<version>.
 param(
@@ -9,7 +11,8 @@ param(
     [ValidateRange(1, 100)][int]$Percent = 10,
     [string]$Previous = 'auto',
     [switch]$CheckCandidate,
-    [switch]$Unsigned
+    [switch]$Unsigned,
+    [switch]$SkipChecks
 )
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
@@ -27,6 +30,8 @@ $output = 'dist/candidate'
 $exe = "$output/Ybtianke-Setup-$version.exe"
 $unpacked = "$output/win-unpacked"
 Write-Host "Desktop $version"
+$skip = -not $CheckCandidate -and ($SkipChecks -or $env:YBTIANKE_SKIP_CHECKS -eq '1')
+if ($skip) { Write-Warning 'Checks switched off: tests, type check, smoke test, trial start and upgrade check.' }
 
 if (-not $CheckCandidate) {
     Invoke-ReleaseStep 'Not built before' { node scripts/candidates.js check $version }
@@ -36,16 +41,22 @@ if (-not $CheckCandidate) {
 }
 
 if (-not $CheckCandidate) {
-    Invoke-ReleaseStep 'Desktop tests' { npm.cmd test --silent }
-    Invoke-ReleaseStep 'Type check' { npm.cmd run typecheck --silent }
+    if (-not $skip) {
+        Invoke-ReleaseStep 'Desktop tests' { npm.cmd test --silent }
+        Invoke-ReleaseStep 'Type check' { npm.cmd run typecheck --silent }
+    }
     Invoke-ReleaseStep 'Keep the build before this one' { node scripts/candidates.js keep }
     Invoke-ReleaseStep 'Build Windows installer' { node scripts/build.js $Site --candidate }
-    Invoke-ReleaseStep 'Smoke test' { node scripts/smoke.js --no-build }
-    # the smoke test runs the source: the packaged program is started too, with folders of its own
-    Invoke-ReleaseStep 'Start the packaged program' { node scripts/self-check.js "$unpacked/Ybtianke.exe" }
+    if (-not $skip) {
+        Invoke-ReleaseStep 'Smoke test' { node scripts/smoke.js --no-build }
+        # the smoke test runs the source: the packaged program is started too, with folders of its own
+        Invoke-ReleaseStep 'Start the packaged program' { node scripts/self-check.js "$unpacked/Ybtianke.exe" }
+    }
 }
 
-Invoke-ReleaseStep 'Verify complete and differential installer' { node scripts/check-upgrade.js $Previous $output }
+if (-not $skip) {
+    Invoke-ReleaseStep 'Verify complete and differential installer' { node scripts/check-upgrade.js $Previous $output }
+}
 if ($CheckCandidate) {
     if (-not $Unsigned) { & "$PSScriptRoot/verify-publisher.ps1" -Installer $exe | Out-Null }
 } else {

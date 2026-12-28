@@ -22,7 +22,12 @@ const foreign = (text: string) => isForeign(text, getLang());
 // the last translations (a long day of chats does not keep them all)
 const cache = lru<string>(500);
 
-export function Translate({ conv, seq, text }: { conv: string; seq: number; text: string }) {
+/** One of my own messages whose translation was asked for in its menu (n: asked again) */
+const wanted = createStore({ key: '', n: 0 });
+export const askTranslation = (conv: string, seq: number) => wanted.set({ key: `${conv}:${seq}`, n: wanted.get().n + 1 });
+
+/** own: one of mine, translated only when asked for in its menu */
+export function Translate({ conv, seq, text, own = false }: { conv: string; seq: number; text: string; own?: boolean }) {
     const auto = useStore(autoTranslate);
     // the text is part of the key: an edited message is translated again, not shown with the old translation
     const key = `${conv}:${seq}:${getLang()}:${text}`;
@@ -49,8 +54,11 @@ export function Translate({ conv, seq, text }: { conv: string; seq: number; text
         } finally { if (alive()) setBusy(false); }
     };
     // biome-ignore lint/correctness/useExhaustiveDependencies: once per message, when the setting is on
-    useEffect(() => { if (auto && text && foreign(text)) void run(); }, [auto, key]);
-    if (!text) return null;
+    useEffect(() => { if (auto && !own && text && foreign(text)) void run(); }, [auto, key]);
+    const asked = useStore(wanted, (x) => (own && x.key === `${conv}:${seq}` ? x.n : 0));
+    // biome-ignore lint/correctness/useExhaustiveDependencies: each time it is asked for
+    useEffect(() => { if (asked) void run(); }, [asked]);
+    if (!text || (own && !out && !busy && !err)) return null;
     if (out) return <div className="dk-translated" lang={getLang()}><Ic name="translate" />{out}</div>;
     return (
         <button type="button" className="dk-translate" disabled={busy} onClick={() => void run()} title={err || undefined}>

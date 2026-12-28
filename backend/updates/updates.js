@@ -15,7 +15,9 @@
 // window counts down (countdown), so half-written words can be sent or copied.
 // The app closes for an update only once the installer runs: the file is checked again first (it may have waited for days, and
 // a cleaner or an antivirus program may have taken it), and one that cannot start leaves the app open, saying why. After
-// two failed starts it is downloaded once more.
+// two failed starts it is downloaded once more. What happens after the app has closed is seen by nobody: the version being installed
+// is noted, and an app that starts as the version before says that it did not go in (missed), offers it again, and never tries it
+// by itself a second time: a required one would close the app at every start.
 // Signed: a download is installed only when its sha256 matches the site's release and that release carries a good signature
 // from the build PC (./signature.js); until then nothing installs, not even on quit. A version the site has pulled
 // (downgrade: true) is replaced by the one before it, but only when the person presses "Restart now": that answer is not signed,
@@ -53,6 +55,10 @@ const SEEN_MS = 600;
 const MOST_STARTS = 2;
 /** A required update whose installer did not start is tried again after this long */
 const AGAIN_MS = 60_000;
+/** The installer may still be at work this long after the app closed for it: before that nothing is said to have failed */
+const INSTALLS_MS = 3 * 60_000;
+/** The installer starts the version that is still there with this, when it could not put the new one in (build/installer.nsh) */
+const FAILED_ARG = '--update-failed';
 
 /** What went wrong, in both languages: the window, Settings and the tray say the same */
 const SAYS = {
@@ -102,6 +108,9 @@ function startInstaller(file, args) {
 function createUpdates({ site, release, texts, icon, onChange, beforeInstall, onFailed = () => {}, may = () => true, busy = () => /** @type {any} */ (''), look = async () => /** @type {unknown} */ (null), idle = () => false, log = (_err) => {}, installers = path.join(app.getPath('userData'), 'installers'), trusted = undefined, countdown = 0, declined = { get: () => '', set: (_version) => {} }, memory = { get: (_key, or) => or, set: (_key, _value) => {} } }) {
     /** @type {any} */
     let status = { state: 'idle', version: app.getVersion(), latest: null, required: false, percent: 0, error: '', says: null, checkedAt: 0, waiting: '', restartAt: 0, held: false };
+    /** The version whose installer ran before this start and that is not the one running now; missed: that is certain, and is said */
+    let missing = '';
+    let missed = false;
     let downloaded = '';
     let downloadedSha = '';
     /** The ready installer and the site's signed release it was checked against */
@@ -114,7 +123,7 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, on
     /** What is new in the versions the site told of: { version: { zh, en } } */
     const notesOf = (version) => memory.get('updateNotes', {})[version] || null;
     /** The status as the window gets it, always whole */
-    const full = () => ({ ...status, previous: previous(), notes: notesOf(status.version) });
+    const full = () => ({ ...status, previous: previous(), notes: notesOf(status.version), missed: missed ? missing : '' });
     const set = (patch) => {
         status = { ...status, ...patch };
         onChange(full());
@@ -133,11 +142,31 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, on
     autoUpdater.logger = null;
 
     const isOlder = (version) => compareVersions(version, app.getVersion()) < 0;
-    /** The ready update may install without a click: never an older version, nor the one the person went back from */
-    const byItself = () => Boolean(downloaded) && !isOlder(downloaded) && (status.required || declined.get() !== downloaded);
+    /** The ready update may install without a click: never an older version, one that did not go in before, nor the one the person went back from */
+    const byItself = () => Boolean(downloaded) && !isOlder(downloaded) && downloaded !== missing && (status.required || declined.get() !== downloaded);
     const mayAtQuit = () => byItself() && !started && !skipQuit && !busy();
 
     const note = (title, body) => { if (Notification.isSupported()) keepNote(new Notification({ title, body, icon: icon() })).show(); };
+
+    const tried = memory.get('installing', null);
+    if (tried && tried.from === app.getVersion() && tried.version !== tried.from) {
+        missing = String(tried.version);
+        const left = process.argv.includes(FAILED_ARG) ? 0 : tried.at + INSTALLS_MS - Date.now();
+        const sure = () => {
+            if (!missing) return;
+            missed = true;
+            log(new Error(`the update to ${missing} did not go in`));
+            note(texts().updateMissed, texts().updateMissedBody(missing));
+            set({});
+        };
+        // (a clock that was set back does not make it wait for days)
+        setTimeout(sure, Math.min(Math.max(left, 3000), INSTALLS_MS)).unref?.();
+    }
+    if (tried) memory.set('installing', null);
+    /** Noted before the app closes for an installer: the app that starts next looks what came of it */
+    const leavingFor = (version) => memory.set('installing', { version, from: app.getVersion(), at: Date.now() });
+    /** The site offers another version, or none: the one that did not go in is no news any more */
+    function forgetMissed() { missing = ''; missed = false; }
 
     autoUpdater.on('checking-for-update', () => set({ state: 'checking', error: '' }));
     autoUpdater.on('update-not-available', () => set({ state: 'none' }));
@@ -164,6 +193,8 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, on
         // (the oldest one kept goes for it: what there is to go back to may change)
         keepInstaller(installers, info.downloadedFile, info.version, release).then(() => { before = undefined; set({}); }, () => {});
         set({ state: 'ready', percent: 100, says: null, latest: { ...(status.latest || {}), version: info.version } });
+        // (it did not go in the last time: it waits for a click, and the window says so)
+        if (downloaded === missing) return;
         if (status.required) {
             note(texts().updateRequired, texts().updateRequiredBody(info.version));
             wanted = 'required';
@@ -247,6 +278,7 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, on
         const ok = await checkDownload(signed, { file, version, keys: trusted });
         const problem = ok.ok ? await startInstaller(file, UPDATE_ARGS) : `its file is not the one that was downloaded (${ok.why})`;
         if (!problem) {
+            leavingFor(version);
             beforeInstall();
             setImmediate(() => app.quit());
             return;
@@ -302,6 +334,7 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, on
         if (exitCode !== 0 || !downloaded || started || !autoUpdater.autoInstallOnAppQuit) return;
         started = true;
         autoUpdater.autoInstallOnAppQuit = false;
+        leavingFor(downloaded);
         // (silent, the app not started again: the person closed it) install() is BaseUpdater's, not in AppUpdater's types
         try { /** @type {any} */ (autoUpdater).install(true, false); } catch (err) { short(err); }
     });
@@ -352,9 +385,10 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, on
             set({ latest, required, held });
             // no answer at all is not a "no": a good download stays
             if (out && downloaded && (!offered || offered.version !== downloaded || offered.sha256 !== downloadedSha)) dropDownload();
+            if (out && missing && (!offered || offered.version !== missing)) forgetMissed();
             const refused = Boolean(offered && !required && declined.get() && offered.version === declined.get());
             if (refused && pressed) declined.set('');
-            if (required && downloaded) { set({ state: 'ready' }); wanted = 'required'; goOn(); return full(); }
+            if (required && downloaded && downloaded !== missing) { set({ state: 'ready' }); wanted = 'required'; goOn(); return full(); }
             if (!app.isPackaged) {
                 // a development run cannot install: only say what the site has
                 set({ state: out && out.update !== 'none' ? 'available' : 'none' });

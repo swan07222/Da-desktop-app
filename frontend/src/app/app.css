@@ -11,28 +11,6 @@
 #app { display: contents; }
 
 /* ---------- Project-group announcements (ui/NoticeGate.tsx): over every page ---------- */
-/* The standing banner for a group whose announcement is still to be confirmed; at the foot of the window, never over the page's heading or its buttons */
-.nb-banner {
-    position: fixed;
-    left: 50%;
-    bottom: 16px;
-    z-index: 60;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 10px;
-    align-items: baseline;
-    max-width: min(680px, calc(100vw - 32px));
-    padding: 8px 14px;
-    border: 1px solid var(--c-ink);
-    border-radius: var(--r-lg);
-    background: var(--c-warn-soft);
-    color: var(--c-warn);
-    box-shadow: none;
-    font-size: var(--fs-sm);
-    text-decoration: none;
-}
-.nb-banner strong { font-size: var(--fs); }
-.nb-banner span { text-decoration: underline; white-space: nowrap; }
 /* The big one: a confirmation stays in the middle of the screen, large, until the group's leader confirms it */
 .nb-gate {
     width: min(880px, calc(100vw - 32px));
@@ -69,5 +47,7 @@
 }
 /* its main button is the wide one */
 .nb-gate-main { min-width: 180px; }
+.nb-files { display: grid; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.nb-files small { color: var(--c-muted); }
 .nb-gate-note { color: var(--c-muted); font-size: var(--fs-sm); }
 

@@ -30,15 +30,20 @@ import { useRows } from './useRows';
 import { tabRequests, type TaskTab as Tab } from './tabRequests';
 import { PreviewDialog, type Preview } from './PreviewDialog';
 import { canSend, sendFromStudio } from '../studio/handIn';
-import { showError } from '../studio/StudioButtons';
+import { MyClocks } from './Clocks';
+import { sayGuide, showError } from '../studio/StudioButtons';
 import { shotOfTask, useStudio } from '../studio/studio';
 import { putTasks, tasksDot, type TaskHit } from './taskIndex';
 import { detailsAt, firstTab, returnedToMe } from './firstTab';
 import { Detail } from './TaskDetail';
 import { LinkOffline } from './LinkOffline';
 import { Menu } from '../../shared/ui/Menu';
+import { groupOf, usePlaces } from '../shell/places';
+import { PlaceTabs } from '../work/PlaceTabs';
 import { tabKeys } from '../../shared/ui/tabKeys';
 import { w } from '../../shared/i18n/words';
+import { refused } from '../../shared/lib/errorText';
+import { doubtAccount } from '../session/session';
 
 type Props = Head & {
     deskSearch?: TaskHit[];
@@ -63,9 +68,11 @@ async function loadTab(href: string): Promise<Part> {
     try {
         const r = await call<{ page?: PageObject }>('site.visit', workPagePath(new URL(href, location.href)), { method: 'GET' });
         const p = r.page?.props as { rows?: RowData[]; paged?: Paged; deskSearch?: TaskHit[] } | undefined;
-        if (!p?.rows) return { rows: [], paged: null, failed: true };
+        // (another page in its place: the group may not be this person's any more)
+        if (!p?.rows) { doubtAccount(); return { rows: [], paged: null, failed: true }; }
         return { rows: p.rows, paged: p.paged ?? null, failed: false, deskSearch: p.deskSearch };
-    } catch {
+    } catch (e) {
+        if (refused(e)) doubtAccount();
         return { rows: [], paged: null, failed: true };
     }
 }
@@ -88,6 +95,8 @@ export default function Tasks(props: Props) {
     /** Nobody pressed a tab yet */
     const unasked = useRef(true);
     const show = (k: Tab) => { unasked.current = false; named.current = ''; setView(k); };
+    /** Pressed: the details of a task another tab has do not stay beside this one's list */
+    const press = (k: Tab) => { show(k); if (!narrow && k !== view && picked && has[k] !== picked) setPicked(''); };
     // another tab or group in the address shows that tab (the first render keeps the choice above: Returned first)
     const viewFor = useRef(`${props.tab}\n${org.id}`);
     useEffect(() => {
@@ -164,6 +173,9 @@ export default function Tasks(props: Props) {
     }, [picked, has, closedOn]);
     const pick = (e: React.MouseEvent) => {
         const el = e.target as Element;
+        // a task's main button while another one's details are shown: the details follow the task worked on
+        const by = el.closest('.dk-next')?.closest('li[data-task]') as HTMLElement | null | undefined;
+        if (by?.dataset.task && picked && picked !== by.dataset.task) { setPicked(by.dataset.task); return; }
         if (el.closest('a, button, input, select, textarea, summary, label, form, dialog, details.wk-tech')) return;
         const li = el.closest('li[data-task]') as HTMLElement | null;
         if (li?.dataset.task) onPick(li.dataset.task);
@@ -188,11 +200,13 @@ export default function Tasks(props: Props) {
     const groups = useMemo(() => {
         const out: { href: string; name: string }[] = [];
         for (const g of s.nav) {
-            const href = [g.href, ...g.items.map((it) => it.href)].map((h) => h.split('?')[0]).find((h) => /^\/[^/]+\/work$/.test(h));
+            const href = [g.href, ...g.items.map((it) => it.href)].find(groupOf)?.split('?')[0];
             if (href && !out.some((x) => x.href === href)) out.push({ href, name: g.name });
         }
         return out;
     }, [s.nav]);
+    // (with general projects too, they are tabs above the title)
+    const { projects } = usePlaces();
     const here = path`/${org.id}/work`;
     const query = q.trim().toLowerCase();
     const count = (k: Tab) => props.tabs.find((x) => x.key === k)?.n ?? 0;
@@ -201,6 +215,8 @@ export default function Tasks(props: Props) {
     // Download all my to-do tasks into Studio (the main process takes them two at a time): in the list's ⋯ menu
     const { list: inStudio } = useStudio();
     const todoRows = (tab === 'todo' ? props.rows : parts.todo?.rows) ?? [];
+    // the projects in the lists, each with its guide (features/guide)
+    const guides = [...new Map([props.rows, ...Object.values(parts).map((p) => p?.rows ?? [])].flat().filter((r) => r.productionId).map((r) => [r.productionId, r.production || r.productionId]))].slice(0, 8);
     const mineToFetch = todoRows.filter((r) => r.claim === 'mine' && !r.trialOf && !shotOfTask(inStudio, r.id));
     const [fetching, setFetching] = useState(false);
     const fetchAll = async () => {
@@ -264,13 +280,14 @@ export default function Tasks(props: Props) {
     return (
         <Shell>
             <main id="main" className="dk-main dk-tasks">
+                <PlaceTabs here={org.id} />
                 <header className="dk-head">
                     <div>
                         <h1>{words.tasks} · {org.name}</h1>
                         <p className="dk-note">{props.summary.approved} / {props.summary.total} {t('common.approved')}</p>
                     </div>
                     <div className="dk-actions">
-                        {groups.length > 1 && (
+                        {groups.length > 1 && !projects.length && (
                             <label className="wk-select"><span className="sr-only">{t('desk.tasks.groupPick')}</span>
                                 <select value={groups.some((g) => g.href === here) ? here : ''} onChange={(e) => { if (e.target.value) void go(e.target.value); }}>
                                     {!groups.some((g) => g.href === here) && <option value="">{org.name}</option>}
@@ -292,7 +309,8 @@ export default function Tasks(props: Props) {
                             <button type="button" className="btn btn-primary" title={t('desk.tasks.uploadAllTitle')} onClick={() => void sendAll()}><Ic name="upload" />{t('desk.tasks.uploadAllN', { n: ready.length })}</button>
                         )}
                         <Menu label="⋯" title={t('desk.tasks.listMore')} align="right" items={[
-                            { label: mineToFetch.length ? t('desk.tasks.fetchAll', { n: mineToFetch.length }) : t('desk.tasks.fetchAllNone'), icon: 'download', disabled: fetching || !mineToFetch.length, onClick: () => void fetchAll() }
+                            { label: mineToFetch.length ? t('desk.tasks.fetchAll', { n: mineToFetch.length }) : t('desk.tasks.fetchAllNone'), icon: 'download', disabled: fetching || !mineToFetch.length, onClick: () => void fetchAll() },
+                            ...guides.map(([id, name]) => ({ label: t('desk.tasks.guideOf', { name }), icon: 'file', onClick: () => void go(`/documents?production=${encodeURIComponent(id)}`) }))
                         ]} />
                     </div>
                 </header>
@@ -303,13 +321,14 @@ export default function Tasks(props: Props) {
                         <a href={path`/${org.id}/work/questions`}>{t('page.org-work.readTheReply')}</a></p>
                 )}
                 <LinkOffline org={org.id} />
+                <MyClocks org={org.id} todo={todoRows} openFixes={() => show('fix')} openTodo={() => show('todo')} />
                 {/* the tab list takes the arrow keys, Home and End (one tab in the Tab order) */}
                 <nav className="wk-tabs dk-task-tabs" role="tablist" aria-label={t('workbench.parts.taskStatus')} onKeyDown={tabKeys}>
                     {tabs.map((k) => {
                         const n = live[k] ?? count(k);
                         return (
                             <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={view === k} aria-controls={`sec-${k}`} tabIndex={view === k ? 0 : -1}
-                                className={cx('wk-tab', view === k && 'is-active', k === 'fix' && n > 0 && forMe.current && 'is-alert')} onClick={() => show(k)}>
+                                className={cx('wk-tab', view === k && 'is-active', k === 'fix' && n > 0 && forMe.current && 'is-alert')} onClick={() => press(k)}>
                                 {label[k]} <span className="wk-count">{n}</span>
                             </button>
                         );
@@ -440,11 +459,12 @@ function Section({ tab, title, n, part, org, member, production, query, shown: v
         try {
             if (task) {
                 // who is responsible, and whether the file is there, is checked first (the site's workbench does the same)
-                const c = await getJson<{ ok: boolean; error?: string; gone?: boolean }>(href.replace(/\/download$/, '/can-download.json'), { cache: 'no-store' })
-                    .catch((err) => (err instanceof ApiError ? { ok: false, error: '', gone: false, ...(err.data as object | null) } : { ok: true, error: '', gone: false }));
+                const c = await getJson<{ ok: boolean; error?: string; gone?: boolean; guide?: string }>(href.replace(/\/download$/, '/can-download.json'), { cache: 'no-store' })
+                    .catch((err) => (err instanceof ApiError ? { ok: false, error: '', gone: false, guide: '', ...(err.data as object | null) } : { ok: true, error: '', gone: false, guide: '' }));
                 if (!c.ok) {
                     if (c.gone) list.setGone(r.id); else list.setNote(r.id, 'bad', t('page.org-work.downloadNotPossible'));
-                    toast.error(c.error || t('page.org-work.downloadFailedTryAgain'));
+                    const why = c.error || t('page.org-work.downloadFailedTryAgain');
+                    if (c.guide) sayGuide(why, c.guide); else toast.error(why);
                     return;
                 }
             }
@@ -471,8 +491,8 @@ function Section({ tab, title, n, part, org, member, production, query, shown: v
             {!part && <Loading />}
             {part?.failed && <p className="dk-empty">{words.loadFailed} <button type="button" className="dk-link" onClick={() => void go(more)}>{words.refresh}</button></p>}
             {part && !part.failed && !shown.length && (
-                <EmptyState icon="list">{t('desk.tasks.sectionEmpty')}
-                    {tab === 'todo' && <> <button type="button" className="dk-link" onClick={() => void call('studio.open', 'practice').catch(showError)}>{t('desk.tasks.practiceLink')}</button></>}
+                <EmptyState icon="list">{t(query ? 'desk.tasks.noMatch' : 'desk.tasks.sectionEmpty')}
+                    {!query && tab === 'todo' && <> <button type="button" className="dk-link" onClick={() => void call('studio.open', 'practice').catch(showError)}>{t('desk.tasks.practiceLink')}</button></>}
                 </EmptyState>
             )}
             {shown.length > 0 && (

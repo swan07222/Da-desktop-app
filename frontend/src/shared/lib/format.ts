@@ -16,10 +16,20 @@ export function fmtTime(v: Time) {
     if (!p) return '-';
     return p.year === parts(Date.now())!.year ? `${p.day} ${p.time}` : `${p.year}/${p.day}`;
 }
+/** 2026/12/27, in Beijing time */
+export function fmtDay(v: Time) {
+    const p = parts(v);
+    return p ? `${p.year}/${p.day}` : '-';
+}
+/** A day as the site names it (2026-12-01): 12/1, in English Dec 1 */
+export function monthDay(day: string) {
+    const [y, m, d] = day.split('-').map(Number);
+    return getLang() === 'en' ? new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }) : `${m}/${d}`;
+}
 /** A deadline: the same, with "Beijing time" on a PC whose own clock shows another one */
 export const fmtDue = (v: Time) => `${fmtTime(v)}${new Date().getTimezoneOffset() === -480 ? '' : ` ${t('workbench.Row.beijingTime')}`}`;
-/** The full date and time in Beijing time, written the way the window's language writes dates */
-export const fmtTimeFull = (v: Time) => (parts(v) ? new Date(v!).toLocaleString(getLang() === 'en' ? 'en-GB' : 'zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '');
+/** The full date and time in Beijing time, in the one form the app writes dates in ('' when there is none) */
+export const fmtTimeFull = (v: Time) => (parts(v) ? fmtMinute(v) : '');
 export function fmtMinute(v: Time) {
     const p = parts(v);
     return p ? `${p.year}/${p.day} ${p.time}` : '-';

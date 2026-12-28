@@ -4,7 +4,7 @@ import { said } from '../../shared/i18n/words';
 import { liveSend } from '../../shared/lib/live';
 import { path } from '../../shared/lib/path';
 import { addSent, loadList, openConv, poll } from './conversations';
-import { cancelEdit, keepText, MAX_SHOTS, NO_DRAFT, setDraft, stageFile } from './drafts';
+import { addFiles, asFiles, cancelEdit, filesOf, keepText, MAX_FILES, MAX_SHOTS, NO_DRAFT, setDraft } from './drafts';
 import { tellNotSent } from './elsewhere';
 import { errorText, fileGone, sendError } from './errors';
 import { conv, generation, onReset, set, state, version } from './state';
@@ -25,7 +25,7 @@ function toBox(p: Pending, file: Attachment | null) {
     cancelEdit();
     const draft = state().drafts[p.conv] || NO_DRAFT;
     const shots = [...p.shots, ...draft.shots.filter((s) => !p.shots.some((x) => x.id === s.id))].slice(0, MAX_SHOTS);
-    setDraft(p.conv, { text: [p.text, draft.text].filter(Boolean).join('\n'), file: file || draft.file, shots });
+    setDraft(p.conv, { text: [p.text, draft.text].filter(Boolean).join('\n'), ...asFiles([...(file ? [file] : []), ...filesOf(draft)].slice(0, MAX_FILES)), shots });
     if (p.reply) set({ replying: { ...state().replying, [p.conv]: p.reply } });
 }
 
@@ -59,17 +59,17 @@ function newCid() {
     return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-type Extra = { reply?: Reply | null; voice?: number; studio?: ShotPreview };
+/** turn: goes only after this one has ended (the files of one message, in order) */
+type Extra = { reply?: Reply | null; voice?: number; studio?: ShotPreview; turn?: Promise<void> };
 /**
  * extra: the message answered (reply), a voice message's length in ms (voice, with file the recording), a screenshot of Studio
- * the main process holds (studio). One that does not go stays in the conversation as "not sent", with why and Retry
+ * the main process holds (studio). One that does not go stays in the conversation as "not sent", with why and Retry. Ends when
+ * the site has answered, or it did not go
  */
-export function send(id: string, text: string, file: Attachment | null, shots: Shot[] = [], cid = newCid(), mentions: string[] = [], extra: Extra = {}) {
+export function send(id: string, text: string, file: Attachment | null, shots: Shot[] = [], cid = newCid(), mentions: string[] = [], extra: Extra = {}): Promise<void> {
     const reply = extra.reply || null;
     const voice = extra.voice && file ? extra.voice : 0;
     const key = newKey();
-    const v = version(id);
-    const started = generation;
     // the newest message loaded when it was sent (none loaded yet: unknown, so no older message is taken for this one)
     const loaded = state().behind[id] ? undefined : state().msgs[id];
     const after = loaded ? loaded.reduce((n, m) => Math.max(n, m.seq), 0) : undefined;
@@ -83,6 +83,33 @@ export function send(id: string, text: string, file: Attachment | null, shots: S
     saveUnsent();
     // written under old messages (a search result): the newest are shown, with this one after them
     if (state().behind[id] && id === state().current) void openConv(id);
+    return submit(pending, extra.turn);
+}
+
+/**
+ * Several files at once: each a message of its own, one after another; the first answers the message replied to, the words, the
+ * shots and the mentions go with the last
+ */
+export function sendFiles(id: string, text: string, files: Attachment[], shots: Shot[] = [], mentions: string[] = [], reply: Reply | null = null) {
+    let turn: Promise<void> | undefined;
+    files.forEach((file, i) => {
+        const last = i === files.length - 1;
+        turn = send(id, last ? text : '', file, last ? shots : [], undefined, last ? mentions : [], { reply: i ? null : reply, turn });
+    });
+    return turn;
+}
+
+/** The same message once more, where it stands: one the connection lost, by itself (resend.ts). quiet: not said again when it fails */
+export function sendAgain(p: Pending) {
+    patch(p.key, { failed: false, why: undefined, unsure: undefined, progress: 0 });
+    return submit(p, undefined, true);
+}
+
+/** Give a message shown as sending to the site, and settle it by the answer */
+function submit(pending: Pending, turn?: Promise<void>, quiet = false): Promise<void> {
+    const { key, cid, conv: id } = pending;
+    const v = version(id);
+    const started = generation;
     const sent = (msg: Msg) => {
         drop(key);
         keepText(id);
@@ -97,7 +124,7 @@ export function send(id: string, text: string, file: Attachment | null, shots: S
         keepText(id);
         saveUnsent();
         // the person is somewhere else by now: said there, with the way back
-        if (state().away || id !== state().current) tellNotSent(id, conv(id)?.title || '', why);
+        if (!quiet && (state().away || id !== state().current)) tellNotSent(id, conv(id)?.title || '', why);
     };
     const done = (status: number, d: SendAnswer | null) => {
         if (started !== generation) return;
@@ -116,7 +143,8 @@ export function send(id: string, text: string, file: Attachment | null, shots: S
         else done(0, x);
     };
     const cancelled = () => v !== version(id) || stopped.has(cid);
-    void submitMessage(pending, cancelled, progress => patch(key, { progress }))
+    const go = () => submitMessage(pending, cancelled, progress => patch(key, { progress }));
+    return (turn ? turn.then(() => { if (cancelled()) throw new DOMException('Cancelled', 'AbortError'); return go(); }) : go())
         .then(({ status, data }) => done(status, data), thrown);
 }
 
@@ -132,14 +160,17 @@ export function sendStudioShot(id: string, studio: ShotPreview) {
 }
 
 let picking = false;
-/** Pick a file in the main process's dialog and put it with the message being written, like a dropped one (sent with Send) */
+/** Pick files in the main process's dialog and put them with the message being written, like dropped ones (sent with Send) */
 export async function pickAttachment(id: string) {
     if (picking) return;
     picking = true;
     const v = version(id);
     try {
-        const f = await call<Picked & { cancelled?: boolean }>('chat.pickFile');
-        if (f && !f.cancelled && v === version(id)) stageFile(id, { path: f.path, name: f.name, size: f.size, type: f.type });
+        const got = await call<{ files?: Picked[]; failed?: { zh: string; en: string }; cancelled?: boolean }>('chat.pickFile');
+        if (!got || got.cancelled || v !== version(id)) return;
+        addFiles(id, (got.files || []).map((f) => ({ path: f.path, name: f.name, size: f.size, type: f.type })));
+        // one of them cannot be sent: the others are there all the same
+        if (got.failed) sayFailed(id, got.failed);
     } catch (e) {
         if (v === version(id)) sayFailed(id, e);
     } finally { picking = false; }

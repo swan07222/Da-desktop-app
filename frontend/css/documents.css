@@ -1,0 +1,15 @@
+/* A project's guide (/documents), on top of briefs.css */
+.dc-page { overflow-wrap: anywhere; }
+.dc-part h2 { margin: 0 0 12px; font-size: var(--fs-md); }
+.dc-part h3 { margin: 12px 0 4px; font-size: var(--fs); }
+.dc-part ul { margin: 0; padding-left: 20px; line-height: 1.75; }
+.dc-part .dc-list { display: grid; gap: 14px; padding: 0; list-style: none; }
+.dc-list > li + li { padding-top: 14px; border-top: 1px solid var(--c-line); }
+.dc-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.dc-doc { flex: 1 1 260px; min-width: 0; }
+.dc-doc h3 { margin: 0; }
+.dc-doc .br-meta { margin: 4px 0 0; }
+.dc-list details { margin-top: 8px; font-size: var(--fs-sm); }
+.dc-list summary { cursor: pointer; }
+.gt-text { display: grid; gap: 12px; max-width: 72ch; margin-bottom: 12px; line-height: 1.75; }
+.gt-text p { margin: 0; white-space: pre-wrap; }

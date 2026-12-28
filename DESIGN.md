@@ -32,7 +32,12 @@ every install).
   `X-M3D-Page: 1` {password, confirm, name?, current?}; the site keeps this sign-in and ends the ones on other devices.
 - Chat: `/chat/api/conversations`, `/chat/api/c/:id/messages` (GET, POST text/cid; files as multipart),
   `/messages/:seq` (one message), `/read {readThroughSeq}` (only as far as the person has seen), `/messages/:seq/translate`,
+  `POST /messages/:seq/delete` (gone for everyone in the chat; `mayDelete` on a message says who may, live event `change: 'delete'`),
   `/chat/api/unread`. Calls: `/chat/api/calls` and `/chat/api/calls/:id/…`. Notices: `/notices/api`, `POST /notices/api/read`.
+- Announcements: `page('/notices')`, `/notices/api/pending`, `POST /notices/:id/ack(.json)`, `/notices/:id/file/:n`. Briefs (team leaders):
+  `page('/briefs')`, `page('/briefs/:id')`, `/feedback`, `/sample`. A project's guide: `page('/documents?production=')`,
+  `POST /documents/guide/read`, `POST /documents/:id/read`, `/documents/:id/file?v=`.
+- My deadlines in a group: `GET /<org>/work/api/v1/deadlines`.
 - Tasks (taskers, org id = account.orgId): `page('/<org>/work')` (tabs: `/work`, `/work/fix`, `/work/review`,
   `/work/approved`, `/work/final`; one task: `/work/tasks/:id/row`) → `props.rows` (id, code, name, state, claim, zip, size, next, review notes, canAppeal…).
   Claim `POST /<org>/work/tasks/:id/claim`; download `GET /<org>/work/tasks/:id/download` (zip; repair zip for fix/review);
@@ -41,6 +46,15 @@ every install).
   received); `POST …/uploads/:id/finish` → {state queued|checking|done|failed, ok, text}, asked again with
   `GET …/uploads/:id` until the check has ended. `ok` says whether the upload is good so far: `false` with `queued` is no refusal.
   Take back: `POST /<org>/work/tasks/:id/withdraw`.
+- A general project's tasks: `page('/work?production=')`, `page('/work/items/:id')`, `POST /work/agree`, `/work/next`, `/work/my-hours`,
+  `/work/items/:id/(claim|release|time|talk)`. Its files: `POST /work/uploads {into, name, size, modified}` → {id, received, chunk}, pieces
+  `PUT /work/uploads/:id?offset=N`, then `POST /work/items/:id/(check|submit)` with the ids; `{job}` = still being checked, asked at
+  `GET /work/jobs/:id`. A hand-in whose answer is lost is looked up on the task's page, never sent again by itself.
+  Giving tasks out, reviewing them, delivering and a project's settings stay on the website.
+- My plan `page('/plan')`, `POST /plan`. My pay `page('/earnings')`, `/earnings/statements/:id/download`; "Question about this amount" is
+  `/chat/help?about=`. How one is paid, and other people's pay, stay on the website.
+- A client: `page('/client')`, `page('/client/projects/:id')` with `/decision`, `/delivery[/unfinished|/abandoned]` and `/shots/:id/preview`;
+  `page('/client/work?production=')` with `/client/work/:id/decide`, `/accept-all`, `/files`, `/delivery.zip`. A new request starts on the website.
 - Review, two desks: `/reviewer` (the project's reviewers and admins) and `/team/review` (team leaders and team reviewers).
   The list and one shot as page data, `…/tasks/:id/lock`, `…/tasks/:id/decision`. A team leader's fix: `/team/review/tasks/:id/uploads`,
   the same pieces as above. The project's desk takes no fixes.

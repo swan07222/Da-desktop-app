@@ -19,7 +19,7 @@ import { account, changeLang, signOutAsk } from '../session/session';
 import { recoverTransfer } from '../studio/handIn';
 import { setTheme, theme, type Theme } from './theme';
 import { autoTranslate, setAutoTranslate } from '../chat/Translate';
-import { notNow, restartNow, updateAsked, updateSays, useSecondsTo } from '../shell/UpdateBanner';
+import { notNow, restartNow, updateAsked, updateByHand, updateSays, useSecondsTo } from '../shell/UpdateBanner';
 import { said, w } from '../../shared/i18n/words';
 
 function updateText(u: UpdateStatus | null, seconds: number) {
@@ -30,11 +30,11 @@ function updateText(u: UpdateStatus | null, seconds: number) {
         case 'checking': return t.checking;
         // given out step by step: there is a newer one, and it is not this PC's turn yet
         case 'none': return u.held && v ? t.updateHeld(v) : t.upToDate;
-        case 'available': return u.latest?.declined ? t.updateDeclined(v) : v && t.studioNew(v);
+        case 'available': return u.missed ? t.updateMissed(u.missed) : u.latest?.declined ? t.updateDeclined(v) : v && t.studioNew(v);
         case 'downloading': return [said(u.says), t.updateDownloading(v, Math.round(u.percent || 0))].filter(Boolean).join(' ');
         case 'ready': return updateSays(u, seconds) || (u.latest?.downgrade ? t.updateOlder : t.updateReady)(v);
         case 'error': return said(u.says) || `${t.updateError}${u.error ? `: ${errorText({ message: u.error })}` : ''}`;
-        default: return '';
+        default: return u.missed ? t.updateMissed(u.missed) : '';
     }
 }
 
@@ -235,6 +235,7 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
                         </span>
                         : <button type="button" className="btn" aria-busy={busy || update?.state === 'checking'} disabled={busy || update?.state === 'checking' || update?.state === 'downloading'} onClick={() => void check()}>{t.checkUpdates}</button>}
                 </div>
+                {update?.missed && !updateAsked(update) && <button type="button" className="btn" onClick={updateByHand}>{t.updateByHand}</button>}
                 {update?.state === 'downloading' && <progress aria-label={t.updates} value={update.percent} max={100} />}
                 {!signedIn && <p className="dk-note">{t.updateNote}</p>}
                 <WhatsNew u={update} />

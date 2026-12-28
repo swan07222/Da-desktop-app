@@ -20,7 +20,8 @@ const { promisify } = require('util');
 const ROOT = path.join(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yb-shell-'));
 test.after(() => fs.promises.rm(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
-const until = async (ok, ms = 3000) => { const end = Date.now() + ms; while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 5)); assert.ok(ok(), 'in time'); };
+/** What has to happen, however busy the PC is: the time only ends a test that would never */
+const until = async (ok, ms = 60_000) => { const end = Date.now() + ms; while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 5)); assert.ok(ok(), 'in time'); };
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 // ---------- Network (6) ----------
@@ -387,6 +388,7 @@ test('an installer that does not start leaves the app open, and it says why; aft
     await a.u.check();
     await a.feed('1.2.0');
     assert.equal(a.u.install(), true);
+    await until(() => a.failed === 1 && a.u.status().says);
     await settle();
     assert.equal(a.app.quits, 0, 'the app is not closed for an installer that never ran');
     assert.match(a.u.status().says.en, /could not start/);
@@ -394,12 +396,13 @@ test('an installer that does not start leaves the app open, and it says why; aft
     assert.deepEqual([a.u.status().state, a.failed, a.updater.asked], ['ready', 1, 1], 'the window comes forward with it');
 
     a.u.install();
-    await settle();
+    await until(() => a.updater.asked === 2);
     assert.deepEqual([a.u.status().state, a.updater.asked, fs.existsSync(a.file)], ['downloading', 2, false], 'fetched again');
     await a.feed('1.2.0');
     a.u.install();
-    await settle();
+    await until(() => a.failed === 3);
     a.u.install();
+    await until(() => a.u.status().state === 'error');
     await settle();
     assert.deepEqual([a.u.status().state, a.updater.asked, a.app.quits], ['error', 2, 0], 'not a third time');
 
@@ -419,7 +422,8 @@ test('an installer that is gone or was changed since its download is never run: 
         await a.feed('1.2.0');
         harm(a.file);
         a.u.install();
-        await until(() => a.u.status().state === 'ready' || a.updater.asked === 2 || a.app.quits > 0);
+        // (it is "ready" all the while the file is read again: what comes of that is waited for)
+        await until(() => a.updater.asked === 2 || a.runs.length > 0 || a.app.quits > 0);
         await settle();
         assert.deepEqual([a.runs, a.app.quits, a.updater.asked], [[], 0, 2]);
         await a.feed('1.2.0');
@@ -443,6 +447,56 @@ test('a download that fails its safety check is gone before the app says so: the
     a.u.install();
     await until(() => a.app.quits === 1);
     assert.deepEqual([a.runs, a.updater.asked], [['Ybtianke-Setup-1.2.0.exe'], 1]);
+});
+
+test('an update whose installer did not put it in is said at the next start, waits for a click then, and is forgotten once it is in or another comes (D12)', async (t) => {
+    const kept = {};
+    const a = updating({ kept });
+    a.site.answer = { update: 'required', latest: signed('1.2.0') };
+    await a.u.check();
+    await a.feed('1.2.0');
+    await until(() => a.app.quits === 1);
+    assert.deepEqual([kept.installing.version, kept.installing.from], ['1.2.0', '1.1.0']);
+
+    // the same version starts again: first nothing is said (the installer may be at work), then that it did not go in
+    kept.installing.at = Date.now() - 100_000;
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const b = updating({ kept });
+    b.site.answer = a.site.answer;
+    t.mock.timers.tick(79_000);
+    assert.equal(b.u.status().missed, '');
+    t.mock.timers.tick(2000);
+    assert.equal(b.u.status().missed, '1.2.0');
+    t.mock.timers.reset();
+    await b.u.check();
+    await b.feed('1.2.0');
+    await b.u.check();
+    await settle();
+    assert.deepEqual([b.u.status().state, b.u.status().missed, b.runs, b.app.quits], ['ready', '1.2.0', [], 0], 'a required one does not close the app at every start');
+    b.app.emit('quit', {}, 0);
+    assert.deepEqual(b.runs, [], 'nor when the person quits');
+    assert.equal(b.u.install(), true);
+    await until(() => b.app.quits === 1);
+    assert.equal(kept.installing.version, '1.2.0');
+
+    // the installer said so itself: at once
+    process.argv.push('--update-failed');
+    t.after(() => { process.argv = process.argv.filter((x) => x !== '--update-failed'); });
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const c = updating({ kept });
+    t.mock.timers.tick(3000);
+    t.mock.timers.reset();
+    assert.equal(c.u.status().missed, '1.2.0');
+    c.site.answer = { update: 'offer', latest: signed('1.3.0') };
+    await c.u.check();
+    assert.equal(c.u.status().missed, '', 'another version is on offer');
+
+    kept.installing = { version: '1.2.0', from: '1.1.0', at: 1 };
+    const d = updating({ version: '1.2.0', kept });
+    await settle();
+    assert.deepEqual([d.u.status().missed, kept.installing], ['', null], 'it is in');
+    // the installer starts the version that is still there with these words
+    assert.match(read('build/installer.nsh'), /"open" "--update-failed"/);
 });
 
 test('going back never leads to a version the site took back, also after the one that replaced it (9)', async () => {
@@ -939,7 +993,9 @@ test('the packaged program can be started once as a check: in folders of its own
 
 test('the release waits for the program\'s own answer, for a limited time, and says what was wrong (2)', async () => {
     const script = (name, text) => { const f = path.join(tmp, `${name}.js`); fs.writeFileSync(f, text); return [f]; };
-    const run = (name, text, o = {}) => startCheck(process.execPath, { args: script(name, text), ...o });
+    // the app's own limits are for a person who waits; here only the two limits that are looked at are short, and a busy PC changes nothing
+    const LONG = { most: 300_000, quit: 300_000, words: 60_000 };
+    const run = (name, text, o = {}) => startCheck(process.execPath, { args: script(name, text), ...LONG, ...o });
     const YES = 'process.stdout.write(\'{"ok":true,"version":"1.1.12"}\\n\');';
     const all = await Promise.all([
         run('good', `if (!process.argv.includes('--self-check')) process.exit(3); ${YES}`),
@@ -1016,6 +1072,7 @@ const NSIS = (script) => `Unicode true
 !define APP_EXECUTABLE_FILENAME "Ybtianke-check.exe"
 !define UNINSTALL_FILENAME "Uninstall YbCheck.exe"
 !define INSTALL_REGISTRY_KEY "Software\\none"
+!define APP_INSTALLER_STORE_FILE "yb-check-updater\\installer.exe"
 !include LogicLib.nsh
 !include FileFunc.nsh
 !include WinMessages.nsh
@@ -1049,7 +1106,13 @@ Function un.onInit
   SetSilent silent
   !insertmacro customCheckAppRunning
 FunctionEnd
+!ifdef REMOVE
+\${REMOVE}
+!endif
 Section "un.x"
+!ifdef REMOVE
+  !insertmacro customRemoveFiles
+!endif
 SectionEnd
 !else
 Section
@@ -1066,7 +1129,7 @@ Section
 SectionEnd
 !endif
 `;
-/** Stands for a running program: ends by itself after /T=<ms> and says so; /F=<file>: removes that file then */
+/** Stands for a running program: ends by itself after /T=<ms> and says so; /F=<file>: removes that file then; /H=<file>: keeps it open meanwhile */
 const RUNS = `Unicode true
 !include LogicLib.nsh
 !include FileFunc.nsh
@@ -1078,6 +1141,10 @@ Section
   \${GetParameters} $0
   \${GetOptions} $0 "/T=" $1
   \${GetOptions} $0 "/F=" $3
+  \${GetOptions} $0 "/H=" $4
+  \${if} $4 != ""
+    FileOpen $5 "$4" r
+  \${endIf}
   Sleep $1
   \${if} $3 != ""
     Delete "$3"
@@ -1086,6 +1153,16 @@ Section
   FileClose $2
 SectionEnd
 `;
+
+/** Compiles these NSIS sources in a folder: (source, name, defines) → the program's file */
+const compiler = (tools, dir) => async (source, name, defs = []) => {
+    const nsi = path.join(dir, `${name}.nsi`);
+    const out = path.join(dir, `${name}.exe`);
+    fs.writeFileSync(nsi, `\ufeff${source}`);
+    const args = ['-V2', '-WX', `-DOUT=${out}`, ...defs.map((d) => `-D${d}`), `-X!addplugindir /x86-unicode "${tools.plugins}"`, nsi];
+    await promisify(execFile)(path.join(tools.dir, 'makensis.exe'), args, { env: { ...process.env, NSISDIR: tools.dir }, windowsHide: true });
+    return out;
+};
 
 test('the installer and the uninstaller end only Ybtianke in its own folder; Ybtianke Studio beside it goes on; an update lets the app end by itself (1)', async (t) => {
     const text = read('build/installer.nsh');
@@ -1100,14 +1177,7 @@ test('the installer and the uninstaller end only Ybtianke in its own folder; Ybt
     const script = path.join(dir, 'installer.nsh');
     fs.writeFileSync(script, text.replace(/ReadRegStr (\$\w+) SHELL_CONTEXT "\$\{INSTALL_REGISTRY_KEY\}" InstallLocation/g, (_m, v) => `StrCpy ${v} "${there}"`)
         .replace(/WriteRegStr SHELL_CONTEXT "\$\{INSTALL_REGISTRY_KEY\}" InstallLocation ("[^"\r\n]*")/g, (_m, v) => [`FileOpen $R1 "${said}" w`, `FileWriteUTF16LE $R1 ${v}`, 'FileClose $R1'].join('\r\n')));
-    const compile = async (source, name, defs = []) => {
-        const nsi = path.join(dir, `${name}.nsi`);
-        const out = path.join(dir, `${name}.exe`);
-        fs.writeFileSync(nsi, `\ufeff${source}`);
-        const args = ['-V2', '-WX', `-DOUT=${out}`, ...defs.map((d) => `-D${d}`), `-X!addplugindir /x86-unicode "${tools.plugins}"`, nsi];
-        await promisify(execFile)(path.join(tools.dir, 'makensis.exe'), args, { env: { ...process.env, NSISDIR: tools.dir }, windowsHide: true });
-        return out;
-    };
+    const compile = compiler(tools, dir);
     const un = path.join(dir, 'un.exe');
     const [app, setup, maker] = await Promise.all([compile(RUNS, 'app'), compile(NSIS(script), 'install'), compile(NSIS(script), 'make-un', ['BUILD_UNINSTALLER', `UNOUT=${un}`])]);
     // (a folder of their own for what they unpack: two such programs that start at the same instant can get the same name in Temp)
@@ -1157,4 +1227,75 @@ test('the installer and the uninstaller end only Ybtianke in its own folder; Ybt
     s = await stage({ [APP]: 60_000, ...beside });
     assert.equal(await run(setup, [`/S /LATE=${app}`, `/D=${path.join(s.base, 'YbCheck')}`]), 0, 'its plug-in cannot be used in the first moments: it waits, and does not crash');
     assert.deepEqual(s.running(), STUDIO);
+});
+
+test('an uninstall takes all files or none: with one in use the program keeps its uninstaller and the exit code says so; "Start with Windows" and the setup programs kept go with a real uninstall only (D1, D2, D8)', async (t) => {
+    const text = read('build/installer.nsh');
+    const leave = text.slice(text.indexOf('Function ybExistingLeave'));
+    assert.ok(leave.indexOf('Delete "$ybDir\\$ybUninst"') > leave.indexOf('${ifNot} ${FileExists} "$ybDir\\$ybExe"'), 'the uninstaller goes only once the program is gone');
+    const tools = makensis();
+    if (!tools) { t.skip('no makensis on this PC'); return; }
+    const dir = path.join(tmp, 'nsis-remove');
+    const temp = path.join(dir, 'temp');
+    fs.mkdirSync(temp, { recursive: true });
+    const gone = path.join(dir, 'gone.txt');
+    const script = path.join(dir, 'installer.nsh');
+    // Windows' registry is not touched: a value that would be deleted is noted in a file
+    // (nor are this PC's own folders: AppData is a folder of the test)
+    const [roaming, local] = [path.join(dir, 'roaming'), path.join(dir, 'local')];
+    fs.writeFileSync(script, text.replace(/\$LOCALAPPDATA/g, () => local).replace(/\$APPDATA/g, () => roaming).replace(/DeleteRegValue HKCU ("[^"]*") ("[^"]*")/g, (_m, key, name) => [`FileOpen $R1 "${gone}" a`, 'FileSeek $R1 0 END', `FileWriteUTF16LE $R1 ${key}`, `FileWriteUTF16LE $R1 ${name}`, 'FileClose $R1'].join('\r\n')));
+    const builder = read('node_modules/app-builder-lib/templates/nsis/uninstaller.nsh').replace(/\r\n/g, '\n');
+    const theirs = ['un.atomicRMDir', 'un.restoreFiles'].map((n) => builder.match(new RegExp(`^Function ${n.replace('.', '\\.')}$[\\s\\S]*?^FunctionEnd$`, 'm'))[0]).join('\n');
+    const compile = compiler(tools, dir);
+    const un = path.join(dir, 'un.exe');
+    const [app, maker] = await Promise.all([compile(RUNS, 'app'), compile(NSIS(script).replace('${REMOVE}', theirs), 'make-un', ['BUILD_UNINSTALLER', 'REMOVE', `UNOUT=${un}`])]);
+    const env = { ...process.env, TEMP: temp, TMP: temp };
+    const run = (exe, args) => new Promise((resolve, reject) => { spawn(exe, args, { windowsVerbatimArguments: true, stdio: 'ignore', env }).once('error', reject).once('exit', resolve); });
+    await run(maker, ['/S']);
+    const files = ['Uninstall YbCheck.exe', 'Ybtianke-check.exe', 'ffmpeg.dll', 'resources/app.asar', 'resources/deep/x.node'];
+    const put = (name) => {
+        const base = path.join(dir, name, 'YbCheck');
+        for (const f of files) { fs.mkdirSync(path.dirname(path.join(base, f)), { recursive: true }); fs.writeFileSync(path.join(base, f), f); }
+        return base;
+    };
+    const setups = [path.join(roaming, 'Ybtianke', 'installers', 'Ybtianke-Setup-1.1.1.exe'), path.join(roaming, 'Ybtianke', 'installers', 'Ybtianke-Setup-1.1.1.exe.release.json'),
+        ...['installer.exe', 'current.blockmap', path.join('pending', 'x.exe')].map((f) => path.join(local, 'yb-check-updater', f))];
+    const session = path.join(roaming, 'Ybtianke', 'session.bin');
+    for (const f of [...setups, session]) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); }
+    const setupsThere = () => setups.filter((f) => fs.existsSync(f)).length;
+    const there = (base) => files.filter((f) => fs.existsSync(path.join(base, f)));
+
+    const kept = put('held');
+    const holds = spawn(app, ['/T=60000', `/H=${path.join(kept, 'resources', 'app.asar')}`], { windowsVerbatimArguments: true, stdio: 'ignore', env });
+    const over = new Promise((r) => { holds.once('exit', r); });
+    t.after(() => { holds.kill(); return over; });
+    // (it is held once it can no longer be renamed)
+    await until(() => { const f = path.join(kept, 'resources', 'app.asar'); try { fs.renameSync(f, `${f}.x`); fs.renameSync(`${f}.x`, f); return false; } catch (_) { return true; } }, 30_000);
+    assert.equal(await run(un, ['/S', `_?=${kept}`]), 2);
+    assert.deepEqual([there(kept), fs.existsSync(gone), setupsThere()], [files, false, setups.length]);
+    holds.kill();
+    await over;
+    assert.equal(await run(un, ['/S', `_?=${kept}`]), 0, 'and it can be tried again');
+    assert.equal(fs.existsSync(kept), false);
+    const noted = fs.readFileSync(gone, 'utf16le');
+    assert.match(noted, /CurrentVersion\\Runcheck/);
+    assert.match(noted, /StartupApproved\\Runcheck/);
+    assert.deepEqual([setupsThere(), fs.existsSync(path.dirname(setups[0])), fs.existsSync(path.join(local, 'yb-check-updater')), fs.existsSync(session)], [0, false, false, true], 'the sign-in stays');
+
+    // closed a moment ago: it does not run any more, and Windows still holds its file
+    const closed = put('closed');
+    const exe = path.join(closed, 'Ybtianke-check.exe');
+    const lets = spawn(app, ['/T=4000', `/H=${exe}`], { windowsVerbatimArguments: true, stdio: 'ignore', env });
+    const free = new Promise((r) => { lets.once('exit', r); });
+    await until(() => { try { fs.renameSync(exe, `${exe}.x`); fs.renameSync(`${exe}.x`, exe); return false; } catch (_) { return true; } }, 30_000);
+    assert.equal(await run(un, ['/S', `_?=${closed}`]), 0, 'it waits for the file');
+    assert.equal(fs.existsSync(closed), false);
+    await free;
+
+    fs.rmSync(gone);
+    fs.mkdirSync(path.dirname(setups[0]), { recursive: true });
+    fs.writeFileSync(setups[0], 'x');
+    const updated = put('updated');
+    assert.equal(await run(un, ['/S --updated', `_?=${updated}`]), 0);
+    assert.deepEqual([fs.existsSync(updated), fs.existsSync(gone), setupsThere()], [false, false, 1], 'an update leaves the choice as it is, and the version to go back to');
 });

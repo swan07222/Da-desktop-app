@@ -4,7 +4,10 @@ export type Member = { id: string; name: string; photo: string; online?: boolean
 /** Group: how far another member has read; they read message s when from < s <= read (from: where they joined or cleared) */
 export type ReadMark = { id: string; read: number; from: number };
 
-export type Last = { seq: number; from: string; fromName?: string; at: string; text: string; file: string; voice?: boolean; recalled?: boolean; system?: string; unreadable?: boolean };
+export type Last = { seq: number; from: string; fromName?: string; at: string; text: string; file: string; voice?: boolean; recalled?: boolean; system?: string; unreadable?: boolean;
+    /** deleted for everyone since the site sent this list */
+    deleted?: boolean;
+};
 
 export type Conv = {
     id: string; type: string; title: string; initials: string; photo: string; members: Member[];
@@ -13,13 +16,15 @@ export type Conv = {
     online?: boolean; lastSeen?: string | null; projectId?: string; projectUrl?: string; owner?: string;
     /** a Help chat: the site decides who is in it and what it is called */
     help?: boolean;
+    /** the numbers of the messages deleted last, for who was away when they went */
+    deleted?: number[];
 };
 
 type SystemInfo = { kind: 'delivery' | 'approved' | 'changes' | string; by?: string; note?: string; shot?: string; auto?: boolean; url: string };
 type MsgFile = { name: string; size: number; image: boolean; audio?: boolean; expired?: boolean };
 
-/** The message a reply answers, as the site shows it on the reply */
-export type Reply = { seq: number; from: string; fromName?: string; text: string; file: string; voice?: boolean; image?: boolean };
+/** The message a reply answers, as the site shows it on the reply; gone: recalled or deleted since (text: the site's words for that, or '') */
+export type Reply = { seq: number; from: string; fromName?: string; text: string; file: string; voice?: boolean; image?: boolean; gone?: boolean };
 
 /** One emoji on a message: how many, whether I am one of them, and who (first few names) */
 export type Reaction = { emoji: string; count: number; mine: boolean; names?: string[] };
@@ -34,6 +39,10 @@ export type Msg = {
     clientId?: string;
     /** the site has it, but cannot read its words now */
     unreadable?: boolean;
+    /** deleted for everyone: only its number is left, and it is not shown */
+    deleted?: boolean;
+    /** this person may delete it for everyone (the site says) */
+    mayDelete?: boolean;
 };
 
 /** A shot as the reader may see it (GET /chat/api/shots) */
@@ -58,7 +67,8 @@ export type Pending = {
     noFile?: boolean;
 };
 
-export type Draft = { text: string; file: Attachment | null; shots: Shot[] };
+/** more: the files after the first (each goes as a message of its own) */
+export type Draft = { text: string; file: Attachment | null; more?: Attachment[]; shots: Shot[] };
 
 /** The message being edited in the box; saved: what the box held before */
 export type Editing = { conv: string; seq: number; saved: string };
@@ -78,6 +88,8 @@ export type State = {
     /** conversations whose messages did not load: why, and whether to try again by itself */
     failed: Record<string, { text: string; again: boolean }>;
     pending: Pending[];
+    /** by conversation: the messages known to be deleted for everyone, loaded or not */
+    deleted: Record<string, ReadonlySet<number>>;
     /** conversations where someone @mentioned me, until read: the newest message that did */
     mentions: Record<string, number>;
     drafts: Record<string, Draft>;
