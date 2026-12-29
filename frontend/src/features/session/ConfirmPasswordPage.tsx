@@ -19,7 +19,7 @@ export default function ConfirmPassword(p: Props) {
                     <ErrorBox className="dl-error" text={p.error} />
                     <Form className="dl-form" action={p.action}>
                         {fields.map((x, i) => <input key={i} type="hidden" name={x.name} value={x.value} />)}
-                        <input type="email" name="_user" defaultValue={p.username} autoComplete="username" hidden disabled />
+                        <input type="text" name="_user" defaultValue={p.username} autoComplete="username" hidden disabled />
                         <label>{t('common.password')}
                             <input key={n} type="password" name="_password" autoComplete="current-password" maxLength={200} required autoFocus />
                         </label>

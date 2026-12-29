@@ -5,7 +5,7 @@ import { call, on, type Account, type AppInfo, type Words } from '../shared/lib/
 import { dropCss, Hosts, mirrorTransfers, prepare, SiteApp, swapCss } from './PageHost';
 import { SharedContext, useMounted } from '../shared/lib/hooks';
 import { getLang } from '../shared/i18n/i18n';
-import { chatIdOf, chatPath, deskPage, forgetPage, go, isAppPage, onPage, reload, setOfflineShared, startRouter, visit } from './router';
+import { chatIdOf, chatPath, deskPage, forgetPage, go, isAppPage, onPage, reload, setOfflineShared, setShared, startRouter, visit } from './router';
 import { usePoll } from '../shared/lib/live';
 import { useStore } from '../shared/lib/store';
 import type { PageObject, Shared } from '../shared/lib/types';
@@ -13,13 +13,14 @@ import { toast } from '../shared/ui/overlay';
 import { OfflineTop } from './deskPages';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { SignIn } from '../features/session/SignIn';
-import { ChoosePassword, type PasswordForm } from '../features/session/ChoosePassword';
+import { ChoosePassword } from '../features/session/ChoosePassword';
 import { lastPath } from '../features/shell/Shell';
+import { forgetViews } from '../features/shell/views';
 import { UpdateBanner } from '../features/shell/UpdateBanner';
 import { canWatch } from '../features/team/teamNow';
 import { AccountWatch } from '../features/session/AccountWatch';
 import { StudioPage } from '../features/studio/StudioPage';
-import { account, homeHref, langTick, leaveCall, loadWords, personOf, session, showSignIn, signedIn, signOutAsk, worksInGroup } from '../features/session/session';
+import { account, homeHref, langTick, leaveCall, loadWords, personOf, savedView, session, showSignIn, signedIn, signOutAsk, worksInGroup } from '../features/session/session';
 import { said, w } from '../shared/i18n/words';
 import { errorText } from '../shared/lib/errorText';
 
@@ -31,7 +32,7 @@ setOfflineShared(() => ({ ...offlineShared(), me: personOf(who) }));
 /** A forced sign-out: nothing of the last account stays for the next one (what signOut() clears too) */
 async function forgetAccountState() {
     const [{ forgetTeamNow }, { forgetReview }, { taskIndex, tasksDot }] = await Promise.all([import('../features/team/teamNow'), import('../features/review/review'), import('../features/tasks/taskIndex')]);
-    forgetTeamNow(); forgetReview(); taskIndex.set({ org: '', rows: {} }); tasksDot.set(false);
+    forgetTeamNow(); forgetReview(); forgetViews(); taskIndex.set({ org: '', rows: {} }); tasksDot.set(false);
     await leaveCall();
 }
 
@@ -83,7 +84,7 @@ function OfflineApp() {
                 {screen === 'signin' ? <SignIn why={s.kind === 'offline' ? s.why : undefined} onSignedIn={enter} /> : <>
                     <OfflineTop screen={screen} />
                     {s.kind === 'waiting' && (!s.password ? <Waiting account={s.account} unreachable={s.unreachable} says={s.says} full={screen === 'status'} />
-                        : screen === 'status' ? <ChoosePassword must={s.password === 'must'} onDone={enter} onSkip={() => void enter(s.account)} />
+                        : screen === 'status' ? <ChoosePassword onDone={enter} />
                             : <div className="dk-banner" role="status"><span>{w().pwNeeded}</span><button type="button" className="btn" onClick={() => setWaitScreen('status')}>{w().pwChoose}</button></div>)}
                     {screen === 'settings' && <SettingsPage signedIn={s.kind !== 'offline'} />}
                     {screen === 'studio' && <StudioPage signedIn={s.kind !== 'offline'} />}
@@ -172,29 +173,25 @@ let entering: Promise<void> | null = null;
 let gated = false;
 /**
  * Signed in: open the person's home (a tasker's to-do list) or the page the window was on; connection failures offer offline
- * Studio. newPassword: they came by "Forgot password?" and an email code, so a new one is offered first. kept: the site is out
+ * Studio. kept: the site is out
  * of reach, the chats kept on this PC are opened (Recheck asks the site as soon as it is back)
  */
-function enter(account: Account, { newPassword = false, kept = false } = {}): Promise<void> {
+function enter(account: Account, { kept = false } = {}): Promise<void> {
     if (entering) return entering;
     const generation = sessionGeneration;
     gated = false;
-    entering = enterNow(account, generation, newPassword, kept).finally(() => {
+    entering = enterNow(account, generation, kept).finally(() => {
         if (generation === sessionGeneration) entering = null;
     });
     return entering;
 }
-async function enterNow(account: Account, generation: number, newPassword: boolean, kept: boolean) {
+async function enterNow(account: Account, generation: number, kept: boolean) {
     if (account.status !== 'active') { signedIn(account); return; }
-    const choose = (password: 'must' | 'offer') => session.set({ kind: 'waiting', account, unreachable: false, password });
-    if (account.mustSetPassword) { choose('must'); return; }
-    if (newPassword) {
-        // right after a code the site takes a new password without the old one; when it does not, there is nothing to offer
-        const form = await call<PasswordForm>('auth.passwordForm').catch(() => null);
-        if (generation !== sessionGeneration) return;
-        if (form && !form.askCurrent) { choose(form.forced ? 'must' : 'offer'); return; }
-    }
+    const choose = () => session.set({ kind: 'waiting', account, unreachable: false, password: 'must' });
+    if (account.mustSetPassword) { choose(); return; }
     who = account;
+    // the menu the site sends is the one of the role chosen last time
+    await call('app.setView', savedView(account.id)).catch(() => {});
     const here = location.pathname;
     // the screen the window was on (a link that opened it, or the last screen of the last time), else home
     const last = lastPath(account.id);
@@ -215,10 +212,20 @@ async function enterNow(account: Account, generation: number, newPassword: boole
         if (generation !== sessionGeneration) return;
         const status = (e as { status?: number })?.status ?? 0;
         if (status === 0) { session.set({ kind: 'waiting', account, unreachable: true, says: wordsOf(e) }); return; }
-        if (isGate(e)) { choose('must'); return; }
+        if (isGate(e)) { choose(); return; }
         toast.error(errorText(e));
         page = here === start ? null : await visit(homeHref(account, watch), { replace: true }).catch(() => null);
         page ??= deskPage('/desk/studio');
+    }
+    // the app's own screens come without the site's menu: asked for, so the rail and the role switcher are there from the start
+    if (!kept && page?.page.startsWith('desk-') && !page.shared.nav.length) {
+        const menu = await call<{ page?: PageObject }>('site.visit', '/chat', { method: 'GET' }).catch(() => null);
+        if (generation !== sessionGeneration) return;
+        const shared = menu?.page?.shared;
+        if (shared) {
+            setShared(shared);
+            page = { ...page, shared: { ...page.shared, me: shared.me, nav: shared.nav, views: shared.views } };
+        }
     }
     try {
         const view = await prepare(page!);
@@ -231,7 +238,7 @@ async function enterNow(account: Account, generation: number, newPassword: boole
         if (generation !== sessionGeneration) return;
         first = { page: desk, view };
     }
-    if (gated) choose('must'); else session.set({ kind: 'online', account, ...(kept ? { unchecked: true } : {}) });
+    if (gated) choose(); else session.set({ kind: 'online', account, ...(kept ? { unchecked: true } : {}) });
 }
 
 let booted = false;

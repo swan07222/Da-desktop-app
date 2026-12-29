@@ -87,7 +87,10 @@ const SITE = {
         // team now: the taskers' live situation (team leaders and admins)
         re('/api/v1/app/now'),
         // what the site has (meetings), the tasker's own weekly scores, the team's day (leaders and admins)
-        re('/api/v1/app/features'), re('/api/v1/app/scores'), re('/api/v1/app/day')
+        re('/api/v1/app/features'), re('/api/v1/app/scores'), re('/api/v1/app/day'),
+        // teams, trial clips, the newcomer checklist and Projects (the app's own screens)
+        re('/api/v1/teams(?:/mine|/requests)?'), re(`/api/v1/teams/${S}`), re(`/api/v1/teams/${S}/members/${S}/claims`),
+        re('/api/v1/trials/(?:mine|team)'), re('/api/v1/onboarding'), re('/api/v1/hall'), re(`/api/v1/hall/${S}`)
     ],
     POST: [
         re(`/chat/api/c/${S}/(?:read|hide|typing|messages)`), re(`/chat/api/c/${S}/messages/${N}/(?:edit|recall|delete|translate|react|forward)`),
@@ -102,6 +105,10 @@ const SITE = {
         re(`/chat/api/c/${S}/(?:members|leave|rename)`), re(`/chat/api/c/${S}/members/${S}/remove`),
         re(`/chat/api/calls/${S}/(?:join|leave|decline|chat|invite|lang|captions|admit|remove|mute|lock|end)`),
         re(`/meet/api/r/${S}/(?:join|cancel)`), re('/meet/api/rooms'), re(`/meet/api/rooms/${S}/(?:edit|delete)`),
+        // teams: invite, answer, ask, members; trials; Projects; and the account with exactly this name (chat)
+        re(`/api/v1/teams/${S}/invites(?:/${S}/cancel)?`), re(`/api/v1/teams/invites/${S}/(?:accept|decline)`),
+        re(`/api/v1/teams/${S}/requests(?:/${S}/(?:cancel|accept|decline))?`), re(`/api/v1/teams/${S}/members/${S}/(?:remove|release|reviewer)`),
+        re('/api/v1/trials/(?:release|withdraw|end)'), re('/api/v1/hall'), re(`/api/v1/hall/${S}(?:/(?:close|delete|answer))?`), re('/chat/api/find'),
         // opt-in error reports (the main process sends them; scrubbed)
         re('/api/v1/app/errors')
     ],
@@ -116,7 +123,8 @@ const SITE = {
         re(`/reviewer/tasks/${S}/package`), re('/api/v1/app/day\\.csv'),
         // files of a general project's task, a pay statement, a client's deliveries
         re(`/work/items/${S}/file/(?:source|v${N})/${N}`), re(`/earnings/statements/${S}/download`),
-        re(`/client/projects/${S}/delivery(?:/(?:unfinished|abandoned))?`), re(`/client/work/${S}/file/${N}`), re('/client/work/delivery\\.zip')
+        re(`/client/projects/${S}/delivery(?:/(?:unfinished|abandoned))?`), re(`/client/work/${S}/file/${N}`), re('/client/work/delivery\\.zip'),
+        re(`/api/v1/hall/${S}/files/${S}`)
     ],
     /** pictures and videos shown inside the window (app://m3d/… answered from the site) */
     media: [

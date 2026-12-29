@@ -31,11 +31,3 @@ export function PasswordInput(props: React.ComponentProps<'input'>) {
         </span>
     );
 }
-
-/** Verification code: digits only, at most 6 (a pasted "123 456" works). */
-export function CodeInput(props: React.ComponentProps<'input'>) {
-    return (
-        <input {...props} className="au-code" type="text" name="code" inputMode="numeric" autoComplete="one-time-code" required autoFocus placeholder="000000"
-            onInput={(e) => { const v = e.currentTarget.value.replace(/[^0-9]/g, '').slice(0, 6); if (v !== e.currentTarget.value) e.currentTarget.value = v; }} />
-    );
-}

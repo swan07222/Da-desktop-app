@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { call, on, type Transfer } from './bridge';
 import { createStore, useStore } from './store';
 
-export type Moving = { up?: Transfer; down?: Transfer };
+type Moving = { up?: Transfer; down?: Transfer };
 const store = createStore<Record<string, Moving>>({});
 const RUNS = new Set<Transfer['state']>(['queued', 'running', 'retry']);
 

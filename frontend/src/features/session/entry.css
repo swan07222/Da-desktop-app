@@ -73,7 +73,6 @@
 }
 .entry-form textarea { resize: vertical; min-height: 56px; padding: 8px 12px; }
 .entry-form .btn { width: 100%; min-height: 42px; border-radius: 8px; font-size: var(--fs); }
-.entry-alt { margin-top: 10px; }
 /* why the last sign-in ended */
 .entry-why { margin: 0 0 16px; padding: 9px 12px; border: 1px solid var(--c-warn-line); border-radius: 8px; background: var(--c-warn-soft); color: var(--c-warn); font-size: var(--fs-sm); line-height: 1.45; }
 /* "Forgot password?" on the line of the box's name, after the box for the keyboard */

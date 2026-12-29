@@ -33,11 +33,19 @@ test('every address the window names in a call to the site is let through (D4)',
     assert.ok(sitePath('file', '/work/tasker-kit.zip'));
 });
 
+test('a new account without a team starts in Messages; admins, reviewers and clients need no team', async (t) => {
+    win(t);
+    const { homeHref, noTeam } = await load('features/session/session.ts');
+    const none = (...roles) => ({ ...BOB, teamId: '', roles });
+    assert.deepEqual([noTeam(none()), noTeam(none('tasker_online')), noTeam(none('client')), noTeam(none('admin')), noTeam(none('review')), noTeam(BOB)], [true, true, false, false, false, false]);
+    assert.equal(homeHref(none('tasker_online')), '/chat');
+});
+
 test('home: a work group\'s tasks for who works online there, Studio for an offline tasker, whose list is on the website (D3)', async (t) => {
     win(t);
     const { homeHref, worksInGroup } = await load('features/session/session.ts');
     const home = (...roles) => homeHref({ ...BOB, roles });
-    assert.deepEqual([home('tasker_online'), home('repair'), home('tasker_offline'), home('tasker_online', 'tasker_offline')], ['/g1/work', '/g1/work', '/desk/studio', '/g1/work']);
+    assert.deepEqual([home('tasker_online'), home('admin'), home('tasker_offline'), home('tasker_online', 'tasker_offline')], ['/g1/work', '/desk/team', '/desk/studio', '/g1/work']);
     assert.deepEqual([home('tasker_offline', 'review'), home('client'), homeHref({ ...BOB, orgId: '' })], ['/desk/review', '/client', '/chat']);
     assert.ok(!worksInGroup({ ...BOB, roles: ['tasker_offline'] }));
 });
@@ -60,7 +68,7 @@ const WATCH = {
     'app/router.ts': 'const f = globalThis.__fix; export const go = async (x) => { f.did.push("go " + x); }; export const reload = async () => { f.did.push("reload"); }; export const setShared = (s) => { f.did.push("menu " + s.nav.length); };',
     'features/chat/people.ts': 'export const refreshPeople = async () => { globalThis.__fix.did.push("people"); };',
     'features/review/review.ts': 'export const loadReview = async () => { globalThis.__fix.did.push("review"); };',
-    'features/shell/Shell.tsx': 'export const askRightsAgain = () => { globalThis.__fix.did.push("rights"); };',
+    'features/shell/rights.ts': 'export const askRightsAgain = () => { globalThis.__fix.did.push("rights"); };',
     'features/team/teamNow.ts': 'export const loadTeamNow = async () => { globalThis.__fix.did.push("team"); }; export const canWatch = async () => false;',
     'shared/lib/live.ts': 'export const usePoll = (f) => { globalThis.__fix.poll = f; }; export const useReconnect = () => {}; export const useLiveSoon = () => {};',
     'shared/i18n/words.ts': 'export const w = () => ({ accountChanged: "changed" });'

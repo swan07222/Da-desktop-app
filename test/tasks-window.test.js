@@ -411,6 +411,7 @@ test('another screen starts at its top: the pane beside the rail is what scrolls
         'app/deskPages.tsx': 'export const DeskSettings = () => null; export const DeskStudio = () => null; export const OnWebsite = () => null;',
         'app/router.ts': `export const hashElement = () => null; export const onBusy = () => () => {}; export const setPage = () => {}; export const wantsRail = () => true;
             export const onPage = (f) => { globalThis.__fix.page = f; return () => {}; };`,
+        ...Object.fromEntries(['TeamsPage', 'TrialsPage', 'ChecklistPage', 'HallPage'].map((x) => [`features/hub/${x}.tsx`, `export const ${x} = () => null;`])),
         'features/team/TeamNowPage.tsx': 'export const TeamNow = () => null;', 'features/review/ReviewPage.tsx': 'export const ReviewPage = () => null;',
         ...Object.fromEntries(['chat/ChatPage', 'calls/MeetPage', 'tasks/TasksPage', 'shell/NotFoundPage', 'shell/ErrorPage', 'shell/NoAccessPage', 'session/ConfirmPasswordPage',
             'notices/NoticesPage', 'briefs/BriefsPage', 'briefs/BriefPage', 'guide/GuidePage', 'work/WorkPage', 'work/WorkItemPage', 'work/WorkAgreePage', 'account/PlanPage', 'account/EarningsPage', 'client/ClientPage', 'client/ClientWorkPage'].map((x) => [`features/${x}.tsx`, none]))

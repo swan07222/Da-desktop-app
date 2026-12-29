@@ -25,11 +25,13 @@ every install).
   relaunch command, so Windows groups Studio under the app's icon instead of showing Blender as a second app.
 
 ## Website API used
-- Sign-in: `POST /api/v1/auth/login {email,password}`, two-step `/api/v1/auth/two-factor`, email code
-  `/api/v1/auth/code` → `/api/v1/auth/code/verify {verifyToken, code}`, join `/api/v1/auth/join {name,email,note}`
-  (then account.status 'pending' until an admin approves), `/api/v1/auth/refresh {refreshToken}`, `/api/v1/auth/me`.
-  A password to choose (`mustSetPassword`, or after "Forgot password?"): `GET` and `POST /account/password` with
-  `X-M3D-Page: 1` {password, confirm, name?, current?}; the site keeps this sign-in and ends the ones on other devices.
+- Role switcher: every page's `shared.views` (two or more roles only) lists the views and what waits in each. The chosen one
+  goes to the site as the cookie `m3d_view`, so the menu comes back for it; the app keeps the choice per account.
+- Sign-in: `POST /api/v1/auth/login {email,password}` (`email` carries the account name), two-step `/api/v1/auth/two-factor`,
+  new account `/api/v1/auth/join {account,name,password,note?}` (answers like a login), `/api/v1/auth/refresh {refreshToken}`,
+  `/api/v1/auth/me`. An account in no team (`teamId` empty; not admin, reviewer or client) is told to join one on `/start`.
+  A password to choose (`mustSetPassword`): `GET` and `POST /account/password` with `X-M3D-Page: 1`
+  {password, confirm, name?, current?}; the site keeps this sign-in and ends the ones on other devices.
 - Chat: `/chat/api/conversations`, `/chat/api/c/:id/messages` (GET, POST text/cid; files as multipart),
   `/messages/:seq` (one message), `/read {readThroughSeq}` (only as far as the person has seen), `/messages/:seq/translate`,
   `POST /messages/:seq/delete` (gone for everyone in the chat; `mayDelete` on a message says who may, live event `change: 'delete'`),
@@ -59,3 +61,6 @@ every install).
   The list and one shot as page data, `…/tasks/:id/lock`, `…/tasks/:id/decision`. A team leader's fix: `/team/review/tasks/:id/uploads`,
   the same pieces as above. The project's desk takes no fixes.
 - Updates: `GET /api/v1/app/release?platform=windows&version=`; `platform=ybstudio` for a newer Ybtianke Studio.
+- Teams, trials, first steps and Projects are the app's own pages (`/desk/teams|trials|start|hall`, `features/hub/`) on
+  `/api/v1/teams`, `/api/v1/trials`, `/api/v1/onboarding` and `/api/v1/hall`; `POST /chat/api/find {account}` finds a person by account
+  name. Chat cards (`msg.card`): `invite` / `request` / `hall`; the conversation type `board` is read-only.

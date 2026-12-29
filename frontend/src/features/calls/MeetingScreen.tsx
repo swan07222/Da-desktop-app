@@ -4,7 +4,7 @@ import { Avatar, cx, Ic } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
 import { AddPeople } from './AddPeople';
 import { askAlerts } from './callAlerts';
-import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelect, MicState, MuteButtons } from './callControls';
+import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelect, LockButton, MicState, MuteButtons } from './callControls';
 import { LiveCaptions } from './Captions';
 import { micOf, unreadChat } from './callRules';
 import { act, sayCallError } from './callErrors';
@@ -61,9 +61,7 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
     const hostTools = room.amHost ? (
         <>
             <button type="button" className="call-tool" onClick={() => { setMore(false); setAdding(true); }}><Ic name="user-plus" />{t('calls.addPeople')}</button>
-            <button type="button" className={cx('call-tool', room.locked && 'is-on')} aria-pressed={room.locked} onClick={act(() => store.host('lock', { on: !room.locked }))}>
-                <Ic name="lock" />{room.locked ? t('calls.meet.locked') : t('calls.meet.lock')}
-            </button>
+            <LockButton locked={room.locked} />
         </>
     ) : null;
 

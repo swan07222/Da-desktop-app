@@ -21,6 +21,10 @@ export type NavGroup = {
 };
 type Me = Person & { email: string; about: string; active: boolean; roles: string[]; staff: boolean; tasker: boolean; admin: boolean };
 
+export type ViewKey = 'admin' | 'review' | 'leader' | 'tasker' | 'client';
+/** A role one can switch to; n: what waits there (0 for the one shown) */
+export type ViewChoice = { key: ViewKey; name: string; on: boolean; n: number };
+
 /** What every page gets (backend/src/app/web/react-pages.js). */
 export type Shared = {
     lang: Lang;
@@ -30,6 +34,8 @@ export type Shared = {
     scanner?: '' | 'off' | 'down';
     me: Me | null;
     nav: NavGroup[];
+    /** only for a person with two or more roles to switch between */
+    views?: ViewChoice[];
     navGroup: string;
     navHit: boolean;
     /** 作业者只有一个工作区时也用两层菜单（第一层工作区、第二层它的页面） */

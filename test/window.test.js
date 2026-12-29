@@ -183,7 +183,7 @@ test('path``: each value is one part of the address; pictureUrl lets only pictur
 });
 
 test('errorText: words for a person, never a bare code or status', async () => {
-    const { errorText } = await load('shared/lib/errorText.ts', ['shared/i18n/words.ts']);
+    const { errorText } = await load('shared/lib/errorText.ts', ['shared/i18n/words.ts', 'shared/i18n/words.zh.ts', 'shared/i18n/words.en.ts']);
     lang = 'en';
     const all = new Set();
     for (const e of [{ status: 0 }, { status: 401 }, { status: 403 }, { code: 'no-access' }, { status: 404 }, { status: 409 }, { status: 429 }, { status: 502 }, {}, null, new TypeError('Failed to fetch')]) {
@@ -479,7 +479,7 @@ test('an upload cancelled while the window reads a blob never reaches IPC', asyn
 });
 
 test('Studio page: while Studio is open the line never says it is closed, even before the site was told', async () => {
-    const { SharedLine } = await load('features/studio/StudioPage.tsx', ['shared/i18n/words.ts']);
+    const { SharedLine } = await load('features/studio/StudioPage.tsx', ['shared/i18n/words.ts', 'shared/i18n/words.zh.ts', 'shared/i18n/words.en.ts']);
     const line = (body, pending) => SharedLine({ now: { signedIn: true, shared: { missing: false, body, pending } } }).props.children;
     const closed = { studioOpen: false };
     const open = { studioOpen: true, step: 'choose', checking: false };

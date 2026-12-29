@@ -72,7 +72,7 @@ function createProtocol(ctx) {
         // the site's pages and the app's own (/desk/…) are all the one window (index.html, after a reload); a file the window
         // carries (app.js, styles.css, fonts, pictures) is always that file
         const carried = rel && file.startsWith(UI_DIR + path.sep) && Boolean(await fileStat(file));
-        if (rel && !carried && !media && (sitePath('page', u.pathname) || /^\/desk\/[a-z]+$/.test(u.pathname))) {
+        if (rel && !carried && !media && (sitePath('page', u.pathname) || /^\/desk\/[a-z]+(?:\/[A-Za-z0-9_]+){0,2}$/.test(u.pathname))) {
             rel = 'index.html';
             file = path.join(UI_DIR, rel);
         }

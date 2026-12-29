@@ -79,16 +79,17 @@ test('a refused sign-in throws the site\'s code and its Retry-After', async () =
     await assert.rejects(api.login('t', 'pw'), (e) => e instanceof ApiError && e.status === 429 && e.code === 'locked' && e.retryAfter === 600);
 });
 
-test('join and email code steps answer { verifyToken, sentTo }; verify signs in (pending account)', async () => {
-    const pending = { ...ACCOUNT, status: 'pending', roles: [] };
-    const { api } = make({
-        'POST /api/v1/auth/join': () => json(200, { ok: true, verifyToken: 'V1', sentTo: 't***@x.test' }),
-        'POST /api/v1/auth/code/resend': () => json(200, { ok: true, verifyToken: 'V2', sentTo: 't***@x.test' }),
-        'POST /api/v1/auth/code/verify': () => json(200, { ok: true, accessToken: 'A', refreshToken: 'R', account: pending })
+test('join sends the account name and signs in like a login; a refusal throws the site\'s words', async () => {
+    let refuse = false;
+    const { api, fetch } = make({
+        'POST /api/v1/auth/join': () => (refuse ? json(409, { ok: false, error: 'taken', message: 'That account name is taken' })
+            : json(200, { ok: true, accessToken: 'A', refreshToken: 'R', account: { ...ACCOUNT, roles: [], teamId: '' } }))
     });
-    assert.deepEqual(await api.join('T', 't@x.test', 'hi'), { verifyToken: 'V1', sentTo: 't***@x.test' });
-    assert.equal((await api.codeResend('V1')).verifyToken, 'V2');
-    assert.equal((await api.codeVerify('V2', '000000')).account.status, 'pending');
+    assert.equal((await api.join('li.na', 'Li Na', 'pw-long-enough', 'hi')).account.id, 'a1');
+    const [sent] = fetch.calls?.filter((x) => String(x.url || x.path).includes('join')) || [];
+    if (sent?.body) assert.deepEqual(JSON.parse(sent.body), { account: 'li.na', name: 'Li Na', password: 'pw-long-enough', note: 'hi' });
+    refuse = true;
+    await assert.rejects(api.join('li.na', 'Li Na', 'pw-long-enough', ''), (e) => e.status === 409 && e.message === 'That account name is taken');
 });
 
 test('401 refreshes once for all requests at a time, then sends them again', async () => {

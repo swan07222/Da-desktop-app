@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { post } from '../../shared/lib/api';
+import { post, postJson } from '../../shared/lib/api';
+import { hw } from '../hub/words';
 import { t } from '../../shared/i18n/i18n';
 import { confirm, Dialog } from '../../shared/ui/overlay';
 import { useMounted } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { Ic, IconButton } from '../../shared/ui/bits';
-import { Face, Notice, presence } from './parts';
+import { Face, Notice, PickRow, presence } from './parts';
 import { directChat } from './directChat';
 import { hideConv, loadFailed, leaveGroup, loadList, reason, type Conv } from './store';
 
@@ -65,6 +66,21 @@ export function PeopleDialog({ admin, onClose, onPick, onGroup }: { admin: boole
         }
     }
 
+    /** Anyone can be found by their exact account name, also who the list does not show by it */
+    async function findAccount() {
+        if (busy) return;
+        setBusy('find');
+        setError('');
+        try {
+            const found = await postJson<{ id: string }>('/chat/api/find', { account: filter.trim() });
+            if (found.id) { setBusy(''); await choose(found.id); return; }
+            setError(hw().noAccount);
+        } catch (err) {
+            setError(reason(err));
+        }
+        setBusy('');
+    }
+
     const q = filter.trim().toLowerCase();
     const groups = data ? groupsOf(data, q) : [];
     const fixed = Boolean(q) || groups.length === 1;
@@ -77,6 +93,7 @@ export function PeopleDialog({ admin, onClose, onPick, onGroup }: { admin: boole
                 {failed && <button className="btn" type="button" onClick={retry}>{t('chat.dialogs.retryLoadingContacts')}</button>}
                 {onGroup && <button type="button" className="btn ch-newgroup" onClick={onGroup}><Ic name="plus" />{t('chat.dialogs.newGroup')}</button>}
                 <input ref={input} className="ch-search" type="search" placeholder={label} aria-label={label} value={filter} onChange={(e) => setFilter(e.target.value)} />
+                {q && <button type="button" className="btn ch-newgroup" disabled={busy === 'find'} onClick={() => void findAccount()}><Ic name="search" />{hw().findAccount(filter.trim())}</button>}
                 <ul className="ch-people">
                     {data && !groups.length && (data.people.length ? <li className="ch-people-none">{t('chat.dialogs.noOneMatchesThatName')}</li> : (
                         <li className="ch-people-none">
@@ -197,13 +214,7 @@ export function GroupDialog({ convId, have = [], onClose, onDone }: { convId?: s
                 <ul className="ch-people ch-pick">
                     {people && !list.length && <li className="ch-people-none">{t('chat.dialogs.noOneMatchesThatName')}</li>}
                     {list.map((p) => (
-                        <li key={p.id}>
-                            <label className="ch-person ch-pick-row">
-                                <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} />
-                                <Face id={p.id} initials={p.initials} photo={p.photo} online={Boolean(p.online)} />
-                                <span className="ch-person-text"><b>{p.name}</b><PersonLine p={p} /></span>
-                            </label>
-                        </li>
+                        <PickRow key={p.id} id={p.id} name={p.name} initials={p.initials} photo={p.photo} online={Boolean(p.online)} picked={picked.includes(p.id)} onPick={() => toggle(p.id)}><PersonLine p={p} /></PickRow>
                     ))}
                 </ul>
                 <footer className="ch-pick-foot">

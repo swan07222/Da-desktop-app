@@ -10,7 +10,7 @@ import { toast } from '../../shared/ui/overlay';
 import { w } from '../../shared/i18n/words';
 import { refreshPeople } from '../chat/people';
 import { loadReview } from '../review/review';
-import { askRightsAgain } from '../shell/Shell';
+import { askRightsAgain } from '../shell/rights';
 import { canWatch, loadTeamNow } from '../team/teamNow';
 import { accountDoubt, homeHref, session } from './session';
 

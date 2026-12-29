@@ -9,7 +9,7 @@ import { saveText } from '../../shared/lib/saveText';
 import { useConnected, usePoll } from '../../shared/lib/live';
 import { go } from '../../app/router';
 import { EmptyState, Loading } from '../../shared/ui/ScreenState';
-import { Shell } from '../shell/Shell';
+import { Page } from '../shell/Page';
 import { calls, useCalls } from '../calls/callStore';
 import { okToSwitch } from '../calls/switchCall';
 import { cx, Ic } from '../../shared/ui/bits';
@@ -97,71 +97,69 @@ export function TeamNow() {
     const org = account()?.orgId || '';
     const list = useMemo(() => [...s.list].sort((a, b) => attention(a, now) - attention(b, now) || a.name.localeCompare(b.name)), [s.list, now]);
     return (
-        <Shell>
-            <main id="main" className="dk-main dk-team">
-                <header className="dk-head">
-                    <div>
-                        <h1>{t.teamNow}</h1>
-                        <p className="dk-note">{t.teamLead}</p>
-                    </div>
-                    <div className="dk-actions">
-                        <span className={cx('dk-live', up && 'is-on')}>{up ? t.live : t.notLive}</span>
-                        {s.loadedAt > 0 && <span className="dk-muted">{t.updatedAt(hhmm(s.loadedAt))}</span>}
-                        <button type="button" className="btn" onClick={() => void loadTeamNow()}><Ic name="refresh" />{t.refresh}</button>
-                        {list.length > 0 && <button type="button" className="btn" onClick={() => exportCsv(list, now)}><Ic name="download" />CSV</button>}
-                    </div>
-                </header>
-                {s.allowed === false && <p className="dk-empty">{t.teamNotAllowed}</p>}
-                {s.error && <p className="dk-banner" role="alert">{t.loadFailed} {s.error}</p>}
-                {s.allowed === null && !s.error && <Loading />}
-                {s.allowed && !s.error && !list.length && <EmptyState icon="gauge">{t.teamEmpty}</EmptyState>}
-                {list.length > 0 && (
-                    <table className="dk-shots dk-team-table dk-now">
-                        <thead><tr><th>{t.who}</th><th>{t.shot}</th><th>{t.step}</th><th>{t.score}</th><th>{t.lastSeen}</th><th /></tr></thead>
-                        <tbody>
-                            {list.map((x) => (
-                                <Fragment key={x.accountId}>
-                                    <tr className={cx(attention(x, now) < 2 && 'is-attention', open === x.accountId && 'is-open')}>
-                                        <td>
-                                            <button type="button" className="dk-link" aria-expanded={open === x.accountId} onClick={() => setOpen(open === x.accountId ? '' : x.accountId)}>
-                                                <b>{x.name}</b>
-                                            </button>
-                                        </td>
-                                        <td>{x.code || x.taskId || '—'}</td>
-                                        <td><State x={x} now={now} /></td>
-                                        <td><Score x={x} /></td>
-                                        <td title={x.at}>{x.at ? fmtAgo(x.at) : ''}</td>
-                                        <td className="dk-row-actions">
-                                            <button type="button" className="btn" onClick={() => void chatWith(x.accountId)}><Ic name="chat" />{t.chatWith}</button>
-                                            {canCall && <button type="button" className="btn" onClick={() => void callWith(x.accountId)}><Ic name="phone" />{t.call}</button>}
-                                            {x.taskId && <StudioButton org={org} taskId={x.taskId} code={x.code} mode="review" />}
+        <Page
+            className="dk-team"
+            title={t.teamNow}
+            lead={t.teamLead}
+            actions={(
+                <>
+                    <span className={cx('dk-live', up && 'is-on')}>{up ? t.live : t.notLive}</span>
+                    {s.loadedAt > 0 && <span className="dk-muted">{t.updatedAt(hhmm(s.loadedAt))}</span>}
+                    <button type="button" className="btn" onClick={() => void loadTeamNow()}><Ic name="refresh" />{t.refresh}</button>
+                    {list.length > 0 && <button type="button" className="btn" onClick={() => exportCsv(list, now)}><Ic name="download" />CSV</button>}
+                </>
+            )}
+        >
+            {s.allowed === false && <p className="dk-empty">{t.teamNotAllowed}</p>}
+            {s.error && <p className="dk-banner" role="alert">{t.loadFailed} {s.error}</p>}
+            {s.allowed === null && !s.error && <Loading />}
+            {s.allowed && !s.error && !list.length && <EmptyState icon="gauge">{t.teamEmpty}</EmptyState>}
+            {list.length > 0 && (
+                <table className="dk-shots dk-team-table dk-now">
+                    <thead><tr><th>{t.who}</th><th>{t.shot}</th><th>{t.step}</th><th>{t.score}</th><th>{t.lastSeen}</th><th /></tr></thead>
+                    <tbody>
+                        {list.map((x) => (
+                            <Fragment key={x.accountId}>
+                                <tr className={cx(attention(x, now) < 2 && 'is-attention', open === x.accountId && 'is-open')}>
+                                    <td>
+                                        <button type="button" className="dk-link" aria-expanded={open === x.accountId} onClick={() => setOpen(open === x.accountId ? '' : x.accountId)}>
+                                            <b>{x.name}</b>
+                                        </button>
+                                    </td>
+                                    <td>{x.code || x.taskId || '—'}</td>
+                                    <td><State x={x} now={now} /></td>
+                                    <td><Score x={x} /></td>
+                                    <td title={x.at}>{x.at ? fmtAgo(x.at) : ''}</td>
+                                    <td className="dk-row-actions">
+                                        <button type="button" className="btn" onClick={() => void chatWith(x.accountId)}><Ic name="chat" />{t.chatWith}</button>
+                                        {canCall && <button type="button" className="btn" onClick={() => void callWith(x.accountId)}><Ic name="phone" />{t.call}</button>}
+                                        {x.taskId && <StudioButton org={org} taskId={x.taskId} code={x.code} mode="review" />}
+                                    </td>
+                                </tr>
+                                {open === x.accountId && (
+                                    <tr className="dk-team-more">
+                                        <td colSpan={6}>
+                                            <dl className="dk-facts">
+                                                <dt>{t.shot}</dt><dd>{x.code || '—'}{x.taskId ? ` (${x.taskId})` : ''}</dd>
+                                                <dt>{t.step}</dt><dd>{stepOf(x)}{x.checking ? ` · ${t.checkingNow}` : ''}</dd>
+                                                <dt>{t.score}</dt><dd><Score x={x} /></dd>
+                                                <dt>{t.lastSeen}</dt><dd>{x.at ? `${hhmm(x.at)} · ${fmtAgo(x.at)}` : '—'}</dd>
+                                            </dl>
+                                            <div className="dk-actions">
+                                                {x.taskId && org && <button type="button" className="btn" onClick={() => void go(`/${encodeURIComponent(org)}/work?open=${encodeURIComponent(x.taskId)}`)}><Ic name="list" />{tr('desk.tasks.taskDetail')}</button>}
+                                                {x.taskId && <StudioButton org={org} taskId={x.taskId} code={x.code} mode="fix" />}
+                                            </div>
                                         </td>
                                     </tr>
-                                    {open === x.accountId && (
-                                        <tr className="dk-team-more">
-                                            <td colSpan={6}>
-                                                <dl className="dk-facts">
-                                                    <dt>{t.shot}</dt><dd>{x.code || '—'}{x.taskId ? ` (${x.taskId})` : ''}</dd>
-                                                    <dt>{t.step}</dt><dd>{stepOf(x)}{x.checking ? ` · ${t.checkingNow}` : ''}</dd>
-                                                    <dt>{t.score}</dt><dd><Score x={x} /></dd>
-                                                    <dt>{t.lastSeen}</dt><dd>{x.at ? `${hhmm(x.at)} · ${fmtAgo(x.at)}` : '—'}</dd>
-                                                </dl>
-                                                <div className="dk-actions">
-                                                    {x.taskId && org && <button type="button" className="btn" onClick={() => void go(`/${encodeURIComponent(org)}/work?open=${encodeURIComponent(x.taskId)}`)}><Ic name="list" />{tr('desk.tasks.taskDetail')}</button>}
-                                                    {x.taskId && <StudioButton org={org} taskId={x.taskId} code={x.code} mode="fix" />}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    )}
-                                </Fragment>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-                {s.allowed && <Away inStudio={list.map((x) => x.accountId)} />}
-                {s.allowed && <TeamDay />}
-            </main>
-        </Shell>
+                                )}
+                            </Fragment>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+            {s.allowed && <Away inStudio={list.map((x) => x.accountId)} />}
+            {s.allowed && <TeamDay />}
+        </Page>
     );
 }
 

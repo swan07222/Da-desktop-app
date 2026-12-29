@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../../shared/i18n/i18n';
 import { cx, Ic } from '../../shared/ui/bits';
 import { Dialog } from '../../shared/ui/overlay';
-import { Face, Notice } from './parts';
+import { Notice, PickRow } from './parts';
 import { forwardMsg, isListed, reactMsg, reason, REACTIONS, useChat, type Reaction, type Reply } from './store';
 
 /** What a quote says when the message quoted has no words: its file, a photo or a voice message */
@@ -207,7 +207,7 @@ export const recClock = (ms: number) => clockOf(ms / 1000);
 
 /** Forward a message: up to 10 of one's chats (not project channels, not this one) */
 export function ForwardDialog({ conv, seq, onClose }: { conv: string; seq: number; onClose: () => void }) {
-    const convs = useChat((s) => s.convs).filter((c) => isListed(c) && c.id !== conv);
+    const convs = useChat((s) => s.convs).filter((c) => isListed(c) && c.type !== 'board' && c.id !== conv);
     const [picked, setPicked] = useState<string[]>([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -231,13 +231,7 @@ export function ForwardDialog({ conv, seq, onClose }: { conv: string; seq: numbe
                 <ul className="ch-people ch-pick">
                     {!shown.length && <li className="ch-people-none">{t('chat.Messages.noChats')}</li>}
                     {shown.map((c) => (
-                        <li key={c.id}>
-                            <label className="ch-person ch-pick-row">
-                                <input type="checkbox" checked={picked.includes(c.id)} onChange={() => tick(c.id)} />
-                                <Face id={c.id} initials={c.initials} photo={c.photo} />
-                                <span className="ch-person-text"><b>{c.title}</b></span>
-                            </label>
-                        </li>
+                        <PickRow key={c.id} id={c.id} name={c.title} initials={c.initials} photo={c.photo} picked={picked.includes(c.id)} onPick={() => tick(c.id)} />
                     ))}
                 </ul>
                 <footer className="ch-pick-foot">

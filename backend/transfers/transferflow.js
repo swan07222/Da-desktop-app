@@ -98,6 +98,14 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
         return dir;
     }
 
+    /** Stopped by the person or the end of the session, or failed: the transfer says which, and why */
+    const endedBadly = (t, err, stopped) => t.update({ state: stopped ? 'stopped' : 'failed', ...(stopped ? { text: '' } : failed(err)) });
+    function uploadEnded(t, err) {
+        const stopped = t.signal.aborted || isStopped(err);
+        endedBadly(t, err, stopped);
+        if (!stopped) transferNote(false, T().uploadFailed, t.info.name);
+    }
+
     /**
      * Download one file into a folder as a transfer; returns its id at once (progress comes as 'transfer' events). It waits for
      * its turn (two at once), and is kept in the settings until it ends, so one cut off by quitting carries on from its part
@@ -155,7 +163,7 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
             const part = parts.get(t.id);
             if (stopped) parts.delete(t.id);
             if (stopped && !kept && part) dropPart(part);
-            t.update({ state: stopped ? 'stopped' : 'failed', ...(stopped ? { text: '' } : failed(err)) });
+            endedBadly(t, err, stopped);
             if (!stopped) transferNote(false, T().downloadFailed, `${t.info.name}: ${errorText(err, lang())}`);
         }).catch(() => { /* recorded on the transfer above */ }).finally(() => t.done());
         return { id: t.id };
@@ -262,9 +270,7 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
             // awaited here: the transfer's place is free for the next one)
             if (v.waiting) void checkEnded(t, { base, uploadId }, typeof checked === 'function' ? checked : () => {});
         }, (err) => {
-            const stopped = t.signal.aborted || isStopped(err);
-            t.update({ state: stopped ? 'stopped' : 'failed', ...(stopped ? { text: '' } : failed(err)) });
-            if (!stopped) transferNote(false, T().uploadFailed, t.info.name);
+            uploadEnded(t, err);
         }).catch(() => { /* recorded on the transfer above */ }).finally(() => t.done());
         return { id: t.id };
     }
@@ -286,9 +292,7 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
                 back: () => t.update({ state: 'running', text: '' })
             }
         })).then((uploadId) => t.update({ state: 'done', pct: 100, text: '', uploadId }), (err) => {
-            const stopped = t.signal.aborted || isStopped(err);
-            t.update({ state: stopped ? 'stopped' : 'failed', ...(stopped ? { text: '' } : failed(err)) });
-            if (!stopped) transferNote(false, T().uploadFailed, t.info.name);
+            uploadEnded(t, err);
         }).catch(() => { /* recorded on the transfer above */ }).finally(() => t.done());
         return { id: t.id };
     }

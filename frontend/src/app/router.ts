@@ -10,6 +10,7 @@ import { startDownload } from '../shared/lib/downloads';
 import { encode } from './net';
 import { getLang, t } from '../shared/i18n/i18n';
 import { w } from '../shared/i18n/words';
+import { hw } from '../features/hub/words';
 
 type Listener = (page: PageObject, how: { scroll: boolean; at?: number }) => void;
 const nobody: Listener = () => {};
@@ -28,7 +29,7 @@ export const onPage = (fn: Listener) => { listener = fn; return () => { if (list
 export const onBusy = (fn: (on: boolean) => void) => { busy.add(fn); return () => { busy.delete(fn); }; };
 export const setPage = (p: PageObject) => { current = p; };
 /** The site's menu and person of now, for the app's own pages (they come without the site's answer) */
-export const setShared = (s: Shared) => { if (current) current = { ...current, shared: { ...current.shared, me: s.me, nav: s.nav } }; };
+export const setShared = (s: Shared) => { if (current) current = { ...current, shared: { ...current.shared, me: s.me, nav: s.nav, views: s.views } }; };
 /** Signed out: the page shown says who it was for, and one still on its way is that person's too */
 export const forgetPage = () => { current = null; turn += 1; };
 const setBusy = (d: number) => { pending += d; busy.forEach((f) => f(pending > 0)); };
@@ -58,7 +59,7 @@ class VisitError extends Error {
 }
 
 // ---------- which addresses are files, pages of the site, or the app's own pages
-const DESK = /^\/desk\/(studio|settings|team|review)$/;
+const DESK = /^\/desk\/(studio|settings|team|review|teams|trials|start|hall(?:\/(?:new|h_[A-Za-z0-9]{1,40}(?:\/edit)?))?)$/;
 /** One id in an address (a conversation, a work group): the same rule as the main process's (backend/shared/rules.js S) */
 const ID = '[A-Za-z0-9_.:-]{1,120}';
 /** The website's pages the app draws itself: chat, announcements, briefs, a project's guide, a general project's tasks, my plan and pay, a client's projects, meetings, a group's tasks (each tab of it), and one shot (the site leads on to its tab) */
@@ -87,20 +88,21 @@ export const isAppPage = (pathname: string) => {
 };
 
 // ---------- the app's own pages (/desk/studio, /desk/settings, /desk/team): drawn here, nothing is asked of the site
-type DeskName = 'studio' | 'settings' | 'team' | 'review';
+type DeskName = 'studio' | 'settings' | 'team' | 'review' | 'teams' | 'trials' | 'start' | 'hall';
 /** The window title of an app page, in the language shown */
-const deskTitle = (name: DeskName) => ({ studio: w().studio, settings: w().settings, team: w().teamNow, review: w().reviewRail })[name];
+const deskTitle = (name: DeskName) => ({ studio: w().studio, settings: w().settings, team: w().teamNow, review: w().reviewRail, teams: hw().teams, trials: hw().trials, start: hw().start, hall: hw().projects })[name];
 let offlineShared: () => Shared = () => ({ lang: 'zh', path: '/desk/studio', testSite: false, me: null, nav: [], navGroup: '', navHit: false, chatUnread: 0 });
 /** The shared part of an app page when no site page was shown yet (signed out: no menu, no account) */
 export const setOfflineShared = (fn: () => Shared) => { offlineShared = fn; };
 export function deskPage(pathname: string): PageObject | null {
     const m = DESK.exec(clean(pathname));
     if (!m) return null;
-    const name = m[1] as DeskName;
+    // (a project post's address: /desk/hall/<id>, the rest is the page's)
+    const [name, ...rest] = m[1].split('/') as [DeskName, ...string[]];
     const base = current?.shared ?? offlineShared();
     // the site's menu stays, with nothing in it marked open
     const nav = base.nav.map((g) => ({ ...g, on: false, items: g.items.map((it) => ({ ...it, on: false })) }));
-    return { page: `desk-${name}`, title: `${deskTitle(name)} · Ybtianke`, css: name === 'team' ? ['account', 'org'] : name === 'review' ? ['account', 'org', 'review'] : ['account', 'auth'], bodyClass: 'ac-body dk-body', props: {}, shared: { ...base, lang: getLang(), path: pathname, nav, navHit: false }, url: pathname, v: current?.v ?? '' };
+    return { page: `desk-${name}`, title: `${deskTitle(name)} · Ybtianke`, css: name === 'team' ? ['account', 'org'] : name === 'review' ? ['account', 'org', 'review'] : name === 'studio' || name === 'settings' ? ['account', 'auth'] : ['account', 'briefs'], bodyClass: 'ac-body dk-body', props: rest.length ? { sub: rest.join('/') } : {}, shared: { ...base, lang: getLang(), path: pathname, nav, navHit: false }, url: pathname, v: current?.v ?? '' };
 }
 
 /**

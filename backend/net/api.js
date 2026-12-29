@@ -28,6 +28,8 @@ const { ApiError, redirectPath, gateOf, stopped, bodyOf, errorOf, discard } = re
 function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Windows', lang = () => 'zh', store, onSignedOut = () => {}, onReached = () => {}, onTrouble = () => {}, onGate = () => {} }) {
     let access = '';
     let account = null;
+    // the role shown (the site's switcher): its menu comes back for it; what is allowed stays the same
+    let view = '';
     let refreshing = null;
     // A refresh keeps the current session. Logout and fresh sign-in invalidate all earlier work.
     let lifetime = new AbortController();
@@ -35,6 +37,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         const previous = lifetime;
         lifetime = new AbortController();
         refreshing = null;
+        view = '';
         previous.abort();
     }
     function checkSession(started) {
@@ -46,8 +49,8 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         'User-Agent': `Model3D-Desktop/${version} (${os})`,
         'Accept-Language': lang() === 'en' ? 'en' : 'zh-CN',
         // The site picks the page language from this cookie only (request-lang.js), never from Accept-Language: without it
-        // every page comes back Chinese and undoes the switch to English. It is the only cookie the app sends.
-        Cookie: `m3d_lang=${lang() === 'en' ? 'en' : 'zh'}`
+        // every page comes back Chinese and undoes the switch to English. Beside it only the role chosen in the switcher.
+        Cookie: `m3d_lang=${lang() === 'en' ? 'en' : 'zh'}${view ? `; m3d_view=${view}` : ''}`
     });
 
     /**
@@ -186,7 +189,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
                 throw new ApiError(401, 'signed-out');
             }
         }
-        // a pending account (joined, not approved yet) is sent to /start by the site's pages
+        // a pending account (not approved yet) is sent to /start by the site's pages
         if (START.test(redirectPath(r, site()))) {
             await discard(r);
             throw new ApiError(403, 'pending');
@@ -281,14 +284,11 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         account = null;
         return { account: keep(body, true) };
     }
-    /** An email-code step: { verifyToken, sentTo } */
-    function codeStep({ r, body }) {
-        if (!r.ok || !body || body.ok === false || !body.verifyToken) throw errorOf(r.status, body);
-        return { verifyToken: body.verifyToken, sentTo: body.sentTo || '' };
-    }
 
     return {
         clientHeaders,
+        /** The role chosen in the switcher ('': none), sent with each request from now until the next sign-in */
+        setView(next) { view = next; },
         /** the gate a request was sent to (see gateOf), for callers reading answers themselves (downloads) */
         gate: gated,
         signedIn: isSignedIn,
@@ -306,12 +306,11 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         post: (path, data, opts) => call('POST', path, data ?? {}, opts),
         page,
         form,
+        /** email: the account name (the site kept the field's name for installed apps) */
         login: async (email, password) => signedIn(await post('/api/v1/auth/login', { email, password })),
         twoFactor: async (pendingToken, code) => signedIn(await post('/api/v1/auth/two-factor', { pendingToken, code })),
-        codeStart: async (email, verifyToken) => codeStep(await post('/api/v1/auth/code', { email, ...(verifyToken ? { verifyToken } : {}) })),
-        join: async (name, email, note) => codeStep(await post('/api/v1/auth/join', { name, email, note })),
-        codeResend: async (verifyToken) => codeStep(await post('/api/v1/auth/code/resend', { verifyToken })),
-        codeVerify: async (verifyToken, code) => signedIn(await post('/api/v1/auth/code/verify', { verifyToken, code })),
+        /** A new account (no team yet): answers like a sign-in */
+        join: async (account, name, password, note) => signedIn(await post('/api/v1/auth/join', { account, name, password, note })),
         /** Who is signed in now (also for a pending account: it turns 'active' when an admin approves it) */
         async me() {
             const started = lifetime;
@@ -326,7 +325,7 @@ function createApi({ fetch: doFetch = globalThis.fetch, site, version, os = 'Win
         },
         /**
          * The site's own "choose a password" form: what it asks for. A name goes with the first password of a new account, the
-         * password in use with a change (not right after an email code, nor when one has to be set)
+         * password in use with a change (not right after a reset link, nor when one has to be set)
          */
         async passwordForm() {
             const p = (await page('/account/password')).props || {};

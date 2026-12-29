@@ -13,6 +13,7 @@ import { forgetPeople, GroupDialog, GroupInfoDialog, HideDialog, PeopleDialog, r
 import { Face, peerOf, presence, ProjectFace, Typing } from './parts';
 import { CallButton } from '../calls/CallLayer';
 import { chatIdOf, chatPath, stay } from '../../app/router';
+import { hw } from '../hub/words';
 import {
     addFiles, chatShown, closeConv, hookDrafts, loadList, markRead, openConv, poll, sayNotices, start, togglePin, typingHint, useChat, type Conv
 } from './store';
@@ -52,15 +53,17 @@ function Head({ conv, me, onBack, onFind, onHide, onInfo }: { conv: Conv | undef
     const pinned = useChat((s) => Boolean(conv && s.pins.includes(conv.id)));
     const project = conv?.type === 'project';
     const group = conv?.type === 'group';
-    const person = conv && !project && !group ? people?.people.find((p) => p.id === peerOf(conv, me)) : undefined;
+    // the projects channel: everyone reads it, nobody writes
+    const board = conv?.type === 'board';
+    const person = conv && !project && !group && !board ? people?.people.find((p) => p.id === peerOf(conv, me)) : undefined;
     const role = roleTag(person);
-    const seen = conv && !group && !project ? presence(conv.online, conv.lastSeen) : '';
-    const sub = !conv ? '' : group ? t('chat.dialogs.membersCount', { n: conv.members.length }) : project ? t('page.chat.projectChannel', { n: conv.members.length })
+    const seen = conv && !group && !project && !board ? presence(conv.online, conv.lastSeen) : '';
+    const sub = !conv ? '' : board ? hw().readOnly : group ? t('chat.dialogs.membersCount', { n: conv.members.length }) : project ? t('page.chat.projectChannel', { n: conv.members.length })
         : <>{role}{role && seen ? ' · ' : ''}<span className={conv.online ? 'is-online' : undefined}>{seen}</span></>;
     return (
         <header className="ch-head">
             <button className="ch-back" type="button" aria-label={t('page.chat.backToChats')} title={t('page.chat.backToChats')} onClick={onBack}><Ic name="arrow-left" /></button>
-            {conv && (project ? <ProjectFace /> : <Face id={group ? conv.id : peerOf(conv, me)} initials={conv.initials} photo={conv.photo} online={Boolean(conv.online)} />)}
+            {conv && (project || board ? <ProjectFace /> : <Face id={group ? conv.id : peerOf(conv, me)} initials={conv.initials} photo={conv.photo} online={Boolean(conv.online)} />)}
             <div className="ch-head-text">
                 <b>{conv?.title}</b>
                 <small>
@@ -68,7 +71,7 @@ function Head({ conv, me, onBack, onFind, onHide, onInfo }: { conv: Conv | undef
                     {project && conv?.projectUrl && <> · <a href={conv.projectUrl}>{t('page.chat.openProject')}</a></>}
                 </small>
             </div>
-            {conv && !project && !group && <CallButton conversationId={conv.id} otherIsClient={Boolean(person?.groups.some((g) => g.kind === 'client'))} />}
+            {conv && !project && !group && !board && <CallButton conversationId={conv.id} otherIsClient={Boolean(person?.groups.some((g) => g.kind === 'client'))} />}
             {conv && (
                 <Menu className="row-menu ch-head-menu" summaryClass="ch-head-more" label={t('common.moreActions')} title={t('common.moreActions')} summary="⋯">
                     {(close) => (
@@ -91,6 +94,7 @@ export default function Chat({ me, admin, open }: Props) {
     const current = useChat((s) => s.current);
     const conv = useChat((s) => s.convs.find((c) => c.id === s.current));
     const notice = useChat((s) => s.notice);
+    const readOnly = conv?.type === 'board';
     const convs = useChat((s) => s.convs);
     const loaded = useChat((s) => Boolean(s.msgs[s.current]));
     const lastSeq = useChat((s) => { const l = s.msgs[s.current]; return l && l.length ? l[l.length - 1].seq : 0; });
@@ -173,14 +177,14 @@ export default function Chat({ me, admin, open }: Props) {
             <ChatList me={me} search={search}
                 onOpen={go} onHide={(c) => setDlg({ kind: 'hide', conv: c })} onNew={() => setDlg({ kind: 'people' })} />
             <section className="ch-main" aria-label={t('page.chat.messages')}
-                onDragEnter={(e) => { if (current && e.dataTransfer.types.includes('Files')) { depth.current += 1; setDrop(true); } }}
+                onDragEnter={(e) => { if (current && !readOnly && e.dataTransfer.types.includes('Files')) { depth.current += 1; setDrop(true); } }}
                 onDragLeave={() => { depth.current = Math.max(0, depth.current - 1); if (!depth.current) setDrop(false); }}
-                onDragOver={(e) => { if (current) e.preventDefault(); }}
+                onDragOver={(e) => { if (current && !readOnly) e.preventDefault(); }}
                 onDrop={(e) => {
                     e.preventDefault();
                     depth.current = 0;
                     setDrop(false);
-                    if (current) addFiles(current, [...e.dataTransfer.files]);
+                    if (current && !readOnly) addFiles(current, [...e.dataTransfer.files]);
                 }}>
                 {noticesOn && (
                     <>
@@ -206,7 +210,7 @@ export default function Chat({ me, admin, open }: Props) {
                     </>
                 )}
                 {notice && <p className="ch-notice" role="alert">{notice}</p>}
-                {current && <Composer key={`w${current}`} id={current} title={conv?.title || ''} />}
+                {current && (readOnly ? <p className="ch-readonly">{hw().readOnly}</p> : <Composer key={`w${current}`} id={current} title={conv?.title || ''} />)}
                 {drop && <div className="ch-drop">{t('page.chat.dropToAttachTheFile')}</div>}
             </section>
             {dlg?.kind === 'people' && <PeopleDialog admin={admin} onClose={() => setDlg(null)} onPick={(id) => { setDlg(null); go(id); }} onGroup={() => setDlg({ kind: 'group' })} />}

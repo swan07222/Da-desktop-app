@@ -1,3 +1,5 @@
+import type { Card } from '../hub/cards';
+
 /** What the chat holds: conversations, messages, and what is being written or sent (state.ts) */
 export type Member = { id: string; name: string; photo: string; online?: boolean; lastSeen?: string | null };
 
@@ -33,6 +35,8 @@ export type Msg = {
     seq: number; id?: string; from: string; fromName?: string; fromPhoto?: string; at: string; text: string; file: MsgFile | null;
     fileExpired?: boolean; editedAt?: string; shots?: string[]; recalled?: boolean; recalledAt?: string | null;
     system?: SystemInfo; changeUntil?: string;
+    /** a team invitation or join request, or a project post of the projects channel */
+    card?: Card;
     reply?: Reply | null; forwarded?: { from: string; fromName?: string } | null; reactions?: Reaction[]; voice?: { ms: number } | null;
     /** the cid it was sent with (only if the site sends it back): matches it to the message shown while sending */
     clientId?: string;
@@ -70,7 +74,7 @@ export type Pending = {
 export type Draft = { text: string; file: Attachment | null; more?: Attachment[]; shots: Shot[] };
 
 /** The message being edited in the box; saved: what the box held before */
-export type Editing = { conv: string; seq: number; saved: string };
+type Editing = { conv: string; seq: number; saved: string };
 
 export type State = {
     convs: Conv[];

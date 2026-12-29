@@ -41,13 +41,13 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const totalStaff = Math.max(2, 2 * Math.floor(count / 10));
 const workers = count - totalStaff;
 const people = Array.from({ length: count }, (_, i) => ({
-    id: 'person' + i, role: i < workers ? 'tasker_online' : i % 2 ? 'review' : 'dispatch',
+    id: 'person' + i, role: i < workers ? 'tasker_online' : i % 2 ? 'review' : 'admin',
     code: 'T' + String(i + 1).padStart(3, '0'), i, conversation: '', mentions: new Set(), uploadHints: 0
 }));
 const crew = people.slice(0, workers);
 const reviewers = people.filter(p => p.role === 'review');
 const report = { created: now, desktop: version, users: count, workers, reviewers: reviewers.length,
-    dispatchers: totalStaff - reviewers.length, rounds, phases: {}, errors: /** @type {object[]} */ ([]), requests: 0, peakRequests: 0 };
+    admins: totalStaff - reviewers.length, rounds, phases: {}, errors: /** @type {object[]} */ ([]), requests: 0, peakRequests: 0 };
 let active = 0, base = '';
 const pack = p => Buffer.concat([Buffer.from('PK trial ' + p.id), Buffer.alloc(128 * 1024, p.i)]);
 const codeForReview = p => 'R' + p.i;
@@ -206,7 +206,7 @@ async function exercise(pool, folder) {
     await verifyClaims();
     await phase('mixed pages', people, async (p, api, r) => {
         const pages = p.role === 'review' ? ['/reviewer', '/reviewer/reasons'] :
-            p.role === 'dispatch' ? ['/dispatch', '/dispatch/projects/' + project] : ['/g/work', p.i % 8 ? '/g/work?tab=todo' : '/briefs', '/account'];
+            p.role === 'admin' ? ['/dispatch', '/dispatch/projects/' + project] : ['/g/work', p.i % 8 ? '/g/work?tab=todo' : '/briefs', '/account'];
         const url = pages[r % pages.length];
         const result = await api.page(workUrl(url));
         assert(result.props && result.page);
@@ -403,7 +403,7 @@ async function sustained() {
                 else if (step % 5 === 1) assert(Array.isArray((await api.get('/chat/api/conversations')).conversations));
                 else if (p.i < workers && step % 5 === 2) await api.post('/api/v1/app/now', { taskId: task(p.code), code: p.code, step: 'work', active: true });
                 else {
-                    const url = p.role === 'review' ? '/reviewer' : p.role === 'dispatch' ? '/dispatch' : '/g/work';
+                    const url = p.role === 'review' ? '/reviewer' : p.role === 'admin' ? '/dispatch' : '/g/work';
                     assert((await api.page(workUrl(url))).props);
                 }
             } catch (err) {

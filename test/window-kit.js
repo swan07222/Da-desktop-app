@@ -22,7 +22,7 @@ const STUBS = {
         toast.error = (x) => { globalThis.__fix.said.push(x); }; export const Modal = null; export const Dialog = null; export const Menu = null; export const MarkImage = null;`,
     'shared/lib/live.ts': `export const usePicture = () => ({ gone: false, lost() {}, again() {} }); export const liveSend = () => true; export const useConnected = () => true; export const useReconnect = () => {}; export const usePoll = () => {};
         export const useLive = () => {}; export const useLiveSoon = (type, f) => { globalThis.__fix.live = f; }; export const isHidden = () => false;`,
-    'app/router.ts': 'export const chatIdOf = () => null; export const chatPath = (id) => "/chat/" + id; export const go = () => {}; export const visit = async (...a) => { globalThis.__fix.visited.push(a); return null; }; export const wasQuiet = () => false; export const openOutside = () => {};'
+    'app/router.ts': 'export const chatIdOf = () => null; export const chatPath = (id) => "/chat/" + id; export const go = () => {}; export const setShared = () => {}; export const visit = async (...a) => { globalThis.__fix.visited.push(a); return null; }; export const wasQuiet = () => false; export const openOutside = () => {};'
 };
 
 /** One module of frontend/src with what it needs; stubs: more stand-ins ({ 'features/x.ts': 'export const …' }), null: the real one */

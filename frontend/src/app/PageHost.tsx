@@ -18,6 +18,10 @@ import type { PageObject } from '../shared/lib/types';
 import { DeskSettings, DeskStudio, OnWebsite } from './deskPages';
 import { TeamNow } from '../features/team/TeamNowPage';
 import { ReviewPage } from '../features/review/ReviewPage';
+import { TeamsPage } from '../features/hub/TeamsPage';
+import { TrialsPage } from '../features/hub/TrialsPage';
+import { ChecklistPage } from '../features/hub/ChecklistPage';
+import { HallPage } from '../features/hub/HallPage';
 import Chat from '../features/chat/ChatPage';
 import Meet from '../features/calls/MeetPage';
 import Tasks from '../features/tasks/TasksPage';
@@ -49,7 +53,8 @@ const PAGES: Record<string, View> = {
     chat: Chat as View, meet: Meet as View, 'org-work': Tasks as View, notices: NoticesPage as View, briefs: BriefsPage as View, brief: BriefPage as View, documents: GuidePage as View,
     work: WorkPage as View, 'work-item': WorkItemPage as View, 'work-agree': WorkAgreePage as View, plan: PlanPage as View, earnings: EarningsPage as View, client: ClientPage as View, 'client-work': ClientWorkPage as View, 404: NotFound as View, error: ErrorPage as View,
     'no-access': NoAccess as View, 'confirm-password': ConfirmPassword as View,
-    'desk-studio': DeskStudio as View, 'desk-settings': DeskSettings as View, 'desk-team': TeamNow as View, 'desk-review': ReviewPage as View
+    'desk-studio': DeskStudio as View, 'desk-settings': DeskSettings as View, 'desk-team': TeamNow as View, 'desk-review': ReviewPage as View,
+    'desk-teams': TeamsPage as View, 'desk-trials': TrialsPage as View, 'desk-start': ChecklistPage as View, 'desk-hall': HallPage as View
 };
 
 async function loadPage(name: string) {

@@ -43,6 +43,15 @@ export function CaptionsButton({ call: c }: { call: CallView }) {
     );
 }
 
+/** A host lets nobody else in, or opens the meeting again */
+export function LockButton({ locked }: { locked: boolean }) {
+    return (
+        <button type="button" className={cx('call-tool', locked && 'is-on')} aria-pressed={locked} onClick={act(() => calls().host('lock', { on: !locked }))}>
+            <Ic name="lock" />{locked ? t('calls.meet.locked') : t('calls.meet.lock')}
+        </button>
+    );
+}
+
 /** The language I speak and read in calls; labelled: the select is inside a <label>, else it names itself */
 export function LangSelect({ lang, named = false }: { lang: Lang; named?: boolean }) {
     return (

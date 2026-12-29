@@ -361,7 +361,7 @@ const STUBS = {
     'shared/ui/overlay.tsx': `export const confirm = async (...a) => { globalThis.__chat.questions.push(a); return globalThis.__chat.yes; }; export const toast = (x) => { globalThis.__chat.said.push(x); }; toast.error = toast;
         export const Dialog = ({ children }) => children; export const Modal = Dialog; export const Menu = ({ children }) => children(() => {});`,
     'app/router.ts': `export const chatIdOf = () => null; export const chatPath = (id) => '/chat/c/' + id; export const go = async (to, o) => { globalThis.__chat.went.push(o?.away ? to + ' (away)' : to); };
-        export const openOutside = () => {}; export const wasQuiet = () => false; export const isAppPage = () => true; export const visit = async (to) => { globalThis.__chat.went.push(to); return null; };`,
+        export const openOutside = () => {}; export const setShared = () => {}; export const wasQuiet = () => false; export const isAppPage = () => true; export const visit = async (to) => { globalThis.__chat.went.push(to); return null; };`,
     'features/calls/liveKitRoom.ts': 'export const liveKit = async () => globalThis.__chat.room();'
 };
 

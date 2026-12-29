@@ -7,7 +7,7 @@ import type { TeamNowAnswer } from '../../features/team/teamNow';
 export type Channel =
     | 'app.info' | 'app.setSite' | 'app.setLang' | 'app.setTheme' | 'app.setNotify' | 'app.setStartAtLogin' | 'app.checkUpdate' | 'app.installUpdate'
     | 'app.openExternal' | 'app.showItem' | 'app.retry'
-    | 'auth.resume' | 'auth.login' | 'auth.twoFactor' | 'auth.code' | 'auth.join' | 'auth.resend' | 'auth.verify' | 'auth.me' | 'auth.logout' | 'auth.canBriefs' | 'auth.passwordForm' | 'auth.setPassword'
+    | 'auth.resume' | 'auth.login' | 'auth.twoFactor' | 'auth.join' | 'auth.me' | 'auth.logout' | 'auth.canBriefs' | 'auth.passwordForm' | 'auth.setPassword'
     | 'chat.list' | 'chat.messages' | 'chat.send' | 'chat.sendFile' | 'chat.sendData' | 'app.alert' | 'chat.read' | 'chat.translate' | 'chat.typing' | 'chat.download' | 'chat.image'
     | 'notices.list' | 'notices.read'
     | 'work.page' | 'work.claim' | 'work.download' | 'work.upload' | 'work.sendFile' | 'work.withdraw' | 'work.toStudio' | 'work.fromStudio'
@@ -18,7 +18,7 @@ export type Channel =
     | 'transfer.history' | 'transfer.recover' | 'transfer.pause' | 'transfer.limit' | 'transfer.list' | 'transfer.cancel' | 'transfer.clear' | 'transfer.retry'
     | 'site.visit' | 'site.call' | 'site.download'
     | 'work.toStudioAll' | 'work.size' | 'studio.matchTasks' | 'studio.link' | 'studio.askedUpload' | 'studio.updateCheck' | 'studio.updateFromSite' | 'chat.pin'
-    | 'chat.studioShot' | 'meet.available' | 'auth.logoutCheck' | 'app.setLast' | 'app.setPcName' | 'app.chooseDownloads' | 'app.setReportErrors' | 'app.reportError' | 'app.goBack'
+    | 'chat.studioShot' | 'meet.available' | 'auth.logoutCheck' | 'app.setLast' | 'app.setView' | 'app.setPcName' | 'app.chooseDownloads' | 'app.setReportErrors' | 'app.reportError' | 'app.goBack'
     | 'me.scores' | 'team.day' | 'team.dayCsv' | 'review.list' | 'review.open' | 'review.lock' | 'review.decide' | 'app.setInCall' | 'site.cancel' | 'site.kept'
     | 'chat.pickFile' | 'chat.drafts' | 'chat.saveDraft' | 'chat.unsent' | 'chat.saveUnsent' | 'call.ring' | 'call.ringEnd';
 
@@ -132,7 +132,6 @@ export type Transfer = {
 };
 
 export type SignInAnswer = { account?: Account; pendingToken?: string };
-export type CodeStep = { verifyToken: string; sentTo: string };
 
 // ---------- Ybtianke Studio (backend/studio/studio.js) ----------
 

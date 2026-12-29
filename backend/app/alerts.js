@@ -172,6 +172,12 @@ function createAlerts(ctx) {
         chatCache.renewMessages(accountId, id, messages);
         send('chat-messages', { id, messages, changed: true });
     }
+    /** Whether the person signed in now still is that one, in the same sign-in: an answer may come after a sign-out */
+    function samePerson(id) {
+        const started = generation;
+        return () => generation === started && api.account()?.id === id;
+    }
+
     /**
      * The live connection was away: what happened meanwhile is not told again. Read again, one after the other: the chats
      * whose newest message is young enough to have been changed (and the one on the screen), and those with new messages
@@ -179,8 +185,7 @@ function createAlerts(ctx) {
     async function catchUp() {
         const a = api.account();
         if (!a || a.status !== 'active') return;
-        const started = generation;
-        const same = () => generation === started && api.account()?.id === a.id;
+        const same = samePerson(a.id);
         await chatCache.ready(a.id);
         if (!same()) return;
         const have = chatCache.newest(a.id);
@@ -248,8 +253,7 @@ function createAlerts(ctx) {
         const a = api.account();
         if (!a || a.status !== 'active') return;
         // still the same person signed in (an answer coming after a sign-out is not written back to the copy)
-        const started = generation;
-        const same = () => generation === started && api.account()?.id === a.id;
+        const same = samePerson(a.id);
         const have = chatCache.messages(a.id, id);
         const after = have.length ? Number(have[have.length - 1].seq) || 0 : 0;
         const out = await api.get(`/chat/api/c/${encodeURIComponent(id)}/messages${after ? `?after=${after}` : ''}`);

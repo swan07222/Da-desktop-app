@@ -5,7 +5,7 @@ import { go, openOutside } from '../../app/router';
 import { fmtCnyMinor, fmtDay, fmtDur, fmtTimeFull } from '../../shared/lib/format';
 import { t } from '../../shared/i18n/i18n';
 import { cx, Ic } from '../../shared/ui/bits';
-import { Shell } from '../shell/Shell';
+import { Page } from '../shell/Page';
 
 type Adjust = { kind: 'work' | 'inspection' | 'abandon' | 'clawback' | 'refund' | 'bonus' | 'correction'; late: boolean; notAttempt?: boolean; returned: boolean; fees: { count: number; minor: number } | null };
 type Line = { id: string; at: string; code: string; file: string; project: string; sec: number; minor: number; adjust: Adjust };
@@ -77,62 +77,61 @@ export default function EarningsPage(p: Props) {
     };
     const more = p.statements.length - shown;
     return (
-        <Shell>
-            <main id="main" className="dk-main">
-                <header className="dk-head">
-                    <div>
-                        <h1>{t('page.earnings.myEarnings')}</h1>
-                        {p.production && <p className="dk-note">{t('page.earnings.projectScope', { title: p.production })}</p>}
-                        <p className="dk-note">{t('page.earnings.earningsAreBasedOnShot')}</p>
-                        {fees && <p className="dk-note">{t('page.earnings.reviewFeeNote')}</p>}
-                        {p.payDay && <p className="dk-note"><b>{t('page.earnings.payDay', { day: p.payDay.day, next: p.payDay.next })}</b></p>}
+        <Page
+            title={t('page.earnings.myEarnings')}
+            lead={(
+                <>
+                    {p.production && <p className="dk-note">{t('page.earnings.projectScope', { title: p.production })}</p>}
+                    <p className="dk-note">{t('page.earnings.earningsAreBasedOnShot')}</p>
+                    {fees && <p className="dk-note">{t('page.earnings.reviewFeeNote')}</p>}
+                    {p.payDay && <p className="dk-note"><b>{t('page.earnings.payDay', { day: p.payDay.day, next: p.payDay.next })}</b></p>}
+                </>
+            )}
+            actions={p.canSetPayout && <button type="button" className="btn" title={t('desk.work.onWebsite')} onClick={() => openOutside('/account#payout')}><Ic name="link" />{t('common.payoutPreference')}</button>}
+        >
+            <div className="st-tiles ern-stages">
+                <Tile of={p.review} name={t('page.earnings.inReviewEstimate')} count={shots(p.review.count)} />
+                <Tile of={p.approved} name={t('page.earnings.approvedAwaitingConfirmation')} count={shots(p.approved.count)} main />
+                <Tile of={p.waiting} name={t('page.earnings.confirmedAwaitingPayment')} count={statements(p.waiting.count)} />
+                <Tile of={p.paid} name={t('page.earnings.paid')} count={statements(p.paid.count)} />
+            </div>
+            <h2 className="ern-h">{t('page.earnings.mySettlementStatements')}</h2>
+            {!p.statements.length && <p className="ac-card dk-empty">{t('page.earnings.yourStatementsWillAppearHere')}</p>}
+            {p.statements.slice(0, shown).map((s) => (
+                <details key={s.id} className="ac-card stl-card">
+                    <summary className="stl-head">
+                        <b>{s.month} · {s.amount}</b>
+                        {s.total && <small className="stl-meta">{t('page.earnings.partOfStatement', { total: s.total })}</small>}
+                        {s.was && <small className="stl-meta">{t('page.earnings.adjustedFrom', { amount: s.was })}{s.reason && ` · ${s.reason}`}</small>}
+                        <span className={cx('stl-status', `is-${s.status}`)}>{t(STATUS[s.status])}{s.date && ` · ${s.date}`}</span>
+                        {s.endReason && <small className="stl-meta">{t('page.earnings.why', { reason: s.endReason })}</small>}
+                        <small className="stl-meta" title={s.id}>#{s.id.slice(0, 8)} · {shots(s.lines.filter((l) => l.adjust.kind === 'work').length)}</small>
+                    </summary>
+                    <Lines rows={s.lines.map((l) => ({ ...l, key: l.id, name: l.code || l.file, more: [l.code && l.file, l.project].filter(Boolean).join(' · ') }))} />
+                    <div className="stl-actions">
+                        <a className="btn" href={`/earnings/statements/${encodeURIComponent(s.id)}/download`} download=""><Ic name="download" />{t('page.earnings.downloadStatement')}</a>
+                        <Ask about={`${s.month} · ${s.amount} · #${s.id.slice(0, 8)}`} />
+                        {s.reference && <span>{t('page.earnings.transactionReference')} {s.reference}</span>}
                     </div>
-                    {p.canSetPayout && <div className="dk-actions"><button type="button" className="btn" title={t('desk.work.onWebsite')} onClick={() => openOutside('/account#payout')}><Ic name="link" />{t('common.payoutPreference')}</button></div>}
-                </header>
-                <div className="st-tiles ern-stages">
-                    <Tile of={p.review} name={t('page.earnings.inReviewEstimate')} count={shots(p.review.count)} />
-                    <Tile of={p.approved} name={t('page.earnings.approvedAwaitingConfirmation')} count={shots(p.approved.count)} main />
-                    <Tile of={p.waiting} name={t('page.earnings.confirmedAwaitingPayment')} count={statements(p.waiting.count)} />
-                    <Tile of={p.paid} name={t('page.earnings.paid')} count={statements(p.paid.count)} />
-                </div>
-                <h2 className="ern-h">{t('page.earnings.mySettlementStatements')}</h2>
-                {!p.statements.length && <p className="ac-card dk-empty">{t('page.earnings.yourStatementsWillAppearHere')}</p>}
-                {p.statements.slice(0, shown).map((s) => (
-                    <details key={s.id} className="ac-card stl-card">
-                        <summary className="stl-head">
-                            <b>{s.month} · {s.amount}</b>
-                            {s.total && <small className="stl-meta">{t('page.earnings.partOfStatement', { total: s.total })}</small>}
-                            {s.was && <small className="stl-meta">{t('page.earnings.adjustedFrom', { amount: s.was })}{s.reason && ` · ${s.reason}`}</small>}
-                            <span className={cx('stl-status', `is-${s.status}`)}>{t(STATUS[s.status])}{s.date && ` · ${s.date}`}</span>
-                            {s.endReason && <small className="stl-meta">{t('page.earnings.why', { reason: s.endReason })}</small>}
-                            <small className="stl-meta" title={s.id}>#{s.id.slice(0, 8)} · {shots(s.lines.filter((l) => l.adjust.kind === 'work').length)}</small>
-                        </summary>
-                        <Lines rows={s.lines.map((l) => ({ ...l, key: l.id, name: l.code || l.file, more: [l.code && l.file, l.project].filter(Boolean).join(' · ') }))} />
-                        <div className="stl-actions">
-                            <a className="btn" href={`/earnings/statements/${encodeURIComponent(s.id)}/download`} download=""><Ic name="download" />{t('page.earnings.downloadStatement')}</a>
-                            <Ask about={`${s.month} · ${s.amount} · #${s.id.slice(0, 8)}`} />
-                            {s.reference && <span>{t('page.earnings.transactionReference')} {s.reference}</span>}
-                        </div>
-                    </details>
-                ))}
-                {more > 0 && (
-                    <p className="ern-more">
-                        <span>{t('page.earnings.showingStatements', { n: shown, total: p.statements.length })}</span>
-                        <button type="button" className="btn" onClick={() => setShown((n) => n + PAGE)}>{t('page.earnings.showMoreStatements', { n: Math.min(PAGE, more) })}</button>
-                    </p>
-                )}
-                <h2 className="ern-h">{t('page.earnings.approvedShotsAwaitingFinanceConfirmation')}</h2>
-                {p.onHold > 0 && <p className="dk-note">{t('page.earnings.onHold', { amount: fmtCnyMinor(p.onHold) })}</p>}
-                {!p.months.length && <p className="ac-card dk-empty">{t('page.earnings.noApprovedShotsAreAwaiting')}</p>}
-                {/* older months fold away: their totals stay in sight */}
-                {p.months.map((m, i) => (
-                    <details key={m.month} className="st-sec" open={i < OPEN_MONTHS}>
-                        <summary className="st-h2">{head(m)}</summary>
-                        <Lines rows={rowsOf(m)} />
-                        <p className="ern-ask"><Ask about={`${m.month} · ${fmtCnyMinor(m.minor)}`} /></p>
-                    </details>
-                ))}
-            </main>
-        </Shell>
+                </details>
+            ))}
+            {more > 0 && (
+                <p className="ern-more">
+                    <span>{t('page.earnings.showingStatements', { n: shown, total: p.statements.length })}</span>
+                    <button type="button" className="btn" onClick={() => setShown((n) => n + PAGE)}>{t('page.earnings.showMoreStatements', { n: Math.min(PAGE, more) })}</button>
+                </p>
+            )}
+            <h2 className="ern-h">{t('page.earnings.approvedShotsAwaitingFinanceConfirmation')}</h2>
+            {p.onHold > 0 && <p className="dk-note">{t('page.earnings.onHold', { amount: fmtCnyMinor(p.onHold) })}</p>}
+            {!p.months.length && <p className="ac-card dk-empty">{t('page.earnings.noApprovedShotsAreAwaiting')}</p>}
+            {/* older months fold away: their totals stay in sight */}
+            {p.months.map((m, i) => (
+                <details key={m.month} className="st-sec" open={i < OPEN_MONTHS}>
+                    <summary className="st-h2">{head(m)}</summary>
+                    <Lines rows={rowsOf(m)} />
+                    <p className="ern-ask"><Ask about={`${m.month} · ${fmtCnyMinor(m.minor)}`} /></p>
+                </details>
+            ))}
+        </Page>
     );
 }

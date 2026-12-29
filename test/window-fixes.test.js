@@ -172,7 +172,7 @@ test('links: they end at Chinese punctuation and before the sentence\'s own, bra
     assert.deepEqual(links('https://en.wikipedia.org/wiki/Blender_(software) (https://x.org/a_(b))'), ['https://en.wikipedia.org/wiki/Blender_(software)', 'https://x.org/a_(b)']);
     assert.deepEqual(links('https://a.b/c/?q=[1] https://中文.com/路径 https://'), ['https://a.b/c/?q=[1]', 'https://中文.com/路径']);
     assert.deepEqual(links('no link, javascript:alert(1)'), []);
-    for (const f of ['features/chat/Messages.tsx', 'features/calls/MeetingScreen.tsx']) assert.match(fs.readFileSync(path.join(SRC, f), 'utf8'), /splitLinks\(text\)/, f);
+    for (const f of ['features/chat/Bubble.tsx', 'features/calls/MeetingScreen.tsx']) assert.match(fs.readFileSync(path.join(SRC, f), 'utf8'), /splitLinks\(text\)/, f);
 });
 
 // ---------- chat

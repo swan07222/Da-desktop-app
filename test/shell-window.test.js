@@ -140,7 +140,7 @@ const REAL_BRIDGE = { 'shared/lib/bridge.ts': null };
 const ROUTER = `const f = () => globalThis.__fix;
     export const chatIdOf = () => null; export const chatPath = (id) => '/chat/c/' + id; export const forgetPage = () => {}; export const isAppPage = (p) => /^\\/(g|desk|chat)\\//.test(p);
     export const wasQuiet = () => false; export const onPage = () => () => {}; export const setOfflineShared = () => {}; export const startRouter = () => {}; export const reload = async () => null;
-    export const deskPage = (p) => ({ page: 'desk-' + p.slice(6), shared: {}, props: {} }); export const openOutside = (x) => { f().outside.push(x); };
+    export const deskPage = (p) => ({ page: 'desk-' + p.slice(6), shared: {}, props: {} }); export const openOutside = (x) => { f().outside.push(x); }; export const setShared = () => {};
     export const go = async (href) => { f().went.push(href); };
     export const visit = async (href) => { f().visited.push(href); const out = f().page(href); if (out?.code) throw out; return out || { page: 'tasks', shared: {}, props: {} }; };`;
 const AROUND = {
@@ -173,8 +173,6 @@ test('a sign-in that ended by itself says why on the sign-in screen, also at a s
     const EN = await words();
     const a = await started(t, { 'app.info': { ...INFO, kept: true }, 'auth.resume': () => { globalThis.__fix.tell('signed-out', { why: 'ended' }); return null; } });
     assert.ok(a.s.text().includes(EN.signInEnded), a.s.text());
-    await a.s.press(EN.useCode);
-    assert.ok(a.s.text().includes(EN.signInEnded), 'both ways in say it');
     await a.s.press(EN.join);
     assert.ok(!a.s.text().includes(EN.signInEnded), 'a new account is another matter');
     a.tell('signed-out', { why: '' });
@@ -264,21 +262,43 @@ test('an account whose sign-in does not say so: the first screen the site refuse
     assert.deepEqual([a.fix.said, a.fix.outside], [[], []]);
 });
 
-test('"Forgot password?" signs in with an email code and offers a new password; "Not now" goes on without (16)', async (t) => {
+test('"Forgot password?" says who can help and opens the website\'s reset page; no email code (16)', async (t) => {
     const EN = await words();
-    const a = await started(t, {
-        'auth.code': { verifyToken: 'v1', sentTo: 'l***@x.test' }, 'auth.verify': { account: ACCOUNT }, 'auth.passwordForm': { forced: false, askName: false, askCurrent: false, min: 8, email: 'li@x.test' }
-    });
-    assert.equal(a.s.find((el) => /entry-why/.test(el.props.className)).length, 0, 'a first start: nothing ended');
+    const a = await started(t, { 'app.openExternal': true });
     await a.s.press(EN.forgotPassword);
     assert.equal(a.s.one((el) => el.type === 'h1').inside[0], EN.forgotTitle);
-    assert.ok(a.s.text().includes(EN.forgotLead) && a.s.text().includes(EN.forgotNoEmail));
-    await a.s.submit({ email: 'li@x.test' });
+    assert.ok(a.s.text().includes(EN.forgotLead) && a.s.text().includes(EN.forgotByEmail));
+    await a.s.press(EN.forgotOnSite);
+    assert.deepEqual(a.asked.at(-1), ['app.openExternal', '/login/forgot']);
+    await a.s.press(EN.backToSignIn);
+    assert.ok(a.s.buttons().includes(EN.forgotPassword));
+});
+
+test('sign in and Create account go by account name, never an email box; a bad name or two different passwords are said here', async (t) => {
+    const EN = await words();
+    const a = await started(t, { 'auth.join': { account: ACCOUNT }, 'auth.login': { pendingToken: 'p1' } });
+    const boxes = () => a.s.find((el) => el.type === 'input').map((el) => el.props.type);
+    assert.ok(!boxes().includes('email'));
+    await a.s.press(EN.join);
+    assert.ok(!boxes().includes('email'));
+    const form = { account: 'li na', name: 'Li Na', password: 'long enough 1', confirm: 'long enough 1', note: '' };
+    await a.s.submit(form);
+    await a.s.draw();
+    assert.ok(!a.asked.some(([c]) => c === 'auth.join'), 'a space in the name');
+    await a.s.submit({ ...form, account: '李娜.li', confirm: 'other' });
+    assert.ok(!a.asked.some(([c]) => c === 'auth.join'), 'passwords differ');
+    await a.s.submit({ ...form, account: '李娜.li' });
+    assert.deepEqual(a.asked.find(([c]) => c === 'auth.join'), ['auth.join', '李娜.li', 'Li Na', 'long enough 1', '']);
+});
+
+test('a name from the email days signs in as typed, then the two-step code', async (t) => {
+    const EN = await words();
+    const a = await started(t, { 'auth.login': { pendingToken: 'p1' }, 'auth.twoFactor': { account: ACCOUNT } });
+    await a.s.submit({ account: 'li@x.test', password: 'pw' });
+    assert.deepEqual(a.asked.find(([c]) => c === 'auth.login'), ['auth.login', 'li@x.test', 'pw']);
     await a.s.submit({ code: '123456' });
-    assert.deepEqual(a.asked.filter(([c]) => /^auth\.(code|verify)$/.test(c)), [['auth.code', 'li@x.test'], ['auth.verify', 'v1', '123456']]);
-    assert.equal(a.s.one((el) => el.type === 'h1').inside[0], EN.pwNewTitle);
-    await a.s.press(EN.pwSkip);
-    assert.equal(a.s.text(), 'SCREEN: tasks');
+    assert.deepEqual(a.asked.find(([c]) => c === 'auth.twoFactor'), ['auth.twoFactor', 'p1', '123456']);
+    assert.ok(EN.accountName);
 });
 
 // ---------- The app's update (8, 11, 12, 17, 20) ----------
@@ -517,7 +537,7 @@ test('the rail begins with a search button that names its keys; pressing it open
         'features/notices/Bell.tsx': 'export const useBellLive = () => {}; export const useUnreadNotices = () => 0;', 'features/shell/PublicTop.tsx': 'export const SkipLink = () => null; export const TestSite = () => null;',
         'features/tasks/taskIndex.ts': 'export const allTasks = () => []; export const tasksDot = { set() {} }; export const useTasksDot = () => false;',
         'features/review/review.ts': 'export const canReview = async () => false; export const useCanReview = () => false;', 'features/team/teamNow.ts': 'export const canWatch = async () => false; export const useCanWatch = () => false;',
-        'features/session/session.ts': `export const account = () => (${JSON.stringify(ACCOUNT)}); export const personOf = () => null; export const worksInGroup = () => true; export const session = { get: () => ({ kind: 'online', account: account() }), subscribe: () => () => {} }; export const signOutAsk = async () => {};`
+        'features/session/session.ts': `export const account = () => (${JSON.stringify(ACCOUNT)}); export const personOf = () => null; export const worksInGroup = () => true; export const noTeam = () => false; export const session = { get: () => ({ kind: 'online', account: account() }), subscribe: () => () => {} }; export const signOutAsk = async () => {}; export const savedView = () => ''; export const saveView = () => {}; export const viewHome = () => '/';`
     });
     const s = await screen(t, m, () => React.createElement(ShellFrame, {}, 'the screen')).draw();
     const first = s.one((el) => el.type === 'nav').inside.find((el) => el.type !== 'img');

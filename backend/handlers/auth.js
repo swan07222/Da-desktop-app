@@ -19,10 +19,7 @@ module.exports = (ctx) => {
         },
         'auth.login': async (email, password) => signedIn(await api.login(str(email, 200), str(password, 500))),
         'auth.twoFactor': async (pendingToken, code) => signedIn(await api.twoFactor(str(pendingToken, 2000), str(code, 20))),
-        'auth.code': async (email) => api.codeStart(str(email, 200)),
-        'auth.join': async (name, email, note) => api.join(str(name, 100), str(email, 200), str(note, 500)),
-        'auth.resend': async (verifyToken) => api.codeResend(str(verifyToken, 2000)),
-        'auth.verify': async (verifyToken, code) => signedIn(await api.codeVerify(str(verifyToken, 2000), str(code, 20))),
+        'auth.join': async (account, name, password, note) => signedIn(await api.join(str(account, 64), str(name, 100), str(password, 500), str(note, 500))),
         'auth.me': async () => {
             const before = api.account();
             const a = await api.me();

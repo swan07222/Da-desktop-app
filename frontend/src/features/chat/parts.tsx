@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { fmtAgo } from '../../shared/lib/format';
 import { getLang, t } from '../../shared/i18n/i18n';
 import { Avatar, cx, Ic } from '../../shared/ui/bits';
@@ -58,3 +59,16 @@ export function shortTime(iso: string) {
 
 /** What went wrong, said in a dialog or the box ('' says nothing) */
 export const Notice = ({ text }: { text: string }) => (text ? <p className="ch-notice" role="alert">{text}</p> : null);
+
+/** A person or chat to tick in a dialog's list; children: what is said under the name */
+export function PickRow({ id, name, initials, photo, online, picked, onPick, children }: { id: string; name: string; initials: string; photo: string; online?: boolean; picked: boolean; onPick: () => void; children?: ReactNode }) {
+    return (
+        <li>
+            <label className="ch-person ch-pick-row">
+                <input type="checkbox" checked={picked} onChange={onPick} />
+                <Face id={id} initials={initials} photo={photo} online={online} />
+                <span className="ch-person-text"><b>{name}</b>{children}</span>
+            </label>
+        </li>
+    );
+}

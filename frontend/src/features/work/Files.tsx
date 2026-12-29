@@ -12,7 +12,7 @@ const KIND: [RegExp, string][] = [
     [/\.(png|jpe?g|webp|gif)$/i, 'image'], [/\.(mp4|webm|mov|m4v)$/i, 'video'], [/\.(mp3|wav|m4a|ogg)$/i, 'audio'], [/\.(txt|md|srt|vtt|csv|json|log)$/i, 'text']
 ];
 /** How a file is shown in the page; '' = only downloaded */
-export const shows = (f: FileInfo) => (f.pair ? 'pair' : KIND.find(([re]) => re.test(f.name))?.[1] || '');
+const shows = (f: FileInfo) => (f.pair ? 'pair' : KIND.find(([re]) => re.test(f.name))?.[1] || '');
 const TEXT_MAX = 2_000_000;
 
 function TextView({ url, size }: { url: string; size: number }) {

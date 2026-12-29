@@ -1,5 +1,5 @@
 // "Choose your password", the site's own step inside the app, so nothing sends the person to a browser for it: before anything
-// else when the site wants one (a new account, a password an admin gave), or offered after "Forgot password?" and an email code.
+// else when the site wants one (a new account, a password an admin gave).
 import { useEffect, useState, type FormEvent } from 'react';
 import { call, isBridgeError, on, type Account } from '../../shared/lib/bridge';
 import { w } from '../../shared/i18n/words';
@@ -13,10 +13,10 @@ import { PasswordInput } from './auth';
 import { signOutAsk } from './session';
 
 /** What the site's form asks for (backend/net/api.js passwordForm) */
-export type PasswordForm = { forced: boolean; askName: boolean; askCurrent: boolean; min: number; email: string };
+type PasswordForm = { forced: boolean; askName: boolean; askCurrent: boolean; min: number; email: string };
 
-/** must: nothing else of the site is open before; else onSkip leads on without a new password */
-export function ChoosePassword({ must, onDone, onSkip }: { must: boolean; onDone: (a: Account) => Promise<void>; onSkip: () => void }) {
+/** Nothing else of the site is open before */
+export function ChoosePassword({ onDone }: { onDone: (a: Account) => Promise<void> }) {
     const words = w();
     const [ask, setAsk] = useState<PasswordForm | null>(null);
     const [error, setError] = useState('');
@@ -27,7 +27,7 @@ export function ChoosePassword({ must, onDone, onSkip }: { must: boolean; onDone
     /** The site's form as it is now; one that asks for nothing any more (set on the website, or its answer got lost) leads on */
     const look = async () => {
         const form = await call<PasswordForm>('auth.passwordForm');
-        if (must && !form.forced) await onDone(await call<Account>('auth.me'));
+        if (!form.forced) await onDone(await call<Account>('auth.me'));
         else if (alive()) setAsk(form);
     };
     const run = async (work: () => Promise<void>) => {
@@ -66,8 +66,8 @@ export function ChoosePassword({ must, onDone, onSkip }: { must: boolean; onDone
     return (
         <main id="main" className="dl-wrap dk-password">
             <section className="dl-card">
-                <h1>{must ? words.pwTitle : words.pwNewTitle}</h1>
-                <p className="dl-sub">{must ? words.pwLead(ask?.email || '') : words.pwNewLead}</p>
+                <h1>{words.pwTitle}</h1>
+                <p className="dl-sub">{words.pwLead(ask?.email || '')}</p>
                 <ErrorBox className="dl-error" text={error} />
                 {!ask && (error ? <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run(look)}>{words.retry}</button> : <Loading />)}
                 {ask && (
@@ -94,10 +94,8 @@ export function ChoosePassword({ must, onDone, onSkip }: { must: boolean; onDone
                     </form>
                 )}
                 <div className="au-row dk-password-else">
-                    {must ? <>
-                        <button type="button" className="au-link" onClick={() => void go('/desk/studio')}>{words.offlineStudio}</button>
-                        <button type="button" className="au-link" disabled={busy} onClick={() => void signOutAsk()}>{words.signOut}</button>
-                    </> : <button type="button" className="au-link" disabled={busy} onClick={onSkip}>{words.pwSkip}</button>}
+                    <button type="button" className="au-link" onClick={() => void go('/desk/studio')}>{words.offlineStudio}</button>
+                    <button type="button" className="au-link" disabled={busy} onClick={() => void signOutAsk()}>{words.signOut}</button>
                 </div>
             </section>
         </main>

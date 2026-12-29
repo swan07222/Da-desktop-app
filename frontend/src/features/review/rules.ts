@@ -23,7 +23,7 @@ export function shotAt(search: string): Which | null {
 /** This version was decided already, and no second check of it was asked for */
 export const isDecided = (p: Upload) => p.review?.status === 'approved' || (p.review?.status === 'rejected' && !p.appeal && !p.review.clientRepair);
 
-export type Closed = '' | 'locked' | 'viewOnly' | 'own' | 'overruled' | 'firstIsMe' | 'clientRepair' | 'decided';
+type Closed = '' | 'locked' | 'viewOnly' | 'own' | 'overruled' | 'firstIsMe' | 'clientRepair' | 'decided';
 /** Why this person can only look ('' : they may decide). changing: "Change decision" was pressed */
 export function closedWhy(p: Upload, changing = false): Closed {
     if (p.locked) return 'locked';

@@ -9,7 +9,7 @@ import { Avatar, cx, Ic } from '../../shared/ui/bits';
 import { confirm, toast } from '../../shared/ui/overlay';
 import { AddPeople } from './AddPeople';
 import { LobbyAlerts, useRing } from './callAlerts';
-import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelect, MicState, MuteButtons } from './callControls';
+import { AdmitButtons, CaptionsButton, copyLink, Elapsed, HostActions, LangSelect, LockButton, MicState, MuteButtons } from './callControls';
 import { act, sayCallError } from './callErrors';
 import { okToSwitch } from './switchCall';
 import { canAdd, micOf } from './callRules';
@@ -181,9 +181,7 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
                             <button type="button" className="call-tool" onClick={() => copyLink(room.code)}><Ic name="link" />{t('calls.meet.copyLink')}</button>
                             {room.amHost && (
                                 <>
-                                    <button type="button" className={cx('call-tool', room.locked && 'is-on')} aria-pressed={room.locked} onClick={act(() => store.host('lock', { on: !room.locked }))}>
-                                        <Ic name="lock" />{room.locked ? t('calls.meet.locked') : t('calls.meet.lock')}
-                                    </button>
+                                    <LockButton locked={room.locked} />
                                     <button type="button" className="call-tool is-danger" onClick={act(async () => { if (await confirm(t('calls.meet.endConfirm'), { danger: true, ok: t('calls.meet.endForAll') })) await store.host('end'); })}>{t('calls.meet.endForAll')}</button>
                                 </>
                             )}

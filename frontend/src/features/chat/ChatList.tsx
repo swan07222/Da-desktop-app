@@ -10,6 +10,7 @@ import { roleTag, usePeopleList, type Directory, type PersonRow } from './dialog
 import { directChat } from './directChat';
 import { Face, peerOf, shortTime, Typing } from './parts';
 import { w } from '../../shared/i18n/words';
+import { hw } from '../hub/words';
 import { isListed, loadFailed, loadList, reason, togglePin, useChat, waitingIn, waitsWith, type Conv, type Last } from './store';
 
 /** The line under the name: who wrote last and what */
@@ -40,13 +41,14 @@ export function systemLabel(kind: string) {
     if (kind === 'group') return t('chat.ChatList.systemGroup');
     if (kind === 'call') return t('calls.chatCall');
     if (kind === 'call-missed') return t('calls.chatMissed');
+    if (kind === 'hall') return hw().projectCard;
     return t('chat.ChatList.systemNotice');
 }
 
 type Section = 'pinned' | 'groups' | 'team' | 'clients' | 'others' | 'direct';
 function sectionOf(c: Conv, me: string, pins: Set<string>, d: Directory | null, byId: Map<string, PersonRow>): Section {
     if (pins.has(c.id)) return 'pinned';
-    if (c.type === 'group') return 'groups';
+    if (c.type === 'group' || c.type === 'board') return 'groups';
     if (!d) return 'direct';
     const p = byId.get(peerOf(c, me));
     if (p && d.ownTeam && p.groups.some((g) => g.key === d.ownTeam)) return 'team';
@@ -65,7 +67,7 @@ function Row({ c, me, on, pinned, role, onOpen, onHide }: { c: Conv; me: string;
     return (
         <li className="ch-list-row" data-chat={c.id} data-type={c.type}>
             <button type="button" className={cx('ch-item', on && 'is-on', c.unread > 0 && 'is-unread')} onClick={onOpen} aria-current={on || undefined}>
-                <Face id={c.type === 'group' ? c.id : peerOf(c, me)} initials={c.initials} photo={c.photo} online={Boolean(c.online)} />
+                <Face id={c.type === 'group' || c.type === 'board' ? c.id : peerOf(c, me)} initials={c.initials} photo={c.photo} online={Boolean(c.online)} />
                 <span className="ch-item-mid">
                     <span className="ch-item-top">
                         <b>{c.title}</b>
@@ -146,7 +148,7 @@ export function FoundRow({ r, q, onOpen, showTitle = true }: { r: Found; q: stri
     );
 }
 
-/** No chats yet: who to write to first (the own team's leader, then studio staff such as dispatch), one press each */
+/** No chats yet: who to write to first (the own team's leader, then studio staff such as admins), one press each */
 function Suggest({ people, onOpen }: { people: Directory | null; onOpen: (id: string) => void }) {
     const [busy, setBusy] = useState('');
     const [error, setError] = useState('');

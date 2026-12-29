@@ -5,14 +5,21 @@ works by calling the website's API, the same way the phone app does. Nothing run
 
 What it does:
 
-- **Sign in** with a password or an email code (and the two-step code when the account has it on), or ask to **Join**
-  (an administrator approves the account). "Forgot password?" sends an email code, then asks for a new password. An account
-  that has to choose a password does it in the app.
+- **Sign in** with an account name and password (and the two-step code when the account has it on), or **Create account**
+  (signs in at once; without a team the app says to join one on the website). "Forgot password?" points to an admin or the
+  website's reset page. An account that has to choose a password does it in the app.
 - **Chats**: the conversation list with unread counts, messages that arrive live, text, files, images, voice messages and
   translation. A message that could not be sent stays in its chat with the reason and Try again, Edit and Discard. The
   chats saved on this PC also open without a connection.
 - **Calls and meetings**: voice calls with captions and screen sharing. A call that rings while the window is not in front
   shows a Windows notification with Answer and Decline.
+- **Teams**: find a team and ask to join, answer invitations; leaders answer join requests, invite by account name, give
+  back claims, set reviewers and remove members. Admins create teams on the website.
+- **Trials**: one's own trial clip (into Studio or as a ZIP); leaders release, withdraw and end their members' trials.
+- **First steps** (newcomers): the site's checklist, each step opening after the one before.
+- **Projects**: the posts, answering (can do / question / not for me), attachments; clients post and edit.
+  In chats, team invitations and join requests are cards, and the 项目发布 channel is read-only. A person can be found by
+  exact account name.
 - **Notices**: in the rail with their unread count, marked read when clicked.
 - **Search** (Ctrl+K): tasks, people and chats.
 - **Tasks** (taskers): the tabs Returned, To do, Uploaded, Approved and Client approved, with counts. Take downloads the shot
@@ -37,7 +44,8 @@ What it does:
   update waits for Studio, calls, transfers and messages on their way, and the window says which. One the site marks as
   required then counts down 60 seconds. "Go back" in Settings never leads to a version the site has withdrawn.
 
-Only the screens the account's roles allow are shown.
+Only the screens the account's roles allow are shown. With several roles, the menu under your initials switches between
+them (Admin, Reviewer, Team leader, Tasker, Client); messages, notices, meetings and settings are in every one.
 
 ## How it is built
 
@@ -67,7 +75,7 @@ Only the screens the account's roles allow are shown.
   CSP: the window loads nothing from the network; it runs sandboxed with context isolation and no Node. `frontend/src/`:
   - `app/` — start-up (`Root.tsx`), the page host and router (`router.ts` lists the pages drawn in the app), offline state;
   - `shared/lib/` — the bridge to main, API calls, stores, hooks, live events, formatting; `shared/ui/` — buttons, forms,
-    dialogs, menus, the transfers dock; `shared/i18n/` — texts and the `locales/` files;
+    dialogs, menus, the transfers dock; `shared/i18n/` — the site's texts (`locales/`) and the app's own (`words.zh.ts`, `words.en.ts`, read through `words.ts`);
   - `features/` — one folder per part of the app: `session` (sign-in), `shell` (the rail and top bar), `chat`, `calls`
     (meetings), `notices` (also the announcements), `briefs` (team leaders), `guide` (a project's guide and documents), `tasks` (the tabs, and the picked task beside them or under its row in a narrow window), `studio`,
     `work` (a general project's tasks), `account` (my plan and pay), `client` (a client's projects),

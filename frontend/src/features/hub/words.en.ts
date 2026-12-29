@@ -1,0 +1,35 @@
+import type { Words } from './words.zh';
+
+/** In English */
+export const EN: Words = {
+    teams: 'Teams', trials: 'Trials', start: 'First steps', projects: 'Projects',
+    myTeam: 'My team', noTeam: 'You are not in a team.', leader: 'Leader', coLeader: 'Co-leader', reviewer: 'Reviewer', members: (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`,
+    under: (name: string) => `Under ${name}`, invites: 'Invitations', invitedBy: (name: string) => `${name} invites you`, accept: 'Accept', decline: 'Decline',
+    myRequests: 'My requests', waitingAnswer: 'Waiting for the leader', cancelRequest: 'Withdraw request', findTeam: 'Find a team', searchTeams: 'Search by team or leader name',
+    askJoin: 'Ask to join', asked: 'Asked', note: 'Message (optional)', send: 'Send', noTeams: 'No team found.',
+    requests: 'Join requests', noRequests: 'No requests are waiting.', manage: 'Teams I manage', openTeam: 'Manage members', closeTeam: 'Hide',
+    invite: 'Invite', inviteByName: 'Invite by account name', pendingInvites: 'Invitations sent', takeBack: 'Withdraw', subTeams: 'Teams under this one',
+    makeReviewer: 'Make reviewer', unmakeReviewer: 'Remove reviewer', release: 'Give back claims', releaseQ: (names: string) => `Give these shots back to the group?\n${names}`,
+    nothingClaimed: 'Nothing is claimed and not handed in.', remove: 'Remove from team', removeQ: (name: string) => `Remove ${name} from the team? Open claims go back.`,
+    dropUploadQ: 'This member is uploading now; removing them drops that upload. Remove anyway?', pendingCount: (n: number) => `${n} waiting`,
+    myTrials: 'My trial', noTrials: 'No trial has been released to you.', needed: 'A trial has to be passed first', askLeader: 'Ask your team leader to release it to you.',
+    teamTrials: 'Members’ trials', noMembers: 'No member can take a trial yet.', noClips: 'No level has trial clips.',
+    progress: (approved: number, pass: number) => `${approved} of ${pass} approved`, openStudio: 'Open in Studio', downloadZip: 'Download ZIP', goTasks: 'Upload in Tasks',
+    releaseTrial: 'Release trial', withdraw: 'Withdraw', end: 'End', endQ: (name: string) => `End ${name}’s trial (for a newcomer who disappeared)`, reason: 'Reason (optional)',
+    withdrawQ: (name: string) => `Withdraw ${name}’s trial?`, openedStudio: 'Downloaded into Studio',
+    status: { passed: 'Passed', trying: 'In progress', notStarted: 'Not started', failed: 'Not passed', archived: 'Ended', withdrawn: 'Withdrawn', none: 'Not released' },
+    clipState: { todo: 'To do', doing: 'In progress', pending: 'In review', team: 'Team review', approved: 'Approved', rejected: 'Sent back' },
+    post: 'Post a project', editPost: 'Edit project', noPosts: 'No projects yet.', open: 'Open', closed: 'Closed', expired: 'Expired',
+    kind: { '3d': '3D', miniprogram: 'Mini program', other: 'Other' }, replyBy: (d: string) => `Answer by ${d}`,
+    budget: 'Budget', title: 'Title', kindLabel: 'Type', requirements: 'Requirements', deadline: 'Reply deadline', budgetOpt: 'Budget (optional)',
+    files: 'Attachments', addFiles: 'Add attachments', removeFile: 'Remove', save: 'Save', sending: 'Sending…', back: 'Back',
+    postedBy: (name: string, client: string) => `Posted by ${name}${client ? ` (${client})` : ''}`,
+    summaryOnly: 'Join a team to see the full post and its attachments.', answerTitle: 'Your answer', can: 'I can do it', question: 'I have a question', no: 'Not for me',
+    yourQuestion: 'Your question', answers: 'Answers received', noAnswers: 'No answers yet.', counts: (c: number, q: number, n: number) => `${c} can · ${q} asking · ${n} not for them`,
+    chat: 'Message', closePost: 'Close project', closeQ: 'No more answers are taken after closing. Close it?', deletePost: 'Delete', deleteQ: 'Delete this project and its attachments?', allProjects: 'All projects',
+    cardInvite: (team: string) => `Team invitation: ${team}`, cardRequest: (team: string) => `Join request: ${team}`,
+    cardState: { open: 'Waiting', accepted: 'Accepted', declined: 'Declined', expired: 'Expired', closed: 'No longer open' },
+    projectCard: 'Project', projectGone: 'This project was deleted.', viewProject: 'View project', readOnly: 'This channel is read-only.',
+    findAccount: (name: string) => `Find the account named “${name}”`, noAccount: 'There is no such account name.',
+    notNewcomer: 'There are no first steps for you.', stepsDone: 'Your first steps are done.', tutorials: 'Tutorial videos', loading: 'Loading…'
+};
