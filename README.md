@@ -6,7 +6,7 @@ works by calling the website's API, the same way the phone app does. Nothing run
 What it does:
 
 - **Sign in** with an account name and password (and the two-step code when the account has it on), or **Create account**
-  (signs in at once; without a team the app says to join one on the website). "Forgot password?" points to an admin or the
+  (signs in at once; without a team it is asked to join one, under Teams). "Forgot password?" points to an admin or the
   website's reset page. An account that has to choose a password does it in the app.
 - **Chats**: the conversation list with unread counts, messages that arrive live, text, files, images, voice messages and
   translation. A message that could not be sent stays in its chat with the reason and Try again, Edit and Discard. The

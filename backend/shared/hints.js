@@ -12,7 +12,7 @@ const BY_CODE = {
     'two-factor-needed': ['管理员账号需要先开启两步验证（在浏览器里打开账号页）。', 'Admin accounts need two-step sign-in first (open your account page in the browser).'],
     'no-studio': ['没有安装 Ybtianke Studio。它有自己的安装程序：请从网站下载并安装，然后再试。', 'Ybtianke Studio is not installed. It has its own installer: download it from the website, install it, then try again.'],
     'studio-open': ['请先关闭 Ybtianke Studio，再试一次。', 'Close Ybtianke Studio first, then try again.'],
-    'not-a-shot': ['这个文件不是一个镜头包。请联系分发人员。', 'This file is not a shot pack. Contact your coordinator.'],
+    'not-a-shot': ['这个文件不是一个镜头包。请联系管理员。', 'This file is not a shot pack. Contact an admin.'],
     'bad-checksum': ['文件下载不完整，已删除。请再下载一次。', 'The file did not arrive whole and was removed. Download it again.'],
     'disk-full': ['磁盘空间不够。清理一些文件后再试。', 'The disk is full. Free some space, then try again.'],
     'file-write': ['文件没能保存：它的文件夹不能写入，或有别的程序正在使用这个文件。请关闭那个程序，再试一次。下载文件夹可以在“设置 → 高级”里更改。',
@@ -33,7 +33,7 @@ const BY_STATUS = {
     404: ['找不到了：可能已被移走或删除。刷新列表看看。', 'It is no longer there: it may have been moved or removed. Refresh the list.'],
     409: ['状态已经变了（比如别人已领取）。刷新后再看。', 'Things changed meanwhile (someone may have taken it). Refresh and look again.'],
     410: ['这个已经不存在了。刷新列表。', 'This no longer exists. Refresh the list.'],
-    413: ['文件太大。请联系分发人员。', 'The file is too large. Contact your coordinator.'],
+    413: ['文件太大。请联系管理员。', 'The file is too large. Contact an admin.'],
     429: BY_CODE['rate-limited'],
     0: BY_CODE.network
 };

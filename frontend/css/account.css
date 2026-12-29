@@ -75,7 +75,7 @@ body.ac-body { margin: 0; min-height: 100vh; background: var(--c-bg); color: var
 .st-tile.is-zero b { color: var(--c-muted); }
 .st-bar { display: flex; align-items: center; gap: 8px; }
 .st-bar-track { flex: 1; height: 6px; border-radius: var(--r-sm); background: var(--c-hover); overflow: hidden; }
-.st-bar-track span { display: block; height: 100%; background: var(--c-ink); }
+.st-bar-track span { display: block; height: 100%; background: var(--c-blue); }
 .st-bar em { min-width: 36px; color: var(--c-muted); font: 600 12px/1 var(--display); font-style: normal; text-align: right; }
 .st-links { margin: 0; padding: 0; list-style: none; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); }
 .st-links li + li { border-top: 1px solid var(--c-line); }
@@ -185,7 +185,7 @@ details[open] > .stl-head::before { transform: rotate(90deg); }
 .cl-frame { position:relative; max-width:48rem; }
 .cl-regions { position:absolute; inset:0; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); }
 .cl-shot-preview .cl-regions button:not([hidden]) { margin:0; border:1px solid white; background:rgb(0 0 0 / 55%); color:white; min-height:0; font-size:var(--fs-xs); }
-.cl-regions button:is(:hover,:focus-visible) { box-shadow:inset 0 0 0 4px #ffd24d; }
+.cl-regions button:is(:hover,:focus-visible) { box-shadow:inset 0 0 0 4px #d9d9d5; }
 @media (max-width: 760px) { .cl-list .cl-item, .cl-list .cl-link { grid-template-columns: 1fr; gap: 8px; } }
 #released-shots { scroll-margin-top: 12px; }
 .cl-change-request > summary { display: flex; align-items: center; width: fit-content; cursor: pointer; list-style: none; }

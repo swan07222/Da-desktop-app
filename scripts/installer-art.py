@@ -10,7 +10,7 @@ BUILD = ROOT / 'build'
 FONTS = Path('C:/Windows/Fonts')
 S = 4  # draw large, then shrink: smooth edges
 NAME, LINE1, LINE2 = 'Ybtianke', '桌面客户端', 'Desktop'
-PAPER, INK, ACCENT = '#f8f8f7', '#151d2c', '#f2d64b'
+PAPER, INK, ACCENT = '#f8f8f7', '#151d2c', '#cfcfcb'
 ART = ROOT / 'frontend' / 'img'
 
 

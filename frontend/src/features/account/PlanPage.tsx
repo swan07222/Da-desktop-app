@@ -1,4 +1,4 @@
-// My plan (the site's /plan): how many tasks I mean to finish each day of this week and the next; dispatch sees everyone's totals
+// My plan (the site's /plan): how many tasks I mean to finish each day of this week and the next; admins see everyone's totals
 import { useDraft } from '../../shared/lib/formDraft';
 import { fmtTimeFull, monthDay } from '../../shared/lib/format';
 import { t } from '../../shared/i18n/i18n';

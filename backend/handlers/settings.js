@@ -14,15 +14,15 @@ const { ApiError } = require('../net/api');
 module.exports = (ctx) => {
     const { api, settings, studio, lang, notifyOn, signedOut, setViewing, refreshTray, str, said, APP_DIR } = ctx;
     return {
-        /**
-         * What the window shows now ({ screen, id }: e.g. { screen: 'chats', id: <conversation> }): reopened there next time,
-         * and no notification for the chat being read
-         */
         /** The role chosen in the window's switcher ('': none): the site's pages come with that role's menu */
         'app.setView': (v) => {
             api.setView(/^(admin|review|leader|tasker|client)$/.test(String(v)) ? String(v) : '');
             return true;
         },
+        /**
+         * What the window shows now ({ screen, id }: e.g. { screen: 'chats', id: <conversation> }): reopened there next time,
+         * and no notification for the chat being read
+         */
         'app.setLast': (o) => {
             const v = { screen: /^[a-z-]{1,30}$/.test(String(o && o.screen || '')) ? String(o.screen) : '', id: validId(String(o && o.id || '')) ? String(o.id) : '' };
             setViewing(v);

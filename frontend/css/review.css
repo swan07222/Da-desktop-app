@@ -11,7 +11,7 @@
 .rv-list .is-open-here:hover td { background: var(--c-subtle); }
 .rv-list tr:last-child td:first-child { border-bottom-left-radius: calc(var(--r-lg) - 1px); }
 .rv-list tr:last-child td:last-child { border-bottom-right-radius: calc(var(--r-lg) - 1px); }
-.rv-list tbody tr:focus-visible { outline: 2px solid var(--c-ink); outline-offset: -2px; }
+.rv-list tbody tr:focus-visible { outline: 2px solid var(--c-blue); outline-offset: -2px; }
 .rv-list .dk-row-actions > div { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .rv-list .dk-row-actions .btn { min-height: 32px; margin: 0; }
 .rv-chips { display: flex; flex-wrap: wrap; gap: 4px; }

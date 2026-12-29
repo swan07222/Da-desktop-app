@@ -32,7 +32,7 @@ const PROJECT_OF = /^(p-\d{8}-[0-9a-f]{6,16})-[^/]+$/;
 const NEXT = new Set([400, 403, 404, 409, 410]);
 /** Answers to HEAD that mean "this address does not do HEAD": asked again with GET */
 const NO_HEAD = new Set([405, 501]);
-/** The review desk an address belongs to; '' for the workbench's and the dispatchers' */
+/** The review desk an address belongs to; '' for the workbench's and the project pages' */
 const deskOf = (p) => (/^\/team\/review\//.test(p) ? 'team' : /^\/reviewer\//.test(p) ? 'reviewer' : '');
 const SHA_RE = /^[0-9a-f]{64}$/i;
 
@@ -60,7 +60,7 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
         const t = encodeURIComponent(taskId);
         // the shot's owner and admins (workbench; no claim). Someone with no work group (an admin, a project reviewer) has none
         if (org) out.push(`/${o}/work/tasks/${t}/result`);
-        // dispatchers and admins: the project's review
+        // admins: the project's review
         let project = (PROJECT_OF.exec(taskId) || [])[1] || '';
         if (!project && org) {
             try { project = String((await api.get(`/${o}/work/tasks/${t}/row`)).projectId || ''); } catch (_) { project = ''; }
@@ -70,7 +70,7 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
         out.push(`/reviewer/tasks/${t}/package`);
         // team leaders and their reviewers: the team's latest upload, during team review and after it
         out.push(`/team/review/tasks/${t}/package`);
-        // the repair group: a rejected upload
+        // whoever fixes a shot somebody gave up: the rejected upload
         if (org) out.push(`/${o}/work/tasks/${t}/repair-download`);
         return [...new Set(out)];
     }
@@ -153,9 +153,9 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
         }
         // Studio's import, in the exclusive queue (it reads the jobs/ folder to name the shot)
         const out = await exclusive(() => studio.helper('import', zip, dest));
-        if (!out || !out.ok) throw said(422, 'not-a-shot', (out && out.zh) || '这个文件不能在 Studio 里打开。请联系分发人员。', (out && out.en) || 'Studio cannot open this file. Contact your coordinator.');
+        if (!out || !out.ok) throw said(422, 'not-a-shot', (out && out.zh) || '这个文件不能在 Studio 里打开。请联系管理员。', (out && out.en) || 'Studio cannot open this file. Contact an admin.');
         const names = [...(out.made || []), ...(out.there || [])];
-        if (names.length !== 1) throw said(422, 'not-a-shot', '这个文件里没有一个完整的镜头。请联系分发人员。', 'This file does not hold exactly one shot. Contact your coordinator.');
+        if (names.length !== 1) throw said(422, 'not-a-shot', '这个文件里没有一个完整的镜头。请联系管理员。', 'This file does not hold exactly one shot. Contact an admin.');
         return names[0];
     }
 

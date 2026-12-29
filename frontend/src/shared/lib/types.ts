@@ -43,6 +43,8 @@ export type Shared = {
     /** 当前选中的项目（productions）：侧栏的项目与工作组页面同时有效 */
     production?: string;
     chatUnread: number;
+    /** the site's rules now: feePct is the review fee, in percent (an older site does not say) */
+    site?: { feePct?: number };
 };
 export type PageObject = {
     page: string;

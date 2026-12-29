@@ -11,8 +11,6 @@ body.og-body {
 
 @layer reset { a { color: inherit; text-decoration: none; } } /* layered: any area or page rule wins over it, whatever the sheet order */
 
-/* ---------- Workbench ---------- */
-
 /* Preview popup */
 .og-modal {
     width: min(92vw, 940px);
@@ -68,12 +66,8 @@ body.og-body {
 .og-progress { display: flex; flex: 1 1 100%; align-items: center; gap: 10px; }
 .og-progress[hidden] { display: none; }
 .og-progress-bar { flex: 1 1 auto; height: 6px; border-radius: var(--r-sm); background: var(--c-line); overflow: hidden; }
-.og-progress-bar span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--c-brand); transition: width .2s ease; }
+.og-progress-bar span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--c-blue); transition: width .2s ease; }
 .og-progress-text { flex: 0 0 auto; font-size: var(--fs-xs); color: var(--c-muted); font-variant-numeric: tabular-nums; }
-
-/* =====================================================================
-   Workbench v3: four status tabs / toolbar / task rows / precheck list / transfer panel
-   ===================================================================== */
 
 /* Tabs */
 .wk-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--c-line);}
@@ -123,9 +117,9 @@ body.og-body {
     font-weight: 600;
     cursor: pointer;
 }
-.wk-select:focus-within { border-color: var(--c-brand); outline: 2px solid var(--c-brand-line); }
+.wk-select:focus-within { border-color: var(--c-blue); outline: 2px solid var(--c-blue); }
 .wk-select select:focus { outline: none; }
-.wk-search input:focus { outline: 2px solid var(--c-brand-line); outline-offset: 0; border-color: var(--c-brand); }
+.wk-search input:focus { outline: 2px solid var(--c-blue); outline-offset: 0; border-color: var(--c-blue); }
 
 /* List and group headers */
 .wk-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -208,11 +202,7 @@ body.og-body {
     .og-modal { width: 94vw; }
 }
 
-/* ---------- Member tags + auto-filled upload ---------- */
-
 /* ---------- Who am I / claim / upload all / timestamps ---------- */
-.wk-claim { display: inline; margin: 0; }
-.wk-claim button:where(:not(.btn-primary)) { font: inherit; font-size: 12.5px; background: var(--c-surface); cursor: pointer; }
 .og-upload-msg.is-ok { color: var(--c-ok); font-weight: 600; }
 .wk-tc {
     min-height: 24px;
@@ -228,18 +218,12 @@ body.og-body {
 }
 .wk-note.is-ok .wk-tc { border-color: var(--c-line-strong); color: var(--c-ok); }
 .wk-tc:hover { background: var(--c-bad-soft); }
-@media (max-width: 640px) {
-    .wk-claim { flex: 1 1 auto; }
-    .wk-claim button { width: 100%; padding: 8px 12px; }
-}
-
-/* The "Claimed by someone else" notice fills the row like the upload area; the top bar may wrap on narrow screens */
 
 /* Someone else in the group is uploading: progress bar + this row's upload locked */
 .wk-live { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--c-brand-line); border-radius: var(--r); background: var(--c-brand-soft); color: var(--c-brand); font-size: var(--fs-sm); font-weight: 600; }
 .wk-live-text { flex: 1 1 auto; font-variant-numeric: tabular-nums; }
 .wk-live-bar { flex: 0 0 160px; height: 6px; border-radius: var(--r-sm); background: var(--c-brand-line); overflow: hidden; }
-.wk-live-bar span { display: block; height: 100%; width: 0; background: var(--c-brand); transition: width .4s ease; }
+.wk-live-bar span { display: block; height: 100%; width: 0; background: var(--c-blue); transition: width .4s ease; }
 .wk-live.is-paused { border-color: var(--c-warn-line); background: var(--c-warn-soft); color: var(--c-warn); }
 .wk-live.is-paused .wk-live-bar span { background: var(--c-warn); }
 .wk-live.is-done { border-color: var(--c-ok-line); background: var(--c-ok-soft); color: var(--c-ok); }
@@ -286,7 +270,7 @@ body.og-body {
 .wk-upnote.is-bad strong { color: var(--c-bad); }
 .wk-live.is-checking { border-color: var(--c-brand-line); background: var(--c-brand-soft); }
 
-/* Shot deleted / reassigned by the dispatcher: row fades, buttons disabled */
+/* Shot deleted / reassigned: row fades, buttons disabled */
 .wk-row.is-gone { opacity: .85; }
 .wk-row.is-gone .wk-actions a, .wk-row.is-gone .wk-actions button { pointer-events: none; opacity: .5; }
 
@@ -305,33 +289,28 @@ body.og-body {
 .wk-row.is-approved { border-left-color: var(--c-ok); }
 .wk-row:hover { border-color: var(--c-line-strong); box-shadow: var(--shadow-card); }
 .wk-row.is-fix:hover { border-left-color: var(--c-bad); }
-.wk-row.is-review:hover { border-left-color: var(--c-warn); }
 .wk-row.is-approved:hover { border-left-color: var(--c-ok); }
 
 /* ================= Visual identity layer (blockout grey + ink + signal red/blue) ================= */
-.wk-tab.is-active { color: var(--c-ink); border-bottom-color: var(--c-ink); }
+.wk-tab.is-active { color: var(--c-ink); border-bottom-color: var(--c-blue); }
 .wk-tab.is-active .wk-count { background: var(--c-ink); color: var(--c-on-ink); }
 .wk-tab.is-alert .wk-count { background: var(--c-red); }
 
 .wk-count { font-family: inherit; font-weight: 600; font-variant-numeric: tabular-nums; }
-.wk-row.is-review, .wk-row.is-review:hover { border-left-color: var(--c-ink); }
+.wk-row.is-review, .wk-row.is-review:hover { border-left-color: var(--c-review); }
 .wk-row.is-todo:hover { border-left-color: var(--c-ink); }
 .wk-row.is-test { background: var(--c-surface); }
 
-/* Shot stage colors: source=neutral / taken=yellow / submitted=blue / approved=green / rejected=red */
+/* Shot stage colours: taken = work grey, submitted = review blue, approved = ink, rejected = red */
 .wk-row.is-phase-taken { border-left-color: var(--c-work); background: var(--c-work-soft); }
-.wk-row.is-phase-submitted { border-left-color: var(--c-ink); background: var(--c-brand-soft); }
+.wk-row.is-phase-submitted { border-left-color: var(--c-review); background: var(--c-brand-soft); }
 .wk-row.is-phase-approved { border-left-color: var(--c-ok); background: var(--c-ok-soft); }
 .wk-row.is-phase-rejected { border-left-color: var(--c-bad); background: var(--c-bad-soft); }
 .wk-row.is-phase-taken:hover { border-left-color: var(--c-work); }
-.wk-row.is-phase-submitted:hover { border-left-color: var(--c-ink); }
+.wk-row.is-phase-submitted:hover { border-left-color: var(--c-review); }
 .wk-row.is-phase-approved:hover { border-left-color: var(--c-ok); }
 .wk-row.is-phase-rejected:hover { border-left-color: var(--c-bad); }
 .og-modal-close:hover { background: var(--c-red); }
-
-/* L2 tasker self-check cards */
-
-/* Self-check candidate large image popup */
 
 /* Footer sticks to the page bottom (no longer stops mid-page when content is short) */
 body.og-body { display: flex; flex-direction: column; min-height: 100vh; }
@@ -357,8 +336,6 @@ body.og-body main { flex: 1 0 auto; }
 .ovl-play { min-width: 56px; font-weight: 600; }
 .ovl-preset.is-on { border-color: var(--c-brand); color: var(--c-brand); }
 
-/* Pre-upload compare: a small link on its own line below the check results, not squeezed into the two check columns */
-
 /* Past the full-pay time and not uploaded: a red left strip and a very light ground (no blinking); the row says "Overdue" */
 .wk-row.is-overdue { background-color: var(--c-bad-soft); box-shadow: inset 3px 0 0 var(--c-bad); }
 /* upload that passed: checks, package name and sha256 folded away */
@@ -369,10 +346,8 @@ body.og-body main { flex: 1 0 auto; }
 /* pay on a row: inspection fees and the net amount */
 .tt-pay-fee { color: var(--c-muted); font-weight: 400; }
 
-/* Small tip at bottom right */
-
 /* Card status colors match the site: needs changes red, in review blue, approved ink; overdue to-dos also red */
-.wk-row.is-review { border-left-color: var(--c-ink); }
+.wk-row.is-review { border-left-color: var(--c-review); }
 .wk-row.is-late { border-left-color: var(--c-bad); }
 /* Next-step hint: tells the tasker what to do now and the ZIP name they must use */
 .wk-next { display: block; margin: 2px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--c-text-2); }
@@ -391,7 +366,7 @@ body.og-body main { flex: 1 0 auto; }
 .wk-row { scroll-margin-top: calc(var(--bar-h) + 16px); }
 
 /* Tasker interface (redone 2026-11-25) */
-/* Shots I own: white + yellow left edge (downloaded), no longer an all-yellow card */
+/* Shots I own: the surface with a grey left edge */
 .wk-row.is-phase-taken, .wk-row.is-phase-taken:hover { background: var(--c-surface); border-left-color: var(--c-work); }
 /* Claim time limit: one line with a clock; red once past the full-pay limit */
 .wk-claim-deadline { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 6px 0 0; color: var(--c-text-2); font-size: 12.5px; }

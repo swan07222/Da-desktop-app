@@ -101,9 +101,36 @@ test('a project post is sent as a form with its files and the ones to take off',
     assert.equal(body.getAll('files')[0].name, 'a.pdf');
 });
 
+test('a refused answer shows the post as it is now, also after an earlier answer went through; a post not mine to edit is only shown', async (t) => {
+    const { fix } = win(t);
+    const post = { id: 'h_1', title: 'A', kind: '3d', status: 'open', expired: false, replyBy: '2027-01-01', budget: '', full: true, requirements: 'x', canAnswer: true, canEdit: false, myAnswer: null };
+    let now = post;
+    fix.getJson = async () => ({ post: now });
+    fix.post = async () => {
+        if (now.status === 'closed') throw new Error('closed');
+        return { ok: true, post: { ...post, myAnswer: { answer: 'can', note: '' } } };
+    };
+    const draw = hooks(t);
+    const { HallPage } = await load('features/hub/HallPage.tsx', { 'features/shell/Shell.tsx': 'export const Shell = null;', 'features/chat/directChat.ts': 'export const directChat = async () => "c";', 'shared/lib/downloads.ts': 'export const startDownload = () => {};' });
+    const page = HallPage({ sub: 'h_1/edit' });
+    const screen = async () => { draw(() => page.type(page.props)); await wait(20); return draw(() => page.type(page.props)); };
+    const answers = (tree) => elements(tree, (x) => x.type === 'button' && 'aria-pressed' in x.props);
+    let tree = await screen();
+    assert.equal(tree.props.title, 'A', 'the post, not an empty list');
+    assert.equal(answers(tree).length, 3);
+    answers(tree)[0].props.onClick();
+    await wait(20);
+    tree = await screen();
+    assert.equal(answers(tree)[0].props['aria-pressed'], true);
+    now = { ...post, status: 'closed', canAnswer: false };
+    answers(tree)[0].props.onClick();
+    await wait(20);
+    assert.equal(answers(await screen()).length, 0);
+});
+
 test('every word of the new screens is there in both languages', () => {
-    const src = fs.readFileSync(path.join(SRC, 'features', 'hub', 'words.ts'), 'utf8');
     // (TypeScript holds EN to ZH's keys; here: the English half has no Chinese left in it)
-    const en = src.slice(src.indexOf('const EN'), src.indexOf('export const hw'));
-    assert.doesNotMatch(en, /[一-鿿]/);
+    const en = fs.readFileSync(path.join(SRC, 'features', 'hub', 'words.en.ts'), 'utf8');
+    assert.match(en, /export const EN/);
+    assert.doesNotMatch(en.replace(/^\s*\/\/.*$/gm, ''), /[一-鿿]/);
 });

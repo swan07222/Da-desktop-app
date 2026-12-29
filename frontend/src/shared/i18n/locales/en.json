@@ -193,6 +193,8 @@
     }
   },
   "common": {
+    "acceptedWithNoAnswer": "Counts as accepted if you don’t answer by {date}",
+    "firstAcceptedWithNoAnswer": "The first counts as accepted if you don’t answer by {date}",
     "approved": "approved",
     "approved2": "Approved",
     "cancel": "Cancel",
@@ -272,7 +274,7 @@
       "confirmItsYou": "Confirm it’s you",
       "continue": "Continue",
       "thisIsAnImportantAction": "This is an important action, so enter your password. We won’t ask again for 10 minutes.",
-      "youHaveNoPasswordYet": "You have no password yet. Sign out, sign in again with an email code, then do this within 10 minutes."
+      "youHaveNoPasswordYet": "You have no password yet. Use “Forgot password?” on the sign-in page, or ask an admin for a temporary password."
     },
     "org-work": {
       "closePreview": "Close preview",
@@ -285,8 +287,8 @@
       "technicalDetails": "Technical details",
       "originalVideoPreviewPausedAt": "Original video preview. Paused at {time}; press play to watch.",
       "readTheReply": "Read the reply",
-      "theDispatcherRepliedToOf": "The dispatcher replied to {n} of your questions.",
-      "theDispatcherRepliedToYour": "The dispatcher replied to your question.",
+      "theDispatcherRepliedToOf": "An admin replied to {n} of your questions.",
+      "theDispatcherRepliedToYour": "An admin replied to your question.",
       "youAreNotSignedIn": "You are not signed in as a member of this group. Sign in again, or ask an admin to add you to the group.",
       "yourComparisonVideoOriginalOn": "Your comparison video — original on top, white model below. Paused at {time}; press play to watch.",
       "ofYourShotsWereTaken": "{overdueCount, plural, one {# of your shots is} other {# of your shots are}} past full pay and not submitted yet",
@@ -328,16 +330,15 @@
       "leaveAComment": "Leave a comment",
       "myComments": "My comments",
       "myTeam": "My team: ",
-      "noteFromDispatch": "Note from dispatch: ",
+      "noteFromDispatch": "Note from the admins: ",
       "noteOptional": "Note (optional)",
-      "onlyDispatchSeesAllLeaders": "Only dispatch sees all leaders’ comments",
+      "onlyDispatchSeesAllLeaders": "Only admins see all leaders’ comments",
       "published": "Published ",
       "sampleUploaded": "Sample uploaded.",
       "submitComment": "Submit comment",
       "teamSample": "Team sample",
       "thisBriefIsClosedOr": "This brief is closed or past its due date. You can still read the files, but cannot comment or upload samples.",
       "uploadATeamSample": "Upload a team sample",
-      "uploadSample": "Upload sample",
       "videoOrZipANew": "Video or ZIP; a new upload replaces your previous sample",
       "videoOrZipUpTo": "Video or ZIP, up to {maxUploadMB} MB.",
       "youHaveNotCommentedYet": "You have not commented yet.",
@@ -349,7 +350,7 @@
       "sampleChecking": "Sent; the server is checking it…"
     },
     "briefs": {
-      "clientBriefsFromDispatchRead": "Client briefs from dispatch. Read the requirement document, demo videos and example results, leave your comments, and upload one sample for your team.",
+      "clientBriefsFromDispatchRead": "Client briefs from the admins. Read the requirement document, demo videos and example results, leave your comments, and upload one sample for your team.",
       "closed": "Closed",
       "commentSent": "Comment sent",
       "doc": "Doc",
@@ -357,7 +358,7 @@
       "myComments": "My comments",
       "mySamples": "My samples",
       "new": "New",
-      "noBriefsYetTheyAppear": "No briefs yet. They appear here and are emailed to you when dispatch publishes one.",
+      "noBriefsYetTheyAppear": "No briefs yet. They appear here and are emailed to you when an admin publishes one.",
       "noResponse": "No response",
       "openBriefs": "Open briefs",
       "openCommentUploadSample": "Open, comment, upload sample",
@@ -384,7 +385,7 @@
       "news": "Announcements about this project",
       "withFiles": "{n, plural, one {# file} other {# files}}",
       "howWorks": "How it works",
-      "notWritten": "Nothing has been written about this project yet. Ask the dispatcher before you start.",
+      "notWritten": "Nothing has been written about this project yet. Ask an admin before you start.",
       "startOn": "Starts {day}",
       "dueOn": "Due {day}",
       "confirmGuide": "I have read the guide",
@@ -484,7 +485,7 @@
         "tool": "Tools and templates"
       },
       "hadBefore": "You had this task before. Your first time limit, {at}, still decides whether it is late.",
-      "stopped": "This task was returned as often as the project allows, so you can not hand it in for now. Dispatch was told and decides what happens next."
+      "stopped": "This task was returned as often as the project allows, so you can not hand it in for now. The admins were told and decide what happens next."
     },
     "plan": {
       "lastSaved": "Last saved: ",
@@ -496,21 +497,21 @@
       "planSaved": "Plan saved.",
       "outOfRange": "Enter a whole number from 0 to {max}. The plan can’t be saved with other numbers.",
       "savePlan": "Save plan",
-      "tellDispatchHowManyShots": "Tell dispatch how many tasks (shots included) you plan to finish each day this week and next week; they see everyone’s totals. Enter 0 for a day off: that also counts as reported. You can change tomorrow and later any time — today and earlier are locked.",
+      "tellDispatchHowManyShots": "Tell the admins how many tasks (shots included) you plan to finish each day this week and next week; they see everyone’s totals. Enter 0 for a day off: that also counts as reported. You can change tomorrow and later any time — today and earlier are locked.",
       "today": "today",
       "todayAndEarlierCantBe": "Today and earlier can’t be changed."
     },
     "earnings": {
       "approvedAwaitingConfirmation": "Approved, awaiting confirmation",
-      "approvedShotsAwaitingFinanceConfirmation": "Approved shots awaiting finance confirmation",
+      "approvedShotsAwaitingFinanceConfirmation": "Approved work awaiting finance confirmation",
       "confirmedAwaitingPayment": "Confirmed, awaiting payment",
       "downloadStatement": "Download statement",
-      "earningsAreBasedOnShot": "Earnings are based on shot length and shown in RMB with two decimals. Once finance confirms them, your statements show the amount and payment status.",
+      "earningsAreBasedOnShot": "Shots are paid by their length, other tasks at the price set in their project. Everything is shown in RMB with two decimals. Once finance confirms them, your statements show the amount and payment status.",
       "projectScope": "Project: {title}",
       "inReviewEstimate": "In review (estimate)",
       "myEarnings": "My earnings",
       "mySettlementStatements": "My settlement statements",
-      "noApprovedShotsAreAwaiting": "No approved shots are awaiting finance confirmation.",
+      "noApprovedShotsAreAwaiting": "No approved work is awaiting finance confirmation.",
       "paid": "Paid",
       "paymentProcessing": "Payment processing",
       "paymentReturned": "Payment returned",
@@ -518,7 +519,7 @@
       "transactionReference": "Transaction reference",
       "voided": "Voided",
       "yourStatementsWillAppearHere": "Your statements will appear here after finance confirms your earnings.",
-      "reviewFeeNote": "Review fee: the first review of each version you hand in (approved or sent back) costs 3% of the pay still left on that shot, and goes to the reviewer. It is shown under each shot. Later reviews of the same version are free.",
+      "reviewFeeNote": "Review fee: the first review of each version you hand in (approved or sent back) costs {pct}% of the pay still left on that shot, and goes to the reviewer. It is shown under each shot. Later reviews of the same version are free.",
       "partOfStatement": "This project’s part of a {total} statement",
       "adjustedFrom": "adjusted, was {amount}",
       "showingStatements": "Showing {n} of {total} statements",
@@ -551,7 +552,13 @@
       "downloadAll": "Download all",
       "download": "Download",
       "acceptAll": "Accept all ({n})",
-      "acceptAllSure": "Accept all {n} tasks? You can’t ask for changes to them afterwards.",
+      "changing": "You asked for changes",
+      "changingHint": "We are working on these. The new version comes back to you here.",
+      "askedOn": "asked {date}",
+      "acceptAllSure": "Accept all {n} tasks listed here at once? You can’t ask for changes to them afterwards.",
+      "acceptAllTitle": "Accept everything at once",
+      "acceptAllHint": "Look at each result above first. You can’t ask for changes afterwards.",
+      "acceptAllMore": "and {n, plural, one {# task} other {# tasks}} on other pages",
       "deliveries": "Deliveries so far ({n})"
     }
   },
@@ -648,7 +655,9 @@
         "submitted": "Submitted",
         "released": "Released",
         "reviews": "Reviews",
-        "client": "Client"
+        "client": "Client",
+        "mine": "My tasks",
+        "other": "Other"
       },
       "markAllRead": "Mark all read",
       "nothingYet": "Nothing for you yet.",
@@ -662,7 +671,6 @@
     "settlement": {
       "approvalRevokedAfterPaymentPaid": "Approval revoked after payment: paid amount taken back",
       "clawbackRefunded": "Refund: the statement this deduction was for was reversed",
-      "by": "by ",
       "halfPay": "Half pay",
       "inspectionFee": "Review fee",
       "inspectionFeeDeducted": "{count} review fee{count, plural, one {} other {s}} deducted ",
@@ -670,8 +678,8 @@
       "repeatedReturns": "Repeated returns",
       "shotAbandonedInspectionFeesBorne": "Shot abandoned: review fees borne",
       "notARealAttempt": "Marked not a real attempt",
-      "reviewFeeRate": "3% per first review of each version",
-      "reviewFeeRule": "Review fee: 3% of the pay still left on the shot, for the first review of each version handed in (approved or sent back). Later reviews of the same version are free.",
+      "reviewFeeRate": "{pct}% per first review of each version",
+      "reviewFeeRule": "Review fee: {pct}% of the pay still left on the shot, for the first review of each version handed in (approved or sent back). Later reviews of the same version are free.",
       "bonus": "Bonus",
       "correction": "Correction"
     },
@@ -715,7 +723,7 @@
       "qcScoreIs": "QC {score}",
       "qcScoreTitle": "Score this package with the client's white-model QC (once per version; clicking again shows the same result)",
       "abandon": "Abandon",
-      "finalAbandonConfirm": "Move this shot to the Final abandon box? It leaves the repair queue and dispatch delivers it to the client as not fixable.",
+      "finalAbandonConfirm": "Move this shot to the Final abandon box? It leaves the repair queue and an admin delivers it to the client as not fixable.",
       "askForASecondCheck": "Ask for a second check",
       "beijingTime": "Beijing time",
       "cannotBeDoneMoveIt": "Cannot be done: move it to the Final abandon box; delivered to the client separately",
@@ -727,12 +735,12 @@
       "downloadTheRejectedUploadTo": "Download the version that was sent back, to check or repair it (does not take the shot)",
       "fixWhatTheReviewerNoted": "Fix what the reviewer noted in Studio, check it there, then upload it again",
       "halfPay": "Half pay",
-      "inspectionFeeTitle": "Each paid review takes 3% of the remaining pay. Pay before fees: {base}",
+      "inspectionFeeTitle": "Each paid review takes {pct}% of the remaining pay. Pay before fees: {base}",
       "markedFramesClickAnImage": "Marked frames ({n}) — click an image to open it full size",
       "moveToFinalAbandonBox": "Move to Final abandon box",
       "myLastUpload": "My last upload",
       "next": "Next",
-      "noReasonGivenContactThe": "No reason given — contact the dispatcher.",
+      "noReasonGivenContactThe": "No reason given — contact an admin.",
       "notTakenYet": "Not taken yet",
       "oncePerVersionYouCan": "Once per version. You can still upload a fix while you wait.",
       "passedReviewBy": "Passed review by {name} · {time}",
@@ -788,7 +796,7 @@
       "uploadBy": "Upload by {time} ({left} left)",
       "fixDueAt": "Fix due {time} ({left} left)",
       "appealPausesClock": "While the second check runs, your fix clock is paused.",
-      "reviewFeeRate": "{count, plural, one {review fee} other {# review fees}} {fee} (3% each)",
+      "reviewFeeRate": "{count, plural, one {review fee} other {# review fees}} {fee} ({pct}% each)",
       "cancelReview": "Cancel review",
       "cancelReviewTitle": "Take this upload back from review to fix something, then upload again",
       "cancelReviewConfirm": "Cancel the review of this upload? The shot comes back to you as in progress. Your clock keeps running from when you took the shot (nothing is extended), so upload the fixed version before the time runs out; the pay is judged by when you upload again. This upload stays in the shot’s history.",
@@ -799,10 +807,10 @@
       "replacementRefusedAt": "Your newer upload at {time} was not accepted. The earlier version is still the one in review.",
       "giveUp": "Give up",
       "giveUpGroup": "Give up this shot? It goes back to your group and others can take it. If you take it again later, its clock keeps running from when you first took it.",
-      "giveUpRepair": "Give up this shot? It goes to the repairers and you get no pay for it.",
+      "giveUpRepair": "Give up this shot? It goes to the repair queue and you get no pay for it.",
       "giveUpFee": "It costs you this round’s review fees: {fee}.",
       "giveUpFree": "It costs you nothing.",
-      "checkFound": "The automatic check found problems in this version. Cancel the review, fix them and upload again, so it is not sent back.",
+      "checkFound": "The automatic check found problems in this version. Upload a corrected version now, while this one waits for review. Do not cancel the review: then the time of the new upload decides your pay.",
       "checkFoundScore": "Automatic check: score {score}",
       "checkReasons": "See the problems"
     },
@@ -1083,7 +1091,7 @@
     "terms": {
       "take": {
         "open": "People take tasks themselves",
-        "assign": "Dispatch gives out the tasks"
+        "assign": "An admin gives out the tasks"
       },
       "hours": "{n} hours to finish",
       "files": "Files: {types}",
@@ -1133,7 +1141,7 @@
       "stopped": "Stopped at the return limit"
     },
     "projectState": {
-      "draft": "Draft: only dispatch can see this project until it starts.",
+      "draft": "Draft: only admins can see this project until it starts.",
       "paused": "Paused: no new tasks can be taken. Work already taken goes on.",
       "done": "Finished: no new tasks can be taken.",
       "archived": "Archived: read only."
@@ -1208,9 +1216,9 @@
       "time": "Position in the video"
     },
     "filesRemoved": "The files were removed after their keep time ({date})",
-    "claimUnpriced": "This task has no price yet, so nothing is paid for it until dispatch sets one. Take it anyway?",
+    "claimUnpriced": "This task has no price yet, so nothing is paid for it until an admin sets one. Take it anyway?",
     "hoursToFinish": "{n} h",
-    "readFirst": "Please read and confirm:",
+    "readFirst": "Before your first task, read and confirm:",
     "theGuide": "the guide",
     "readNow": "Read now",
     "reviewApproved": "Approved",

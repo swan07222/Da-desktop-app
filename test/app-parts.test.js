@@ -419,7 +419,7 @@ test('a Chinese user folder: settings, downloads and Studio\'s list work in it',
 });
 
 test('round 3 site routes: the window may use the new app routes; the reviewer\'s page data stays closed', () => {
-    for (const [kind, url] of [['GET', '/api/v1/app/features'], ['GET', '/api/v1/app/scores?weeks=8'], ['GET', '/api/v1/app/day?date=2026-12-17'],
+    for (const [kind, url] of [['GET', '/api/v1/app/features'], ['GET', '/api/v1/app/day?date=2026-12-17'],
         ['file', '/api/v1/app/day.csv?date=2026-12-17'], ['POST', '/api/v1/app/errors'], ['file', '/reviewer/tasks/p-20261201-abcdef-T001/package'],
         ['file', '/team/review/tasks/t1/package']]) assert.ok(sitePath(kind, url), `${kind} ${url}`);
     for (const [kind, url] of [['page', '/reviewer/tasks/t1'], ['GET', '/reviewer/tasks/t1'], ['GET', '/api/v1/app/day.csv'], ['file', '/reviewer/tasks/t1']]) {

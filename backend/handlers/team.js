@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// The window asks: team.*, me.scores and review.* (team leaders, reviewers, the tasker's own scores)
+// The window asks: team.* and review.* (team leaders and reviewers)
 
 const { app } = require('electron');
 const { reviewList } = require('../team/reviewlist');
@@ -33,12 +33,6 @@ module.exports = (ctx) => {
         'team.dayCsv': async (date, ask) => {
             need(date === undefined || date === null || date === '' || DAY_RE.test(String(date)));
             return startDownload({ urlPath: `/api/v1/app/day.csv${date ? `?date=${date}` : ''}`, name: '', fallbackName: `activity-${date || 'today'}.csv`, ask: Boolean(ask), meta: { day: date || '' } });
-        },
-        /** The tasker's own scores by week, oldest first: { ok, weeks: [{ week, count, scored, average, studioAverage }] } (weeks 1..26) */
-        'me.scores': async (weeks) => {
-            const n = weeks === undefined || weeks === null ? 8 : Math.floor(Number(weeks));
-            need(Number.isFinite(n) && n >= 1 && n <= 26);
-            return api.get(`/api/v1/app/scores?weeks=${n}`);
         },
         /**
          * Uploaded shots waiting for review, for team leaders, reviewers and admins: the site's review desks as data

@@ -1379,12 +1379,12 @@ test('signing out: the question says how many messages and drafts go, also when 
     assert.equal(quiet.danger, false);
 });
 
-test('an update and "Quit" wait while a message, a file or a screenshot is on its way, not while a file is only picked', async (t) => {
+test('an update and "Quit" wait while a message, a file or a screenshot is on its way', async (t) => {
     let going = 0;
     const seen = [];
     let answer = () => ({ message: {} });
-    const { h, ctx, dir } = handlers(t, () => { seen.push(going); return answer(); }, {
-        hold: (why) => { assert.equal(why, 'sending'); going += 1; return () => { going -= 1; }; }, pickFile: async () => { seen.push(`pick ${going}`); return ctx.picked; }
+    const { h, dir } = handlers(t, () => { seen.push(going); return answer(); }, {
+        hold: (why) => { assert.equal(why, 'sending'); going += 1; return () => { going -= 1; }; }
     });
     const took = () => seen.splice(0);
     await h['chat.send']('c1', 'hello', 'cid-1');
@@ -1393,14 +1393,10 @@ test('an update and "Quit" wait while a message, a file or a screenshot is on it
     await assert.rejects(h['chat.send']('c1', 'hello', 'cid-2'), { status: 503 });
     assert.deepEqual([took(), going], [[1], 0], 'over, whatever came of it');
     answer = () => ({ message: {} });
-    ctx.picked = '';
-    await h['chat.sendFile']('c1', 'cid-3');
-    assert.deepEqual([took(), going], [['pick 0'], 0]);
-    ctx.picked = path.join(dir, 'a.txt');
-    fs.writeFileSync(ctx.picked, 'x');
-    await h['chat.sendFile']('c1', 'cid-4');
-    const [pick, during] = took();
-    assert.deepEqual([pick, during > 0, going], ['pick 0', true, 0]);
+    const file = path.join(dir, 'a.txt');
+    fs.writeFileSync(file, 'x');
+    await h['chat.sendData']('c1', 'cid-4', { path: file });
+    assert.deepEqual([took()[0] > 0, going], [true, 0]);
     await h['chat.sendData']('c1', 'cid-5', { name: 'v.webm', type: 'audio/webm', bytes: new Uint8Array(4), voice: 1000 });
     assert.deepEqual([took()[0] > 0, going], [true, 0]);
 });
@@ -1427,6 +1423,9 @@ test('Team now: who closed Studio is last, plainly "Studio closed", whatever the
     ui.press(ui.all('button').find((x) => ui.words(x) === 'CSV'));
     const last = w.saved[0][1].split('\r\n').at(-1);
     assert.match(last, /^"Closed after a bad check","T-a","Studio closed","","4","",/);
+    // a name a spreadsheet would run as a formula is only text there
+    app.exportCsv(['=HYPERLINK("http://x")', '+1', '-1', '@a', 'Li=1'].map((name, i) => one(`x${i}`, name, {})), now);
+    assert.deepEqual(w.saved.at(-1)[1].split('\r\n').slice(1).map((l) => /^"((?:[^"]|"")*)"/.exec(l)[1]), ['\'=HYPERLINK(""http://x"")', '\'+1', '\'-1', '\'@a', 'Li=1']);
 });
 
 /** An address bar that follows the history */

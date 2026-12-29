@@ -12,7 +12,7 @@ import { shotOfTask, useStudio } from '../studio/studio';
 import { useCanReview } from '../review/review';
 import { w } from '../../shared/i18n/words';
 import { dueOf, filmOf, HOUR, isOverdue, memberOf } from './rowText';
-import { RowMenu, sendRow, takeBack } from './RowMenu';
+import { RowMenu, sendRow } from './RowMenu';
 import type { RowData, Strip } from './rowTypes';
 
 const targetOf = (org: string, r: RowData): Target => ({ org, task: r.id, zip: r.zip, state: r.state, code: r.code });
@@ -52,7 +52,7 @@ export const Row = memo(function Row(p: RowProps) {
 
     // the live strip goes away after a while; a refusal, and what the automatic check found in a version that waits, are said until
     // something newer is handed in
-    const refusedEl = r.warned && !gone ? <CheckWarning r={r} refresh={p.onRefresh} /> : r.refused && !gone ? (
+    const refusedEl = r.warned && !gone ? <CheckWarning r={r} /> : r.refused && !gone ? (
         <div className="wk-live is-failed wk-refused">
             <span className="wk-live-text">{t(r.state === 'review' ? 'workbench.Row.replacementRefusedAt' : 'workbench.Row.uploadRefusedAt', { time: fmtTime(r.refused.at) })}</span>
             {r.refused.text && <details className="wk-tech"><summary>{t('workbench.QuickUpload.details')}</summary><p>{r.refused.text}</p></details>}
@@ -87,13 +87,15 @@ export const Row = memo(function Row(p: RowProps) {
     );
 });
 
-/** The automatic check found problems in my version that waits for review: it can be taken back and fixed before a reviewer returns it */
-function CheckWarning({ r, refresh }: { r: RowData; refresh: () => void }) {
+/**
+ * The automatic check found problems in my version that waits for review: a corrected one can replace it now. (Not by cancelling the
+ * review: the new upload's time would then be the hand-in time for the pay. That stays in the ⋯ menu)
+ */
+function CheckWarning({ r }: { r: RowData }) {
     const v = r.warned!;
     return (
         <div className="wk-live is-failed wk-refused" role="status">
             <span className="wk-live-text">{v.score !== null && <b>{t('workbench.Row.checkFoundScore', { score: v.score })} · </b>}{t('workbench.Row.checkFound')}</span>
-            {r.withdraw === 'ok' && <button type="button" className="wk-live-reload" onClick={() => void takeBack(r, refresh)}>{t('workbench.Row.cancelReview')}</button>}
             {v.reasons.length > 0 && <details className="wk-tech"><summary>{t('workbench.Row.checkReasons')}</summary><ul>{v.reasons.map((x) => <li key={x}>{x}</li>)}</ul></details>}
         </div>
     );
@@ -172,7 +174,7 @@ function Actions({ p, base, hand, qc }: { p: RowProps; base: string; hand: HandU
     const own = r.claim === 'mine' && !r.trialOf;
     const free = open && r.claim === 'none' && !r.trialOf;
     const noStudio = Boolean(next.missing);
-    // someone else's upload: only for who may open it (admins: sub.mine; the review desks; the repair group: rejected)
+    // someone else's upload: only for who may open it (admins: sub.mine; the review desks; whoever may fix a shot somebody gave up: rejected)
     const seen = !own && !free && !r.trialOf && Boolean(r.sub || r.rejected) && (reviewer || Boolean(r.sub?.mine) || Boolean(r.rejected));
     const main = seen && r.state === 'review';
     const signIn = member ? undefined : t('workbench.Row.youAreNotSignedIn');

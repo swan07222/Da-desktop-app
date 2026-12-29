@@ -8,6 +8,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
 const { load, win, wait } = require('./window-kit');
 const { sitePath } = require('../backend/shared/rules');
 const { uploadTaskFile, fileKey } = require('../backend/transfers/files');
@@ -207,6 +209,120 @@ test('pay and plan: why a line pays less, in the site\'s order; a day takes a wh
     assert.deepEqual(['', '0', ' 12 ', '999', '1000', '-1', '1.5', '1e2'].map(okNumber), [true, true, true, true, false, false, false, false]);
     const { timeOk } = await load('features/client/ChangeRequest.tsx', stub);
     assert.deepEqual([timeOk(''), timeOk('3'), timeOk('3.25', { duration: 5 }), timeOk('6', { duration: 5 }), timeOk('1:20', { duration: null })], [true, false, true, false, false]);
+});
+
+/** A page as the person reads it: real parts, words as their keys; site: what the site says of itself in every page */
+const DRAWN = {
+    'features/shell/Shell.tsx': 'export const Shell = ({ children }) => children;', 'features/work/UploadBox.tsx': 'export const UploadBox = () => null;', 'features/work/Files.tsx': 'export const Files = () => null;',
+    'shared/ui/form.tsx': "import { jsx } from 'react/jsx-runtime'; export const Form = ({ children }) => jsx('form', { children }); export const Submit = ({ children }) => jsx('button', { children });"
+};
+const read = (Page, props) => renderToStaticMarkup(createElement(Page, props)).replaceAll('&quot;', '"');
+const HEAD = { production: { id: 'p1', title: 'P', status: 'active' }, word: '', seesPay: true, ok: '', error: '', may: null };
+
+test('a client sees which changes they asked for, until the new version is delivered', async (t) => {
+    win(t);
+    t.mock.method(require('react'), 'useSyncExternalStore', (_s, get) => get());
+    const { default: Page } = await load('features/client/ClientWorkPage.tsx', { ...FORM, ...DRAWN });
+    const props = { ...HEAD, counts: null, dueOn: '', decides: true, limit: null, days: null, page: 1, pages: 1, delivered: [], accepted: [], now: '', deliveries: [] };
+    const html = read(Page, { ...props, changing: [{ id: 'i1', code: 'A1', title: 'Car', note: 'Make it red', at: '2026-12-01T04:00:00Z' }] });
+    assert.match(html, /page\.client-work\.changing<.*A1 Car.*askedOn.*Make it red/s);
+    for (const none of [{ changing: [] }, {}]) assert.doesNotMatch(read(Page, { ...props, ...none }), /client-work\.changing/);
+});
+
+/** The words of the window in one language, filled in as t() does */
+const spoken = (lang) => `const w = ${fs.readFileSync(path.join(__dirname, `../frontend/src/shared/i18n/locales/${lang}.json`), 'utf8')};
+    export const getLang = () => '${lang}'; export const t = (k, v = {}) => { const s = k.split('.').reduce((o, x) => o?.[x], w); if (typeof s !== 'string') throw new Error('no words: ' + k);
+        return s.replace(/\\{(\\w+), plural, one \\{([^}]*)\\} other \\{([^}]*)\\}\\}/g, (_, n, one, more) => (v[n] === 1 ? one : more).replace('#', v[n])).replace(/\\{(\\w+)\\}/g, (_, n) => v[n]); };`;
+const AT = '2026-12-31T04:00:00.000Z';
+const shows = (html, ...all) => { for (const x of all) assert.ok(html.includes(x), `${x} in ${html}`); };
+
+test('client list: until when an answer counts, only while a delivery waits and the site says when; in both languages', async (t) => {
+    win(t);
+    const item = { id: 'k1', title: 'Film', productionId: 'p', productionTitle: 'Show', approved: 2, total: 2, review: 0, pct: 100, stage: 'ready', createdAt: AT, deadline: '', delivery: true, ready: true, autoSignoffAt: AT };
+    const general = { id: 'g1', title: 'Labels', dueOn: '', total: 3, done: 3, waiting: 2, sent: 3, acceptAt: AT };
+    for (const [lang, words, first] of [['en', 'Counts as accepted if you don’t answer by 2026/12/31 12:00', 'The first counts as accepted if you don’t answer by 2026/12/31 12:00'], ['zh', '2026/12/31 12:00 前未答复将自动视为确认通过', '最早一项在 2026/12/31 12:00 前未答复将自动视为确认通过']]) {
+        const { default: Page } = await load('features/client/ClientPage.tsx', { ...FORM, ...DRAWN, 'shared/i18n/i18n.ts': spoken(lang), 'features/client/ClientProject.tsx': 'export const ClientProject = () => null;' });
+        const list = (i = {}, g = {}) => read(Page, { list: [{ ...item, ...i }], general: [{ ...general, ...g }] });
+        shows(list(), `<small>${words}</small>`, `<small>${first}</small>`);
+        for (const html of [list({ autoSignoffAt: '' }, { acceptAt: '' }), list({ autoSignoffAt: undefined }, { acceptAt: undefined }), list({ ready: false }, { waiting: 0 })]) assert.ok(![words, first].some((x) => html.includes(x)), lang);
+    }
+});
+
+test('a client starts a new request in Projects, when the site lets them post', async (t) => {
+    win(t);
+    const { default: Page } = await load('features/client/ClientPage.tsx', { ...FORM, ...DRAWN, 'features/client/ClientProject.tsx': 'export const ClientProject = () => null;' });
+    assert.match(read(Page, { list: [], general: [], canPost: true }), /startANewRequest/);
+    for (const o of [{ canPost: false }, {}]) assert.doesNotMatch(read(Page, { list: [], general: [], ...o }), /startANewRequest/);
+});
+
+test('client work: each result says until when an answer counts; "Accept all" stands below them and names what it accepts', async (t) => {
+    win(t);
+    t.mock.method(require('react'), 'useSyncExternalStore', (_s, get) => get());
+    // the form shows its question, which is asked before it is sent
+    const form = "import { jsx, jsxs } from 'react/jsx-runtime'; export const Form = ({ children, action, confirm }) => jsxs('form', { action, children: [jsx('q', { children: confirm }), children] }); export const Submit = ({ children }) => jsx('button', { children });";
+    const one = (id, o = {}) => ({ id, code: id.toUpperCase(), title: `Clip ${id}`, version: 2, body: '', link: '', files: [], filesRemovedAt: '', asked: 0, deliveredAt: AT, acceptAt: AT, ...o });
+    const props = { ...HEAD, dueOn: '', decides: true, limit: null, days: 7, page: 1, pages: 2, accepted: [], deliveries: [], now: 'NOW', delivered: [one('a1'), one('a2', { acceptAt: '' })], counts: { total: 9, done: 5, delivered: 5, accepted: 0 } };
+    for (const [lang, ends, sure, more] of [
+        ['en', 'Counts as accepted if you don’t answer by 2026/12/31 12:00', 'Accept all 5 tasks listed here at once? You can’t ask for changes to them afterwards.', 'and 3 tasks on other pages'],
+        ['zh', '2026/12/31 12:00 前未答复将自动视为确认通过', '一次验收下列 5 个任务？验收后不能再要求修改。', '以及其他页上的 3 个任务']
+    ]) {
+        const { default: Page } = await load('features/client/ClientWorkPage.tsx', { ...FORM, ...DRAWN, 'shared/ui/form.tsx': form, 'shared/i18n/i18n.ts': spoken(lang) });
+        const html = read(Page, props);
+        assert.equal(html.split(ends).length - 1, 1, 'the one the site gave a date for');
+        const card = html.slice(html.indexOf('id="accept-all"'));
+        assert.ok(html.indexOf('id="accept-all"') > html.lastIndexOf('/client/work/a2/decide'), 'below the results');
+        shows(card, '<b>A1</b> Clip a1', '<b>A2</b> Clip a2', `<p class="wo-state">${more}</p>`, `<q>${sure}\n\nA1, A2\n${more}</q>`, 'action="/client/work/accept-all"', 'name="until" value="NOW"');
+        // all on this page: nothing said of others; one alone, or somebody who only looks: no such card
+        const whole = read(Page, { ...props, counts: { ...props.counts, delivered: 2 } });
+        shows(whole, 'id="accept-all"', 'A1, A2</q>');
+        assert.ok(!whole.includes(more));
+        for (const o of [{ decides: false }, { delivered: [one('a1')], counts: { ...props.counts, delivered: 1 } }, { delivered: [] }]) assert.ok(!read(Page, { ...props, ...o }).includes('accept-all'), JSON.stringify(o));
+    }
+});
+
+test('a team leader who opens a member\'s task gets to the website, where they can take it back; the member does not see the button', async (t) => {
+    win(t);
+    const { default: Page } = await load('features/work/WorkItemPage.tsx', { ...FORM, ...DRAWN });
+    const item = { id: 'i1', code: 'A1', title: 'Car', status: 'doing', round: 1, priority: 0, difficulty: 0, worker: 'Li', due: '', late: false, passed: false, asked: [], pay: null, note: '', amount: null, after: '', helper: '', helperPct: 0, fields: [], files: [], filesRemovedAt: '', askTime: null };
+    const props = { ...HEAD, item, batch: null, own: false, stopped: false, settled: false, take: 'open', workHours: null, versions: [], history: [], handIn: null, docs: [], guide: false, watermark: '', noPrice: '', lateFrom: '' };
+    const may = { manage: false, review: false, deliver: false, work: true, staff: false };
+    assert.match(read(Page, { ...props, led: { takeBack: true } }), /desk\.work\.onWebsite/);
+    assert.match(read(Page, { ...props, may: { ...may, staff: true } }), /desk\.work\.onWebsite/);
+    for (const o of [{ may }, { led: null }, { led: { takeBack: false } }]) assert.doesNotMatch(read(Page, { ...props, ...o }), /desk\.work\.onWebsite/, JSON.stringify(o));
+});
+
+test('the review fee is the site\'s own percentage everywhere it is named, 3% only from a site that does not say', async (t) => {
+    win(t);
+    const React = require('react');
+    let site;
+    t.mock.method(React, 'useContext', () => ({ site }));
+    const { Pay } = await load('features/tasks/RowFacts.tsx', { ...FORM, ...DRAWN });
+    const { whyPay } = await load('features/account/EarningsPage.tsx', { ...FORM, ...DRAWN });
+    const r = { fees: { base: 1000, count: 2, fee: 100, pay: 900 }, halfPay: false, halfReasons: [] };
+    for (const [says, pct] of [[{ feePct: 5 }, 5], [{ feePct: 0 }, 0], [undefined, 3]]) {
+        site = says;
+        assert.equal(read(Pay, { r, pay: 900 }).match(new RegExp(`"pct":${pct}\\}`, 'g')).length, 2);
+    }
+    assert.match(whyPay({ kind: 'work', late: false, returned: false, fees: { count: 1, minor: 50 } }, 5)[0], /"pct":5/);
+    for (const lang of ['en', 'zh']) {
+        const words = fs.readFileSync(path.join(__dirname, `../frontend/src/shared/i18n/locales/${lang}.json`), 'utf8');
+        for (const key of ['reviewFeeNote', 'reviewFeeRate', 'reviewFeeRule', 'inspectionFeeTitle']) {
+            const all = [...words.matchAll(new RegExp(`"${key}": "([^"]*)"`, 'g'))];
+            assert.ok(all.length, key);
+            for (const [, x] of all) { assert.match(x, /\{pct\}%/, key); assert.doesNotMatch(x, /\d%/, key); }
+        }
+    }
+});
+
+test('every kind of notice is in one of the bell\'s groups, and each group has its words', async (t) => {
+    win(t);
+    const src = fs.readFileSync(path.join(__dirname, '../frontend/src/features/notices/Bell.tsx'), 'utf8');
+    const groups = Object.fromEntries([.../FILTERS: Record<string, string> = \{([\s\S]*?)\};/.exec(src)[1].matchAll(/(\w+): '([^']+)'/g)].map((m) => [m[1], m[2].split(',')]));
+    const kinds = Object.values(groups).flat();
+    assert.equal(new Set(kinds).size, kinds.length, 'in one group only');
+    for (const kind of ['check-warning', 'assigned', 'rejected', 'approved', 'due-soon', 'document', 'question', 'project-late', 'pay']) assert.ok(kinds.includes(kind), kind);
+    const shown = [.../FILTER_KEYS = \[([^\]]*)\]/.exec(src)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    assert.deepEqual([...shown].sort(), ['all', ...Object.keys(groups)].sort());
 });
 
 test('a form the site turns away to a page the app does not have says why here; without a reason the browser opens it', async (t) => {

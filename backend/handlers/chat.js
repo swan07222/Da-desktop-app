@@ -1,23 +1,19 @@
 // @ts-check
 'use strict';
 
-// The window asks: chat.*, notices.*, call.* and meet.available
+// The window asks: chat.*, call.* and meet.available
 
 const fs = require('fs');
 const path = require('path');
 const { desktopCapturer } = require('electron');
 const { validId } = require('../shared/rules');
-const { ApiError, discard, limitedBytes, retryable } = require('../net/response');
-const { openStream } = require('../net/stream');
-const { safeName } = require('../transfers/files');
+const { ApiError, retryable } = require('../net/response');
 const { sortConversations } = require('../chat/chatcache');
 const { chatDataForm, partsOf, noteFileLimit, fileLimit, timeName, TYPE_RE } = require('../chat/chatform');
-const { fileForm } = require('../shared/helpers');
 const { studioWindow, windowOf, createPreviews } = require('../chat/studioshot');
 const { checkUploadPath, tooLarge, multipart, streamed } = require('../net/upload');
 const { createRing } = require('../app/ring');
 
-const IMAGE_MAX = 8 * 1024 * 1024;
 /** The types of picked files the chat shows itself (the window knows the type of a dropped file; a picked one has its name only) */
 const TYPES = {
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp',
@@ -31,7 +27,7 @@ const away = (e) => e instanceof ApiError && (e.code === 'network' || (e.status 
 const asKept = ({ online: _online, ...c }) => ({ ...c, typing: [], members: (c.members || []).map(({ online: _on, ...m }) => m) });
 
 module.exports = (ctx) => {
-    const { api, settings, live, chatCache, send, pins, checkUnread, pickFile, pickFiles, startDownload, need, str, said, grants, calls } = ctx;
+    const { api, settings, live, chatCache, send, pins, checkUnread, pickFiles, need, str, said, grants, calls } = ctx;
     /** A message goes out: an update and "Quit" wait until it is over (backend/app/busy.js), a second try and the reading of its file included */
     async function sending(run) {
         const over = ctx.hold('sending');
@@ -177,20 +173,6 @@ module.exports = (ctx) => {
             const m = Array.isArray(mentions) && mentions.length ? { mentions: [...new Set(mentions.map(String))] } : {};
             return sending(() => api.post(`/chat/api/c/${encodeURIComponent(id)}/messages`, { text: text.slice(0, 4000), cid, ...m }));
         },
-        /** Pick a file and send it ({ cancelled } when none was picked) */
-        'chat.sendFile': async (id, cid) => {
-            need(validId(id) && validId(cid || 'x'));
-            const session = api.sessionSignal();
-            const file = await pickFile();
-            if (!file || session.aborted) return { cancelled: true };
-            const stat = fs.statSync(file);
-            const max = fileLimit(session);
-            if (stat.size > max) throw tooLarge(max);
-            const form = await fileForm({ cid }, 'file', file);
-            if (session.aborted) return { cancelled: true };
-            send('chat-file', { id, cid, name: path.basename(file), size: stat.size });
-            return postForm(id, cid, form);
-        },
         /**
          * Pick files without sending them: { files: [{ path, name, size, type }] } ({ cancelled: true } when none was picked;
          * failed { zh, en }: why one of several is not among them). The paths are granted like dropped files':
@@ -282,28 +264,9 @@ module.exports = (ctx) => {
             if (live.send('chat.typing', { id, on: Boolean(on) })) return true;
             return api.post(`/chat/api/c/${encodeURIComponent(id)}/typing`, { on: on ? '1' : '0' }).then(() => true, () => false);
         },
-        'chat.download': (id, seq, name) => {
-            need(validId(id) && Number.isSafeInteger(seq) && seq > 0);
-            return startDownload({ urlPath: `/chat/files/${encodeURIComponent(id)}/${seq}?download=1`, name: safeName(str(name, 200), `file-${seq}`), meta: { conv: id } });
-        },
-        /** An image in a message, as a data: address for the window (it loads nothing from the network) */
-        'chat.image': async (id, seq) => {
-            need(validId(id) && Number.isSafeInteger(seq) && seq > 0);
-            const r = await openStream(api, `/chat/files/${encodeURIComponent(id)}/${seq}`, { headers: { Accept: 'image/*' } });
-            const type = (r.headers.get('content-type') || '').split(';')[0].trim();
-            if (!r.ok || !/^image\/(png|jpeg|gif|webp|bmp)$/.test(type)) {
-                await discard(r);
-                return '';
-            }
-            const buf = await limitedBytes(r, IMAGE_MAX);
-            if (!buf) return '';
-            return `data:${type};base64,${buf.toString('base64')}`;
-        },
         /** A call rings (title: who calls, body: which call): a notification with Answer and Decline when the window is not in front */
         'call.ring': (id, title, body) => { need(validId(id)); return ringing.ring(id, str(title, 120) || 'Ybtianke', str(body, 200)); },
         /** It rings no more */
         'call.ringEnd': (id) => { need(validId(id)); return ringing.end(id); },
-        'notices.list': (before) => api.get(`/notices/api?limit=50${/^\d{1,20}$/.test(String(before || '')) ? `&before=${before}` : ''}`),
-        'notices.read': (ids) => api.post('/notices/api/read', ids === 'all' ? { all: true } : { ids: (Array.isArray(ids) ? ids : []).map(String).filter((x) => /^\d{1,20}$/.test(x)).slice(0, 500) }),
     };
 };

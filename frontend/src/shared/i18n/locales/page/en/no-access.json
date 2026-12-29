@@ -1,5 +1,5 @@
 {
-  "adminViewOnly": "As an admin you can look at this workspace, but changing things here needs the matching work role on your account (Dispatch, Review, Repairer or Deliverer). The super admin can tick it on the Accounts page.",
+  "adminViewOnly": "As an admin you can look at this workspace, but changing things here needs the matching work role on your account (Review, or a tasker role for repairs). The super admin can tick it on the Accounts page.",
   "goToMyWorkspaces": "Go to my workspaces",
   "ifYouNeedAccessMessage": "If you need access, message an admin in Chat.",
   "messageAnAdmin": "Message an admin",

@@ -2,10 +2,8 @@
 'use strict';
 
 // Small helpers the main process's handlers share (no Electron here): checking what the window sent, the words of an
-// error the window shows, and a file as a form for the site
+// error the window shows
 
-const fs = require('fs');
-const path = require('path');
 const { ApiError } = require('../net/api');
 const { hintOf } = require('./hints');
 
@@ -38,12 +36,4 @@ function failed(err) {
 /** The same in one language, for a notification of Windows */
 const errorText = (err, lang) => { const f = failed(err); return f.text || f.hint[lang === 'en' ? 'en' : 'zh']; };
 
-async function fileForm(fields, field, file) {
-    const form = new FormData();
-    for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null && v !== '') form.append(k, String(v));
-    const blob = await fs.openAsBlob(file);
-    form.append(field, blob, path.basename(file));
-    return form;
-}
-
-module.exports = { need, DAY_RE, str, said, opened, errorText, failed, fileForm };
+module.exports = { need, DAY_RE, str, said, opened, errorText, failed };

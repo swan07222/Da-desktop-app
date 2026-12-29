@@ -11,6 +11,7 @@ import { go } from '../../app/router';
 import { EmptyState, Loading } from '../../shared/ui/ScreenState';
 import { Page } from '../shell/Page';
 import { calls, useCalls } from '../calls/callStore';
+import { sayCallError } from '../calls/callErrors';
 import { okToSwitch } from '../calls/switchCall';
 import { cx, Ic } from '../../shared/ui/bits';
 import { toast } from '../../shared/ui/overlay';
@@ -35,7 +36,7 @@ async function callWith(id: string) {
         const same = store.calls.some((c) => c.id === store.active?.id && c.conversationId === conv);
         if (!same) {
             if (!(await okToSwitch())) return;
-            await calls().start(conv);
+            try { await calls().start(conv); } catch (e) { sayCallError(e); return; }
         }
         void go(`/chat/c/${encodeURIComponent(conv)}`);
     } catch (e) { showError(e); }
@@ -72,9 +73,10 @@ function Score({ x }: { x: Tasker }) {
 }
 
 /** The list as it is shown, as a CSV file (Excel opens it: UTF-8 with a BOM) */
-function exportCsv(list: Tasker[], now: number) {
+export function exportCsv(list: Tasker[], now: number) {
     const t = w();
-    const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    // a name starting with = + - @ would run as a formula in Excel: a ' in front (as the site's core/lib/csv.js)
+    const q = (v: unknown) => `"${String(v ?? '').replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
     const head = [t.who, t.shot, t.step, t.checkingNow, t.score, t.idle, t.lastSeen];
     const rows = list.map((x) => [x.name, x.code || x.taskId, stepOf(x), x.checking ? '1' : '', x.score ?? '', idleFor(x, now), x.at]);
     const text = [head, ...rows].map((r) => r.map(q).join(',')).join('\r\n');

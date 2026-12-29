@@ -1,5 +1,4 @@
-/* Sign-in pages (sign in, join, code, password, two-step): the dl-* rules, so these pages need not load dispatch.css.
-   The same rules stay in dispatch.css for the admin and delivery pages that use dl-error / dl-form inside their own layout. */
+/* Sign-in pages (sign in, join, code, password, two-step): the dl-* rules */
 @layer reset {
     * { box-sizing: border-box; }
     a { color: inherit; text-decoration: none; }
@@ -66,7 +65,7 @@ body.dl-body {
     .dl-form input { height: 48px; font-size: 16px; }
 }
 
-/* the look of the card (was the "visual identity" layer of dispatch.css) */
+/* the look of the card */
 .dl-card { border-radius: var(--r-lg); }
 .dl-card h1 { font-size: 24px; }
 .dl-form input { border-radius: var(--r); }

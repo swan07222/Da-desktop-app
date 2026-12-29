@@ -86,8 +86,8 @@ const SITE = {
         re(`/meet/api/rooms/${S}/notes/${S}`), re('/account/api/chat-mail'),
         // team now: the taskers' live situation (team leaders and admins)
         re('/api/v1/app/now'),
-        // what the site has (meetings), the tasker's own weekly scores, the team's day (leaders and admins)
-        re('/api/v1/app/features'), re('/api/v1/app/scores'), re('/api/v1/app/day'),
+        // what the site has (meetings), the team's day (leaders and admins)
+        re('/api/v1/app/features'), re('/api/v1/app/day'),
         // teams, trial clips, the newcomer checklist and Projects (the app's own screens)
         re('/api/v1/teams(?:/mine|/requests)?'), re(`/api/v1/teams/${S}`), re(`/api/v1/teams/${S}/members/${S}/claims`),
         re('/api/v1/trials/(?:mine|team)'), re('/api/v1/onboarding'), re('/api/v1/hall'), re(`/api/v1/hall/${S}`)

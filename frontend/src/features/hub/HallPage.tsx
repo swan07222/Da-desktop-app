@@ -63,18 +63,20 @@ function Post({ id, edit }: { id: string; edit: boolean }) {
     const [asking, setAsking] = useState(false);
     const [busy, setBusy] = useState(false);
     const p = shown ?? found.data?.post ?? null;
-    if (p && edit) return p.canEdit ? <PostForm post={p} /> : <Page title={t.editPost}><p className="dk-empty">{t.noPosts}</p></Page>;
+    if (p && edit && p.canEdit) return <PostForm post={p} />;
     const url = `/api/v1/hall/${enc(id)}`;
+    // refused: the post is not as shown any more (closed, past its date); what an earlier answer brought is dropped too
+    const reread = () => { setShown(null); void found.reload(); };
     const answer = async (value: string) => {
         setBusy(true);
         const r = await act<Done & { post: PostDetail }>(`${url}/answer`, { answer: value, note: value === 'question' ? question.trim() : '' });
         setBusy(false);
-        if (r) { setShown(r.post); setAsking(false); } else void found.reload();
+        if (r) { setShown(r.post); setAsking(false); } else reread();
     };
     const close = async () => {
         if (!(await confirm(t.closeQ, { ok: t.closePost }))) return;
         const r = await act<Done & { post: PostDetail }>(`${url}/close`);
-        if (r) setShown(r.post);
+        if (r) setShown(r.post); else reread();
     };
     const remove = async () => {
         if (!(await confirm(t.deleteQ, { ok: t.deletePost, danger: true }))) return;

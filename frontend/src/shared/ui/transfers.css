@@ -33,7 +33,7 @@
 .wk-tr-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .wk-tr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-family: var(--mono); }
 .wk-tr-bar { height: 4px; border-radius: var(--r-sm); background: var(--c-hover); overflow: hidden; }
-.wk-tr-bar span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--c-ink); transition: width .2s ease; }
+.wk-tr-bar span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--c-blue); transition: width .2s ease; }
 .wk-tr.is-failed .wk-tr-bar { display: none; }
 .wk-tr.is-indeterminate .wk-tr-bar span { width: 35% !important; animation: wk-slide 1.1s ease-in-out infinite; }
 @keyframes wk-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }

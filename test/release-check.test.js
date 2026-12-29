@@ -32,10 +32,3 @@ test('the upgrade check takes the newest whole release older than this one, wher
     assert.equal(newestBefore(dist, '1.1.10'), path.join(dist, 'release-1.1.9'));
     assert.throws(() => newestBefore(dist, '1.1.6'), /No release older/);
 });
-
-test('Take keeps the main button\'s colours: a claim\'s plain buttons only get the surface colour', () => {
-    const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'org.css'), 'utf8');
-    const rules = [...css.matchAll(/([^{}]*\.wk-claim button[^{}]*)\{([^}]*)\}/g)].filter((m) => /background/.test(m[2]));
-    assert.ok(rules.length);
-    for (const m of rules) assert.match(m[1], /:not\(\.btn-primary\)/);
-});

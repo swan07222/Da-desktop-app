@@ -71,19 +71,19 @@ h1 .wo-status { padding: 4px 10px; font: 600 var(--fs-sm)/1.3 var(--font); font-
 .wo-sent { margin-top: 10px; }
 .wo-sent-state { margin-left: auto; color: var(--c-muted); }
 .wo-sent .is-failed .wo-sent-state { color: var(--c-bad); }
-.wo-sent progress { flex: 1 0 100%; width: 100%; height: 4px; accent-color: var(--c-ok); }
+.wo-sent progress { flex: 1 0 100%; width: 100%; height: 4px; accent-color: var(--c-blue); }
 .wo-drop { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 18px; border: 1px dashed var(--c-line-strong); border-radius: var(--r); color: var(--c-muted); }
 .wo-drop.is-over { border-color: var(--c-brand); background: var(--c-brand-soft); }
 .wo-drop small { flex-basis: 100%; }
 .wo-pick { position: relative; cursor: pointer; }
 .wo-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.wo-pick:focus-within { outline: 2px solid var(--c-brand); outline-offset: 2px; }
+.wo-pick:focus-within { outline: 2px solid var(--c-blue); outline-offset: 2px; }
 .wo-log { margin-bottom: 12px; font-size: var(--fs-sm); }
 .wo-log li > span { display: block; color: var(--c-text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .wo-log .is-said { padding: 8px 12px; border-radius: var(--r); background: var(--c-subtle); }
 
 .wo-main details > :is(form, fieldset) { margin: 10px 0 12px; }
-.br-section-body > :is(form, .wo-forms, .wo-state) + details, .br-section-body > details + details, .br-section-body > form + .wo-state { margin-top: 12px; }
+.br-section-body > :is(form, .wo-state) + details, .br-section-body > details + details, .br-section-body > form + .wo-state { margin-top: 12px; }
 .wo-inline label { display: inline-flex; align-items: center; gap: 8px; }
 @media (max-width: 640px) {
     .wo-table :is(th, td) { padding: 9px 10px; }
@@ -139,6 +139,6 @@ h1 .wo-status { padding: 4px 10px; font: 600 var(--fs-sm)/1.3 var(--font); font-
 .wo-main .wo-keep { margin: 8px 0 0; color: var(--c-muted); font-size: var(--fs-xs); }
 .wo-main details > summary { width: fit-content; color: var(--c-text-2); font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .wo-main details.br-section > summary { padding: 12px 18px; }
-.wo-main :is(input, textarea, select):focus-visible { outline: 2px solid var(--c-brand); outline-offset: 1px; }
+.wo-main :is(input, textarea, select):focus-visible { outline: 2px solid var(--c-blue); outline-offset: 1px; }
 .wo-main .wo-check input { width: 18px; height: 18px; margin: 0; }
 .wo-main .br-form .br-field :is(textarea, input) { width: 100%; }

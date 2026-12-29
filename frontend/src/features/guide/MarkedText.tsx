@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-/** Plain text with "# " headings and "- " lists, as written by Dispatch; everything else is text, so nothing in it can run */
+/** Plain text with "# " headings and "- " lists, as written by the admins; everything else is text, so nothing in it can run */
 export function MarkedText({ text }: { text: string }) {
     const out: ReactNode[] = [];
     let list: string[] = [];

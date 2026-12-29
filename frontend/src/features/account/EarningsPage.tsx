@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { go, openOutside } from '../../app/router';
 import { fmtCnyMinor, fmtDay, fmtDur, fmtTimeFull } from '../../shared/lib/format';
+import { useFeePct } from '../../shared/lib/hooks';
 import { t } from '../../shared/i18n/i18n';
 import { cx, Ic } from '../../shared/ui/bits';
 import { Page } from '../shell/Page';
@@ -32,24 +33,25 @@ const KIND: Partial<Record<Adjust['kind'], string>> = {
 };
 
 /** Why a line pays less, or what it is when it is not a shot's own pay */
-export function whyPay(a: Adjust) {
+export function whyPay(a: Adjust, pct = 3) {
     const half = [a.late && t('ui.settlement.lateSubmission'), a.notAttempt && t('ui.settlement.notARealAttempt'), a.returned && t('ui.settlement.repeatedReturns')].filter(Boolean);
     const kind = KIND[a.kind];
     return [
         half.length > 0 && [t('ui.settlement.halfPay'), ...half].join(' · '),
-        a.fees && `${t('ui.settlement.inspectionFeeDeducted', { count: a.fees.count })}${fmtCnyMinor(a.fees.minor)} · ${t('ui.settlement.reviewFeeRate')}`,
+        a.fees && `${t('ui.settlement.inspectionFeeDeducted', { count: a.fees.count })}${fmtCnyMinor(a.fees.minor)} · ${t('ui.settlement.reviewFeeRate', { pct })}`,
         kind && t(kind)
     ].filter((x): x is string => Boolean(x));
 }
 const isFee = (a: Adjust) => Boolean(a.fees) || a.kind === 'inspection';
 
 function Lines({ rows }: { rows: { key: string; at: string; name: string; more: string; sec: number; minor: number; adjust: Adjust }[] }) {
+    const pct = useFeePct();
     return (
         <div className="ml-log">
             {rows.map((r) => (
                 <div key={r.key} className="ml-row ern-row">
                     <span title={fmtTimeFull(r.at)}>{fmtDay(r.at)}</span><span><b>{r.name}</b></span><span title={r.more}>{r.more}</span><span>{fmtDur(r.sec)}</span>
-                    <span><b>{fmtCnyMinor(r.minor)}</b>{whyPay(r.adjust).map((x) => <small key={x} className="ern-adjustment" title={isFee(r.adjust) ? t('ui.settlement.reviewFeeRule') : undefined}>{x}</small>)}</span>
+                    <span><b>{fmtCnyMinor(r.minor)}</b>{whyPay(r.adjust, pct).map((x) => <small key={x} className="ern-adjustment" title={isFee(r.adjust) ? t('ui.settlement.reviewFeeRule', { pct }) : undefined}>{x}</small>)}</span>
                 </div>
             ))}
         </div>
@@ -65,6 +67,7 @@ const rowsOf = (m: Month) => m.rows.map((r, i) => ({ ...r, key: `${i}:${r.at}`, 
 
 export default function EarningsPage(p: Props) {
     const [shown, setShown] = useState(PAGE);
+    const pct = useFeePct();
     // review fees appear on this page: said once how they are worked out
     const fees = p.months.some((m) => m.rows.some((r) => isFee(r.adjust))) || p.statements.some((s) => s.lines.some((l) => isFee(l.adjust)));
     const shots = (n: number) => t('common.nShots', { n });
@@ -83,7 +86,7 @@ export default function EarningsPage(p: Props) {
                 <>
                     {p.production && <p className="dk-note">{t('page.earnings.projectScope', { title: p.production })}</p>}
                     <p className="dk-note">{t('page.earnings.earningsAreBasedOnShot')}</p>
-                    {fees && <p className="dk-note">{t('page.earnings.reviewFeeNote')}</p>}
+                    {fees && <p className="dk-note">{t('page.earnings.reviewFeeNote', { pct })}</p>}
                     {p.payDay && <p className="dk-note"><b>{t('page.earnings.payDay', { day: p.payDay.day, next: p.payDay.next })}</b></p>}
                 </>
             )}

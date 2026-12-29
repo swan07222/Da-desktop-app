@@ -1,7 +1,7 @@
 /* Yanbian Tianke · site-wide design system: design tokens, element baseline, shared top bar, buttons, language switch, icons, overlays.
    Every page loads this file first; area styles (home / dispatch / org / reviewer / style) use only the variables here.
-   Look "Wire": paper, ink and one wireframe yellow. Yellow is the main button, where you are, and "in review"; ink is done and selected;
-   red means sent back, overdue or delete. Grey marks work in progress and green means online.
+   Look "Wire": paper, ink and greys. Ink is the main button, done and unread; a little blue is "in review", the line where you are, focus and
+   progress; a light grey is work in progress; red means sent back, overdue or delete, orange a warning, green online.
    Page titles are Archivo set narrow. */
 @font-face {
     font-family: "Archivo";
@@ -31,13 +31,20 @@
     --c-ink: #0a0a0a;
     --c-on-ink: #fff; /* text on an ink or brand background; dark in the dark theme */
 
-    /* Ink: text, selected things, focus */
+    /* Ink: text, strong lines */
     --c-brand: #0a0a0a;
     --c-brand-hover: #2c2d30;
-    /* Yellow: the main button, where you are, and in review. Always with ink text, never yellow text */
-    --c-act: #f2d64b;
-    --c-act-ink: #0a0a0a;
-    --c-act-hover: #e3c42c;
+    /* The main button, unread numbers; the text on it is --c-act-ink */
+    --c-act: #0a0a0a;
+    --c-act-ink: #ffffff;
+    --c-act-hover: #2c2d30;
+    /* Marks standing on an ink bubble (my own chat messages) */
+    --c-on-ink-act: #8ab4f8;
+    /* A little blue: the line where you are, focus, progress bars, and in review or waiting (the text on it is --c-on-ink) */
+    --c-blue: #175ec4;
+    --c-review: var(--c-blue);
+    /* The fill of a selected row, menu item or tab, under ordinary text */
+    --c-selected: #e8f0fb;
     /* Grey: being worked on */
     --c-work: #a9a9a5;
     --c-work-soft: #ececea;
@@ -73,7 +80,7 @@
     --shadow-xs: none;
     --shadow-card: none;
     --shadow-pop: 0 8px 28px rgb(10 10 10 / .14), 0 2px 6px rgb(10 10 10 / .06);
-    --ring: 0 0 0 2px #0a0a0a;
+    --ring: 0 0 0 3px rgb(23 94 196 / .25);
     --bar-h: 56px;
     --ctl-h: 36px;
     /* the dim behind every dialog */
@@ -83,14 +90,14 @@
 /* ---------- Element baseline ---------- */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; min-height: 100vh; background: var(--c-bg); color: var(--c-text); font: var(--fs)/1.6 var(--font); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-::selection { background: #f7e48a; color: #0a0a0a; }
-:focus-visible { outline: 3px solid var(--c-ink); outline-offset: 2px; }
-/* ink would vanish on the dark panels and video viewers */
+::selection { background: #d9d9d5; color: #0a0a0a; }
+:focus-visible { outline: 3px solid var(--c-blue); outline-offset: 2px; }
+/* blue would vanish on the dark panels and video viewers */
 :is(.wk-dock, .og-modal-box, .ch-lightbox, .ovl-stage) :focus-visible { outline-color: #fff; }
 /* text fields show their own ring (below); checkboxes, radios, sliders and file fields keep the outline */
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus,
-select:focus, textarea:focus { border-color: var(--c-brand) !important; box-shadow: var(--ring); outline: none; }
+select:focus, textarea:focus { border-color: var(--c-blue) !important; box-shadow: var(--ring); outline: none; }
 input, select, textarea, button { font-family: inherit; }
 select { cursor: pointer; }
 img, video { max-width: 100%; }
@@ -212,12 +219,12 @@ body:has(.dk-rail) .toast-stack { left: 100px; }
 .toast-close:hover { color: var(--c-text); }
 
 /* ---------- Test marker (trial projects / shots for work groups, unpaid) ---------- */
-.test-tag { display: inline-flex; align-items: center; margin-right: 6px; padding: 0 6px; border: 1px solid #f5c26b; border-radius: 2px; background: #fff4dc; color: #8a4b00; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .04em; line-height: 18px; vertical-align: 2px; white-space: nowrap; }
+.test-tag { display: inline-flex; align-items: center; margin-right: 6px; padding: 0 6px; border: 1px solid var(--c-line-strong); border-radius: 2px; background: var(--c-subtle); color: var(--c-ink); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .04em; line-height: 18px; vertical-align: 2px; white-space: nowrap; }
 
 /* ---------- Brand mark: company logo public/img/logo.png (favicon, notifications), logo-64.webp / logo-wordmark.webp on pages ---------- */
 .brand { display: inline-flex; flex: none; align-items: center; text-decoration: none; }
 .brand img { display: block; width: auto; height: 30px; }
-.brand:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 3px; border-radius: var(--r-sm); }
+.brand:focus-visible { outline: 2px solid var(--c-blue); outline-offset: 3px; border-radius: var(--r-sm); }
 
 /* ---------- Motion preference ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -372,7 +379,7 @@ html :is(.dk-head, .meet-head, .dk-settings) h1 {
 }
 /* Medium width: top bar page buttons keep only text so all pages fit (no side-scrolling to see the last ones) */
 .skip-link { position: absolute; top: -100px; left: 8px; z-index: 200; padding: 8px 14px; border-radius: var(--r); background: var(--c-ink); color: var(--c-on-ink); font-weight: 600; text-decoration: none; }
-.skip-link:focus { top: 8px; outline: 2px solid var(--c-brand); outline-offset: 2px; }
+.skip-link:focus { top: 8px; outline: 2px solid var(--c-blue); outline-offset: 2px; }
 .workflow-history summary { display: list-item; list-style-position: inside; width: fit-content; min-height: 36px; padding-block: 8px; font-weight: 650; cursor: pointer; }
 .workflow-history ol { margin: 5px 0 0; padding-inline-start: 22px; }
 .workflow-history li + li { margin-top: 10px; }
@@ -381,7 +388,7 @@ html :is(.dk-head, .meet-head, .dk-settings) h1 {
 .workflow-current { margin-inline: 4px; color: var(--c-ink); font-size: var(--fs-xs); }
 
 /* Test site notice */
-.test-site { position: relative; z-index: 60; padding: 5px 16px; background: var(--c-act); color: #0a0a0a; font: 600 var(--fs-sm)/1.4 var(--font); text-align: center; }
+.test-site { position: relative; z-index: 60; padding: 5px 16px; background: var(--c-act); color: var(--c-act-ink); font: 600 var(--fs-sm)/1.4 var(--font); text-align: center; }
 
 /* ---------- Touch / phones: checkboxes and text links large enough ---------- */
 input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; flex: none; accent-color: var(--c-ink); }
@@ -394,14 +401,14 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; flex: n
 
 html body button.wk-tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 12px; margin: 0 0 -1px; border: 0; border-bottom: 4px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--c-muted); font-weight: 600; text-decoration: none; }
 html body button.wk-tab:hover { color: var(--c-text); background: none; }
-html body button.wk-tab.is-active { color: var(--c-text); border-bottom-color: var(--c-act); background: none; }
+html body button.wk-tab.is-active { color: var(--c-text); border-bottom-color: var(--c-blue); background: none; }
 html body span.wk-count { border: 0; background: var(--c-hover); color: var(--c-text-2); font-size: 12px; font-weight: 600; }
 html body button.wk-tab.is-active .wk-count { background: var(--c-ink); color: var(--c-on-ink); }
 html body .wk-tab.is-alert .wk-count { background: var(--c-bad); color: #fff; }
 
 /* Page loading: a thin moving bar at the top of the window */
 .m3d-progress { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; height: 3px; overflow: hidden; background: var(--c-brand-soft); pointer-events: none; }
-.m3d-progress::before { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: var(--c-act); animation: m3d-progress 1.1s ease-in-out infinite; }
+.m3d-progress::before { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: var(--c-blue); animation: m3d-progress 1.1s ease-in-out infinite; }
 @keyframes m3d-progress { to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .m3d-progress::before { left: 0; width: 100%; animation: none; opacity: .6; } }
 
@@ -412,7 +419,7 @@ html body .wk-tab.is-alert .wk-count { background: var(--c-bad); color: #fff; }
 .nt-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .nt-chip { height: 26px; padding: 0 10px; border: 1px solid var(--c-line); border-radius: 2px; background: var(--c-surface); color: var(--c-text-2); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
 .nt-chip:hover { border-color: var(--c-line-strong); color: var(--c-text); }
-.nt-chip.is-on { border-color: var(--c-ink); background: var(--c-ink); color: var(--c-on-ink); }
+.nt-chip.is-on { border-color: var(--c-blue); background: var(--c-selected); color: var(--c-text); }
 .nt-all, .nt-link { margin: -4px 0; padding: 4px 0; border: 0; background: none; color: var(--c-ink); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
 .nt-all:disabled { color: var(--c-faint); cursor: default; }
 .nt-scroll { flex: 1; min-height: 0; overflow-y: auto; }
@@ -483,7 +490,7 @@ html body span:is(.wk-count, .ch-unread) {
 .call-av.is-ringing { animation: call-pulse 1.4s ease-out infinite; }
 .call-btn { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 38px; height: 38px; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: var(--c-surface); color: var(--c-text); font-size: 18px; cursor: pointer; }
 .call-btn:hover { background: var(--c-hover); }
-.call-btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.call-btn:focus-visible { outline: 2px solid var(--c-blue); box-shadow: none; }
 .call-btn.is-off { background: var(--c-bad-soft); border-color: var(--c-bad-line); color: var(--c-bad); }
 .call-btn.is-accept { background: var(--c-ok); border-color: var(--c-ok); color: var(--c-on-ink); }
 .call-btn.is-end { background: var(--c-bad); border-color: var(--c-bad); color: #fff; }
@@ -529,7 +536,7 @@ html body span:is(.wk-count, .ch-unread) {
 .call-lobby .call-tool { min-height: 28px; padding: 0 8px; }
 .call-mini { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--r); background: none; color: var(--c-muted); cursor: pointer; }
 .call-mini:hover { background: var(--c-hover); color: var(--c-text); }
-.call-mini:focus-visible { outline: none; box-shadow: var(--ring); }
+.call-mini:focus-visible { outline: 2px solid var(--c-blue); box-shadow: none; }
 /* Meetings page (/meet): my rooms, and a room's join screen */
 .meet-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .meet-head h1 { margin: 0; }
@@ -708,13 +715,6 @@ html body span:is(.wk-count, .ch-unread) {
 
 /* On a phone the chat's message box is at the bottom: the call sits under the top bar there */
 @media (max-width: 900px) { body:has(.ch-shell) .call-dock { top: calc(var(--bar-h) + 8px); bottom: auto; } }
-/* "Announcements waiting": on a phone under the top bar, with room made for it, not over the bottom bars */
-@media (max-width: 600px) {
-    .nb-banner { top: calc(var(--bar-h) + 6px) !important; bottom: auto !important; max-width: calc(100vw - 24px); }
-    body:has(.nb-banner) main { padding-top: 64px; }
-    /* below the section's tabs, not over them */
-    /* a full-screen sheet (Edit teams) is not covered by it */
-}
 /* calls and marked frames: finger-sized on narrow screens */
 @media (max-width: 760px) {
     .call-lobby .call-tool { min-height: 40px; }
@@ -726,7 +726,7 @@ html body span:is(.wk-count, .ch-unread) {
 
 /* Dark theme (roadmap 2026-12-15 U-11), for long review and work sessions: the switch in the top bar (areas/shell/Theme.tsx)
    keeps the choice in this browser and the page head applies it before the first paint (web/react-pages.js). Only the colour
-   tokens change; the yellow action colour stays. Videos, frames and the marker canvas already sit on black. */
+   tokens change. Videos, frames and the marker canvas already sit on black. */
 html[data-theme="dark"] {
     color-scheme: dark;
     --c-bg: #121314;
@@ -743,7 +743,12 @@ html[data-theme="dark"] {
     --c-on-ink: #0a0a0a;
     --c-brand: #ececea;
     --c-brand-hover: #d4d4d1;
+    --c-act: #ececea;
     --c-act-ink: #0a0a0a;
+    --c-act-hover: #ffffff;
+    --c-on-ink-act: #175ec4;
+    --c-blue: #8ab4f8;
+    --c-selected: #1f3350;
     --c-work: #6b6c70;
     --c-work-soft: #2a2b2e;
     --c-work-line: #4a4b4f;
@@ -761,7 +766,7 @@ html[data-theme="dark"] {
     --c-bad: #ff6b73;
     --c-bad-soft: #3a1e20;
     --c-bad-line: #7a3a3e;
-    --ring: 0 0 0 2px #f2d64b;
+    --ring: 0 0 0 3px rgb(138 180 248 / .3);
 }
 /* Keep the transparent artwork sharp. Only the light behind the blue lettering is blurred. */
 html[data-theme="dark"] .brand { position: relative; isolation: isolate; }
@@ -772,7 +777,7 @@ html[data-theme="dark"] .brand::before {
     z-index: -1;
     pointer-events: none;
     border-radius: 999px;
-    background: var(--c-act);
+    background: #d9d9d5;
     filter: blur(6px);
 }
 /* fills an area sheet fixes in light colours, behind text that follows the theme: themed fills in dark */
@@ -784,4 +789,4 @@ html[data-theme="dark"] :is(.tt-pay.is-test) { color: var(--c-warn); }
 .wo-places { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0 0 16px; border-bottom: 1px solid var(--c-line); }
 .wo-places .wk-tab { display: inline-flex; align-items: center; gap: 6px; margin-bottom: -1px; padding: 8px 14px; border-bottom: 2px solid transparent; color: var(--c-muted); font-weight: 600; text-decoration: none; }
 .wo-places .wk-tab:hover { color: var(--c-text); }
-.wo-places .wk-tab.is-active { border-bottom-color: var(--c-act); color: var(--c-text); }
+.wo-places .wk-tab.is-active { border-bottom-color: var(--c-blue); color: var(--c-text); }

@@ -1,7 +1,4 @@
 // Messages removed from my own view only (the others still see them): kept on this PC, per account and conversation
-
-
-// ---- messages removed from my own view only (the others still see them): kept on this PC, per account and conversation
 // (another person signing in on this PC sees everything); the list from before it was per account is still read
 const hiddenKey = (me: string, conv: string) => `m3d.hidden.${me}.${conv}`;
 

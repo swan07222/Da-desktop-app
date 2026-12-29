@@ -1,4 +1,4 @@
-// What to know about a project before working on it (the site's /documents?production=): the guide dispatch wrote, how its tasks go,
+// What to know about a project before working on it (the site's /documents?production=): the guide the admins wrote, how its tasks go,
 // its documents, and the confirmation that one has read them, which the first task waits for. Writing them stays on the site.
 import type { ReactNode } from 'react';
 import { openOutside } from '../../app/router';
@@ -12,7 +12,7 @@ import { MarkedText } from './MarkedText';
 type Version = { version: number; name: string; size: number; note: string; at: string };
 type Doc = {
     id: string; title: string; kind: string; mustRead: boolean; readAt: string; versions: Version[];
-    /** for dispatch, who follows it and is not asked themselves */
+    /** for admins, who follow it and are not asked themselves */
     follow: object | null;
 };
 type Terms = { take: string; rounds: number; workHours: number | null; fileTypes: string[]; pay: string; rate: number | null };

@@ -42,6 +42,7 @@ function knownError(code: string, data?: unknown) {
         'too many messages': t('chat.store.youAreSendingTooFast'),
         'too many searches': t('chat.store.tooManySearches'),
         'too many': t('chat.store.tooManyTries'),
+        'too many tries': t('chat.store.tooManyTries'),
         'send failed': t('chat.store.theServerCouldNotSave'),
         'upload failed': t('chat.store.theFileUploadFailedTry')
     };

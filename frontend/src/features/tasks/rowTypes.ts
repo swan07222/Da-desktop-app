@@ -27,7 +27,7 @@ export type RowData = {
     refused?: { at: string; text: string } | null;
     /** my claim's clock starts at my first download, or by itself at this time (ms); null: it is running */
     clockWaits?: number | null;
-    /** what the automatic check found in my version that waits for review: it can still be taken back and fixed */
+    /** what the automatic check found in my version that waits for review: a corrected one can still replace it */
     warned?: { score: number | null; reasons: string[] } | null;
     /** giving it up takes it back to the group, or to the people who repair; '' when it cannot be; the fee in RMB fen */
     giveUp?: '' | 'group' | 'repair'; giveUpFeeMinor?: number;

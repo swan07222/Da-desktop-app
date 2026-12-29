@@ -87,7 +87,7 @@ module.exports = (ctx) => {
         /** Studio stopped responding (its heartbeat went quiet): Blender ended at once, after the person said so in the window */
         'studio.forceClose': async () => ({ ok: await studio.forceClose() }),
         'studio.selftest': () => studio.studioPy('selftest'),
-        /** A signed Studio update (studio-update-x.y.z.zip from the coordinator): Studio checks its signature and installs it */
+        /** A signed Studio update (studio-update-x.y.z.zip from an admin): Studio checks its signature and installs it */
         'studio.update': async () => {
             closed();
             const r = await dialog.showOpenDialog(ctx.win, { title: T().chooseStudioUpdate, properties: ['openFile'], filters: [{ name: T().zip, extensions: ['zip'] }] });

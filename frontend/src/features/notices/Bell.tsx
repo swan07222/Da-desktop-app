@@ -15,14 +15,17 @@ type NoticeItem = {
     id: string; at: string; kind: string; text: string; what: string; code: string; note: string; url: string;
     projectId: string; projectTitle: string; read: boolean;
 };
+/** The site's groups (its ui/Bell.tsx): every kind of notice is in one of them */
 const FILTERS: Record<string, string> = {
     all: '',
     submitted: 'submitted',
+    mine: 'assigned,rejected,approved,due-soon',
     released: 'released,abandoned,final-abandoned,claim-expired,fix-expired,voided,deleted',
-    reviews: 'review,team-review,appealed,upload-refused,sample-passed,sample-failed',
-    client: 'client-approved,client-changes,client-return,delivered'
+    reviews: 'review,team-review,appealed,upload-refused,check-warning,sample-passed,sample-failed',
+    client: 'client-approved,client-changes,client-return,delivered',
+    other: 'document,question,project-late,pay'
 };
-const FILTER_KEYS = ['all', 'submitted', 'released', 'reviews', 'client'] as const;
+const FILTER_KEYS = ['all', 'mine', 'submitted', 'released', 'reviews', 'client', 'other'] as const;
 type Bell = { items: NoticeItem[]; unread: number; hasMore: boolean; filter: string; loading: boolean; ready: boolean; failed: boolean; at: number };
 const EMPTY: Bell = { items: [], unread: 0, hasMore: false, filter: 'all', loading: false, ready: false, failed: false, at: 0 };
 const store = createStore<Bell>(EMPTY);

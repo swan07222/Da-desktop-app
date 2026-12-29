@@ -133,7 +133,7 @@ function createLauncher({ root, installing, installed, blender, python, pyEnv, r
         if (fs.existsSync(path.join(app, '.update-journal'))) {
             const py = python();
             if (py) { try { await run(py, ['-I', path.join(app, 'recover.py')], { cwd: root, env: pyEnv(), timeout: 10 * 60e3, okCodes: [0, 1] }); } catch (_) { /* below */ } }
-            if (fs.existsSync(path.join(app, '.update-journal'))) throw new StudioError('interrupted', '上次更新没有完成，请联系分发人员。', 'The last Studio update did not finish. Contact your coordinator.');
+            if (fs.existsSync(path.join(app, '.update-journal'))) throw new StudioError('interrupted', '上次更新没有完成，请联系管理员。', 'The last Studio update did not finish. Contact an admin.');
         }
         fs.mkdirSync(path.join(root, 'tmp'), { recursive: true });
         /** @type {NodeJS.ProcessEnv} */

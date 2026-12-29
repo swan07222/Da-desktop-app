@@ -131,7 +131,7 @@ function jobStatus(folder, own) {
     if (fs.existsSync(factsFile)) {
         const facts = inside(folder, factsFile) ? readJson(factsFile) : null;
         const bad = facts === null ? ['JSON'] : checkFacts(facts, pkg);
-        if (bad.length) job.problem = { zh: '任务说明 job.json 有误，请向分发人员重新要一份。', en: 'job.json is damaged. Ask your coordinator for a new copy.', details: bad.join(', ') };
+        if (bad.length) job.problem = { zh: '任务说明 job.json 有误，请向管理员重新要一份。', en: 'job.json is damaged. Ask an admin for a new copy.', details: bad.join(', ') };
         else { job.facts = facts; job.problem = tooOld(facts, own); }
     }
     const one = (dir, types, first) => {
@@ -143,8 +143,8 @@ function jobStatus(folder, own) {
     const { state, damaged } = readState(work);
     if (!job.problem && damaged) {
         job.problem = {
-            zh: '这个镜头的进度文件损坏了，也没有可用的备份。工作文件没有动。请在 Studio 的“帮助”里生成求助文件，发给分发人员。',
-            en: 'This shot\'s progress file is damaged and has no usable backup. Your work file was not touched. Make a help file under Help in Studio and send it to your coordinator.'
+            zh: '这个镜头的进度文件损坏了，也没有可用的备份。工作文件没有动。请在 Studio 的“帮助”里生成求助文件，发给管理员。',
+            en: 'This shot\'s progress file is damaged and has no usable backup. Your work file was not touched. Make a help file under Help in Studio and send it to an admin.'
         };
     }
     const video = one(path.join(folder, 'target'), VIDEO_TYPES, 'original');

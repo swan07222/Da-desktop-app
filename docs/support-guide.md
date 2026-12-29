@@ -6,8 +6,8 @@ The most common problems first, then where things are on a tasker's PC.
 ## 1. "My ZIP is not unpacking" / "ZIP 一直没有解压"
 - In **Studio**, a red line under the shot list says why the ZIP could not be used. **Remove** beside it takes the ZIP off the list (close Ybtianke Studio first).
   Studio 页面镜头列表下方的红字说明原因。点旁边的“移除”可以把它从列表里去掉（先关闭 Ybtianke Studio）。
-- **Most common cause:** the ZIP is broken or holds no shot. Ask the dispatcher for a new copy, then press **Add shots** again.
-  最常见原因：文件损坏或不是镜头包。请分发人员重新发一份，再点“添加镜头”。
+- **Most common cause:** the ZIP is broken or holds no shot. Ask an admin for a new copy, then press **Add shots** again.
+  最常见原因：文件损坏或不是镜头包。请管理员重新发一份，再点“添加镜头”。
 - **"Not a shot: …":** choose the shot's own folder, a folder of shots, or a shot ZIP.
   “这些不是镜头：…”：请选择镜头文件夹、装有镜头的文件夹，或镜头 ZIP。
 - **"Only the video is here":** the task came without a Blender file. Press **Add Blender file…** and choose the one to start from.
@@ -58,8 +58,8 @@ The most common problems first, then where things are on a tasker's PC.
   “已下载。关闭 Ybtianke Studio 后会放进去”：关闭 Ybtianke Studio，镜头会自动放进去。
 
 ## 6. "I can't sign in" / "登录不了"
-- **Forgotten password:** **Forgot password?** on the sign-in screen sends an email code, then asks for a new password.
-  忘记密码：点登录页的“忘记密码？”，用邮件验证码登录后设置新密码。
+- **Forgotten password:** an admin gives a temporary password. When the account name is an email address, **Forgot password?** on the sign-in screen also opens the website's reset page.
+  忘记密码：请管理员发一个临时密码。账号名是邮箱地址时，也可以点登录页的“忘记密码？”，在网站上重设。
 - **"Choose your password":** a new account does this once, in the app. **Two-step sign-in** is turned on on the website: its page opens by itself in the browser. Finish it there, then try again in the app.
   “设置你的密码”：新账号在应用里设置一次。两步验证在网站上开启：浏览器会自动打开那个页面，完成后回到应用再试一次。
 - **The sign-in screen says why a sign-in ended:** it expired, it was ended on another device, or the app could not read its settings and began again. Shots are never affected.
@@ -68,8 +68,8 @@ The most common problems first, then where things are on a tasker's PC.
   “这台电脑的日期或时间可能不对”：Windows 设置 → 时间和语言 → 打开“自动设置时间”。
 - **A message about a proxy or a safe connection:** the network or an antivirus program is in between. Try another network, or ask whoever looks after the PC or the network.
   提示代理或安全连接：网络或杀毒软件挡住了。换一个网络，或请管理电脑或网络的人处理。
-- **New taskers** can choose **Join** on the sign-in screen; an administrator approves the account.
-  新作业者可在登录页选择“加入”提交申请，由管理员审批。
+- **New taskers** choose **Create account** on the sign-in screen and are signed in at once. Then they ask to join a team under **Teams**.
+  新作业者在登录页选择“注册”，注册后直接登录，再到“团队”里申请加入团队。
 
 ## 7. "My status is not shown" / "组长看不到我的状态"
 - **Status is shared only while Studio is open and the tasker is signed in.**
@@ -110,5 +110,5 @@ The most common problems first, then where things are on a tasker's PC.
   交付：Studio → “复制到 U 盘”，写到所选 U 盘的 `Ybtianke-hand-in` 文件夹。
 - **Website tasks are uploaded, not copied.** The button takes only shots of no website task. One task's ZIP can be copied from its ⋯ menu; the website does not have it until someone uploads it.
   网站任务要上传，不走 U 盘。这个按钮只复制不属于网站任务的镜头。单个任务的 ZIP 可以从 ⋯ 菜单复制，但在有人上传之前网站并没有收到。
-- **Set "This PC is for" in Settings** so the dispatcher knows whose USB files these are.
+- **Set "This PC is for" in Settings** so the admins know whose USB files these are.
   请在设置里填写“这台电脑给谁用”。

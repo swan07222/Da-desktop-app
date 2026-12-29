@@ -32,11 +32,11 @@ export function studioMissing(state: { installed: boolean; installing: boolean; 
 const orgOr = (org: string) => (ID.test(org) ? org : account()?.orgId || '');
 
 type Err = { zh?: string; en?: string; message?: string; code?: string; page?: string; guide?: string };
-/** The words of a failure; the password and two-step gates of the site come with the page to open */
 /** A task that waits until the person has read the project's guide: why, with the way there */
 export const sayGuide = (why: string, production: string) =>
     toast.error(why, <button type="button" className="dk-link" onClick={() => void go(`/documents?production=${encodeURIComponent(production)}`)}>{tr('desk.tasks.openGuide')}</button>);
 
+/** The words of a failure; the password and two-step gates of the site come with the page to open */
 export function showError(e: unknown) {
     const x = (e || {}) as Err;
     const text = errorText(x);

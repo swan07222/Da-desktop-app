@@ -12,7 +12,7 @@ const LOGIN = /^\/login(?:[/?#]|$)/;
 const START = /^\/start(?:[/?#]|$)/;
 // Signed out, the app is an offline tasker (MERGE.md): it makes no request at all, except the sign-in steps the person starts
 // (these addresses) and what a caller marks { anyway: true } because the person pressed it (Check for updates)
-const SIGN_IN = /^\/api\/v1\/auth\/(?:login|two-factor|code|code\/resend|code\/verify|join)$/;
+const SIGN_IN = /^\/api\/v1\/auth\/(?:login|two-factor|join)$/;
 /** Where the site leads after a password was set: its own words for "done", and never a page the app would have to show */
 const PASSWORD_SET = '/account?ok=password';
 const { ApiError, redirectPath, gateOf, stopped, bodyOf, errorOf, discard } = require('./response');

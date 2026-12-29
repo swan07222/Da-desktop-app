@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// The window asks: app.* (info, alerts, error reports, updates, the browser, the file manager, retry)
+// The window asks: app.* (info, alerts, error reports, updates, the browser, the file manager)
 
 const { app, Notification, shell } = require('electron');
 const { builtInSite } = require('../app/settings');
@@ -75,12 +75,6 @@ module.exports = (ctx) => {
             const known = transferList.list().some((t) => t.path === file);
             need(known, 'unknown file');
             shell.showItemInFolder(file);
-            return true;
-        },
-        /** The window's "Retry" on the offline banner */
-        'app.retry': async () => {
-            live.poke();
-            await api.get('/api/v1/auth/me');
             return true;
         },
     };

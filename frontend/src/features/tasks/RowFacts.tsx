@@ -1,7 +1,7 @@
 import { t } from '../../shared/i18n/i18n';
 import { w } from '../../shared/i18n/words';
 import { fmtBytes, fmtClock, fmtCnyMinor, fmtDue, fmtDur, fmtTime } from '../../shared/lib/format';
-import { useClock } from '../../shared/lib/hooks';
+import { useClock, useFeePct } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { cx, Ic } from '../../shared/ui/bits';
 import { NoteText, ReviewMarks } from '../../shared/ui/review';
@@ -50,13 +50,14 @@ export function RowFacts({ r, org }: { r: RowData; org: string }) {
 export function Pay({ r, pay }: { r: Pick<RowData, 'fees' | 'halfPay' | 'halfReasons'>; pay: number }) {
     const f = r.fees;
     const why = halfWhy(r);
+    const pct = useFeePct();
     const half = r.halfPay && <> · <span title={why || undefined}>{t('workbench.Row.halfPay')}</span></>;
     if (!f) return <span className="tt-pay">{fmtCnyMinor(pay)}{half}</span>;
     const base = fmtCnyMinor(f.base);
     return (
-        <span className="tt-pay" title={t('workbench.Row.inspectionFeeTitle', { base })}>
+        <span className="tt-pay" title={t('workbench.Row.inspectionFeeTitle', { base, pct })}>
             {base}{half}
-            <span className="tt-pay-fee"> − {t('workbench.Row.reviewFeeRate', { count: f.count, fee: fmtCnyMinor(f.fee) })} → </span>{fmtCnyMinor(f.pay)}
+            <span className="tt-pay-fee"> − {t('workbench.Row.reviewFeeRate', { count: f.count, fee: fmtCnyMinor(f.fee), pct })} → </span>{fmtCnyMinor(f.pay)}
         </span>
     );
 }

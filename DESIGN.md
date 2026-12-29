@@ -24,12 +24,20 @@ every install).
   `MODEL3D_APP_ID`; the Studio add-on (`taskbar.py`) sets it on Blender's process and windows, with the app's exe as the
   relaunch command, so Windows groups Studio under the app's icon instead of showing Blender as a second app.
 
+## Colours
+Black, white and greys with a little blue, light and dark (`frontend/css/base.css`; checked by `test/theme.test.js`). `--c-act` is the main
+button and unread numbers, with `--c-act-ink` on it. `--c-blue` is only for the line where you are (tab, rail, list), focus, progress bars
+and `--c-review` (in review, waiting; text `--c-on-ink`); never a large area or a main button. `--c-selected` fills a selected row, menu item
+or tab, with ordinary text. `--c-work` (light grey) is being worked on; ink is done. `--c-on-ink-act` marks what stands on an ink bubble
+(ticks, voice, quote). Other colour is kept for meaning:
+red a problem, orange a warning, green online. Festival art, stickers and the logo keep their own colours.
+
 ## Website API used
 - Role switcher: every page's `shared.views` (two or more roles only) lists the views and what waits in each. The chosen one
   goes to the site as the cookie `m3d_view`, so the menu comes back for it; the app keeps the choice per account.
 - Sign-in: `POST /api/v1/auth/login {email,password}` (`email` carries the account name), two-step `/api/v1/auth/two-factor`,
   new account `/api/v1/auth/join {account,name,password,note?}` (answers like a login), `/api/v1/auth/refresh {refreshToken}`,
-  `/api/v1/auth/me`. An account in no team (`teamId` empty; not admin, reviewer or client) is told to join one on `/start`.
+  `/api/v1/auth/me`. An account in no team (`teamId` empty; not admin, reviewer or client) is led to Teams (`/desk/teams`) to join one.
   A password to choose (`mustSetPassword`): `GET` and `POST /account/password` with `X-M3D-Page: 1`
   {password, confirm, name?, current?}; the site keeps this sign-in and ends the ones on other devices.
 - Chat: `/chat/api/conversations`, `/chat/api/c/:id/messages` (GET, POST text/cid; files as multipart),

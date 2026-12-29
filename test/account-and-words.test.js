@@ -37,8 +37,13 @@ test('a new account without a team starts in Messages; admins, reviewers and cli
     win(t);
     const { homeHref, noTeam } = await load('features/session/session.ts');
     const none = (...roles) => ({ ...BOB, teamId: '', roles });
-    assert.deepEqual([noTeam(none()), noTeam(none('tasker_online')), noTeam(none('client')), noTeam(none('admin')), noTeam(none('review')), noTeam(BOB)], [true, true, false, false, false, false]);
-    assert.equal(homeHref(none('tasker_online')), '/chat');
+    assert.deepEqual([noTeam(none()), noTeam(none('tasker_online')), noTeam(none('client')), noTeam(none('admin')), noTeam(none('review')), noTeam(BOB)], [true, false, false, false, false, false]);
+    assert.ok(noTeam({ ...none('tasker_online'), orgId: '' }));
+    assert.equal(homeHref({ ...none(), orgId: '' }), '/chat');
+    // one who left their team works on alone, in the site's group for that: their tasks, not "join a team"
+    const alone = { ...none('tasker_online'), orgId: 'individual' };
+    assert.deepEqual([noTeam(alone), homeHref(alone)], [false, '/individual/work']);
+    assert.equal(homeHref({ ...alone, roles: ['tasker_offline'] }), '/desk/studio');
 });
 
 test('home: a work group\'s tasks for who works online there, Studio for an offline tasker, whose list is on the website (D3)', async (t) => {

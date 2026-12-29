@@ -1,7 +1,7 @@
 'use strict';
 
-// The multipart body of one chat message with a file the window pasted or dropped (channel chat.sendData): the same form
-// chat.sendFile posts (cid, text, the file), plus shots and @mentions. Kept apart from Electron so it can be tested.
+// The multipart body of one chat message with a file the window picked, pasted or dropped (channel chat.sendData): cid,
+// text, the file, shots and @mentions. Kept apart from Electron so it can be tested.
 
 const { ApiError } = require('../net/api');
 const { validId } = require('../shared/rules');

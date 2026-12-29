@@ -4,6 +4,8 @@ import type { Shared } from './types';
 
 export const SharedContext = createContext<Shared | null>(null);
 export const useShared = () => useContext(SharedContext)!;
+/** The review fee in percent, as the site has it now */
+export const useFeePct = () => useShared()?.site?.feePct ?? 3;
 
 export function useEvent<K extends keyof WindowEventMap>(type: K, fn: (e: WindowEventMap[K]) => void) {
     const ref = useRef(fn);

@@ -21,12 +21,6 @@ module.exports = (ctx) => {
             const q = tab === 'approved' && Number(pageNo) > 1 ? `?page=${Math.floor(pageNo)}` : '';
             return api.page(`/${encodeURIComponent(org())}/work${TABS[tab]}${q}`);
         },
-        /** take; or give up one's own: release (back to the group) or abandon (a returned one, to the people who repair) */
-        'work.claim': (taskId, action) => {
-            need(validId(taskId) && ['take', 'release', 'abandon'].includes(action));
-            const form = new URLSearchParams({ action });
-            return api.form(`${taskPath(org(), taskId)}/claim`, form);
-        },
         /** Download a shot's ZIP (downloading claims a free shot, as on the site): asks the site first whether it may */
         'work.download': async (taskId, name, ask) => {
             need(validId(taskId));

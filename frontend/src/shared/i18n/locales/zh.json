@@ -193,6 +193,8 @@
     }
   },
   "common": {
+    "acceptedWithNoAnswer": "{date} 前未答复将自动视为确认通过",
+    "firstAcceptedWithNoAnswer": "最早一项在 {date} 前未答复将自动视为确认通过",
     "approved": "已通过",
     "approved2": "已通过",
     "cancel": "取消",
@@ -272,7 +274,7 @@
       "confirmItsYou": "确认是你本人",
       "continue": "继续",
       "thisIsAnImportantAction": "这个操作比较重要，请输入你的密码。之后 10 分钟内不再询问。",
-      "youHaveNoPasswordYet": "你还没有设置密码。请退出后用邮箱验证码重新登录，10 分钟内再做这个操作。"
+      "youHaveNoPasswordYet": "你还没有密码。请在登录页面用“忘记密码？”，或向管理员要一个临时密码。"
     },
     "org-work": {
       "closePreview": "关闭预览",
@@ -285,8 +287,8 @@
       "technicalDetails": "技术详情",
       "originalVideoPreviewPausedAt": "原片预览。已停在 {time}，点播放即可观看。",
       "readTheReply": "查看回复",
-      "theDispatcherRepliedToOf": "分配员回复了你的 {n} 个问题。",
-      "theDispatcherRepliedToYour": "分配员回复了你的问题。",
+      "theDispatcherRepliedToOf": "管理员回复了你的 {n} 个问题。",
+      "theDispatcherRepliedToYour": "管理员回复了你的问题。",
       "youAreNotSignedIn": "你当前登录的账号不是本组成员。请重新登录，或请管理员把你加入本组。",
       "yourComparisonVideoOriginalOn": "你的对比视频：上方原片、下方白模。已停在 {time}，点播放即可观看。",
       "ofYourShotsWereTaken": "你有 {overdueCount} 个镜头已过全额报酬时间，还没提交",
@@ -328,16 +330,15 @@
       "leaveAComment": "写下你的意见",
       "myComments": "我的意见",
       "myTeam": "我的组：",
-      "noteFromDispatch": "分配台反馈：",
+      "noteFromDispatch": "管理员反馈：",
       "noteOptional": "说明（可不填）",
-      "onlyDispatchSeesAllLeaders": "只有分配台能看到全部组长的意见",
+      "onlyDispatchSeesAllLeaders": "只有管理员能看到全部组长的意见",
       "published": "发布于 ",
       "sampleUploaded": "样本已上传。",
       "submitComment": "提交意见",
       "teamSample": "本组代表样本",
       "thisBriefIsClosedOr": "这个需求已截止或关闭，不能再留言或上传样本。附件仍可查看。",
       "uploadATeamSample": "上传本组代表样本",
-      "uploadSample": "上传样本",
       "videoOrZipANew": "视频或 ZIP；再次上传会替换本组旧样本",
       "videoOrZipUpTo": "视频或 ZIP，单个不超过 {maxUploadMB} MB。",
       "youHaveNotCommentedYet": "你还没有留言。",
@@ -349,7 +350,7 @@
       "sampleChecking": "已传完，服务器正在检查…"
     },
     "briefs": {
-      "clientBriefsFromDispatchRead": "分配台发布的客户需求。可以查看需求文档、实例视频和实例结果，留言意见，并上传本组代表样本。",
+      "clientBriefsFromDispatchRead": "管理员发布的客户需求。可以查看需求文档、实例视频和实例结果，留言意见，并上传本组代表样本。",
       "closed": "已截止 / 已关闭",
       "commentSent": "已留言",
       "doc": "文档",
@@ -357,7 +358,7 @@
       "myComments": "我的意见",
       "mySamples": "我的样本",
       "new": "未读",
-      "noBriefsYetTheyAppear": "还没有收到需求。分配台发布后会出现在这里，并发邮件通知。",
+      "noBriefsYetTheyAppear": "还没有收到需求。管理员发布后会出现在这里，并发邮件通知。",
       "noResponse": "未回应",
       "openBriefs": "征集中的需求",
       "openCommentUploadSample": "查看需求 / 留言 / 上传样本",
@@ -384,7 +385,7 @@
       "news": "与本项目有关的通知",
       "withFiles": "{n} 个文件",
       "howWorks": "作业方式",
-      "notWritten": "此项目的说明尚未填写，开始作业前请先询问派单人员。",
+      "notWritten": "此项目的说明尚未填写，开始作业前请先询问管理员。",
       "startOn": "开始 {day}",
       "dueOn": "截止 {day}",
       "confirmGuide": "我已阅读这份指南",
@@ -484,7 +485,7 @@
         "tool": "工具与模板"
       },
       "hadBefore": "你之前领取过此任务，是否逾期仍按首次时限 {at} 计算。",
-      "stopped": "这个任务的退回次数已达上限，暂时不能再提交。分配台已收到通知，会决定下一步。"
+      "stopped": "这个任务的退回次数已达上限，暂时不能再提交。管理员已收到通知，会决定下一步。"
     },
     "plan": {
       "lastSaved": "上次保存：",
@@ -496,7 +497,7 @@
       "planSaved": "计划已保存。",
       "outOfRange": "请填 0 到 {max} 的整数，填其他数字的计划无法保存。",
       "savePlan": "保存计划",
-      "tellDispatchHowManyShots": "报本周和下周每天计划完成多少个任务（包括镜头），分配台会看到所有人的合计。休息的日子填 0，同样算已报。明天及以后的数字随时可以改；今天和以前的不能再改。",
+      "tellDispatchHowManyShots": "报本周和下周每天计划完成多少个任务（包括镜头），管理员会看到所有人的合计。休息的日子填 0，同样算已报。明天及以后的数字随时可以改；今天和以前的不能再改。",
       "today": "今天",
       "todayAndEarlierCantBe": "今天和以前的计划不能再改。"
     },
@@ -505,12 +506,12 @@
       "approvedShotsAwaitingFinanceConfirmation": "已通过，待财务确认",
       "confirmedAwaitingPayment": "已确认，等待付款",
       "downloadStatement": "下载结算单",
-      "earningsAreBasedOnShot": "报酬按镜头时长计算，全部以人民币显示，保留两位小数。财务确认后，你可以在结算单中查看金额和付款进度。",
+      "earningsAreBasedOnShot": "镜头按时长计算报酬，其他任务按项目设定的价格计算，全部以人民币显示，保留两位小数。财务确认后，你可以在结算单中查看金额和付款进度。",
       "projectScope": "项目：{title}",
       "inReviewEstimate": "检视中（预估）",
       "myEarnings": "我的报酬",
       "mySettlementStatements": "我的结算单",
-      "noApprovedShotsAreAwaiting": "暂无待财务确认的镜头。",
+      "noApprovedShotsAreAwaiting": "暂无待财务确认的内容。",
       "paid": "已到账",
       "paymentProcessing": "付款处理中",
       "paymentReturned": "款项已退回",
@@ -518,7 +519,7 @@
       "transactionReference": "交易参考号",
       "voided": "已作废",
       "yourStatementsWillAppearHere": "财务确认报酬后，结算单会显示在这里。",
-      "reviewFeeNote": "检视费：你提交的每个版本，第一次检视（通过或退回修改）收取该镜头剩余报酬的 3%，归检视员所有，在每个镜头下单独列出。同一版本之后再检视不收费。",
+      "reviewFeeNote": "检视费：你提交的每个版本，第一次检视（通过或退回修改）收取该镜头剩余报酬的 {pct}%，归检视员所有，在每个镜头下单独列出。同一版本之后再检视不收费。",
       "partOfStatement": "本项目的部分（整张结算单 {total}）",
       "adjustedFrom": "已调整，原 {amount}",
       "showingStatements": "显示 {n} / {total} 张结算单",
@@ -550,8 +551,14 @@
       "acceptSure": "验收 {code}？之后不能再要求修改。",
       "downloadAll": "全部下载",
       "download": "下载",
-      "acceptAll": "全部接受（{n}）",
-      "acceptAllSure": "接受这 {n} 个任务？接受后不能再要求修改。",
+      "acceptAll": "全部验收（{n}）",
+      "changing": "您要求修改的内容",
+      "changingHint": "我们正在修改，新版本完成后会在这里交给您确认。",
+      "askedOn": "{date} 提出",
+      "acceptAllSure": "一次验收下列 {n} 个任务？验收后不能再要求修改。",
+      "acceptAllTitle": "全部验收",
+      "acceptAllHint": "请先查看上面的每一项。验收后不能再要求修改。",
+      "acceptAllMore": "以及其他页上的 {n} 个任务",
       "deliveries": "历次交付（{n}）"
     }
   },
@@ -648,7 +655,9 @@
         "submitted": "已提交",
         "released": "已释放",
         "reviews": "检视",
-        "client": "客户"
+        "client": "客户",
+        "mine": "我的任务",
+        "other": "其他"
       },
       "markAllRead": "全部标为已读",
       "nothingYet": "暂时没有通知。",
@@ -662,7 +671,6 @@
     "settlement": {
       "approvalRevokedAfterPaymentPaid": "已结算的通过被撤销：扣回已付报酬",
       "clawbackRefunded": "退还：被扣回的那笔结算已撤销，扣款退还",
-      "by": "检视 ",
       "halfPay": "半额报酬",
       "inspectionFee": "检视费收入",
       "inspectionFeeDeducted": "已扣检视费 {count} 次 ",
@@ -670,8 +678,8 @@
       "repeatedReturns": "多次退回",
       "shotAbandonedInspectionFeesBorne": "放弃镜头：承担已发生的检视费",
       "notARealAttempt": "被标记为非有效作业",
-      "reviewFeeRate": "每个版本首次检视收 3%",
-      "reviewFeeRule": "检视费：每个提交的版本第一次检视（通过或退回修改）收取该镜头剩余报酬的 3%。同一版本之后再检视不收费。",
+      "reviewFeeRate": "每个版本首次检视收 {pct}%",
+      "reviewFeeRule": "检视费：每个提交的版本第一次检视（通过或退回修改）收取该镜头剩余报酬的 {pct}%。同一版本之后再检视不收费。",
       "bonus": "奖金",
       "correction": "更正"
     },
@@ -715,7 +723,7 @@
       "qcScoreIs": "QC {score} 分",
       "qcScoreTitle": "用客户的白模 QC 给这个交付包打分（每个版本打一次，再点显示同一结果）",
       "abandon": "放弃",
-      "finalAbandonConfirm": "把这个镜头放进最终放弃箱？它会离开修正队列，由分配台作为无法修正的镜头另外交付给客户。",
+      "finalAbandonConfirm": "把这个镜头放进最终放弃箱？它会离开修正队列，由管理员作为无法修正的镜头另外交付给客户。",
       "askForASecondCheck": "申请复核",
       "beijingTime": "北京时间",
       "cannotBeDoneMoveIt": "实在修不了：放进最终放弃箱，交付时另外打包给客户",
@@ -727,12 +735,12 @@
       "downloadTheRejectedUploadTo": "下载被退回修改的成果，直接查看 / 修改（不领取）",
       "fixWhatTheReviewerNoted": "在 Studio 里按检视意见修改并检查，通过后重新上传",
       "halfPay": "半额",
-      "inspectionFeeTitle": "每次计费检视扣除剩余报酬的 3%。扣费前报酬：{base}",
+      "inspectionFeeTitle": "每次计费检视扣除剩余报酬的 {pct}%。扣费前报酬：{base}",
       "markedFramesClickAnImage": "问题截图（{n} 张）— 点图片查看大图，点时间跳到该时刻",
       "moveToFinalAbandonBox": "放进最终放弃箱",
       "myLastUpload": "我上次的上传",
       "next": "下一步",
-      "noReasonGivenContactThe": "没有填写原因，请联系分配员。",
+      "noReasonGivenContactThe": "没有填写原因，请联系管理员。",
       "notTakenYet": "还没人领取",
       "oncePerVersionYouCan": "每个版本一次。等结果时也可以直接上传修改版。",
       "passedReviewBy": "{name} 于 {time} 检视通过",
@@ -788,7 +796,7 @@
       "uploadBy": "请在 {time} 前上传（还剩 {left}）",
       "fixDueAt": "修改截止 {time}（还剩 {left}）",
       "appealPausesClock": "复核期间，你的修改计时会暂停。",
-      "reviewFeeRate": "{count, plural, one {检视费} other {# 次检视费}} {fee}（每次 3%）",
+      "reviewFeeRate": "{count, plural, one {检视费} other {# 次检视费}} {fee}（每次 {pct}%）",
       "cancelReview": "撤回检视",
       "cancelReviewTitle": "从检视中撤回这次上传，改好后重新上传",
       "cancelReviewConfirm": "撤回这次上传的检视？镜头会回到你手上继续作业。计时仍从你领取时算起，不会延长，请在时限内上传改好的版本；报酬按你重新上传的时间计算。这次上传仍保留在镜头记录里。",
@@ -802,7 +810,7 @@
       "giveUpRepair": "放弃这个镜头？它会交给修正人员，你不再得到它的报酬。",
       "giveUpFee": "你要承担这一轮的检视费：{fee}。",
       "giveUpFree": "不用付任何费用。",
-      "checkFound": "自动检查在这个版本里发现了问题。请先撤回检视，改好后重新上传，免得被退回。",
+      "checkFound": "自动检查在这个版本里发现了问题。请趁它还在等待检视，直接上传改好的版本。不要撤回检视：撤回后，报酬按重新上传的时间计算。",
       "checkFoundScore": "自动检查：{score} 分",
       "checkReasons": "看问题"
     },
@@ -1083,7 +1091,7 @@
     "terms": {
       "take": {
         "open": "自行领取任务",
-        "assign": "由派单分配任务"
+        "assign": "由管理员分配任务"
       },
       "hours": "{n} 小时内完成",
       "files": "文件格式：{types}",
@@ -1133,7 +1141,7 @@
       "stopped": "达到退回上限"
     },
     "projectState": {
-      "draft": "草稿：开始之前只有派单人员能看到。",
+      "draft": "草稿：开始之前只有管理员能看到。",
       "paused": "已暂停：不能领取新任务，已领取的照常进行。",
       "done": "已完成：不能再领取新任务。",
       "archived": "已归档：只读。"
@@ -1208,9 +1216,9 @@
       "time": "播放位置"
     },
     "filesRemoved": "文件已在保存期满后删除（{date}）",
-    "claimUnpriced": "此任务尚未定价，派单设定价格之前不计酬。仍要领取吗？",
+    "claimUnpriced": "此任务尚未定价，管理员设定价格之前不计酬。仍要领取吗？",
     "hoursToFinish": "{n} 小时",
-    "readFirst": "请阅读并确认：",
+    "readFirst": "开始第一个任务前，请先阅读并确认：",
     "theGuide": "项目指南",
     "readNow": "去阅读",
     "reviewApproved": "通过",

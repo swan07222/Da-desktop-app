@@ -23,7 +23,8 @@ type Rules = {
     size: (number | null)[]; fps: number | null; seconds: (number | null)[];
 };
 type Props = Head & {
-    item: Item; batch: { id: string; name: string } | null; own: boolean; /** returned more often than the project allows: dispatch decides */ stopped: boolean;
+    item: Item; batch: { id: string; name: string } | null; own: boolean; /** returned more often than the project allows: an admin decides */ stopped: boolean;
+    /** a member's task, opened by the leader of their team, who can take it back on the site */ led?: { takeBack: boolean } | null;
     /** its pay is on a statement already */ settled: boolean; take: string; workHours: number | null; versions: Version[];
     history: { at: string; by: string; kind: string; note: string }[];
     /** why it was last sent back, while it is to be corrected */ back?: { from: 'review' | 'client' | 'reopened'; note: string } | null;
@@ -44,7 +45,7 @@ export default function WorkItemPage(p: Props) {
             actions={<>
                 {p.own && i.status === 'submitted' && <Form action="/work/next"><input type="hidden" name="production" value={project} /><input type="hidden" name="after" value={i.id} /><Submit className="btn btn-primary">{t('common.nextTask')}</Submit></Form>}
                 {free && <Form action={`${url}/claim`} confirm={p.noPrice === 'missing' ? t('work.claimUnpriced') : undefined}><Submit className="btn btn-primary">{t('page.work-item.claim')}{p.workHours && (!i.due || i.passed) ? ` · ${t('work.hoursToFinish', { n: p.workHours })}` : ''}</Submit></Form>}
-                {p.may?.staff && <button type="button" className="btn" title={t('desk.work.staffOnWebsite')} onClick={() => openOutside(url)}><Ic name="link" />{t('desk.work.onWebsite')}</button>}
+                {(p.may?.staff || p.led?.takeBack) && <button type="button" className="btn" title={p.may?.staff ? t('desk.work.staffOnWebsite') : undefined} onClick={() => openOutside(url)}><Ic name="link" />{t('desk.work.onWebsite')}</button>}
             </>}>
             {i.filesRemovedAt && <p className="wo-state" role="note">{t('work.filesRemoved', { date: fmtDay(i.filesRemovedAt) })}</p>}
             {p.back && <div className="wo-returned" role="note"><b>{t(p.back.from === 'review' ? 'page.work-item.toFix' : `work.back.${p.back.from}`)}</b> {p.back.note || t('page.work-item.seeMarks')}</div>}

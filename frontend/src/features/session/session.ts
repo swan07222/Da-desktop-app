@@ -122,8 +122,12 @@ export function personOf(a: Account | null): Shared['me'] {
  */
 export const worksInGroup = (a: Account | null) => Boolean(a?.orgId && a.roles.some((r) => r === 'tasker_online' || r === 'admin'));
 
-/** In no team yet (a new account): no work for them until a leader takes them in. Admins, reviewers and clients need none */
-export const noTeam = (a: Account | null) => Boolean(a && a.status === 'active' && !a.teamId && !a.roles.some((r) => ['admin', 'superadmin', 'review', 'client'].includes(r)));
+/**
+ * In no team yet (a new account): no work for them until a leader takes them in. Admins, reviewers and clients need none, nor
+ * does a tasker with a work group (one who left a team works on alone in the site's own group for that)
+ */
+export const noTeam = (a: Account | null) => Boolean(a && a.status === 'active' && !a.teamId && !a.roles.some((r) => ['admin', 'superadmin', 'review', 'client'].includes(r))
+    && !(a.orgId && a.roles.some((r) => r === 'tasker_online' || r === 'tasker_offline')));
 
 /** The role last chosen in the switcher, on this PC, per account ('': none) */
 const viewKey = (accountId: string) => `m3d.view.${accountId}`;

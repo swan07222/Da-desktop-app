@@ -13,6 +13,7 @@ const handlers = (ctx) => make({ hold: () => () => {}, ...ctx });
 Module._load = load;
 const { createCalls } = require('../backend/net/upload');
 const { ApiError } = require('../backend/net/response');
+const { said } = require('../backend/shared/helpers');
 
 function setup(socketUp) {
     const posts = [];
@@ -43,10 +44,10 @@ test('a file picker that outlives its chat session never sends to the next accou
     const h = handlers({
         api: { sessionSignal: () => session.signal },
         need: assert.ok,
-        pickFile: async () => { session.abort(); return __filename; },
-        send: () => assert.fail('file belongs to an expired session')
+        pickFiles: async () => { session.abort(); return [__filename]; },
+        grants: { grant: () => assert.fail('file belongs to an expired session') }
     });
-    assert.deepEqual(await h['chat.sendFile']('c1', 'cid'), { cancelled: true });
+    assert.deepEqual(await h['chat.pickFile'](), { cancelled: true });
 });
 
 const recording = { bytes: Uint8Array.of(26, 69, 223, 163), name: 'voice.webm', type: 'audio/webm', voice: 1930 };
@@ -141,11 +142,11 @@ test('every way to attach refuses over the account\'s limit before anything is u
     grants.grant([ok, over]);
     const h = handlers({
         need: assert.ok, grants, calls: createCalls(), send() {}, pins: () => [], observeChats() {}, chatCache: { putList() {}, putMessages() {} },
-        pickFile: async () => picked,
+        pickFiles: async () => [picked], said,
         api: { sessionSignal: () => session.signal, account: () => ({ id: 'a' }), get: async () => answer, call: async () => { posts++; return { ok: true }; } }
     });
     const ways = {
-        picker: (f) => { picked = f; return h['chat.sendFile']('c1', 'cid'); },
+        picker: async (f) => { picked = f; const { files } = await h['chat.pickFile'](); return h['chat.sendData']('c1', 'cid', { path: files[0].path }); },
         drop: (f) => h['chat.sendData']('c1', 'cid', { path: f }),
         paste: (f) => h['chat.sendData']('c1', 'cid', { bytes: new Uint8Array(fs.readFileSync(f)) })
     };

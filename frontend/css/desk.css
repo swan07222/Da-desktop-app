@@ -2,7 +2,7 @@
 
 /* ---------- Button: the window's one button (review items 89-91). desk.css is in window.css, on every screen ----------
    .btn             secondary: outlined, on the surface
-   + .btn-primary   the one main action of an area (yellow)
+   + .btn-primary   the one main action of an area (ink)
    + .btn-quiet     no frame until pointed at: close, later, minor actions
    + .btn-danger    red outline, filled red when pointed at
    + .btn-small     30px high, for rows, toolbars and panels
@@ -49,7 +49,7 @@
 .dk-top-nav { display: flex; gap: 4px; }
 .dk-top-link { display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-h); padding: 0 12px; border-radius: var(--r); color: var(--c-text-2); font-weight: 600; text-decoration: none; }
 .dk-top-link:hover { background: var(--c-hover); text-decoration: none; }
-.dk-top-link.is-on { background: var(--c-act); color: var(--c-act-ink); }
+.dk-top-link.is-on { background: var(--c-selected); color: var(--c-text); }
 .dk-top-link .ic { width: 16px; height: 16px; }
 .dk-who { color: var(--c-muted); font-size: var(--fs-sm); max-width: 36vw; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .dk-account-state { text-align: center; margin-top: clamp(0px, 14vh - 70px, 110px); padding: 38px; }
@@ -115,7 +115,7 @@
 .dk-row-actions .btn + .btn { margin-left: 6px; }
 .dk-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 1px 8px; border: 1px solid var(--c-line); border-radius: var(--r); font: 600 var(--fs-xs)/1.5 var(--font); overflow-wrap: anywhere; }
 .dk-pkg .dk-chip.is-fix { margin-left: 6px; }
-.dk-chip:is(.is-review, .is-pending) { border-color: var(--c-act); background: var(--c-act); color: var(--c-act-ink); }
+.dk-chip:is(.is-review, .is-pending) { border-color: var(--c-review); background: var(--c-review); color: var(--c-on-ink); }
 .dk-chip:is(.is-problems, .is-broken, .is-fix, .is-rejected) { border-color: var(--c-bad-line); background: var(--c-bad-soft); color: var(--c-bad); }
 .dk-chip.is-working { border-color: var(--c-work-line); background: var(--c-work-soft); color: var(--c-text-2); }
 .dk-lines { max-height: 60vh; overflow: auto; margin: 0; padding: 12px; border-radius: var(--r); background: var(--c-subtle); font-size: 12px; white-space: pre-wrap; }
@@ -182,15 +182,15 @@ html .ac-main.dk-settings:not(.ac-narrow) { max-width: 920px; }
 body:has(.dk-app) { min-height: 0; overflow: hidden; }
 .dk-rail { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 12px 6px; border-right: 1px solid var(--c-line); background: var(--c-surface); overflow-y: auto; overflow-x: hidden; }
 html[data-theme="dark"] .dk-rail-logo {
-    background: radial-gradient(closest-side, #f2d64bcc 10%, #f2d64b75 65%, transparent);
-    filter: drop-shadow(0 0 5px #f2d64b70);
+    background: radial-gradient(closest-side, #ececeacc 10%, #ececea75 65%, transparent);
+    filter: drop-shadow(0 0 5px #ececea70);
 }
 .dk-rail-logo { display: block; width: 32px; height: 32px; margin: 0 auto 12px; border-radius: 8px; }
 .dk-rail-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding: 8px 2px 6px; border: 0; border-radius: var(--r); background: none; color: var(--c-muted); font: 600 var(--fs-xs)/1.25 var(--font); text-align: center; text-decoration: none; cursor: pointer; }
 .dk-rail-item:hover { background: var(--c-hover); color: var(--c-text); text-decoration: none; }
-.dk-rail-item:focus-visible { outline: none; box-shadow: var(--ring); }
-.dk-rail-item.is-on { background: var(--c-act); color: var(--c-act-ink); font-weight: 700; }
-.dk-rail-item.is-on:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 1px; }
+.dk-rail-item:focus-visible { outline: 2px solid var(--c-blue); outline-offset: -1px; }
+.dk-rail-item.is-on { background: var(--c-selected); box-shadow: inset 3px 0 var(--c-blue); color: var(--c-text); font-weight: 700; }
+.dk-rail-item.is-on :is(.dk-rail-badge, .dk-rail-dot) { box-shadow: 0 0 0 2px var(--c-surface); } /* red on the filled item */
 .dk-rail-item .ic { width: 20px; height: 20px; }
 .dk-rail-txt { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-rail-badge { position: absolute; top: 0; right: 0; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 9px; background: var(--c-bad); color: var(--c-on-ink); font: 700 11px/18px var(--font); text-align: center; }
@@ -199,14 +199,14 @@ html[data-theme="dark"] .dk-rail-logo {
 .dk-rail-foot { display: flex; flex-direction: column; gap: 2px; margin-top: auto; padding-top: 8px; }
 .dk-rail-me { position: relative; display: flex; justify-content: center; padding: 6px 0 8px; }
 .dk-rail-avatar { padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
-.dk-rail-avatar:focus-visible { outline: none; box-shadow: var(--ring); }
+.dk-rail-avatar:focus-visible { outline: 2px solid var(--c-blue); outline-offset: 1px; }
 .dk-rail-avatar .acct-av { width: 44px; height: 44px; font-size: 16px; } /* the profile picture in the rail: big enough to see and to hit */
 .dk-rail-pop { position: fixed; z-index: 40; left: calc(var(--rail-width) + 4px); bottom: 12px; min-width: 240px; padding: 6px; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-surface); box-shadow: var(--shadow-pop); }
 .dk-rail-me { flex-direction: column; align-items: center; gap: 3px; }
 .dk-rail-view { max-width: 100%; overflow: hidden; color: var(--c-muted); font: 600 var(--fs-xs)/1.25 var(--font); text-overflow: ellipsis; white-space: nowrap; }
 .dk-views { margin: 0 0 4px; padding: 0 0 4px; border: 0; border-bottom: 1px solid var(--c-line); }
 .dk-views > small { display: block; padding: 2px 10px; color: var(--c-muted); font-size: var(--fs-xs); }
-.dk-views .dk-menu-item[aria-checked="true"] { background: var(--c-act); color: var(--c-act-ink); font-weight: 700; }
+.dk-views .dk-menu-item[aria-checked="true"] { background: var(--c-selected); color: var(--c-text); font-weight: 700; }
 .dk-view-n { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--c-bad); color: var(--c-on-ink); font: 700 11px/18px var(--font); text-align: center; }
 .dk-rail-who { padding: 6px 10px 8px; border-bottom: 1px solid var(--c-line); margin-bottom: 4px; }
 .dk-rail-who b, .dk-rail-who small { display: block; overflow-wrap: anywhere; }
@@ -250,7 +250,7 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 /* Tasks as tabs, like the site's page: one list under the bar */
 .dk-task-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--c-line); }
 .dk-task-tabs .wk-tab { font: 600 var(--fs)/1.25 var(--font); cursor: pointer; }
-.dk-task-tabs .wk-tab:focus-visible { outline: 2px solid var(--c-ink); outline-offset: -2px; }
+.dk-task-tabs .wk-tab:focus-visible { outline: 2px solid var(--c-blue); outline-offset: -2px; }
 .dk-section.is-tab:not(.is-empty) { padding-top: 12px; }
 .dk-section.is-tab.is-empty .dk-placeholder { border: 0; }
 .dk-section.is-tab.is-fix:not(.is-empty) { border-color: var(--c-line); }
@@ -258,10 +258,10 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-more { margin: 8px 14px 12px; }
 .wk-row { cursor: pointer; }
 /* its left edge keeps the state's colour */
-.wk-row.is-picked, .wk-row.is-picked:hover { background: var(--c-hover); border-top-color: var(--c-text); border-right-color: var(--c-text); border-bottom-color: var(--c-text); }
+.wk-row.is-picked, .wk-row.is-picked:hover { background: var(--c-selected); border-top-color: var(--c-text); border-right-color: var(--c-text); border-bottom-color: var(--c-text); }
 /* the task's code and name: the button that shows it on the right (looks like the text it was) */
 .wk-pick-btn { min-width: 0; margin: -2px 0; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
-.wk-pick-btn:focus-visible { outline: 2px solid var(--c-act); outline-offset: 2px; border-radius: var(--r); }
+.wk-pick-btn:focus-visible { outline: 2px solid var(--c-blue); outline-offset: 2px; border-radius: var(--r); }
 .dk-step { display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-h); padding: 0 10px; color: var(--c-muted); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
 .dk-step .ic { width: 14px; height: 14px; }
 .dk-next, .dk-studio-btn { white-space: nowrap; }
@@ -300,7 +300,7 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-search-box input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); color: var(--c-text); font: inherit; box-sizing: border-box; }
 .dk-search-list { margin: 8px 0 0; padding: 0; list-style: none; max-height: 50vh; overflow: auto; }
 .dk-search-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--r); background: none; color: var(--c-text); font: inherit; text-align: left; cursor: pointer; }
-.dk-search-list button.is-on { background: var(--c-hover); }
+.dk-search-list button.is-on { background: var(--c-selected); }
 .dk-search-list small { margin-left: auto; color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50%; }
 .dk-search-list .ic { width: 16px; height: 16px; flex: none; }
 
@@ -390,7 +390,7 @@ body.ch-body .dk-pane { scrollbar-gutter: auto; }
 
 /* ---------- update banner ---------- */
 .dk-update { flex: none; max-width: none; margin: 0; padding: 8px 16px; background: var(--c-surface); color: var(--c-text); border: 0; border-bottom: 1px solid var(--c-line); border-radius: 0; font-size: var(--fs-sm); }
-.dk-update progress, .dk-settings progress { width: 180px; height: 6px; accent-color: var(--c-act); }
+.dk-update progress, .dk-settings progress { width: 180px; height: 6px; accent-color: var(--c-blue); }
 .dk-settings progress { width: 100%; }
 .dk-update > span:not(.ic) { flex: 1; }
 .dk-update > progress { margin-left: auto; }
