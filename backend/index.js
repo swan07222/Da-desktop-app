@@ -189,7 +189,7 @@ if (!check && !app.requestSingleInstanceLock()) {
         onState: (up) => { send('live-state', up); if (up) connection.setOnline(true); }
     });
     const connection = createConnection({ api, live, onChange: (v, words) => { send('net', { online: v, ...words }); refreshTray(); }, log: (text) => log.write('network', text) });
-    // online for the others only while the window is in front (backend/app/presence.js)
+    // online for the others while somebody is at this PC (backend/app/presence.js)
     const presence = createPresence({ send: (type, data) => live.send(type, data) });
 
     /** Signed in to an account that can work: let in by an admin, and its password chosen */
@@ -338,6 +338,7 @@ if (!check && !app.requestSingleInstanceLock()) {
         });
         // The window loads nothing from the network itself, but the media server of a call it joined
         session.defaultSession.webRequest.onBeforeRequest((details, done) => done({ cancel: !ctx.mayLoad(details.url) }));
+        presence.follow(require('electron').powerMonitor); // only usable once the app is ready
         createWindow();
         if (check) { if (network.proxied) check.watch(win); else check.end('requests cannot be given a proxy'); return; }
         await store.ready().catch(() => null);

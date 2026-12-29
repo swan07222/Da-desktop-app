@@ -1,46 +1,66 @@
 'use strict';
 
-// Online for the others only while the window is in front (backend/app/presence.js)
+// Online for the others while somebody is at the PC (backend/app/presence.js)
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createPresence } = require('../backend/app/presence');
+const { EventEmitter } = require('node:events');
+const { createPresence, IDLE_MS } = require('../backend/app/presence');
 
-function setup(up = true) {
+function setup() {
     const sent = [];
-    let fire = null;
-    const p = createPresence({
-        send: (type, data) => { if (!up) return false; sent.push(`${type}:${data.away}`); return true; },
-        setTimer: (f) => { fire = f; return 1; }, clearTimer: () => { fire = null; }
+    const link = { up: true };
+    const power = Object.assign(new EventEmitter(), {
+        state: 'active', asked: 0,
+        getSystemIdleState(seconds) { this.asked = seconds; return this.state; }
     });
-    return { p, sent, later: () => { const f = fire; fire = null; if (f) f(); } };
+    let look = () => {};
+    const p = createPresence({
+        send: (type, data) => { if (!link.up) return false; sent.push(`${type}:${data.away}`); return true; },
+        setTimer: (f) => { look = f; return 1; }
+    });
+    p.follow(power);
+    return { p, sent, power, link, later: () => look() };
 }
 
-test('presence: hidden or minimised is away at once, back in front is online', () => {
-    const { p, sent } = setup();
-    p.set({ visible: true, focus: true });
-    assert.deepEqual(sent, [], 'a new connection is already "in front"');
-    p.set({ visible: false });
-    p.set({ visible: true });
+test('presence: an idle PC is away, and somebody back at it is online again', () => {
+    const { sent, power, later } = setup();
+    later();
+    assert.deepEqual(sent, [], 'a new connection already counts as here');
+    assert.equal(power.asked, IDLE_MS / 1000);
+    power.state = 'idle';
+    later();
+    later();
+    power.state = 'active';
+    later();
     assert.deepEqual(sent, ['presence:true', 'presence:false']);
 });
 
-test('presence: another window in front is away only after a while, and focus brings it back', () => {
-    const { p, sent, later } = setup();
-    p.set({ focus: false });
+test('presence: locking the PC says so at once', () => {
+    const { sent, power } = setup();
+    power.state = 'locked';
+    power.emit('lock-screen');
+    power.state = 'active';
+    power.emit('unlock-screen');
+    assert.deepEqual(sent, ['presence:true', 'presence:false']);
+});
+
+test('presence: the window behind another, minimised or in the tray stays online', () => {
+    const { p, sent } = setup();
+    const page = Object.assign(new EventEmitter(), { send: () => {} });
+    const win = Object.assign(new EventEmitter(), { webContents: page, isVisible: () => false, isMinimized: () => true, isDestroyed: () => false });
+    p.watch(win);
+    for (const ev of ['blur', 'minimize', 'hide']) win.emit(ev);
     assert.deepEqual(sent, []);
-    later();
-    assert.deepEqual(sent, ['presence:true']);
-    p.set({ focus: true });
-    assert.deepEqual(sent, ['presence:true', 'presence:false']);
-    p.set({ focus: false });
-    p.set({ focus: true });
-    later();
-    assert.deepEqual(sent, ['presence:true', 'presence:false'], 'a short look elsewhere says nothing');
 });
 
-test('presence: a new connection is told again what the window is', () => {
-    const { p, sent } = setup();
-    p.set({ visible: false });
+test('presence: a new connection is told again when nobody is there, and what did not go is sent later', () => {
+    const { p, sent, power, link, later } = setup();
+    power.state = 'idle';
+    link.up = false;
+    later();
+    assert.deepEqual(sent, []);
+    link.up = true;
+    p.opened();
     p.opened();
     assert.deepEqual(sent, ['presence:true', 'presence:true']);
 });

@@ -13,7 +13,7 @@ const { keepPage } = require('./page');
 /** "Still running" is said once, the first time the window is closed to the tray */
 let told = false;
 
-/** The app's window, on its own page. ctx: what index.js shares; presence: online for the others while it is in front */
+/** The app's window, on its own page. ctx: what index.js shares; presence: tells the page when it is hidden */
 function createAppWindow(ctx, presence) {
     const { settings, icon, T, log, live } = ctx;
     const bounds = placeOn(settings.get('bounds', null), screen.getAllDisplays().map((d) => d.workArea));
