@@ -119,4 +119,4 @@ function builtInSite(appDir) {
     try { return JSON.parse(fs.readFileSync(path.join(appDir, 'build', 'site.json'), 'utf8')); } catch (_) { return {}; }
 }
 
-module.exports = { createSettings, builtInSite, cleanSite, updateSite, languageOf, LOCAL_RE };
+module.exports = { createSettings, builtInSite, cleanSite, updateSite, languageOf };

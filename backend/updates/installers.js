@@ -57,4 +57,4 @@ async function dropInstaller(dir, version) {
     }
 }
 
-module.exports = { keptInstallers, keepInstaller, previousInstaller, keptRelease, dropInstaller, KEEP };
+module.exports = { keptInstallers, keepInstaller, previousInstaller, keptRelease, dropInstaller };

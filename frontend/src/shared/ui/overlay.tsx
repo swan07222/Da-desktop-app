@@ -157,7 +157,7 @@ export function ToastHost() {
 }
 
 /** A press inside a dialog that the pop-up is not part of (the confirm it asked for): not a click outside it */
-export const inOtherDialog = (target: EventTarget | null, box: Element | null) => {
+const inOtherDialog = (target: EventTarget | null, box: Element | null) => {
     const d = target instanceof Element ? target.closest('dialog') : null;
     return Boolean(d && box && !d.contains(box));
 };

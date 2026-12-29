@@ -4,7 +4,7 @@ const CJK = /[\u3400-\u9fff]/g;
 const LATIN = /[A-Za-z]/g;
 
 /** What carries no language: addresses, e-mail, shot codes (T001), file names and other words with digits */
-export function wordsOnly(text: string): string {
+function wordsOnly(text: string): string {
     return text
         .replace(/\bhttps?:\/\/\S+|\bwww\.\S+/gi, ' ')
         .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, ' ')

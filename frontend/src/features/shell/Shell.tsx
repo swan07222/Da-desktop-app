@@ -113,7 +113,7 @@ const lastKey = (accountId: string) => `m3d.lastPath.${accountId}`;
 export const lastPath = (accountId: string) => { if (!accountId) return ''; try { return localStorage.getItem(lastKey(accountId)) || ''; } catch { return ''; } };
 
 /** The tasks of the person's work group: their own group, else the first work group the site's menu has */
-export function tasksHref(nav: { items: { href: string }[]; href: string }[]): string {
+function tasksHref(nav: { items: { href: string }[]; href: string }[]): string {
     const a = account();
     if (a && worksInGroup(a)) return `/${encodeURIComponent(a.orgId)}/work`;
     for (const g of nav) {

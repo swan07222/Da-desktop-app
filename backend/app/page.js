@@ -64,4 +64,4 @@ function keepPage(win, ctx) {
     load();
 }
 
-module.exports = { keepPage, QUIET, FEW_MS };
+module.exports = { keepPage };

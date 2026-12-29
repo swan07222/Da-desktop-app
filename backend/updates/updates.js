@@ -33,7 +33,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
 const { app, Notification } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { compareVersions } = require('../shared/rules');
@@ -41,16 +40,11 @@ const { keepInstaller, previousInstaller, keptRelease, dropInstaller } = require
 const { keepNote } = require('../app/notes');
 const { whyOf, wordsFor } = require('../net/why');
 const { checkDownload, signatureGood } = require('./signature');
+const { startInstaller, UPDATE_ARGS, GO_BACK_ARGS } = require('./installer-run');
 
 const EVERY_MS = 4 * 3600e3;
 /** While an update waits: how often it is looked whether what it waits for is over */
 const LOOK_MS = 5000;
-/** The installer as electron-updater starts it: no pages (a closed or cancelled one left the old version), the app started after it */
-const UPDATE_ARGS = ['--updated', '/S', '--force-run'];
-/** The kept installer of the version before, run the same way (it is not an update: the app that starts shows its window) */
-const GO_BACK_ARGS = ['/S', '--force-run'];
-/** An installer that is still there after this long has started: one that is blocked ends at once */
-const SEEN_MS = 600;
 /** Starts of one downloaded file, then it is fetched again */
 const MOST_STARTS = 2;
 /** A required update whose installer did not start is tried again after this long */
@@ -79,23 +73,6 @@ const SAYS = {
         en: 'The site cannot be reached now. Check for updates again later.'
     }
 };
-
-/**
- * Start an installer and see that it runs → '' or what went wrong. The app quits only after this
- * @returns {Promise<string>}
- */
-function startInstaller(file, args) {
-    return new Promise((resolve) => {
-        let timer = null;
-        let child;
-        try { child = spawn(file, args, { detached: true, stdio: 'ignore' }); } catch (err) { resolve(String(err && err.message || err)); return; }
-        const ended = (code) => done(`it ended at once (${code})`);
-        const done = (problem) => { clearTimeout(timer); child.off('exit', ended); resolve(problem); };
-        child.once('error', (err) => done(String(err && err.message || err)));
-        child.once('exit', ended);
-        child.once('spawn', () => { timer = setTimeout(() => { child.unref(); done(''); }, SEEN_MS); });
-    });
-}
 
 /**
  * site(): the site's address; release(): GET /api/v1/app/release for this version (through the app's API client);
@@ -474,4 +451,4 @@ function createUpdates({ site, release, texts, icon, onChange, beforeInstall, on
     };
 }
 
-module.exports = { createUpdates, GO_BACK_ARGS, UPDATE_ARGS };
+module.exports = { createUpdates };

@@ -183,7 +183,7 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
 }
 
 /** A message's web links as links (opened in a new tab), the rest as text */
-export function withLinks(text: string): React.ReactNode[] {
+function withLinks(text: string): React.ReactNode[] {
     return splitLinks(text).map((part, i) =>
         i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part);
 }
@@ -256,7 +256,7 @@ function MeetingChat({ list, me, onClose }: { list: ChatMessage[]; me: string; o
 }
 
 /** Whether this browser can share a screen: desktop browsers can, phone browsers have no screen picker */
-export const canShareScreen = () => typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+const canShareScreen = () => typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 
 function Tile({ p, me, host, talking, mic, presenting, actions }: {
     p: CallPerson; me: boolean; host: boolean; talking: boolean; mic: 'on' | 'off' | ''; presenting: boolean; actions: React.ReactNode;
@@ -344,7 +344,7 @@ export function DevicePicker({ compact = false }: { compact?: boolean }) {
 /**
  * A short two-note chime as a WAV file, made here (nothing to download): the speaker check plays it on the speaker picked
  */
-export function chimeWav(rate = 22050): Blob {
+function chimeWav(rate = 22050): Blob {
     const notes = [[660, 0], [880, 0.28]] as const;
     const n = Math.round(rate * 1.1);
     const data = new DataView(new ArrayBuffer(44 + n * 2));

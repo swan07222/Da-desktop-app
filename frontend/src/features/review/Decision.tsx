@@ -14,7 +14,7 @@ export type Failure = { text: string; /** the page is out of date: load it again
 const Box = ({ title, children }: { title: string; children: ReactNode }) => <section className="rv-box"><h2>{title}</h2>{children}</section>;
 
 /** What to know before deciding: the second check asked for, the client's wishes, the file check's notes, scores that disagree, an upload Studio did not check */
-export function Facts({ p }: { p: Upload }) {
+function Facts({ p }: { p: Upload }) {
     const t = w();
     const { appeal: a, checks, scores } = p;
     const unseen = checks.unverified.length > 0 && (

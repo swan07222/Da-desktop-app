@@ -22,7 +22,7 @@ export const ReplyIcon = ({ q }: { q: { text: string; file: string; voice?: bool
  * says; q.gone: recalled or deleted, as the site says (with its words for it) or as heard here (without)
  */
 export function ReplyQuote({ q, gone = false, onClick }: { q: Reply; gone?: boolean; onClick?: () => void }) {
-    const went = q.gone ? q.text || t('chat.Messages.messageDeleted') : gone ? t('chat.ChatList.recalled') : '';
+    const went = q.gone ? q.text || t('chat.Messages.messageDeleted') : gone ? t('chat.Messages.messageDeleted') : '';
     return (
         <button type="button" className="ch-quote" onClick={q.gone && !gone ? undefined : onClick}>
             <b>{q.fromName}</b>

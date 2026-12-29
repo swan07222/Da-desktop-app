@@ -90,7 +90,7 @@ test('a ready update waits while busy (a call), installs once free, and an insta
 });
 
 test('going back runs the kept installer of the version before silently, the app started again after it', () => {
-    const { GO_BACK_ARGS } = require('../backend/updates/updates');
+    const { GO_BACK_ARGS } = require('../backend/updates/installer-run');
     assert.deepEqual(GO_BACK_ARGS, ['/S', '--force-run']);
 });
 

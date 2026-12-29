@@ -7,7 +7,7 @@ import { t } from '../../shared/i18n/i18n';
 import { createStore, useStore } from '../../shared/lib/store';
 import type { NavGroup } from '../../shared/lib/types';
 
-export type Place = { id: string; name: string; href: string; /** my open tasks there, when the menu counts them */ badge?: number };
+type Place = { id: string; name: string; href: string; /** my open tasks there, when the menu counts them */ badge?: number };
 export type Places = { groups: Place[]; projects: Place[]; client: boolean; plan: boolean; pay: boolean };
 
 const NOWHERE: Places = { groups: [], projects: [], client: false, plan: false, pay: false };

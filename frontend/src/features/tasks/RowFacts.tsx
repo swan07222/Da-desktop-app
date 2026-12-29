@@ -151,7 +151,7 @@ function NextHint({ r }: { r: RowData }) {
     );
 }
 
-export function ReviewNote({ r, marksUrl }: { r: RowData; marksUrl: string }) {
+function ReviewNote({ r, marksUrl }: { r: RowData; marksUrl: string }) {
     const v = r.review;
     if (!v) return null;
     const marks = <ReviewMarks marks={v.marks} urlBase={marksUrl} label={t('workbench.Row.markedFramesClickAnImage', { n: v.marks.length })} />;

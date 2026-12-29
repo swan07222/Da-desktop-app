@@ -49,4 +49,4 @@ async function checkDownload(release, { file, version, keys = TRUSTED }) {
     return sum === String(release.sha256).toLowerCase() ? { ok: true } : { ok: false, why: 'sha256' };
 }
 
-module.exports = { TRUSTED, releaseMessage, signatureGood, checkDownload, publicKeyOf };
+module.exports = { TRUSTED, releaseMessage, signatureGood, checkDownload };

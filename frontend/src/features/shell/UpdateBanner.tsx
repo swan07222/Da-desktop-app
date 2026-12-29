@@ -9,7 +9,7 @@ import { Ic } from '../../shared/ui/bits';
 import { said, w } from '../../shared/i18n/words';
 
 /** Where the update stands, kept up to date; the second one sets it from an answer (Check for updates) */
-export function useUpdate() {
+function useUpdate() {
     const [u, setU] = useState<UpdateStatus | null>(null);
     useEffect(() => {
         let told = false;
@@ -43,7 +43,7 @@ export function updateSays(u: UpdateStatus, seconds: number) {
 }
 export const restartNow = () => { void call('app.installUpdate').catch((e) => toast.error(errorText(e))); };
 /** The update that did not go in, once more: restarted for when it is there, else fetched first (the banner then offers the restart) */
-export const updateAgain = (u: UpdateStatus) => {
+const updateAgain = (u: UpdateStatus) => {
     if (u.state === 'ready') restartNow(); else void call('app.checkUpdate').catch((e) => toast.error(errorText(e)));
 };
 /** The site's page with the installer, in the browser */

@@ -190,4 +190,4 @@ function createTransfers({ send = (_transfer) => {}, onBusy = (_busy) => {}, onC
     };
 }
 
-module.exports = { createTransfers, MAX_RUNNING };
+module.exports = { createTransfers };

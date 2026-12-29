@@ -4,7 +4,7 @@ import type { Upload } from './types';
 
 type Answer = { mine: boolean; by: string; away?: boolean };
 /** soon: idle so long that the shot is let go in a few minutes; gone: it was (others can take it) */
-export type Lapse = '' | 'soon' | 'gone';
+type Lapse = '' | 'soon' | 'gone';
 // the site lets a shot go after 20 minutes without a sign of life (website review-locks.js); said 5 minutes before
 const IDLE_MS = 20 * 60_000;
 const WARN_MS = 5 * 60_000;

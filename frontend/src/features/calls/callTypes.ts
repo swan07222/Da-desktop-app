@@ -8,7 +8,7 @@ export type LobbyPerson = { id: string; name: string; initials: string; photo: s
  * A meeting room's call (opened from a /meet link): its host, everyone with host powers (creator, co-hosts), the lobby (for
  * hosts), the lock, and who shares their screen
  */
-export type CallRoom = {
+type CallRoom = {
     id: string; code: string; title: string; host: string; locked: boolean; amHost: boolean; waiting: LobbyPerson[];
     hosts?: string[]; presenter?: string;
 };

@@ -428,7 +428,7 @@ export function createCallStore(makeRoom: RoomMaker) {
     return api;
 }
 
-export type CallStore = ReturnType<typeof createCallStore>;
+type CallStore = ReturnType<typeof createCallStore>;
 
 let local: CallStore | null = null;
 /** The window's one call store */

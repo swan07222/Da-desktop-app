@@ -62,7 +62,7 @@ export function liveSend(type: string, data: Record<string, unknown>): boolean {
     return true;
 }
 
-export type LiveType = 'chat' | 'accounts' | 'notice' | 'call' | 'work' | 'review' | 'dispatch' | 'now';
+type LiveType = 'chat' | 'accounts' | 'notice' | 'call' | 'work' | 'review' | 'dispatch' | 'now';
 export function useLive(type: LiveType, fn: Handler) {
     const ref = useRef(fn);
     ref.current = fn;

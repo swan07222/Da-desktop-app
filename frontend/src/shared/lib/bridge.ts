@@ -74,7 +74,7 @@ declare global {
 }
 
 /** zh, en: the main process's own words for it, when it has some */
-export type BridgeError = { status: number; code: string; message: string; retryAfter?: number; zh?: string; en?: string; /** refused until this project's guide is read */ guide?: string };
+type BridgeError = { status: number; code: string; message: string; retryAfter?: number; zh?: string; en?: string; /** refused until this project's guide is read */ guide?: string };
 
 export const call = <T = unknown>(channel: Channel, ...args: unknown[]) => window.m3d.invoke(channel, ...args) as Promise<T>;
 export const on = <K extends EventName>(event: K, cb: (data: EventMap[K]) => void) => window.m3d.on(event, cb);
@@ -161,7 +161,7 @@ export type StudioState = {
     /** What the open Studio says of itself (its heartbeat); null when closed or an older Studio */
     live?: { busy: string | null; progress: number | null; error: Words | null; stale: boolean } | null;
 };
-export type StudioNow = {
+type StudioNow = {
     package: string | null; step: 'choose' | 'prepare' | 'work' | 'check'; checking: boolean;
     check: { outcome: string | null; score: number | null; parts: { fail: number; warn: number } | null; at: string | null } | null;
     active: boolean; at: string;
@@ -171,7 +171,7 @@ export type NowShared = {
     now: StudioNow | null; open: boolean; signedIn: boolean;
     shared: { body: NowBody | null; missing: boolean; pending: NowBody };
 };
-export type NowBody = {
+type NowBody = {
     taskId?: string | null; code?: string | null; step?: string; checking?: boolean; score?: number | null; outcome?: string | null;
     active?: boolean; studioOpen: boolean;
 };

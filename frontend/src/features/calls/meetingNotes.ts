@@ -4,7 +4,7 @@ import type { Lang } from './callTypes';
  * A past meeting's notes (its finished caption lines, kept when captions were on): read on the Meetings page, each line in the
  * reader's language (the translation) with the speaker's own words, and downloaded as a .txt file.
  */
-export type NoteLine = { speaker: string; name: string; lang: Lang; text: string; translation: string; at: number };
+type NoteLine = { speaker: string; name: string; lang: Lang; text: string; translation: string; at: number };
 export type MeetingNotes = { title: string; startedAt: string; endedAt: string; dropped: boolean; lines: NoteLine[] };
 
 /** The line in the reader's language, and the original words when that is a translation ('' when it isn't) */

@@ -264,4 +264,4 @@ function installed(app) {
     return { have: have && typeof have === 'object' ? have : null, big: readJson(path.join(app, BIG_FILE)), stay: stay && typeof stay === 'object' ? stay : null };
 }
 
-module.exports = { linkOrCopy, copyBeside, relink, UPDATE_NAMES, NOT_SHIPPED, updateNames, installPlan, swapParts, recordJournal, install, installed };
+module.exports = { linkOrCopy, copyBeside, relink, UPDATE_NAMES, updateNames, installPlan, swapParts, install, installed };

@@ -86,7 +86,7 @@ function Docs({ p }: { p: Props }) {
 }
 
 /** The project's rules for a hand-in, in words, so nobody learns them from a refusal */
-export function ruleLines(r: Rules) {
+function ruleLines(r: Rules) {
     const range = ([min, max]: (number | null)[]) => (min && max ? `${min}–${max}` : min ? `≥ ${min}` : `≤ ${max}`);
     return [
         r.min > 0 && t('page.work-item.rule.files', { min: r.min, max: r.max }), r.types.length > 0 && t('page.work-item.rule.types', { types: r.types.join(', ') }),

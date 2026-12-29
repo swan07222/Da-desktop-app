@@ -265,9 +265,7 @@ html[data-theme="dark"] .ch-row.is-mine .ch-retry { color: #a01a25; }
 html[data-theme="dark"] .ch-row.is-mine .ch-why { color: #a01a25; }
 .ch-unsent .ch-retry { display: inline-flex; align-items: center; min-height: 28px; font-size: var(--fs-sm); }
 /* mine too: over `.ch-row.is-mine .ch-bubble` (the dark bubble) */
-.ch-bubble.is-recalled, .ch-row.is-mine .ch-bubble.is-recalled { border-style: dashed; border-color: var(--c-line-strong); background: transparent; color: var(--c-muted); }
 .ch-recalled { font-style: italic; font-size: var(--fs-sm); }
-.ch-original { display: block; margin-top: 2px; color: var(--c-faint); font-size: var(--fs-xs); }
 .ch-actions { position: relative; flex: none; order: -1; }
 .ch-row:not(.is-mine) .ch-actions { order: 1; }
 .ch-act-btn { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--c-muted); font-size: 16px; line-height: 1; cursor: pointer; opacity: 0; }

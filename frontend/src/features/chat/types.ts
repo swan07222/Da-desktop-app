@@ -32,7 +32,6 @@ export type Reaction = { emoji: string; count: number; mine: boolean; names?: st
 export type Msg = {
     seq: number; id?: string; from: string; fromName?: string; fromPhoto?: string; at: string; text: string; file: MsgFile | null;
     fileExpired?: boolean; editedAt?: string; shots?: string[]; recalled?: boolean; recalledAt?: string | null;
-    original?: { text: string; file: { name: string; size: number } | null; shots: string[] };
     system?: SystemInfo; changeUntil?: string;
     reply?: Reply | null; forwarded?: { from: string; fromName?: string } | null; reactions?: Reaction[]; voice?: { ms: number } | null;
     /** the cid it was sent with (only if the site sends it back): matches it to the message shown while sending */

@@ -1,7 +1,7 @@
 import type { Lang } from '../i18n/i18n';
 
 export type Person = { id: string; name: string; initials: string; photo: string };
-export type NavItem = {
+type NavItem = {
     key: string; href: string; name: string; icon: string; badge: number | string; hot: boolean; on: boolean;
     /** heading shown above the first item of each section (Admin: Work, People, System; a project: Manage work, My work) */
     section?: string;
@@ -9,7 +9,7 @@ export type NavItem = {
     hint?: string;
 };
 /** A project in a project group's picker */
-export type NavProject = { id: string; name: string; href: string; on: boolean; /** my open tasks there */ badge?: number | null };
+type NavProject = { id: string; name: string; href: string; on: boolean; /** my open tasks there */ badge?: number | null };
 export type NavGroup = {
     key: string; name: string; icon: string; href: string; low: boolean; items: NavItem[];
     /** 选过作业组以后在项目页面里也保持选中 */

@@ -112,7 +112,7 @@ export function RowMenu({ p, base, next, hand, qc, own, free, look, fix }: {
 }
 
 /** Disagree with a rejection: ask another reviewer for a second check (the fix clock stops meanwhile) */
-export function AppealDialog({ r, org, tab, onClose }: { r: RowData; org: string; tab: string; onClose: () => void }) {
+function AppealDialog({ r, org, tab, onClose }: { r: RowData; org: string; tab: string; onClose: () => void }) {
     return (
         <ReasonDialog title={t('workbench.Row.askForASecondCheck')} lead={t('workbench.Row.appealPausesClock')} action={path`/${org}/work/tasks/${r.id}/appeal?tab=${tab}`} max={500}
             label={t('workbench.Row.whyYouDisagree')} placeholder={t('workbench.Row.whyYouDisagreeEG')} note={t('workbench.Row.oncePerVersionYouCan')} send={t('workbench.Row.askForASecondCheck')} onClose={onClose} />

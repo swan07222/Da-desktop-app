@@ -14,7 +14,7 @@ import { clearFiles } from './uploads';
 export type Step = 'check' | 'submit';
 type Found = { ok: boolean; errors: string[]; warnings: string[] };
 /** step: under way; long: the site checks it in the background; found: what the last one said */
-export type HandIn = { step: Step | ''; long: boolean; found: Found | null };
+type HandIn = { step: Step | ''; long: boolean; found: Found | null };
 const IDLE: HandIn = { step: '', long: false, found: null };
 const store = createStore<Record<string, HandIn>>({});
 let turn = 0;

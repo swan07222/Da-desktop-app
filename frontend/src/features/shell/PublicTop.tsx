@@ -15,7 +15,7 @@ export function TestSite() {
 }
 
 /** Sign out (the app: the main process forgets the sign-in; the window returns to Sign in) */
-export function signOutClean(e: { preventDefault(): void }) {
+function signOutClean(e: { preventDefault(): void }) {
     e.preventDefault();
     try { localStorage.removeItem('m3d.dispatch.recentTargets'); } catch { /* storage blocked */ }
     void signOut();
@@ -33,7 +33,7 @@ if (typeof document !== 'undefined') {
 }
 
 /** The button names the language it changes to; inside the workspace (now) the one in use. */
-export function LangToggle({ now }: { now?: boolean }) {
+function LangToggle({ now }: { now?: boolean }) {
     const { lang, path } = useShared();
     const en = lang === 'en';
     // another page: nothing typed on it yet

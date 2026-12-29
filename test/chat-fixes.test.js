@@ -699,7 +699,7 @@ test('chat: heard of before the chat was loaded, it is not shown when the answer
     assert.deepEqual(asked, ['/chat/api/c/k/messages/5/delete', '/chat/api/c/k/messages/4/delete']);
 });
 
-test('chat: "Delete for everyone" is there where the site allows it, also on somebody else\'s message, a recalled one and a notice', async (t) => {
+test('chat: "Delete for everyone" is there where the site allows it, also on somebody else\'s message and a notice; a recalled one is not shown at all', async (t) => {
     const { chat, site, w, questions } = await chats(t, { k: 5 }, { also: ['features/chat/Messages.tsx', 'shared/lib/hooks.ts'] });
     const k = site.all.k;
     Object.assign(k[0], { recalled: true, text: '', mayDelete: true });
@@ -712,10 +712,12 @@ test('chat: "Delete for everyone" is there where the site allows it, also on som
     const offered = async (seq) => {
         ui.press(ui.all((x) => x.type === 'button' && x.props['aria-haspopup'] === 'menu', row(seq))[0]);
         await ui.later();
-        const out = buttons(ui, row(seq)).filter((x) => /deleteForAll/.test(x)).length;
-        return out;
+        const all = buttons(ui, row(seq));
+        const forAll = all.filter((x) => /deleteForAll/.test(x)).length;
+        if (seq !== 2) assert.equal(all.filter((x) => /deleteForMe/.test(x)).length, forAll ? 0 : 1, 'a delete that only this computer sees is not offered beside it');
+        return forAll;
     };
-    assert.deepEqual([await offered(1), await offered(2), await offered(4), await offered(3)], [1, 1, 0, 1]);
+    assert.deepEqual([row(1).length, await offered(2), await offered(4), await offered(3)], [0, 1, 0, 1]);
     const asked = [];
     w.post = async (to) => { asked.push(to); return {}; };
     ui.press('chat.Messages.deleteForAll');
@@ -1061,7 +1063,7 @@ test('chat: a recalled message is not to be read in the replies to it either', a
     assert.match(quote(), /Li.*the third/);
     tell('chat-messages', { id: 'k', changed: true, messages: [{ ...site.all.k[2], text: '', recalled: true }] });
     await ui.later();
-    assert.match(quote(), /Li.*chat\.ChatList\.recalled/);
+    assert.match(quote(), /Li.*chat\.Messages\.messageDeleted/);
     assert.doesNotMatch(quote(), /the third/);
 });
 

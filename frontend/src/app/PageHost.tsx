@@ -52,7 +52,7 @@ const PAGES: Record<string, View> = {
     'desk-studio': DeskStudio as View, 'desk-settings': DeskSettings as View, 'desk-team': TeamNow as View, 'desk-review': ReviewPage as View
 };
 
-export async function loadPage(name: string) {
+async function loadPage(name: string) {
     return PAGES[name] || (OnWebsite as View);
 }
 
@@ -101,14 +101,14 @@ class Boundary extends Component<{ children: ReactNode; k: string }, { bad: bool
 }
 
 /** Around the parts outside the page (calls, toasts): one of them failing leaves the page as it is. */
-export class Quiet extends Component<{ children: ReactNode }, { bad: boolean }> {
+class Quiet extends Component<{ children: ReactNode }, { bad: boolean }> {
     state = { bad: false };
     static getDerivedStateFromError() { return { bad: true }; }
     componentDidCatch(err: unknown) { console.error(err); }
     render() { return this.state.bad ? null : this.props.children; }
 }
 
-export function Busy() {
+function Busy() {
     const [shown, setShown] = useState(false);
     useEffect(() => {
         let timer: ReturnType<typeof setTimeout>;

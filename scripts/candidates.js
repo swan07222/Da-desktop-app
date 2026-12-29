@@ -56,7 +56,7 @@ function keepCandidate(dist) {
     return to;
 }
 
-module.exports = { builtVersions, keepCandidate, refusal };
+module.exports = { keepCandidate, refusal };
 
 if (require.main === module) {
     const dist = path.join(__dirname, '..', 'dist');

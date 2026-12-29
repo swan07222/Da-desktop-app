@@ -85,4 +85,4 @@ function createPreviews() {
     };
 }
 
-module.exports = { studioWindow, windowOf, BLENDER_TITLE, createPreviews };
+module.exports = { studioWindow, windowOf, createPreviews };

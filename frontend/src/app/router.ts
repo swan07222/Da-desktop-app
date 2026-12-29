@@ -46,13 +46,13 @@ type VisitOptions = {
     own?: boolean;
 };
 
-export function safeDecode(s: string) {
+function safeDecode(s: string) {
     try { return decodeURIComponent(s); } catch { return ''; }
 }
 export const hashElement = () => (location.hash ? document.getElementById(safeDecode(location.hash.slice(1))) : null);
 
 /** A page that did not open; with the main process's own words for it, when it had some (a wrong PC clock, a proxy …) */
-export class VisitError extends Error {
+class VisitError extends Error {
     readonly code?: string;
     constructor(message: string, readonly status: number, more: { code?: string; zh?: string; en?: string } = {}) { super(message); Object.assign(this, more); }
 }

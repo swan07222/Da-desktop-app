@@ -5,7 +5,7 @@ import { usePoll } from '../../shared/lib/live';
 import { errorText } from '../../shared/lib/errorText';
 
 /** backend/src/modules/qc: one run of the customer's white-model QC on this shot's current version */
-export type Qc = {
+type Qc = {
     state: 'unconfigured' | 'running' | 'done' | 'failed'; runId?: string; score: number | null;
     status: string; verdict: string; reasons: string[]; error: string; startedAt?: string; finishedAt?: string;
 };

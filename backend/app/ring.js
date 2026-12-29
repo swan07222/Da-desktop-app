@@ -62,4 +62,4 @@ function createRing(ctx) {
     return { ring, end };
 }
 
-module.exports = { createRing, RING_MS };
+module.exports = { createRing };

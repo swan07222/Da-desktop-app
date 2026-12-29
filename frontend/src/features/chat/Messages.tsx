@@ -161,20 +161,6 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, sh
         onTouchEnd: () => clearTimeout(press.current),
         onTouchMove: () => clearTimeout(press.current)
     } : {};
-    if (msg?.recalled) {
-        return (
-            <div className={cx('ch-row', mine && 'is-mine', menu && 'has-menu')} data-seq={msg.seq} {...(msg.mayDelete ? longPress : {})}
-                onContextMenu={msg.mayDelete ? (e) => { e.preventDefault(); onMenu(msg.seq); } : undefined}>
-                <div className="ch-bubble is-recalled">
-                    <span className="ch-recalled">{mine ? t('chat.Messages.youRecalled') : t('chat.Messages.messageRecalled')}</span>
-                    {msg.original && (msg.original.text || msg.original.file) && (
-                        <span className="ch-original" title={t('chat.Messages.onlyAdminsSeeThis')}>{t('chat.Messages.originally')}: {msg.original.text || msg.original.file?.name}</span>
-                    )}
-                </div>
-                {msg.mayDelete && <Actions seq={msg.seq} menu={menu} onMenu={onMenu}><DeleteForAll conv={conv} seq={msg.seq} onMenu={onMenu} /></Actions>}
-            </div>
-        );
-    }
     return (
         <div className={cx('ch-row', mine && 'is-mine', hit && 'is-hit', menu && 'has-menu')} data-seq={msg?.seq} {...longPress}
             onContextMenu={msg ? (e) => { e.preventDefault(); onMenu(msg.seq); } : undefined}>
@@ -242,11 +228,11 @@ const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, sh
                                 onMenu(0);
                                 void confirm(t('chat.Messages.recallQ'), { ok: t('chat.Messages.recall'), danger: true }).then((yes) => { if (yes) void recallMsg(conv, msg.seq); });
                             }}><Ic name="undo" />{t('chat.Messages.recall')}</button>}
-                            {msg.mayDelete && <DeleteForAll conv={conv} seq={msg.seq} onMenu={onMenu} />}
-                            <button type="button" role="menuitem" className="is-danger" onClick={() => {
+                            {/* one Delete, and it is for everyone; only what one may not delete can be put away on this computer */}
+                            {msg.mayDelete ? <DeleteForAll conv={conv} seq={msg.seq} onMenu={onMenu} /> : <button type="button" role="menuitem" className="is-danger" onClick={() => {
                                 onMenu(0);
                                 void confirm(t('chat.Messages.deleteForMeQ'), { ok: t('chat.Messages.deleteForMe'), danger: true }).then((yes) => { if (yes) onHide(msg.seq); });
-                            }}><Ic name="eye-off" />{t('chat.Messages.deleteForMe')}</button>
+                            }}><Ic name="eye-off" />{t('chat.Messages.deleteForMe')}</button>}
                         </>
                     )}
                 </Actions>
@@ -291,8 +277,8 @@ function Hello({ id, title }: { id: string; title: string }) {
 
 export function Messages({ id, me, title }: { id: string; me: string; title: string }) {
     const all = useChat((s) => s.msgs[id]) || NONE;
-    // a deleted message leaves nothing to see
-    const list = useMemo(() => (all.some((m) => m.deleted) ? all.filter((m) => !m.deleted) : all), [all]);
+    // a recalled or deleted message leaves nothing to see
+    const list = useMemo(() => (all.some((m) => m.recalled) ? all.filter((m) => !m.recalled) : all), [all]);
     const loaded = useChat((s) => Boolean(s.msgs[id]));
     const pending = useChat((s) => s.pending);
     const more = useChat((s) => Boolean(s.more[id]));
@@ -376,7 +362,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     ], [list, pending, id, me, hiddenSet]);
 
     // recalled messages: a reply shows their words no more either
-    const recalled = useMemo(() => new Set(list.filter((m) => m.recalled).map((m) => m.seq)), [list]);
+    const recalled = useMemo(() => new Set(all.filter((m) => m.recalled).map((m) => m.seq)), [all]);
 
     // everything loaded was deleted: what was said before it
     const bare = more && !cached && all.length > 0 && !list.length;
@@ -396,7 +382,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
         const ids = new Set<string>();
         const found = new Set<string>();
         for (const m of list) {
-            if (m.recalled || m.system) continue;
+            if (m.system) continue;
             for (const s of m.shots || []) ids.add(s);
             for (const c of m.text.match(SHOT_CODE) || []) found.add(c.toUpperCase());
         }
@@ -492,7 +478,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
                                 <Bubble conv={id} item={item} mine={mine} codes={codes} shots={shots}
                                     read={Boolean(m) && mine && peerRead >= m!.seq}
                                     readers={m && mine && readersOf ? readersOf(m.seq) : undefined}
-                                    canChange={Boolean(m && mine && m.changeUntil && Date.parse(m.changeUntil) > now && !m.recalled)}
+                                    canChange={Boolean(m && mine && m.changeUntil && Date.parse(m.changeUntil) > now)}
                                     menu={Boolean(m) && menu === m!.seq} hit={Boolean(m) && hit === m!.seq} answersGone={recalled.has((m || item.sending)?.reply?.seq || 0)}
                                     onMenu={setMenu} onImage={onImage} onPhoto={onPhoto} onHide={onHide} onJump={onJump} onForward={onForward} />
                             </>

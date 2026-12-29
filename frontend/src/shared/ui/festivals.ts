@@ -35,7 +35,7 @@ const beijing = 8 * 3600000;
 
 // Generated from the Hong Kong Observatory tables by tools/festivals/calendar.cjs.
 // A lunar festival takes precedence during Golden Week and on other overlapping dates.
-export function festivalAt(time: number): Festival | undefined {
+function festivalAt(time: number): Festival | undefined {
     const date = new Date(time + beijing);
     const key = (date.getUTCMonth() + 1) * 100 + date.getUTCDate();
     const calendar: Record<number, Record<number, string>> = dates;

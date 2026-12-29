@@ -440,4 +440,4 @@ function finishVerdict(end) {
     return { waiting, good };
 }
 
-module.exports = { finishWithRetry, download, partPath, partOf, digestOf, uploadResult, uploadTaskFile, fileKey, headHash, safeName, freePath, dispositionName, finishVerdict, Stopped, isStopped, PieceError, ZIP_RE };
+module.exports = { finishWithRetry, download, partPath, partOf, digestOf, uploadResult, uploadTaskFile, fileKey, safeName, dispositionName, finishVerdict, Stopped, isStopped, PieceError };

@@ -110,7 +110,6 @@ details[open] > .stl-head::before { transform: rotate(90deg); }
 .stl-status.is-reversed { color: var(--c-bad); }
 .stl-status.is-void { color: var(--c-muted); text-decoration: line-through; }
 .stl-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--c-line); }
-.stl-by { display: block; color: var(--c-muted); font-size: var(--fs-xs); }
 .pl-week { margin-bottom: 22px; }
 .pl-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .pl-day { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--c-line); border-radius: var(--r); background: var(--c-surface); }
@@ -140,10 +139,8 @@ details[open] > .stl-head::before { transform: rotate(90deg); }
 .cl-shot-head { color: var(--c-muted); font-size: var(--fs-xs); font-weight: 600; padding-top: 8px; padding-bottom: 8px; }
 .cl-thumb { width: 64px; height: 36px; border-radius: var(--r-sm); background: var(--c-line); overflow: hidden; }
 .cl-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.cl-head { margin-bottom: 20px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .cl-group { margin: 0 0 24px; }
 .cl-group-h { margin: 0 0 10px; font-size: var(--fs-md); color: var(--c-ink); }
-.cl-project-of { margin: 0 0 8px; }
 .cl-back { margin: 0 0 8px; font-size: var(--fs-sm); }
 .cl-back a { color: var(--c-muted); text-decoration: none; }
 .cl-back a:hover { color: var(--c-ink); }

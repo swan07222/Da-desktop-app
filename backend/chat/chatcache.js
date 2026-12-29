@@ -242,4 +242,4 @@ function sortConversations(list, pins = []) {
         .map(({ conversation, rank }) => ({ ...conversation, pinned: rank !== Infinity }));
 }
 
-module.exports = { createChatCache, sortConversations, PER_CONV };
+module.exports = { createChatCache, sortConversations };

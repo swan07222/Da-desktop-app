@@ -56,4 +56,4 @@ function studioFolder(documents, { move = true } = {}) {
 /** The program file of the old name, where the installer put it (Start with Windows pointed at it) */
 const oldExe = (localAppData) => path.join(localAppData, 'Programs', OLD_NAME, `${OLD_NAME}.exe`);
 
-module.exports = { moveOldData, studioFolder, oldExe, OLD_NAME };
+module.exports = { moveOldData, studioFolder, oldExe };

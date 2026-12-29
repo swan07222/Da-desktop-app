@@ -583,7 +583,6 @@ html body span:is(.wk-count, .ch-unread) {
 .meet-tile-tags { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; min-height: 20px; color: var(--c-muted); font-size: var(--fs-xs); }
 .meet-tile-actions { position: absolute; top: 4px; right: 4px; display: flex; }
 .meet-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid var(--c-brand-line); border-radius: 2px; background: var(--c-brand-soft); color: var(--c-brand); font-size: var(--fs-xs); font-weight: 600; }
-.meet-muted-ic { display: inline-flex; color: var(--c-bad); }
 .meet-screen { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .meet-screen video { width: 100%; max-height: calc(100vh - 320px); min-height: 240px; border-radius: var(--r); background: #111; object-fit: contain; }
 .meet-screen figcaption { color: var(--c-muted); font-size: var(--fs-sm); }

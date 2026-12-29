@@ -5,7 +5,7 @@ import { cx, Ic } from './bits';
 import { useMenuKeys } from './menuKeys';
 
 /** danger: cannot be taken back, or costs something; title: why it is off, or what it does */
-export type MenuItem = { label: string; icon?: string; onClick: () => void; disabled?: boolean; title?: string; danger?: boolean };
+type MenuItem = { label: string; icon?: string; onClick: () => void; disabled?: boolean; title?: string; danger?: boolean };
 
 /** onOpen: someone opens it, so what its items depend on can be asked for again (they may change while it is open) */
 export function Menu({ label, icon, items, primary = false, align = 'left', title, className, onOpen }: {

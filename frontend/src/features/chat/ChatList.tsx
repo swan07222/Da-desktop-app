@@ -17,9 +17,8 @@ function previewOf(last: Last | null, me: string): ReactNode {
     if (!last) return <span className="ch-preview is-none">{t('chat.ChatList.noMessagesYet')}</span>;
     const who = last.from === me ? `${t('chat.ChatList.you')}: ` : '';
     let body: ReactNode;
-    if (last.deleted) return <span className="ch-preview"><i>{t('chat.Messages.messageDeleted')}</i></span>;
-    if (last.recalled) body = <i>{t('chat.ChatList.recalled')}</i>;
-    else if (last.system) body = systemLabel(last.system);
+    if (last.deleted || last.recalled) return <span className="ch-preview"><i>{t('chat.Messages.messageDeleted')}</i></span>;
+    if (last.system) body = systemLabel(last.system);
     else if (last.unreadable) body = <i>{t('chat.Messages.unreadable')}</i>;
     else if (last.text) body = last.text.split('\n')[0];
     else if (last.voice) body = <><Ic name="mic" className="ch-line-ic" />{t('chat.Messages.voiceMessage')}</>;

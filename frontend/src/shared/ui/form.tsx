@@ -6,7 +6,7 @@ import type { PageObject } from '../lib/types';
 import { confirm, toast } from './overlay';
 
 const Pending = createContext(false);
-export const usePending = () => useContext(Pending);
+const usePending = () => useContext(Pending);
 
 type Props = Omit<FormHTMLAttributes<HTMLFormElement>, 'onSubmit'> & {
     action: string;

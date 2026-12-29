@@ -212,9 +212,6 @@ body.og-body {
 
 /* ---------- Who am I / claim / upload all / timestamps ---------- */
 .wk-claim { display: inline; margin: 0; }
-.wk-abandon { display: inline; margin: 0; }
-.wk-abandon button.is-danger { color: var(--c-bad); border-color: var(--c-bad-line); }
-.wk-abandon button.is-danger:hover { background: var(--c-bad-soft); }
 .wk-claim button:where(:not(.btn-primary)) { font: inherit; font-size: 12.5px; background: var(--c-surface); cursor: pointer; }
 .og-upload-msg.is-ok { color: var(--c-ok); font-weight: 600; }
 .wk-tc {
@@ -435,7 +432,6 @@ body.og-body main { flex: 1 0 auto; }
 .wk-release-at { display: block; font-size: var(--fs-xs); }
 
 /* QC score of the uploaded package (areas/workbench/QcScore.tsx): under the row, full width */
-.wk-qc-btn { white-space: nowrap; }
 .wk-row > .wk-qc { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; margin: 4px 0 0; padding: 10px 12px; border: 1px solid var(--c-line); border-radius: var(--r); background: var(--c-subtle); font-size: var(--fs-sm); }
 .wk-qc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wk-qc-close { margin-left: auto; padding: 0; border: 0; background: none; color: var(--c-muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; }

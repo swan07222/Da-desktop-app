@@ -248,4 +248,4 @@ function madeHere(folder, sha) {
     return [...sentZips(readJson(path.join(work, 'site.json'))).map((x) => x.sha), (state.last || {}).zip_sha256, (state.uploaded || {}).sha256].includes(sha);
 }
 
-module.exports = { readJob, jobStatus, checkFacts, tooOld, topProblem, madeHere, sentZips, readState, STATUS, FINDING_RE, MARK_REQUEST, SHA_RE, DESKS };
+module.exports = { readJob, topProblem, madeHere, sentZips, readState, STATUS, FINDING_RE, MARK_REQUEST, SHA_RE, DESKS };

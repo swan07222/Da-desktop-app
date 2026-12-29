@@ -28,7 +28,7 @@ function store(place: string, value: unknown) {
     try { localStorage.setItem(place, JSON.stringify({ at: Date.now(), value } satisfies Row)); } catch { /* storage blocked or full: only this page has it */ }
 }
 /** Signed out: nothing typed stays for the next person */
-export const dropTyped = () => places().forEach(remove);
+const dropTyped = () => places().forEach(remove);
 on('signed-out', dropTyped);
 
 const usePlace = (key: string) => {

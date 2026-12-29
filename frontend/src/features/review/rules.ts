@@ -95,7 +95,7 @@ export function withMark(note: string, m: Pick<DraftMark, 't' | 'note'>) {
 // at the frame before it
 const EDGE = 1e-3;
 export const frameAt = (t: number, fps: number) => Math.max(0, Math.floor(t * fps + EDGE));
-export const middleOf = (frame: number, fps: number) => (frame + 0.5) / fps;
+const middleOf = (frame: number, fps: number) => (frame + 0.5) / fps;
 /** Where n frames on from t is; no frame rate known: a twenty-fourth of a second */
 export function stepFrame(t: number, n: number, fps: number, duration: number) {
     const rate = fps > 0 ? fps : 24;

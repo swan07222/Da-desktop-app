@@ -39,7 +39,7 @@ export const gaveUp = new Set<string>();
 export const giveUpDone = (id: string, done: boolean) => { if (done) gaveUp.add(id); else gaveUp.delete(id); };
 
 /** One way to give my task up: action for the site, where it goes, what it costs (this round's review fees, RMB fen) */
-export type GiveUp = { action: 'release' | 'abandon'; fee: number };
+type GiveUp = { action: 'release' | 'abandon'; fee: number };
 /**
  * How I may give this task up, as the site says it (giveUp: back to the group, or to the people who repair). An older site named both
  * ways apart, each with its fee

@@ -40,7 +40,7 @@ const unsaved = new Set<string>();
 let saving: ReturnType<typeof setTimeout> | undefined;
 
 /** What was typed last goes to the main process now (the window is hidden or closes) */
-export function flushDrafts() {
+function flushDrafts() {
     clearTimeout(saving);
     for (const id of unsaved) void call('chat.saveDraft', id, kept.get(id) || '').catch(() => { /* still in this window; the next change tries again */ });
     unsaved.clear();

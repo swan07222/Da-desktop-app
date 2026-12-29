@@ -364,7 +364,7 @@ function updating({ version = '1.1.0', kept = {}, busy = () => '', idle = () => 
     };
     const { createUpdates } = loaded('backend/updates/updates.js', {
         electron: { app, Notification: { isSupported: () => false } }, 'electron-updater': { autoUpdater: updater }, child_process: { ...require('child_process'), spawn }
-    });
+    }, ['backend/updates/installer-run.js']);
     const u = createUpdates({
         site: () => SITE, release: async () => { if (o.site.answer instanceof Error) throw o.site.answer; return o.site.answer; }, trusted: [PUB],
         texts: () => new Proxy({}, { get: () => () => '' }), icon: () => null, onChange: (s) => o.told.push(s), beforeInstall() {}, installFailed() {}, onFailed: () => { o.failed += 1; },
