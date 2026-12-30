@@ -186,6 +186,8 @@ function createTransfers({ send = (_transfer) => {}, onBusy = (_busy) => {}, onC
         /** Anything queued or moving (an update waits; quitting asks) */
         busy: () => [...all.values()].some((t) => ACTIVE.has(t.info.state)),
         values: () => all.values(),
+        /** The first one still queued or moving that match(info, transfer) says yes to: the same thing is not begun twice */
+        going: (match) => [...all.values()].find((t) => ACTIVE.has(t.info.state) && match(t.info, t)),
         running: () => running
     };
 }

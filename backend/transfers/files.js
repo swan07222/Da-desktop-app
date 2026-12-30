@@ -308,6 +308,11 @@ function digestOf(headers) {
  *   retry?: (seconds: number) => void, back?: () => void, finishing?: () => void, session?: (id: string) => void }} UploadEvents
  */
 
+/** The site's answer to the start of an upload names it by an id that is safe in an address: anything else is refused */
+function needUpload(start) {
+    if (!start || typeof start.id !== 'string' || !/^[\w.-]{1,120}$/.test(start.id)) throw new ApiError(500, 'bad-answer');
+}
+
 /**
  * Upload a tasker's finished ZIP for one shot: POST /<org>/work/tasks/<id>/uploads (base: another desk's address of it), the pieces, then …/finish.
  * on: { session(id), start(received, total), progress(received, total), retry(seconds), back() } (id: the site's upload). Resolves with the finish answer
@@ -341,7 +346,7 @@ async function uploadResult(api, { org, taskId, base = taskPath(org, taskId), fi
     if (fields.studioOutcome && ['passed', 'failed', 'unchecked', 'unfinished'].includes(fields.studioOutcome)) form.set('studioOutcome', fields.studioOutcome);
     for (const k of ['studioChecker', 'studioVersion']) if (/^[\w.+-]{1,60}$/.test(String(fields[k] || ''))) form.set(k, String(fields[k]));
     const start = await api.call('POST', url, form, { signal });
-    if (!start || typeof start.id !== 'string' || !/^[\w.-]{1,120}$/.test(start.id)) throw new ApiError(500, 'bad-answer');
+    needUpload(start);
     const chunk = Number(start.chunk ?? (8 * 1024 * 1024));
     on.session?.(start.id);
     on.start?.(start.received || 0, stat.size);
@@ -405,7 +410,7 @@ async function uploadTaskFile(api, { into, file, signal, on = {}, wait = sleep }
     const stat = await fsp.stat(file);
     const data = { into, name: path.basename(file), size: stat.size, modified: Math.floor(stat.mtimeMs) || 0 };
     const start = await finishWithRetry(() => api.call('POST', '/work/uploads', data, { signal }), { signal, wait, onRetry: on.retry });
-    if (!start || typeof start.id !== 'string' || !/^[\w.-]{1,120}$/.test(start.id)) throw new ApiError(500, 'bad-answer');
+    needUpload(start);
     on.start?.(Number(start.received) || 0, stat.size);
     await piecesOf(api, { file, stat, from: Number(start.received ?? 0), chunk: Number(start.chunk ?? 8 * 1024 * 1024), signal, on, wait,
         url: (offset) => `/work/uploads/${start.id}?offset=${offset}`, changed: 'The file changed while it was being sent. Remove it and choose it again.' });
@@ -413,7 +418,7 @@ async function uploadTaskFile(api, { into, file, signal, on = {}, wait = sleep }
 }
 
 /** Worth asking the site again: no answer, too slow, too many requests, or the site's own trouble */
-const passing = (e) => e instanceof ApiError && e.code !== 'aborted' && (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500);
+const passing = (e) => e instanceof ApiError && e.code !== 'aborted' && retryable(e.status);
 /**
  * The last step of an upload, asked again on a passing failure with the pieces' waits (a lost answer to "finish" must not
  * throw away a whole upload that arrived); the site's finish answers a second ask of the same upload as the first

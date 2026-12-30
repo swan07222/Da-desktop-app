@@ -14,7 +14,7 @@ const { isDir } = require('../shared/fsutil');
 const { taskPath } = require('../shared/rules');
 const { ApiError } = require('../net/api');
 const { download, isStopped, safeName } = require('../transfers/files');
-const { NAME_RE, SHOT_ZIP_RE, isActive, pct, zipStem } = require('../shared/shots');
+const { NAME_RE, SHOT_ZIP_RE, pct, zipStem } = require('../shared/shots');
 const { str, said, failed, errorText } = require('../shared/helpers');
 const { createPlacing, unpackedShot } = require('./placing');
 
@@ -36,7 +36,7 @@ function createToStudio(ctx, { org, sameGroup, mayDownload }) {
         ? said(409, 'studio-open', '这个镜头的文件正被别的程序使用。请关闭 Ybtianke Studio 和打开的文件夹，再试一次。',
             'Another program is using this shot\'s files. Close Ybtianke Studio and any open folder of the shot, then try again.') : err);
     /** The transfer already bringing this task's shot into Studio, if one is */
-    const comingFor = (taskId) => [...transferList.values()].find((x) => x.info.taskId === taskId && x.info.kind === 'down' && x.info.studio && isActive(x.info.state));
+    const comingFor = (taskId) => transferList.going((x) => x.taskId === taskId && x.kind === 'down' && x.studio);
 
     /**
      * A shot into Studio from the website (see 'work.toStudio'); open: open it in Studio once it is there; take: the person pressed

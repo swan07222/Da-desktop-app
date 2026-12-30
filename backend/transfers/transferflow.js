@@ -100,6 +100,13 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
 
     /** Stopped by the person or the end of the session, or failed: the transfer says which, and why */
     const endedBadly = (t, err, stopped) => t.update({ state: stopped ? 'stopped' : 'failed', ...(stopped ? { text: '' } : failed(err)) });
+    /** What an upload says as it goes, on its transfer (files.js UploadEvents); noSize: the percentage shown when its size is not known */
+    const uploadMoves = (t, noSize = 0) => ({
+        start: (received, total) => t.update({ received, total, resumed: received > 0, pct: pct(received, total) }),
+        progress: (received, total) => t.update({ received, total, state: 'running', text: '', pct: total ? pct(received, total) : noSize }),
+        retry: (seconds) => t.update({ state: 'retry', text: String(seconds) }),
+        back: () => t.update({ state: 'running', text: '' })
+    });
     function uploadEnded(t, err) {
         const stopped = t.signal.aborted || isStopped(err);
         endedBadly(t, err, stopped);
@@ -120,7 +127,7 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
     }
     function runDownload({ urlPath, dir, name, fallbackName, meta = {}, paused = false, key = crypto.randomBytes(6).toString('hex') }) {
         // the same file already coming: not a second transfer on the same .part file
-        const going = [...transferList.values()].find((x) => x.info.kind === 'down' && x.info.urlPath === urlPath && x.info.dir === dir && isActive(x.info.state));
+        const going = transferList.going((x) => x.kind === 'down' && x.urlPath === urlPath && x.dir === dir);
         if (going) return { id: going.info.id };
         // tried again: the same address (a new key, so it is remembered for the next sign-in again), into the download folder of now: when
         // the person has changed it since, the half file in the old one goes
@@ -240,8 +247,7 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
      * workbench's, or a review desk's for a leader's own fix)
      */
     function startUpload(group, taskId, file, after = /** @returns {Promise<any>} */ async () => {}, fields = {}, again = null, studioPackage = '', base = taskPath(group, taskId)) {
-        const busy = [...transferList.values()].some((t) => t.info.taskId === taskId && t.info.kind === 'up' && isActive(t.info.state));
-        if (busy) throw said(409, 'already-uploading', '这个镜头正在上传。', 'This shot is being uploaded already.');
+        if (transferList.going((x) => x.taskId === taskId && x.kind === 'up')) throw said(409, 'already-uploading', '这个镜头正在上传。', 'This shot is being uploaded already.');
         const original = fs.statSync(file, { throwIfNoEntry: false });
         if (!original?.isFile()) throw said(404, 'no-file', '要上传的 ZIP 已经不在了，请重新选择。', 'The ZIP to upload is not there any more: choose it again.');
         let uploadId = '';
@@ -249,12 +255,9 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
         t.run((signal, finishing) => uploadResult(api, {
             org: group, taskId, base, file, signal, fields, original,
             on: {
+                ...uploadMoves(t, 99),
                 finishing,
-                session: (id) => { uploadId = id; },
-                start: (received, total) => t.update({ received, total, resumed: received > 0, pct: pct(received, total) }),
-                progress: (received, total) => t.update({ received, total, state: 'running', text: '', pct: total ? pct(received, total) : 99 }),
-                retry: (seconds) => t.update({ state: 'retry', text: String(seconds) }),
-                back: () => t.update({ state: 'running', text: '' })
+                session: (id) => { uploadId = id; }
             }
         })).then(async (end) => {
             if (!transferList.get(t.id)) return;
@@ -280,17 +283,11 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
      * into and fileKey, and hands the file in by the id the site gave it (uploadId, once all of it arrived)
      */
     function startTaskFile(into, file) {
-        const going = [...transferList.values()].find((t) => t.info.into === into && t.info.fileKey === fileKey(file) && isActive(t.info.state) && !t.ctrl.signal.aborted);
+        const going = transferList.going((x, t) => x.into === into && x.fileKey === fileKey(file) && !t.ctrl.signal.aborted);
         if (going) return { id: going.info.id };
         const t = transferStart('up', path.basename(file), { into, fileKey: fileKey(file) }, () => startTaskFile(into, file));
         t.run((signal) => uploadTaskFile(api, {
-            into, file, signal,
-            on: {
-                start: (received, total) => t.update({ received, total, resumed: received > 0, pct: pct(received, total) }),
-                progress: (received, total) => t.update({ received, total, state: 'running', text: '', pct: pct(received, total) }),
-                retry: (seconds) => t.update({ state: 'retry', text: String(seconds) }),
-                back: () => t.update({ state: 'running', text: '' })
-            }
+            into, file, signal, on: uploadMoves(t)
         })).then((uploadId) => t.update({ state: 'done', pct: 100, text: '', uploadId }), (err) => {
             uploadEnded(t, err);
         }).catch(() => { /* recorded on the transfer above */ }).finally(() => t.done());
