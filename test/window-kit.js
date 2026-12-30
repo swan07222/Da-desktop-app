@@ -10,8 +10,11 @@ const React = require('react');
 const { wait } = require('./kit');
 
 const SRC = path.join(__dirname, '..', 'frontend', 'src');
-/** The window's long timers (a pause before the next try) do not keep a finished test running, as they keep no page open */
-const PAGE_TIMERS = 'const setTimeout = (f, ms, ...a) => { const x = globalThis.setTimeout(f, ms, ...a); if (ms >= 10_000) x?.unref?.(); return x; };\n';
+/**
+ * The window's long timers (a pause before the next try) do not keep a finished test running, as they keep no page open; and
+ * all of them end with their window (win): what one test's page would still do later is not done in the next test's
+ */
+const PAGE_TIMERS = 'const setTimeout = (f, ms, ...a) => { const x = globalThis.setTimeout(f, ms, ...a); if (ms >= 10_000) x?.unref?.(); globalThis.__timers?.add(x); return x; };\n';
 /** globalThis.__fix is the test's own world (see win): what the main process and the site answer, and what was said */
 const STUBS = {
     'shared/i18n/i18n.ts': 'export const getLang = () => "en"; export const t = (k, v) => v ? k + " " + JSON.stringify(v) : k; export const setLang = () => {}; export const loadLocale = async () => {};',
@@ -62,13 +65,14 @@ function win(t, o = {}, globals = {}) {
     const target = { addEventListener: (e, f) => { page[e] = f; }, removeEventListener() {}, dispatchEvent() {} };
     const fix = { call: async () => null, getJson: async () => ({}), post: async () => ({}), confirm: async () => true, events: {}, heard: {}, said: [], visited: [], ...o };
     const values = {
-        sessionStorage: store, localStorage: store, window: target, __fix: fix,
+        sessionStorage: store, localStorage: store, window: target, __fix: fix, __timers: new Set(),
         document: { ...target, hidden: false, getElementById: () => null, createElement: () => ({ remove() {}, querySelectorAll: () => [] }), body: { appendChild() {} } },
         ...globals
     };
     const keys = Object.keys(values);
     const had = keys.map((k) => Object.getOwnPropertyDescriptor(globalThis, k));
     for (const k of keys) Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: values[k] });
+    t.after(() => { for (const x of values.__timers) clearTimeout(x); });
     t.after(() => keys.forEach((k, i) => { if (had[i]) Object.defineProperty(globalThis, k, had[i]); else delete globalThis[k]; }));
     return { fix, kept, page, tell: (event, data) => { for (const f of fix.heard[event] || []) f(data); } };
 }
