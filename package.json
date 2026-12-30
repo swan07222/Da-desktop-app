@@ -1,7 +1,7 @@
 {
   "name": "model3d-desktop",
   "productName": "Ybtianke",
-  "version": "1.1.17",
+  "version": "1.1.18",
   "description": "Ybtianke: tasks, reviews and chat for your team",
   "main": "backend/index.js",
   "private": true,
