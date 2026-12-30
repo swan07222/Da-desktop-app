@@ -1313,6 +1313,156 @@ test('chat: a name picked after "@" is in the box before the next letter is type
     await until(() => calls('chat.saveDraft').length, 'the draft is kept');
 });
 
+/** The message box of chat k, a group of these people. key(name): a key pressed in it → was it taken from the box?; type(text, at): text with the cursor there */
+async function groupBox(t, names, o = {}) {
+    const m = await chats(t, { k: 5 }, { also: ['features/chat/Composer.tsx', 'shared/lib/hooks.ts'], ...o });
+    m.site.more['chat.list'] = () => ({ conversations: [{ id: 'k', title: 'K', type: 'group', members: names.map((name, i) => ({ id: `p${i + 1}`, name })), typing: [], seq: 5, unread: 0, last: null }] });
+    await m.chat.openConv('k');
+    await m.chat.loadList();
+    const ui = drawn(t, m.chat, 'Composer', { id: 'k', title: 'T' });
+    const area = () => ui.all('textarea')[0];
+    const type = (value, cursor = value.length) => {
+        const el = Object.assign(area().props.ref.current, { value, selectionStart: cursor });
+        area().props.onChange({ target: el, currentTarget: el });
+        ui.now();
+    };
+    const submitted = [];
+    const key = (name, more = {}) => {
+        let taken = false;
+        area().props.onKeyDown({ key: name, preventDefault: () => { taken = true; }, nativeEvent: { isComposing: false }, currentTarget: { form: { requestSubmit: () => submitted.push(name) } }, ...more });
+        ui.now();
+        return taken;
+    };
+    const offered = () => ui.all('.dk-at-list').flatMap((l) => ui.all('li', [l])).map((x) => (x.props['aria-selected'] ? '>' : '') + ui.words([x]));
+    const send = async () => { ui.all('form')[0].props.onSubmit({ preventDefault() {} }); await ui.later(); };
+    return { ...m, ui, area, type, key, offered, send, submitted, text: () => m.state().drafts.k?.text || '' };
+}
+
+test('chat: "@" and a few letters offer the people of the chat: six at most, whatever the case, only at the start of a word', async (t) => {
+    const { ui, area, type, offered } = await groupBox(t, ['Li Wei', 'Lin', 'Wang', 'Ali', 'Olivia', 'Eli', 'Julia', 'Emil', 'Zoe']);
+    type('hi @');
+    assert.equal(offered().length, 6);
+    type('hi @LI');
+    assert.deepEqual(offered(), ['>@Li Wei', '@Lin', '@Ali', '@Olivia', '@Eli', '@Julia']);
+    const [list] = ui.all('.dk-at-list');
+    assert.deepEqual([list.props.id, list.props.role, area().props['aria-expanded'], area().props['aria-controls'], area().props['aria-activedescendant']], ['chatAt-k', 'listbox', true, 'chatAt-k', 'chatAt-k-0']);
+    for (const text of ['me@li', 'hi @li x', 'hi @nobody', 'hi', `@${'l'.repeat(21)}`]) {
+        type(text);
+        assert.deepEqual([offered(), area().props['aria-expanded'], area().props['aria-controls'], area().props['aria-activedescendant']], [[], false, undefined, undefined], text);
+    }
+    type('@zo and more', 3);
+    assert.deepEqual(offered(), ['>@Zoe'], 'what stands before the cursor counts');
+});
+
+test('chat: the keys of the @ list: up and down choose, Enter and Tab take, Escape closes; while a word is composed Enter is the keyboard\'s', async (t) => {
+    const { type, key, offered, text, submitted } = await groupBox(t, ['Li Wei', 'Lin', 'Ali']);
+    type('@li ok', 3);
+    assert.equal(key('ArrowUp'), true);
+    assert.deepEqual(offered(), ['>@Li Wei', '@Lin', '@Ali'], 'the first stays the first');
+    for (let i = 0; i < 4; i++) assert.equal(key('ArrowDown'), true);
+    assert.deepEqual(offered(), ['@Li Wei', '@Lin', '>@Ali'], 'and the last the last');
+    key('ArrowUp');
+    assert.equal(key('Enter', { nativeEvent: { isComposing: true } }), false);
+    assert.equal(offered().length, 3);
+    assert.equal(key('Enter'), true);
+    assert.deepEqual([text(), offered(), submitted], ['@Lin  ok', [], []], 'in the place of what was typed, and nothing is sent');
+    type('@al');
+    assert.equal(key('Tab'), true);
+    assert.equal(text(), '@Ali ');
+    type('@li');
+    key('ArrowDown');
+    type('@l');
+    assert.deepEqual(offered(), ['>@Li Wei', '@Lin', '@Ali'], 'typed on: from the first again');
+    assert.equal(key('Escape'), true);
+    assert.deepEqual([offered(), text()], [[], '@l']);
+    assert.equal(key('Escape'), false, 'then nothing is left to close');
+    assert.deepEqual([key('Tab'), key('Enter', { shiftKey: true }), key('Enter')], [false, false, true]);
+    assert.deepEqual(submitted, ['Enter']);
+});
+
+test('chat: the @ list closes a moment after the box loses the keyboard', async (t) => {
+    const { ui, area, type, offered } = await groupBox(t, ['Li Wei']);
+    type('@li');
+    area().props.onBlur({});
+    await ui.later(60);
+    assert.equal(offered().length, 1, 'a click on a name comes first');
+    await ui.later(150);
+    assert.deepEqual(offered(), []);
+});
+
+test('chat: who is told of a mention: the whole name only, whatever stands behind it, twenty at most', async (t) => {
+    const names = ['Li', 'Lin', 'A. (B)', '王伟', '', ...Array.from({ length: 25 }, (_, i) => `N${i}x`)];
+    const { type, send, calls } = await groupBox(t, names);
+    const told = async (value) => { type(value); await send(); return calls('chat.send').at(-1)[3] || []; };
+    assert.deepEqual(await told('@Lin, look'), ['p2'], '"@Li" is not in "@Lin"');
+    assert.deepEqual(await told('@Li：@王伟）and @A. (B)'), ['p1', 'p3', 'p4']);
+    assert.deepEqual(await told('@Lina @li @Lix'), []);
+    assert.equal((await told(names.slice(5).map((n) => `@${n}`).join(' '))).length, 20);
+});
+
+test('chat: Escape takes back one thing at a time: the picker, the change of a message, the reply', async (t) => {
+    const { chat, ui, key } = await groupBox(t, ['Li'], { globals: { requestAnimationFrame: (f) => f() } });
+    const now = () => [ui.all('.ch-picker').length, ui.all('.ch-editing').length, ui.all('.ch-replying').length];
+    const m5 = { seq: 5, from: 'me', text: 'mine', at: at(5) };
+    for (const [begin, shown] of [[() => chat.startEdit('k', m5), [0, 1, 0]], [() => chat.startReply('k', m5), [0, 0, 1]]]) {
+        begin();
+        ui.now();
+        ui.press('chat.ChatPicker.title');
+        assert.deepEqual(now(), [1, ...shown.slice(1)]);
+        assert.equal(key('Escape'), true);
+        assert.deepEqual(now(), shown, 'the picker first');
+        assert.equal(key('Escape'), true);
+        assert.deepEqual(now(), [0, 0, 0]);
+    }
+    assert.equal(key('Escape'), false);
+});
+
+test('chat: files waiting to be sent: a picture is shown small, each can be taken out, pasted ones join; not while a message is changed', async (t) => {
+    const { chat, ui, area, state } = await groupBox(t, ['Li']);
+    const png = new File(['x'], 'a.png', { type: 'image/png' });
+    let taken = 0;
+    const paste = (files) => { area().props.onPaste({ clipboardData: { files }, preventDefault: () => { taken += 1; } }); return ui.now(); };
+    paste([]);
+    assert.equal(taken, 0, 'words are pasted as ever');
+    paste([png, new File(['y'], 'b.txt', { type: 'text/plain' })]);
+    await ui.later();
+    const rows = () => ui.all('.ch-attach-draft').map((x) => [ui.words([x]), ui.all('img', [x]).length]);
+    assert.deepEqual([taken, rows()], [1, [['a.png', 1], ['b.txt', 0]]]);
+    assert.match(ui.all('.ch-attach-thumb')[0].props.src, /^blob:/);
+    assert.deepEqual(buttons(ui).slice(-1), ['chat.Composer.send'], 'a file alone can be sent');
+    ui.focused.length = 0;
+    const out = ui.all('button', ui.all('.ch-attach-draft'));
+    assert.equal(out[0].props['aria-label'], 'chat.Composer.removeAttachment');
+    ui.press(out[0]);
+    assert.deepEqual([rows(), ui.focused], [[['b.txt', 0]], ['ch-attach']], 'the keyboard goes to the paper clip');
+    chat.startEdit('k', { seq: 5, from: 'me', text: 'mine', at: at(5) });
+    ui.now();
+    assert.equal(ui.all('.ch-files-draft').length, 0);
+    paste([png]);
+    assert.deepEqual([taken, state().editing.conv], [1, 'k']);
+});
+
+test('chat: a shot\'s code typed offers the shot; attached it stands above the box, and can be taken off', async (t) => {
+    const { chat, w, ui, type } = await groupBox(t, ['Li']);
+    const asked = [];
+    const shot = (code) => ({ id: `s-${code}`, code, label: 'to do', status: 'todo', projectTitle: 'Film' });
+    w.getJson = async (url) => { asked.push(decodeURIComponent(url)); const codes = /codes=([^&]*)/.exec(decodeURIComponent(url))?.[1].split(',') || []; return { shots: codes.filter((c) => c !== 'T009').map(shot) }; };
+    type('see T001 T002 T009 T003 T004');
+    await ui.later(200);
+    const offers = () => ui.all('.ch-offer').map((x) => [/^＋ chat\.Composer\.attachShot \{"code":"(\w+)"\}$/.exec(ui.words([x]))?.[1], x.props.disabled]);
+    assert.equal(asked.length, 1, asked.join());
+    assert.deepEqual(offers().map((x) => x[0]), ['T001', 'T002', 'T003'], 'three at most, only shots there are');
+    ui.press(ui.all('.ch-offer')[0]);
+    assert.deepEqual(offers().map((x) => x[0]), ['T002', 'T003', 'T004']);
+    const [chip] = ui.all('.ch-shot-chip');
+    assert.deepEqual([ui.words([chip]), chip.props.className, chip.props.title], ['T001', 'ch-shot-chip is-attached is-todo', 'Film · to do']);
+    for (let i = 10; i < 14; i++) chat.attachShot('k', shot(`T0${i}`));
+    ui.now();
+    assert.deepEqual(offers().map((x) => x[1]), [true, true, true], 'five are as many as go');
+    ui.press('chat.Composer.removeShot {"code":"T001"}');
+    assert.deepEqual([ui.all('.ch-shot-chip').length, offers()[0]], [4, ['T001', false]]);
+});
+
 test('chat: a message that did not go says why under its words, with the ways on: try again, change it, drop it', async (t) => {
     const { chat, site } = await chats(t, { k: 5 }, { also: ['features/chat/Messages.tsx', 'shared/lib/hooks.ts'] });
     await chat.openConv('k');
@@ -1398,6 +1548,21 @@ test('chat: a recording of 5 minutes stops and waits, to be sent or dropped; it 
     ui.press('chat.Composer.sendVoice');
     await ui.later();
     assert.deepEqual([voices(), ui.all('.ch-held').length], [[['k', 300]], 0]);
+});
+
+test('chat: while it records a bar takes the place of the box, its keyboard on "cancel"; cancelled, the box is back', async (t) => {
+    const { ui, mic, sound, voices } = await voiceBox(t);
+    ui.focused.length = 0;
+    ui.press('chat.Composer.recordVoice');
+    await ui.later();
+    assert.deepEqual([ui.all('textarea').length, ui.all('.ch-hint').length, ui.focused], [0, 0, ['ch-attach']]);
+    assert.deepEqual(buttons(ui, ui.all('.ch-recording')), ['chat.Composer.cancelVoice', 'chat.Composer.sendVoice']);
+    sound(3);
+    assert.equal(ui.words(ui.all('.ch-rec-time')), '0:03');
+    ui.focused.length = 0;
+    ui.press('chat.Composer.cancelVoice');
+    await ui.later();
+    assert.deepEqual([mic.on, voices(), ui.all('.ch-recording').length, ui.all('.ch-held').length, ui.all('textarea').length, ui.focused], [0, [], 0, 0, 1, ['textarea']]);
 });
 
 test('chat: a recording that ends because the microphone was pulled out is kept too, and can be dropped', async (t) => {
