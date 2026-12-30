@@ -3,7 +3,7 @@
 // Files to and from the site, from the main process:
 //   - download(): to disk, with progress; a dropped connection carries on from the bytes already on disk (Range) after a wait
 //   - uploadResult(): a tasker's finished ZIP, in pieces from the file on disk, the same steps as the workbench's quick upload
-//     (frontend/app/src/areas/workbench/QuickUpload.tsx): start (packName, packSize, packModified, packHead = SHA-256 of the
+//     (the website's frontend/app/src/areas/workbench/QuickUpload.tsx): start (packName, packSize, packModified, packHead = SHA-256 of the
 //     first MB) → { id, received, chunk } → pieces (pieces.js) → finish → { state, ok, text }
 // No Electron here, so it can be tested with a stub API (test/files.test.js).
 
@@ -19,6 +19,8 @@ const { sendPieces, sleep, sha256Hex, Stopped, isStopped, PieceError, WAITS, MAX
 const ZIP_RE = /\.zip$/i;
 const IDLE_MS = 60_000;
 const RENAME_WAITS = [200, 500, 1000, 2000, 4000];
+/** The least time between two progress reports of a download */
+const PROGRESS_MS = 200;
 
 /** SHA-256 (hex) of the first MB of a file: binds a resumable upload to the file it began with */
 async function headHash(file) {
@@ -36,8 +38,6 @@ async function headHash(file) {
 const fileKey = (file) => crypto.createHash('sha256').update(file).digest('hex').slice(0, 16);
 
 /** A name Windows accepts for a file (the site's names may hold characters it does not) */
-const PROGRESS_MS = 200;      // the least time between two progress reports of a download
-
 function safeName(name, fallback = 'file') {
     // cut first, then trim: a cut may end in a dot or a space again, which Windows drops from the name
     const clean = String(name || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim().slice(0, 180).replace(/[. ]+$/, '').trim();

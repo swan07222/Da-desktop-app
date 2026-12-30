@@ -3,8 +3,8 @@
 
 // Ybtianke desktop app: its own window and screens (frontend, React), connected to the website through its API only.
 // No web page of the site is shown and nothing runs a local server: this main process makes every network call
-// (backend/net/api.js, live.js, files.js) and the window asks for what it needs through a small bridge (backend/preload.js →
-// backend/handlers/*.js, one file per area, registered below). What a browser tab cannot do is here too: the tray (closing
+// (backend/net/api.js and live.js, backend/transfers/files.js) and the window asks for what it needs through a small bridge
+// (backend/preload.js → backend/handlers/*.js, one file per area, registered below). What a browser tab cannot do is here too: the tray (closing
 // keeps it running, so messages still come), native notifications, the unread count on the taskbar, downloads and uploads
 // that resume, and updates from the site.
 // One app with Ybtianke Studio inside (MERGE.md): signed out it is the offline tasker (the Studio home, no network at all);

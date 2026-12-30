@@ -16,6 +16,7 @@ const current = new AsyncLocalStorage();
 const data = new Map();
 const known = new Set(['/g/work', '/dispatch', '/reviewer', '/reviewer/reasons', '/account', '/briefs',
     '/api/v1/auth/refresh', '/api/v1/auth/me', '/api/v1/auth/logout']);
+/** @type {(event: string, ...args: any[]) => boolean} */
 const emit = Server.prototype.emit;
 Server.prototype.emit = function (event, ...args) {
     if (event !== 'request') return emit.call(this, event, ...args);
