@@ -496,6 +496,27 @@ test('no answer from the site: the copy here opens as it is', async (t) => {
     assert.deepEqual(w.opened, [PKG]);
 });
 
+test('a copy here that lost its video is fetched again, also when the site does not say how the task stands', async (t) => {
+    for (const answer of ['fails', 'empty']) {
+        const w = world(t);
+        const f = w.shot(PKG, { site: SITE });
+        fs.rmSync(path.join(f, 'target', 'original.mp4'));
+        assert.equal(w.of().lacks, 'video');
+        const { get } = w.ctx.api;
+        w.ctx.api.get = async (p) => {
+            if (!p.endsWith('/row')) return get(p);
+            if (answer === 'fails') throw new ApiError(500, 'x', 'no');
+            return null;
+        };
+        const end = await w.get();
+        assert.equal(end.state, 'done', end.text);
+        assert.equal(end.already, undefined, 'fetched, not opened as it was');
+        assert.equal(w.of().lacks || '', '');
+        assert.equal(w.studio.siteOf(PKG).taskId, 't1');
+        assert.deepEqual(w.opened, [PKG]);
+    }
+});
+
 test('an upload that waits for review comes from its own address, not as the starter ZIP again', async (t) => {
     const w = world(t, { row: { state: 'review', zip: `${PKG}-repair.zip`, sub: { sha: sha('mine') } } });
     const end = await w.get();

@@ -298,6 +298,7 @@ function createToStudio(ctx, { org, sameGroup, mayDownload }) {
     }
     /** Was the copy here fetched from that upload before? By the site's number of it (can: can-download.json) */
     function sameUpload(there, row, can) {
+        if (!row) return false; // the site did not say: only a copy without its video comes this far then, and it is fetched again
         const site = studio.siteOf(there.package) || {};
         if (row.sub && row.sub.sha && can.version && site.version) return String(can.version) === String(site.version);
         // not known (a repair from a USB stick, a copy of an earlier app, a site that does not say): a copy to fix is taken as this one
