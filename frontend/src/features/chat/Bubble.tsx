@@ -16,6 +16,7 @@ import { BigIcon } from './BigIcon';
 import { useFileUrl } from './useFileUrl';
 import { systemLabel } from './ChatList';
 import { clock } from './parts';
+import { ReadCount, type Readers } from './ReadCount';
 import { ShotCard, ShotChip } from './Shots';
 import { ChatCard } from '../hub/cards';
 import { getJson } from '../../shared/lib/api';
@@ -68,21 +69,6 @@ function Unsent({ p }: { p: Pending }) {
 
 export type Item = { key: string; from: string; at: Date; msg?: Msg; sending?: Pending };
 
-/** Group: who of the other members has read one's own message (names joined, so the memoised bubble keeps still) */
-export type Readers = { count: number; total: number; names: string; waiting: string };
-
-/** Group: "✓ 2 read" on one's own message; hovering the number lists who read it and who has not yet */
-function ReadCount({ r }: { r: Readers }) {
-    const all = r.total > 0 && r.count === r.total;
-    const title = [r.count ? t('chat.Messages.readBy', { names: r.names }) : t('chat.Messages.readByNone'),
-        r.waiting ? t('chat.Messages.notReadBy', { names: r.waiting }) : ''].filter(Boolean).join('\n');
-    return (
-        <span className={cx('ch-state ch-tick ch-readers', r.count > 0 && 'is-read')} role="img" title={title} aria-label={title}>
-            <span aria-hidden="true">{all ? '✓✓' : '✓'}</span>
-            {r.count > 0 && <span className="ch-readers-n">{all ? t('chat.Messages.readAll') : t('chat.Messages.readCount', { n: r.count })}</span>}
-        </span>
-    );
-}
 
 /** A GIF of the picker on its way: the picture itself, from what is being sent */
 function GifGoing({ file, onImage }: { file: File; onImage: () => void }) {

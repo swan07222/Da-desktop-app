@@ -80,7 +80,6 @@
       "readAll": "全部已读",
       "readBy": "已读：{names}",
       "readByNone": "暂无人已读",
-      "notReadBy": "未读：{names}",
       "messageActions": "消息操作",
       "edit": "编辑",
       "recall": "撤回",

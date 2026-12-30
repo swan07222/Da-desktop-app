@@ -26,6 +26,7 @@ export const ZH = {
     yourQuestion: '想问什么', answers: '收到的回答', noAnswers: '还没有回答。', counts: (c: number, q: number, n: number) => `能做 ${c} · 提问 ${q} · 不适合 ${n}`,
     chat: '发消息', closePost: '关闭项目', closeQ: '关闭后不再接收回答。确定？', deletePost: '删除', deleteQ: '删除这个项目和附件？', allProjects: '全部项目',
     cardInvite: (team: string) => `团队邀请：${team}`, cardRequest: (team: string) => `加入申请：${team}`,
+    teamInvite: '团队邀请', teamRequest: '申请加入团队',
     cardState: { open: '等待答复', accepted: '已接受', declined: '已拒绝', expired: '已过期', closed: '已失效' } as Record<string, string>,
     projectCard: '项目', projectGone: '这个项目已删除。', viewProject: '查看项目', readOnly: '这个频道只能查看。',
     accountName: '账号名',

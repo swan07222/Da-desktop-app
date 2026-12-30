@@ -6,7 +6,7 @@ export type Member = { id: string; name: string; photo: string; online?: boolean
 /** Group: how far another member has read; they read message s when from < s <= read (from: where they joined or cleared) */
 export type ReadMark = { id: string; read: number; from: number };
 
-export type Last = { seq: number; from: string; fromName?: string; at: string; text: string; file: string; voice?: boolean; recalled?: boolean; system?: string; unreadable?: boolean;
+export type Last = { seq: number; from: string; fromName?: string; at: string; text: string; file: string; voice?: boolean; recalled?: boolean; system?: string; unreadable?: boolean; card?: 'invite' | 'request';
     /** deleted for everyone since the site sent this list */
     deleted?: boolean;
 };

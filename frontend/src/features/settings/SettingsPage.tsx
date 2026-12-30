@@ -21,6 +21,7 @@ import { setTheme, theme, type Theme } from './theme';
 import { autoTranslate, setAutoTranslate } from '../chat/Translate';
 import { notNow, restartNow, updateAsked, updateByHand, updateSays, useSecondsTo } from '../shell/UpdateBanner';
 import { said, w } from '../../shared/i18n/words';
+import { shownAccount } from '../../shared/lib/account';
 
 function updateText(u: UpdateStatus | null, seconds: number) {
     const t = w();
@@ -217,7 +218,7 @@ export function SettingsPage({ signedIn }: { signedIn: boolean }) {
             {me && (
                 <section className="ac-card">
                     <div className="dk-row">
-                        <span>{t.account}<br /><small className="dk-muted">{me.name}{me.email ? ` · ${me.email}` : ''}</small></span>
+                        <span>{t.account}<br /><small className="dk-muted">{me.name}{me.email ? ` · ${shownAccount(me.email)}` : ''}</small></span>
                         <button type="button" className="btn btn-danger" onClick={() => void signOutAsk()}>{t.signOut}</button>
                     </div>
                 </section>

@@ -11,6 +11,7 @@ import { toast } from '../../shared/ui/overlay';
 import { go } from '../../app/router';
 import { PasswordInput } from './auth';
 import { signOutAsk } from './session';
+import { shownAccount } from '../../shared/lib/account';
 
 /** What the site's form asks for (backend/net/api.js passwordForm) */
 type PasswordForm = { forced: boolean; askName: boolean; askCurrent: boolean; min: number; email: string };
@@ -67,7 +68,7 @@ export function ChoosePassword({ onDone }: { onDone: (a: Account) => Promise<voi
         <main id="main" className="dl-wrap dk-password">
             <section className="dl-card">
                 <h1>{words.pwTitle}</h1>
-                <p className="dl-sub">{words.pwLead(ask?.email || '')}</p>
+                <p className="dl-sub">{words.pwLead(shownAccount(ask?.email || ''))}</p>
                 <ErrorBox className="dl-error" text={error} />
                 {!ask && (error ? <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run(look)}>{words.retry}</button> : <Loading />)}
                 {ask && (

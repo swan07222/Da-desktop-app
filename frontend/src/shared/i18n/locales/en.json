@@ -80,7 +80,6 @@
       "readAll": "Read by all",
       "readBy": "Read by {names}",
       "readByNone": "Not read yet",
-      "notReadBy": "Not yet: {names}",
       "messageActions": "Message actions",
       "edit": "Edit",
       "recall": "Recall",

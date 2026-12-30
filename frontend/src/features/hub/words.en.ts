@@ -28,6 +28,7 @@ export const EN: Words = {
     yourQuestion: 'Your question', answers: 'Answers received', noAnswers: 'No answers yet.', counts: (c: number, q: number, n: number) => `${c} can · ${q} asking · ${n} not for them`,
     chat: 'Message', closePost: 'Close project', closeQ: 'No more answers are taken after closing. Close it?', deletePost: 'Delete', deleteQ: 'Delete this project and its attachments?', allProjects: 'All projects',
     cardInvite: (team: string) => `Team invitation: ${team}`, cardRequest: (team: string) => `Join request: ${team}`,
+    teamInvite: 'Team invitation', teamRequest: 'Asks to join the team',
     cardState: { open: 'Waiting', accepted: 'Accepted', declined: 'Declined', expired: 'Expired', closed: 'No longer open' },
     projectCard: 'Project', projectGone: 'This project was deleted.', viewProject: 'View project', readOnly: 'This channel is read-only.',
     accountName: 'Account name',

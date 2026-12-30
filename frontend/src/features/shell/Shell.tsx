@@ -34,6 +34,7 @@ import { canReview, useCanReview } from '../review/review';
 import { said, w } from '../../shared/i18n/words';
 import { useBriefs, useMeetings } from './rights';
 import { Account } from './AccountMenu';
+import { shownAccount } from '../../shared/lib/account';
 
 /** open: how it opens when its screen may be there already (else by its address). No address: it opens over the screen shown */
 type Item = { key: string; href?: string; icon: string; name: string; on: boolean; badge?: number; dot?: boolean; open?: () => void; /** more than the name says, as the button's hint */ title?: string };
@@ -212,7 +213,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
                         </a>
                     )))}
                     <div className="dk-rail-foot">
-                        {me && <Account name={me.name} email={acc?.email || me.email || ''} me={me} places={places} views={views} />}
+                        {me && <Account name={me.name} email={shownAccount(acc?.email || me.email || '')} me={me} places={places} views={views} />}
                     </div>
                 </nav>
                 <div className="dk-pane">

@@ -22,6 +22,7 @@ function previewOf(last: Last | null, me: string): ReactNode {
     let body: ReactNode;
     if (last.deleted || last.recalled) return <span className="ch-preview"><i>{t('chat.Messages.messageDeleted')}</i></span>;
     if (last.system) body = systemLabel(last.system);
+    else if (last.card) body = last.card === 'invite' ? hw().teamInvite : hw().teamRequest;
     else if (last.unreadable) body = <i>{t('chat.Messages.unreadable')}</i>;
     else if (last.text) body = last.text.split('\n')[0];
     else if (last.voice) body = <><Ic name="mic" className="ch-line-ic" />{t('chat.Messages.voiceMessage')}</>;

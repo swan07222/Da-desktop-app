@@ -169,10 +169,11 @@ export function Decision({ p, draft, onChange, changing, onChanging, off, saving
                                 aria-invalid={needs.includes('note') || undefined} aria-describedby={needs.includes('note') ? `${id}-need` : undefined} onChange={(e) => onChange({ note: e.target.value })} />
                             {needs.includes('note') && <p className="rv-need" id={`${id}-need`} role="alert">{p.appeal ? t.rvNeedWhy : t.rvNeedNote}</p>}
                         </div>
-                        <Marks marks={draft.marks} onJump={onJump} onRemove={onRemoveMark}>
+                        {/* nothing to stop on without a video: the marks part shows only what was marked before */}
+                        {(p.compare || p.source || draft.marks.length > 0 || (p.review?.marks?.length ?? 0) > 0) && <Marks marks={draft.marks} onJump={onJump} onRemove={onRemoveMark}>
                             {/* the site's rule: this version's earlier marks stay with the decision until new ones take their place */}
                             {changing && !draft.marks.length && <ReviewMarks marks={p.review?.marks ?? []} urlBase={p.marksUrl} label={t.rvMarksKept} />}
-                        </Marks>
+                        </Marks>}
                         {canBeNoAttempt(p) && (
                             <label className="rv-check">
                                 <input type="checkbox" checked={draft.notAttempt} onChange={(e) => onChange({ notAttempt: e.target.checked })} />

@@ -10,7 +10,8 @@ import { clock, dayKey, dayLabel, Face } from './parts';
 import { firstUnread, focusShown, loadNewer, loadOlder, openConv, reopen, loadReplies, sayAtEnd, setDraft, SHOT_CODE, useChat, wantShots, type Msg, type Pending, type ReadMark } from './store';
 import { ForwardDialog } from './extras';
 import { readHidden, saveHidden } from './hidden';
-import { Bubble, type Item, NO_CODES, type Readers, SystemCard } from './Bubble';
+import { Bubble, type Item, NO_CODES, SystemCard } from './Bubble';
+import type { Readers } from './ReadCount';
 
 const NONE: Msg[] = [];
 const near = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight < 120;
@@ -53,19 +54,18 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     const readBy = useChat((s) => s.convs.find((c) => c.id === id)?.readBy);
     const members = useChat((s) => s.convs.find((c) => c.id === id)?.members);
     // a poll brings new objects even when nothing changed: compare what they say, so the bubbles keep still
-    const readKey = readBy ? JSON.stringify([readBy, (members || []).map((x) => [x.id, x.name])]) : '';
+    const readKey = readBy ? JSON.stringify([readBy, (members || []).map((x) => [x.id, x.name, x.photo])]) : '';
     const readersOf = useMemo(() => {
         if (!readKey) return null;
-        const [readBy, people] = JSON.parse(readKey) as [ReadMark[], [string, string][]];
-        const nameOf = new Map(people);
+        const [readBy, people] = JSON.parse(readKey) as [ReadMark[], [string, string, string][]];
+        const who = new Map(people.map(([id, name, photo]) => [id, { id, name, photo }]));
         const cache = new Map<number, Readers>();
         return (seq: number): Readers => {
             const hit = cache.get(seq);
             if (hit) return hit;
             const done = readBy.filter((r) => r.from < seq && r.read >= seq);
-            const rest = readBy.filter((r) => r.from < seq && r.read < seq);
-            const names = (list: typeof readBy) => list.map((r) => nameOf.get(r.id) || '?').join(', ');
-            const r = { count: done.length, total: done.length + rest.length, names: names(done), waiting: names(rest) };
+            const total = readBy.filter((r) => r.from < seq).length;
+            const r = { count: done.length, total, people: done.map((x) => who.get(x.id) || { id: x.id, name: '?', photo: '' }) };
             cache.set(seq, r);
             return r;
         };
