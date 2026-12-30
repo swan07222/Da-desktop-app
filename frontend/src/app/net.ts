@@ -27,7 +27,9 @@ export type Answer = { status: number; body: string; type: string; page: boolean
 const ORIGIN = location.origin;
 /** The app's own files and what the main process serves itself (pictures, fonts, the site's static files) */
 const LOCAL = /^\/(?:index\.html|app\.js|styles\.css|window\.css|icon\.png|img\/|fonts\/|static\/|avatar\/|desk\/)/;
-const isSite = (u: URL) => u.origin === ORIGIN && !LOCAL.test(u.pathname);
+/** The chat's icons and GIFs are under /static/ too, but of the site */
+const ART = '/static/chat-art/';
+const isSite = (u: URL) => u.origin === ORIGIN && (u.pathname.startsWith(ART) || !LOCAL.test(u.pathname));
 
 const PASS_HEADERS = /^(x-piece-sha256|x-m3d-from|x-requested-with|if-match|x-m3d-.+)$/i;
 

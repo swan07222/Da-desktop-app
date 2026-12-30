@@ -1,131 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { post, postJson } from '../../shared/lib/api';
-import { hw } from '../hub/words';
+import { post } from '../../shared/lib/api';
 import { t } from '../../shared/i18n/i18n';
 import { confirm, Dialog } from '../../shared/ui/overlay';
 import { useMounted } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
-import { Ic, IconButton } from '../../shared/ui/bits';
-import { Face, Notice, PickRow, presence } from './parts';
-import { directChat } from './directChat';
+import { IconButton } from '../../shared/ui/bits';
+import { Face, Notice, PickRow } from './parts';
 import { hideConv, loadFailed, leaveGroup, loadList, reason, type Conv } from './store';
-
-import { roleText, usePeopleList, type PersonRow, type Directory } from './people';
-export { roleTag, roleText, usePeopleList, usePeople, forgetPeople, type PersonRow, type Directory } from './people';
-
-type Group = { key: string; name: string; rank: number; people: { p: PersonRow; lead: boolean }[] };
-
-function PersonLine({ p, lead }: { p: PersonRow; lead?: boolean }) {
-    const seen = presence(p.online, p.lastSeen);
-    const rest = [lead ? t('chat.dialogs.teamLeader') : '', roleText(p.roles), p.group].filter(Boolean).join(' · ');
-    return <small>{seen && <span className={p.online ? 'ch-online' : undefined}>{seen}</span>}{seen && rest ? ' · ' : ''}{rest}</small>;
-}
+import { isFound, usePeopleList } from './people';
+import { PersonLine } from './PeopleGroups';
 
 function Head({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
     return <header><b id={id}>{title}</b><IconButton label={t('common.close')} onClick={onClose} /></header>;
-}
-
-/** Team → members (leader first). The own team comes first, then other teams, groups, staff, clients. */
-function groupsOf(d: Directory, q: string) {
-    const rank = { team: 1, org: 2, staff: 3, client: 4 };
-    const map = new Map<string, Group>();
-    for (const p of d.people) {
-        for (const g of p.groups) {
-            const name = g.name || (g.kind === 'client' ? t('chat.dialogs.clients') : g.kind === 'staff' ? t('chat.dialogs.staff') : t('chat.dialogs.otherTaskers'));
-            if (q && !p.name.toLowerCase().includes(q) && !name.toLowerCase().includes(q)) continue;
-            if (!map.has(g.key)) map.set(g.key, { key: g.key, name, rank: g.key === d.ownTeam ? 0 : rank[g.kind], people: [] });
-            map.get(g.key)!.people.push({ p, lead: Boolean(g.lead) });
-        }
-    }
-    const list = [...map.values()];
-    for (const g of list) g.people.sort((a, b) => Number(b.lead) - Number(a.lead) || a.p.name.localeCompare(b.p.name));
-    return list.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
-}
-
-export function PeopleDialog({ admin, onClose, onPick, onGroup }: { admin: boolean; onClose: () => void; onPick: (id: string) => void; onGroup?: () => void }) {
-    const { people: data, failed, retry } = usePeopleList();
-    const [error, setError] = useState('');
-    const [filter, setFilter] = useState('');
-    const [open, setOpen] = useState<Record<string, boolean>>({});
-    const [busy, setBusy] = useState('');
-    const input = useRef<HTMLInputElement>(null);
-
-    useEffect(() => { input.current?.focus(); }, []);
-
-    async function choose(id: string) {
-        if (busy) return;
-        setBusy(id);
-        setError('');
-        try {
-            const chat = await directChat(id);
-            onPick(chat);
-            void loadList().catch(() => {});
-        } catch (err) {
-            setError(reason(err));
-            setBusy('');
-        }
-    }
-
-    /** Anyone can be found by their exact account name, also who the list does not show by it */
-    async function findAccount() {
-        if (busy) return;
-        setBusy('find');
-        setError('');
-        try {
-            const found = await postJson<{ id: string }>('/chat/api/find', { account: filter.trim() });
-            if (found.id) { setBusy(''); await choose(found.id); return; }
-            setError(hw().noAccount);
-        } catch (err) {
-            setError(reason(err));
-        }
-        setBusy('');
-    }
-
-    const q = filter.trim().toLowerCase();
-    const groups = data ? groupsOf(data, q) : [];
-    const fixed = Boolean(q) || groups.length === 1;
-    const label = t('chat.dialogs.searchTeamsOrNames');
-    return (
-        <Dialog className="ch-dlg" labelledBy="chatPeopleTitle" onClose={onClose}>
-            <div className="ch-dlg-box">
-                <Head id="chatPeopleTitle" title={t('chat.dialogs.newMessage')} onClose={onClose} />
-                <Notice text={failed ? loadFailed() : error} />
-                {failed && <button className="btn" type="button" onClick={retry}>{t('chat.dialogs.retryLoadingContacts')}</button>}
-                {onGroup && <button type="button" className="btn ch-newgroup" onClick={onGroup}><Ic name="plus" />{t('chat.dialogs.newGroup')}</button>}
-                <input ref={input} className="ch-search" type="search" placeholder={label} aria-label={label} value={filter} onChange={(e) => setFilter(e.target.value)} />
-                {q && <button type="button" className="btn ch-newgroup" disabled={busy === 'find'} onClick={() => void findAccount()}><Ic name="search" />{hw().findAccount(filter.trim())}</button>}
-                <ul className="ch-people">
-                    {data && !groups.length && (data.people.length ? <li className="ch-people-none">{t('chat.dialogs.noOneMatchesThatName')}</li> : (
-                        <li className="ch-people-none">
-                            <b>{t('chat.dialogs.noOneElseHasAn')}</b>
-                            <span>{admin ? t('chat.dialogs.approveJoinRequestsOrAdd') : t('chat.dialogs.colleaguesAppearHereOnceTheir')}</span>
-                            {admin && <a className="btn" href="/admin/accounts">{t('chat.dialogs.addPeople')}</a>}
-                        </li>
-                    ))}
-                    {groups.map((g, i) => {
-                        const on = fixed || Boolean(open[g.key]);
-                        return (
-                            <li className="ch-team" key={g.key}>
-                                <button type="button" className="ch-team-head" aria-expanded={on} aria-controls={`chatGroup${i}`} disabled={fixed} onClick={() => setOpen({ ...open, [g.key]: !on })}>
-                                    <span className="ch-team-mark" /><b>{g.name}</b><small>{g.people.length}</small>
-                                </button>
-                                <ul className="ch-team-people" id={`chatGroup${i}`} hidden={!on}>
-                                    {on && g.people.map(({ p, lead }) => (
-                                        <li key={p.id}>
-                                            <button type="button" className="ch-person" disabled={busy === p.id} onClick={() => void choose(p.id)}>
-                                                <Face id={p.id} initials={p.initials} photo={p.photo} online={Boolean(p.online)} />
-                                                <span className="ch-person-text"><b>{p.name}</b><PersonLine p={p} lead={lead} /></span>
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </li>
-                        );
-                    })}
-                </ul>
-            </div>
-        </Dialog>
-    );
 }
 
 export function HideDialog({ conv, onClose, onDone }: { conv: Conv; onClose: () => void; onDone: () => void }) {
@@ -175,7 +61,7 @@ export function GroupDialog({ convId, have = [], onClose, onDone }: { convId?: s
     const first = useRef<HTMLInputElement>(null);
     useEffect(() => { first.current?.focus(); }, []);
     const q = filter.trim().toLowerCase();
-    const list = (people?.people || []).filter((p) => !have.includes(p.id) && (!q || p.name.toLowerCase().includes(q) || p.group.toLowerCase().includes(q)));
+    const list = (people?.people || []).filter((p) => !have.includes(p.id) && isFound(p, q));
     const need = convId ? 1 : 2;
     const ready = picked.length >= need && (convId || name.trim());
     const toggle = (id: string) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
@@ -203,7 +89,7 @@ export function GroupDialog({ convId, have = [], onClose, onDone }: { convId?: s
         <Dialog className="ch-dlg" labelledBy="chatGroupTitle" onClose={onClose}>
             <form className="ch-dlg-box" onSubmit={submit}>
                 <Head id="chatGroupTitle" title={title} onClose={onClose} />
-                <Notice text={error} />
+                <Notice text={failed ? loadFailed() : error} />
                 {!convId && (
                     <label>{t('chat.dialogs.groupName')}
                         <input ref={first} type="text" maxLength={60} value={name} placeholder={t('chat.dialogs.groupNameHint')} onChange={(e) => setName(e.target.value)} />

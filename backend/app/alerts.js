@@ -93,7 +93,7 @@ function createAlerts(ctx) {
         if (event === 'open') { reopened = true; scheduleList(); }
         if (event === 'notice' && !data.read && !data.change) {
             clearTimeout(noticeTimer);
-            noticeTimer = setTimeout(() => tellNotice(), 600);
+            noticeTimer = setTimeout(() => tellNotice(String(data.announcement || '')), 600);
         }
     }
 
@@ -314,18 +314,26 @@ function createAlerts(ctx) {
         n.show();
     }
 
-    async function tellNotice() {
-        if (!notifyOn() || (ctx.win && ctx.win.isVisible() && ctx.win.isFocused()) || !Notification.isSupported()) return;
+    /** the site's notice told last: one event more does not tell it again */
+    let toldNotice = '';
+    /**
+     * Something happened that concerns this person (announcement: the id of one, '' for the site's other notices). A click opens the
+     * page it is about. Said while the window is in front too, which has no list of them; an announcement comes up in it by itself
+     */
+    async function tellNotice(announcement) {
+        if (!notifyOn() || (announcement && looking()) || !Notification.isSupported()) return;
         try {
             const started = generation;
-            const out = await api.get('/notices/api?limit=1');
+            const out = await api.get(announcement ? '/notices/api/pending' : '/notices/api?limit=1');
             if (started !== generation) return;
-            const item = (out.items || [])[0];
-            if (!item || item.read) return;
-            const n = keepNote(new Notification({ title: T().newNotice, body: [item.text, item.projectTitle].filter(Boolean).join(' · ').slice(0, 200), icon: icon() }));
-            n.on('click', () => { if (started !== generation) return; ctx.show(); send('open', { screen: 'notices' }); });
+            const item = announcement ? (out.list || []).find((x) => x.id === announcement) : (out.items || [])[0];
+            if (!item || item.read || item.id === toldNotice) return;
+            toldNotice = item.id;
+            const url = announcement ? '/notices' : str(item.url || '', 500);
+            const n = keepNote(new Notification({ title: T().newNotice, body: [item.text || item.title, item.projectTitle].filter(Boolean).join(' · ').slice(0, 200), icon: icon() }));
+            n.on('click', () => { if (started !== generation) return; ctx.show(); send('open', { screen: 'page', url }); });
             n.show();
-        } catch (_) { /* the window shows it anyway */ }
+        } catch (_) { /* the next one is told */ }
     }
 
     let shownUnread = -1;
@@ -361,6 +369,7 @@ function createAlerts(ctx) {
         initialized = false;
         reopened = false;
         unnamed = [];
+        toldNotice = '';
         clearTimeout(noticeTimer);
         for (const timer of chatTimers.values()) clearTimeout(timer);
         chatTimers.clear();

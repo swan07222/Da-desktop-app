@@ -217,8 +217,6 @@ export function closeConv() {
 
 /** The end of the conversation shown is on the screen, or not (Messages looks) */
 export const sayAtEnd = (atEnd: boolean) => { if (state().atEnd !== atEnd) set({ atEnd }); };
-/** The notices are shown in place of a conversation, or not */
-export const sayNotices = (notices: boolean) => { if (state().notices !== notices) set({ notices }); };
 /** The message wanted (openConv) was shown: once is enough, also when the chat is drawn again */
 export const focusShown = (n: number) => { if (state().focus?.n === n) set({ focus: null }); };
 

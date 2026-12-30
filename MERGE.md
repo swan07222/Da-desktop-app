@@ -7,7 +7,7 @@ The client's idea: one desktop app that is the **fixing tool for tasks**, with *
 - **Signed in**: the company sees the tasker's **live task situation**: which shot, what step, the current check score.
 
 ## One app, two parts
-- **Ybtianke (Electron, formerly Model3D)** is the home window: sign-in, chats, calls, notices, tasks, review, transfers, settings, and
+- **Ybtianke (Electron, formerly Model3D)** is the home window: sign-in, chats, calls, announcements, tasks, review, transfers, settings, and
   the **Studio home** (local shots, open in Studio, check results, hand-in, upload). It looks like the website.
 - **Ybtianke Studio** (formerly Model3D Studio; source in its own repository, Da-ybstudio, formerly the Offline-tasker-tool repository: Blender 5.3 + the `model3d_studio` add-on + FFmpeg + the client's skills) is
   where shots are fixed and checked. 3D editing cannot be done in Electron, so Studio stays a Blender add-on; the app
@@ -37,7 +37,7 @@ The client's idea: one desktop app that is the **fixing tool for tasks**, with *
 | Shots come from | USB stick or shared folder → "Add shots" (folders or batch ZIPs into `jobs/`) | Tasks → Take, or Fix for a returned one (the task ZIP into `jobs/`, with `site.json`), or USB as offline |
 | Fix and check | Studio (Choose → Prepare → Work → Check), same packer and checker | same |
 | Hand-in | "Copy to USB" (Studio's `upload.to_usb`, folder `Ybtianke-hand-in`; `Model3D-hand-in` on older sticks is still read) | "Upload" to the task (resumable pieces), the website's QC runs again; USB for shots of no website task |
-| Chat, calls, notices, briefs | hidden | yes |
+| Chat, calls, announcements, briefs | hidden | yes |
 | Live status | nothing is sent | sent while signed in (below) |
 
 ## Live status (signed in only)

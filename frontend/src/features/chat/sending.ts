@@ -15,7 +15,7 @@ import { newKey, saveUnsent } from './unsent';
 const patch = (key: number, change: Partial<Pending>) => set({ pending: state().pending.map((p) => (p.key === key ? { ...p, ...change } : p)) });
 const drop = (key: number) => set({ pending: state().pending.filter((p) => p.key !== key) });
 
-export const retry = (p: Pending) => { drop(p.key); send(p.conv, p.text, p.file, p.shots, p.cid, p.mentions, { reply: p.reply, voice: p.voice, studio: p.studio }); };
+export const retry = (p: Pending) => { drop(p.key); send(p.conv, p.text, p.file, p.shots, p.cid, p.mentions, { reply: p.reply, voice: p.voice, studio: p.studio, gif: p.gif }); };
 
 /** Files whose sending the person stopped (by cid): the stop's own failure is not a "not sent" */
 const stopped = new Set<string>();
@@ -60,10 +60,10 @@ function newCid() {
 }
 
 /** turn: goes only after this one has ended (the files of one message, in order) */
-type Extra = { reply?: Reply | null; voice?: number; studio?: ShotPreview; turn?: Promise<void> };
+type Extra = { reply?: Reply | null; voice?: number; studio?: ShotPreview; gif?: boolean; turn?: Promise<void> };
 /**
  * extra: the message answered (reply), a voice message's length in ms (voice, with file the recording), a screenshot of Studio
- * the main process holds (studio). One that does not go stays in the conversation as "not sent", with why and Retry. Ends when
+ * the main process holds (studio), that the file is a GIF of the picker (gif). One that does not go stays in the conversation as "not sent", with why and Retry. Ends when
  * the site has answered, or it did not go
  */
 export function send(id: string, text: string, file: Attachment | null, shots: Shot[] = [], cid = newCid(), mentions: string[] = [], extra: Extra = {}): Promise<void> {
@@ -75,7 +75,7 @@ export function send(id: string, text: string, file: Attachment | null, shots: S
     const after = loaded ? loaded.reduce((n, m) => Math.max(n, m.seq), 0) : undefined;
     const pending: Pending = {
         after, key, conv: id, at: new Date().toISOString(), text, file, shots,
-        progress: 0, failed: false, cid, mentions, reply, ...(voice ? { voice } : {}), ...(extra.studio ? { studio: extra.studio } : {})
+        progress: 0, failed: false, cid, mentions, reply, ...(voice ? { voice } : {}), ...(extra.studio ? { studio: extra.studio } : {}), ...(extra.gif ? { gif: true } : {})
     };
     set({ pending: [...state().pending, pending], toEnd: state().toEnd + 1 });
     // from now on it is kept, whatever happens to the app before the answer comes

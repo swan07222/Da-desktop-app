@@ -18,8 +18,8 @@ const CHANNELS = [
     'site.visit', 'site.call', 'site.download',
     'work.toStudioAll', 'work.size', 'studio.matchTasks', 'studio.link', 'studio.askedUpload', 'studio.updateCheck', 'studio.updateFromSite', 'chat.pin', 'chat.sendData', 'app.alert',
     'chat.studioShot', 'meet.available', 'auth.logoutCheck', 'app.setLast', 'app.setView', 'app.setPcName', 'app.chooseDownloads', 'app.setReportErrors', 'app.reportError', 'app.goBack',
-    'team.day', 'team.dayCsv', 'review.list', 'review.open', 'review.lock', 'review.decide', 'app.setInCall', 'site.cancel', 'site.kept',
-    'chat.pickFile', 'chat.drafts', 'chat.saveDraft', 'chat.unsent', 'chat.saveUnsent', 'call.ring', 'call.ringEnd'
+    'team.day', 'team.dayCsv', 'review.list', 'review.open', 'review.lock', 'review.decide', 'app.setInCall', 'site.cancel',
+    'chat.pickFile', 'chat.drafts', 'chat.saveDraft', 'chat.unsent', 'chat.saveUnsent', 'call.ring', 'call.ringEnd', 'chat.gif'
 ];
 const EVENTS = ['live', 'live-state', 'net', 'unread', 'transfer', 'update', 'signed-out', 'password-needed', 'open', 'chat-file', 'brief-sample', 'studio', 'studio-now', 'team-now', 'chat-list', 'chat-messages', 'studio-opening', 'chat-mention', 'upload', 'window-shown', 'call-action'];
 const allowed = new Set(CHANNELS);

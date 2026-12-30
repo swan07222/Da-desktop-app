@@ -1,4 +1,4 @@
-import { cx } from '../../shared/ui/bits';
+import { Badge, cx } from '../../shared/ui/bits';
 import { t } from '../../shared/i18n/i18n';
 import { usePlaces } from '../shell/places';
 
@@ -11,7 +11,7 @@ export function PlaceTabs({ here }: { /** the group's or project's id */ here: s
         <nav className="wo-places" aria-label={t('desk.work.place')}>
             {all.map((p) => (
                 <a key={p.href} href={p.href} className={cx('wk-tab', p.id === here && 'is-active')} aria-current={p.id === here ? 'page' : undefined}>
-                    {p.name}{p.badge ? <span className="wk-count">{p.badge}</span> : null}
+                    {p.name}<Badge n={p.badge || 0} />
                 </a>
             ))}
         </nav>

@@ -14,9 +14,8 @@ const { checkUploadPath, multipart, streamed } = require('../net/upload');
 const SITE_FILE_MAX = 4 * 1024 * 1024 * 1024;
 const SITE_BYTES_MAX = 20 * 1024 * 1024;
 const TYPE_RE = /^[a-z0-9][\w.+-]{0,60}\/[\w.+-]{1,100}(?:;[\w =.+-]{0,100})?$/i;
-/** The pages whose last answer is kept for a time without a connection (backend/app/copies.js), and the notices' newest page */
+/** The pages whose last answer is kept for a time without a connection (backend/app/copies.js) */
 const KEPT_PAGES = new Set(['org-work', 'notices', 'briefs', 'brief', 'documents', 'work', 'work-item', 'plan', 'earnings', 'client', 'client-work']);
-const KEPT_CALL = /^\/notices\/api\?limit=30(?:&kind=[a-z,-]{1,200})?$/;
 /** No answer, or a site in trouble (not one that says "slower") */
 const away = (e) => e instanceof ApiError && (e.code === 'network' || (e.status !== 0 && e.status !== 429 && retryable(e.status)));
 const typeOf = (t, or = 'application/octet-stream') => (typeof t === 'string' && TYPE_RE.test(t) ? t : or);
@@ -101,8 +100,9 @@ module.exports = (ctx) => {
             const post = Boolean(o && o.method === 'POST');
             const first = sitePath(post ? 'form' : 'page', url);
             need(first, 'not an app page');
-            const from = o && sitePath('page', o.from);
-            const headers = { 'X-M3D-Page': '1', ...(from ? { 'X-M3D-From': from } : {}) };
+            // always said, or the site takes the page for one of another role and answers with that role's menu: which role is shown
+            // is chosen in the app's switcher only
+            const headers = { 'X-M3D-Page': '1', 'X-M3D-From': (o && sitePath('page', o.from)) || (post ? '/chat' : first) };
             const run = calls.start(typeof o?.id === 'string' ? o.id : '');
             const who = api.account()?.id || '';
             try {
@@ -118,7 +118,7 @@ module.exports = (ctx) => {
                     if (!next || i > 4) return { external: to || '/' };
                     session.throwIfAborted();
                     at = next;
-                    r = await api.authed(next, { signal: run.signal, headers: { 'X-M3D-Page': '1' } });
+                    r = await api.authed(next, { signal: run.signal, headers });
                 }
                 const body = await bodyOf(r);
                 session.throwIfAborted();
@@ -132,14 +132,6 @@ module.exports = (ctx) => {
                 if (!kept || session.aborted) throw e;
                 return { page: kept, url: first, redirected: false, status: 200 };
             } finally { run.end(); }
-        },
-        /** The site's last answer to a call, kept on this PC (the notices' newest page); null when there is none */
-        'site.kept': async (url) => {
-            const p = sitePath('GET', url);
-            need(p && KEPT_CALL.test(p), 'not an app address');
-            const session = api.sessionSignal();
-            const kept = await copies.get(api.account()?.id || '', p);
-            return session.aborted ? null : kept;
         },
         /**
          * A JSON call a page makes: { status, data } as the site answered it (the window reads errors the site's way). data:
@@ -169,7 +161,6 @@ module.exports = (ctx) => {
                 if (/^\/chat\/api\/c\/[^/]+\/(read|messages)$/.test(p.split('?')[0]) && method === 'POST') checkUnread();
                 const answer = await bodyOf(r);
                 session.throwIfAborted();
-                if (method === 'GET' && r.ok && answer && KEPT_CALL.test(p)) void copies.put(api.account()?.id || '', p, answer);
                 api.gate(r, answer); // (told to the window, which shows that step)
                 // a call's join answer names its media server (LiveKit): the window may reach that one, nothing else
                 if (method === 'POST' && CALL_JOIN.test(p.split('?')[0]) && answer && typeof answer.url === 'string' && answer.token) allowMedia(answer.url);

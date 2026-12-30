@@ -43,7 +43,7 @@ red a problem, orange a warning, green online. Festival art, stickers and the lo
 - Chat: `/chat/api/conversations`, `/chat/api/c/:id/messages` (GET, POST text/cid; files as multipart),
   `/messages/:seq` (one message), `/read {readThroughSeq}` (only as far as the person has seen), `/messages/:seq/translate`,
   `POST /messages/:seq/delete` (gone for everyone in the chat; `mayDelete` on a message says who may, live event `change: 'delete'`),
-  `/chat/api/unread`. Calls: `/chat/api/calls` and `/chat/api/calls/:id/…`. Notices: `/notices/api`, `POST /notices/api/read`.
+  `/chat/api/unread`. Calls: `/chat/api/calls` and `/chat/api/calls/:id/…`. The newest notice, for a Windows notification: `/notices/api?limit=1`.
 - Announcements: `page('/notices')`, `/notices/api/pending`, `POST /notices/:id/ack(.json)`, `/notices/:id/file/:n`. Briefs (team leaders):
   `page('/briefs')`, `page('/briefs/:id')`, `/feedback`, `/sample`. A project's guide: `page('/documents?production=')`,
   `POST /documents/guide/read`, `POST /documents/:id/read`, `/documents/:id/file?v=`.

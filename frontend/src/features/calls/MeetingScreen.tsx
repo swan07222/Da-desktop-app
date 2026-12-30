@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../../shared/i18n/i18n';
-import { Avatar, cx, Ic } from '../../shared/ui/bits';
+import { Avatar, Badge, cx, Ic } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
 import { AddPeople } from './AddPeople';
 import { askAlerts } from './callAlerts';
@@ -129,7 +129,7 @@ export function MeetingScreen({ call, me }: { call: CallView; me: string }) {
                 <button type="button" className={cx('call-tool', chatOpen && 'is-on')} aria-pressed={chatOpen} onClick={() => setChatOpen(!chatOpen)}
                     aria-label={unread ? `${t('calls.meet.chat')} · ${t('calls.meet.unreadN', { n: unread })}` : t('calls.meet.chat')}>
                     <Ic name="chat" />{t('calls.meet.chat')}
-                    {unread > 0 && <span className="call-asking" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+                    <Badge n={unread} />
                 </button>
                 {/* wide screens: everything in the bar; phones: the rest behind More, so the bar stays one row */}
                 <span className="meet-extra">

@@ -11,6 +11,9 @@ import { placeMessageMenu } from './messageMenu';
 import { cx, Ic } from '../../shared/ui/bits';
 import { w } from '../../shared/i18n/words';
 import { confirm, toast } from '../../shared/ui/overlay';
+import { isGif, isOneIcon } from './art';
+import { BigIcon } from './BigIcon';
+import { useFileUrl } from './useFileUrl';
 import { systemLabel } from './ChatList';
 import { clock } from './parts';
 import { ShotCard, ShotChip } from './Shots';
@@ -81,6 +84,12 @@ function ReadCount({ r }: { r: Readers }) {
     );
 }
 
+/** A GIF of the picker on its way: the picture itself, from what is being sent */
+function GifGoing({ file, onImage }: { file: File; onImage: () => void }) {
+    const url = useFileUrl(file);
+    return <span className="ch-photo">{url && <img src={url} alt={file.name} onLoad={onImage} />}</span>;
+}
+
 /** A picture in a message; one that did not come (the site is away) is named in its place, and can be asked for again */
 function Photo({ href, name, onImage, onPhoto }: { href: string; name: string; onImage: () => void; onPhoto: (src: string, name: string) => void }) {
     const { gone, lost, again } = usePicture();
@@ -134,7 +143,7 @@ type BubbleProps = {
 export const Bubble = memo(function Bubble({ conv, item, mine, read, readers, codes, shots, canChange, menu, hit, answersGone, onMenu, onImage, onPhoto, onHide, onJump, onForward }: BubbleProps) {
     const { msg, sending } = item;
     const up = sending?.file || sending?.studio; // a file on its way
-    const sendingText = sending && !sending.failed && !up;
+    const sendingText = sending && !sending.failed && (!up || sending.gif);
     const { quote, body } = quoteOf(msg ? msg.text : sending!.text);
     const text = msg ? msg.text : sending!.text;
     const file = msg?.file;
@@ -144,6 +153,10 @@ export const Bubble = memo(function Bubble({ conv, item, mine, read, readers, co
     useEffect(() => () => clearTimeout(press.current), []);
     const expired = Boolean(file && (file.expired || msg?.fileExpired));
     const photo = Boolean(file?.image && !expired && !text && !cards.length && !msg?.reply && !msg?.forwarded);
+    // an icon or a GIF sent alone: large, without the bubble
+    const alone = !cards.length && !msg?.reply && !sending?.reply && !msg?.forwarded && !msg?.card && !msg?.unreadable;
+    const icon = alone && !file && !up && isOneIcon(text);
+    const gif = alone && !text && (sending ? Boolean(sending.gif) : photo && isGif(file!.name));
     const voice = Boolean(msg?.voice && file && !expired && !file.image);
     const longPress = msg ? {
         onTouchStart: () => { press.current = setTimeout(() => onMenu(msg!.seq), 500); },
@@ -153,11 +166,12 @@ export const Bubble = memo(function Bubble({ conv, item, mine, read, readers, co
     return (
         <div className={cx('ch-row', mine && 'is-mine', hit && 'is-hit', menu && 'has-menu')} data-seq={msg?.seq} {...longPress}
             onContextMenu={msg ? (e) => { e.preventDefault(); onMenu(msg.seq); } : undefined}>
-            <div className={cx('ch-bubble', photo && 'is-photo')} title={clock(item.at)}>
+            <div className={cx('ch-bubble', photo && 'is-photo', (icon || gif) && 'is-bare')} title={clock(item.at)}>
                 {msg?.forwarded && <Forwarded name={msg.forwarded.fromName || ''} />}
                 {(msg?.reply || sending?.reply) && <ReplyQuote q={(msg?.reply || sending?.reply)!} gone={answersGone} onClick={msg?.reply ? () => onJump(msg.reply!.seq) : undefined} />}
                 {sending?.studio && <span className="ch-photo is-up"><img src={sending.studio.preview} alt={w().shotPreviewTitle} onLoad={onImage} /></span>}
-                {sending && up && (
+                {sending?.gif && <GifGoing file={sending.file as File} onImage={onImage} />}
+                {sending && up && !sending.gif && (
                     <span className="ch-file is-up">
                         <span className="ch-file-ext">{sending.voice ? <Ic name="mic" /> : extOf(up.name) || <Ic name="clip" />}</span>
                         <span className="ch-file-name">
@@ -181,9 +195,9 @@ export const Bubble = memo(function Bubble({ conv, item, mine, read, readers, co
                 )}
                 {msg?.unreadable && <span className="ch-recalled">{t('chat.Messages.unreadable')}</span>}
                 {quote && <div className="ch-quote">{quote}</div>}
-                {body && <div className="ch-text"><Rich text={body} codes={codes} /></div>}
+                {icon ? <BigIcon icon={text.trim()} /> : body && <div className="ch-text"><Rich text={body} codes={codes} /></div>}
                 {msg?.card && <ChatCard card={msg.card} onDone={() => renewCard(conv, msg.seq)} />}
-                {body && msg && <Translate conv={conv} seq={msg.seq} text={body} own={mine} />}
+                {body && msg && !icon && <Translate conv={conv} seq={msg.seq} text={body} own={mine} />}
                 {cards.length > 0 && <div className="ch-shots">{cards.map((s) => <ShotCard key={s.id} s={s} />)}</div>}
                 {(msg?.editedAt || (mine && (msg || sendingText))) && (
                     <span className="ch-meta">
@@ -193,7 +207,6 @@ export const Bubble = memo(function Bubble({ conv, item, mine, read, readers, co
                         {mine && msg && !readers && (
                             <span className={cx('ch-state ch-tick', read && 'is-read')} role="img" title={read ? t('chat.Messages.read') : t('chat.Messages.sent')} aria-label={read ? t('chat.Messages.read') : t('chat.Messages.sent')}>
                                 <span aria-hidden="true">{read ? '✓✓' : '✓'}</span>
-                                {read && t('chat.Messages.read')}
                             </span>
                         )}
                     </span>
@@ -211,7 +224,7 @@ export const Bubble = memo(function Bubble({ conv, item, mine, read, readers, co
                                 onMenu(0);
                                 void navigator.clipboard.writeText(quoteOf(msg.text).body).then(() => toast(t('chat.Messages.copied')), () => toast.error(t('common.thatDidNotWorkPlease')));
                             }}><Ic name="copy" />{t('chat.Messages.copy')}</button>}
-                            {mine && body && <button type="button" role="menuitem" onClick={() => { onMenu(0); askTranslation(conv, msg.seq); }}><Ic name="translate" />{w().translate}</button>}
+                            {mine && body && !icon && <button type="button" role="menuitem" onClick={() => { onMenu(0); askTranslation(conv, msg.seq); }}><Ic name="translate" />{w().translate}</button>}
                             {!expired && <button type="button" role="menuitem" onClick={() => { onMenu(0); onForward(msg.seq); }}><Ic name="forward" />{t('chat.Messages.forward')}</button>}
                             {canChange && msg.text && !file && <button type="button" role="menuitem" onClick={() => { onMenu(0); startEdit(conv, msg); }}><Ic name="pencil" />{t('chat.Messages.edit')}</button>}
                             {canChange && <button type="button" role="menuitem" className="is-danger" title={t('chat.Messages.recallHint')} onClick={() => {

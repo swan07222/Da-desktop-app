@@ -94,6 +94,8 @@ function createProtocol(ctx) {
                 return new Response('', { status: 404 });
             }
             const headers = { 'Content-Type': type, ...HEADERS };
+            // the chat's icons and GIFs carry their version in the address (?v=): not asked for again while the window has them
+            if (p.startsWith('/static/chat-art/')) headers['Cache-Control'] = 'private, max-age=604800, immutable';
             for (const h of ['content-length', 'content-range', 'accept-ranges']) { const v = r.headers.get(h); if (v) headers[h] = v; }
             return new Response(r.body, { status: r.status, headers });
         } catch (_) {

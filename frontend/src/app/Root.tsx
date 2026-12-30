@@ -5,7 +5,7 @@ import { call, on, type Account, type AppInfo, type Words } from '../shared/lib/
 import { dropCss, Hosts, mirrorTransfers, prepare, SiteApp, swapCss } from './PageHost';
 import { SharedContext, useMounted } from '../shared/lib/hooks';
 import { getLang } from '../shared/i18n/i18n';
-import { chatIdOf, chatPath, deskPage, forgetPage, go, isAppPage, onPage, reload, setOfflineShared, setShared, startRouter, visit } from './router';
+import { appPath, chatIdOf, chatPath, deskPage, forgetPage, go, isAppPage, onPage, reload, setOfflineShared, setShared, startRouter, visit } from './router';
 import { usePoll } from '../shared/lib/live';
 import { useStore } from '../shared/lib/store';
 import type { PageObject, Shared } from '../shared/lib/types';
@@ -198,7 +198,7 @@ async function enterNow(account: Account, generation: number, kept: boolean) {
     const watch = kept ? false : account.roles.includes('admin') ? true : await canWatch().catch(() => false);
     if (generation !== sessionGeneration) return;
     const chat = kept && last ? chatIdOf(new URL(last, location.href).pathname) : '';
-    const start = kept ? (chat && chat !== 'notices' ? last : '/chat') // (the notices are not kept)
+    const start = kept ? (chat ? last : '/chat')
         : isAppPage(here) && (!here.startsWith('/desk/') || here === '/desk/review') ? here + location.search
         : last && isAppPage(new URL(last, location.href).pathname) ? last : homeHref(account, watch);
     let page: PageObject | null;
@@ -266,7 +266,7 @@ export function App() {
                     session.set({ kind: 'waiting', account: s.account, unreachable: false, password: 'must' });
                 }
             }),
-            on('open', (d: { screen?: string; id?: string; taskId?: string; package?: string; next?: string }) => {
+            on('open', (d: { screen?: string; url?: string; id?: string; taskId?: string; package?: string; next?: string }) => {
                 const online = session.get().kind === 'online';
                 // Blender closed on a task: back to that task, its next step ready (the Tasks screen picks it)
                 if (d.screen === 'tasks' && online && d.taskId) {
@@ -280,7 +280,7 @@ export function App() {
                 if (d.screen === 'studio') { void go('/desk/studio'); return; }
                 if (d.screen === 'settings') { void go('/desk/settings'); }
                 else if (online && d.screen === 'chats') void go(chatPath(d.id || ''));
-                else if (online && d.screen === 'notices') void go('/chat/c/notices'); // the bell's notices, in Chat
+                else if (online && d.screen === 'page') void go(appPath(d.url || '')); // what a notification is about
             })
         ];
         if (!booted) {

@@ -72,6 +72,14 @@ export function chatIdOf(pathname: string): string | null {
 }
 /** The chat page's address for a conversation (an id the app's addresses cannot hold: the list) */
 export const chatPath = (id: string) => (id && new RegExp(`^${ID}$`).test(id) ? `/chat/c/${id}` : '/chat');
+/** The site's pages the app has as a screen of its own */
+const OWN: [RegExp, string][] = [[/^\/hall(\/h_[A-Za-z0-9]{1,40})?$/, '/desk/hall$1'], [/^\/(?:reviewer|team\/review)(?:\/.*)?$/, '/desk/review'], [/^\/team$/, '/desk/teams'], [/^\/start$/, '/desk/start']];
+/** The app's address for a page of the site ('/chat' when the app has none): what a notification is about */
+export function appPath(href: string) {
+    const u = new URL(href || '/chat', location.href);
+    const own = OWN.find(([site]) => site.test(clean(u.pathname)));
+    return own ? clean(u.pathname).replace(...own) : u.origin === location.origin && isAppPage(u.pathname) ? u.pathname + u.search + u.hash : '/chat';
+}
 /** The site's file addresses (its own list, website core/router.ts FILE, and the ones its pages link as downloads) */
 const FILE = /\/(download|download-all|repair-download|package|result|comparison|delivery|sha256|export|thumb|source)(\/|$)|\/file\/[A-Za-z]+\/\d+$|^\/chat\/files\/|\/statements\/[^/]+\/download|\.(zip|rar|7z|blend|mp4|mov|json|csv|xlsx|xls|pdf|txt|py|jpg|jpeg|png|webp)$/i;
 /** Addresses that look like files but are pages (the list inside a submitted ZIP) or pictures shown in the page */

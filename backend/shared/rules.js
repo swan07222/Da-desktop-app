@@ -78,7 +78,9 @@ const SITE = {
     /** JSON calls, by method */
     GET: [
         re('/chat/api/(?:conversations|people|quick-replies|unread|search|shots|reactions)'), re(`/chat/api/c/${S}/messages(?:/${N})?`),
-        re('/notices/api(?:/pending)?'), re(`/${S}/work/live\\.json`), re(`/${S}/work/api/v1/deadlines`), re(`/${S}/work/tasks/${S}/(?:row|can-download\\.json|qc)`),
+        // the chat's icons and GIFs: the list of them
+        re('/static/chat-art/pack\\.json'),
+        re('/notices/api/pending'), re(`/${S}/work/live\\.json`), re(`/${S}/work/api/v1/deadlines`), re(`/${S}/work/tasks/${S}/(?:row|can-download\\.json|qc)`),
         // the answer of a hand-in's check that takes long; a text file of a task, read in the page
         re(`/work/jobs/${S}`), re(`/work/items/${S}/file/(?:source|v${N})/${N}`), re(`/client/work/${S}/file/${N}`),
         // calls and meetings, and the e-mail about unread messages
@@ -94,7 +96,7 @@ const SITE = {
     ],
     POST: [
         re(`/chat/api/c/${S}/(?:read|hide|typing|messages)`), re(`/chat/api/c/${S}/messages/${N}/(?:edit|recall|delete|translate|react|forward)`),
-        re('/chat/api/(?:direct|ask-about-shot|groups)'), re('/notices/api/read'), re(`/notices/${S}/ack\\.json`),
+        re('/chat/api/(?:direct|ask-about-shot|groups)'), re(`/notices/${S}/ack\\.json`),
         re(`/${S}/work/tasks/${S}/source/start`),
         // the client's white-model QC on my uploaded package (GET reads the result, POST starts it)
         re(`/${S}/work/tasks/${S}/qc`),
@@ -131,6 +133,7 @@ const SITE = {
         re(`/${S}/work/tasks/${S}/(?:thumb|preview|source|comparison|result/white|marks/${S})`),
         re(`/briefs/${S}/(?:file|thumb)/[A-Za-z]{1,20}/${N}`), re(`/chat/files/${S}/${N}`), re(`/avatar/${S}`),
         re(`/(?:dispatch/projects/${S}/tasks|client/projects/${S}/shots)/${S}/thumb`), re('/static/(?:img|media)/[A-Za-z0-9_.-]{1,120}'),
+        re('/static/chat-art/(?:e/[a-z0-9_-]{1,80}\\.webp|g/[a-z0-9_-]{1,80}\\.gif)'),
         // reviewing an upload: its comparison video, the client's clip and the frames marked earlier, on both desks
         re(`/(?:reviewer|team/review)/tasks/${S}/(?:compare|source|marks/${S})`),
         re(`/work/items/${S}/(?:file/(?:source|v${N})/${N}|marks/${S})`), re(`/client/projects/${S}/shots/${S}/preview`), re(`/client/work/${S}/file/${N}`)

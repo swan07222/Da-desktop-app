@@ -142,7 +142,7 @@ export function viewHome(view: ViewKey, a: Account) {
     if (worksInGroup(a)) return `/${encodeURIComponent(a.orgId)}/work`;
     return a.orgId && a.roles.includes('tasker_offline') ? '/desk/studio' : '/chat';
 }
-/** Whether the account still has the role of a view */
+/** Whether the account still has the role of a view (watch: it leads a team) */
 function hasView(view: ViewKey, a: Account, watch: boolean) {
     const any = (...roles: string[]) => a.roles.some((r) => roles.includes(r));
     if (view === 'leader') return watch;
@@ -150,6 +150,10 @@ function hasView(view: ViewKey, a: Account, watch: boolean) {
     if (view === 'tasker') return any('tasker_online', 'tasker_offline');
     return any(view);
 }
+
+/** The role whose screens are listed while the site offers no choice (one role only, or not asked yet), in the site's order */
+export const ownView = (a: Account, watch: boolean): ViewKey | '' =>
+    [savedView(a.id), ...(['admin', 'review', 'leader', 'tasker', 'client'] as const)].find((v) => v && hasView(v, a, watch)) || '';
 
 /** Home when signed in: Team now for admins and team leaders (watch: they may see it), a tasker's tasks (offline: Studio), a client's projects, else (and without a team) Messages */
 export function homeHref(a: Account | null = account(), watch = false) {

@@ -1,5 +1,5 @@
 // How many announcements still wait for this person's confirmation (NoticeGate counts them): a line at the top of every screen, in its
-// flow so that it covers nothing, and in the number on Notices in the rail
+// flow so that it covers nothing, and in the number on the account button
 import { t } from '../../shared/i18n/i18n';
 import { createStore, useStore } from '../../shared/lib/store';
 

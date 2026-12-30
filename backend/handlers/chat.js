@@ -6,8 +6,8 @@
 const fs = require('fs');
 const path = require('path');
 const { desktopCapturer } = require('electron');
-const { validId } = require('../shared/rules');
-const { ApiError, retryable } = require('../net/response');
+const { validId, sitePath } = require('../shared/rules');
+const { ApiError, discard, retryable } = require('../net/response');
 const { sortConversations } = require('../chat/chatcache');
 const { chatDataForm, partsOf, noteFileLimit, fileLimit, timeName, TYPE_RE } = require('../chat/chatform');
 const { studioWindow, windowOf, createPreviews } = require('../chat/studioshot');
@@ -249,6 +249,18 @@ module.exports = (ctx) => {
             send('chat-file', { id, cid, name, size });
             return postForm(id, cid, form);
         }),
+        /** One of the site's GIFs (/static/chat-art/g/…), to be sent as a file: its bytes. The window itself reaches no server */
+        'chat.gif': async (src) => {
+            const p = sitePath('media', src);
+            need(p.startsWith('/static/chat-art/g/'));
+            const session = api.sessionSignal();
+            const r = await api.authed(p, { signal: session });
+            if (!r.ok || !/^image\/gif\b/i.test(r.headers.get('content-type') || '')) {
+                await discard(r);
+                throw new ApiError(r.ok ? 404 : r.status, 'no-file');
+            }
+            return new Uint8Array(await r.arrayBuffer());
+        },
         /** Read up to message `through` (the newest one the person saw): later ones stay unread. Without it: everything */
         'chat.read': (id, through) => {
             need(validId(id) && (through === undefined || (Number.isSafeInteger(through) && through > 0)));

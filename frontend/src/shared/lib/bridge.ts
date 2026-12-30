@@ -18,8 +18,8 @@ export type Channel =
     | 'site.visit' | 'site.call' | 'site.download'
     | 'work.toStudioAll' | 'work.size' | 'studio.matchTasks' | 'studio.link' | 'studio.askedUpload' | 'studio.updateCheck' | 'studio.updateFromSite' | 'chat.pin'
     | 'chat.studioShot' | 'meet.available' | 'auth.logoutCheck' | 'app.setLast' | 'app.setView' | 'app.setPcName' | 'app.chooseDownloads' | 'app.setReportErrors' | 'app.reportError' | 'app.goBack'
-    | 'team.day' | 'team.dayCsv' | 'review.list' | 'review.open' | 'review.lock' | 'review.decide' | 'app.setInCall' | 'site.cancel' | 'site.kept'
-    | 'chat.pickFile' | 'chat.drafts' | 'chat.saveDraft' | 'chat.unsent' | 'chat.saveUnsent' | 'call.ring' | 'call.ringEnd';
+    | 'team.day' | 'team.dayCsv' | 'review.list' | 'review.open' | 'review.lock' | 'review.decide' | 'app.setInCall' | 'site.cancel'
+    | 'chat.pickFile' | 'chat.drafts' | 'chat.saveDraft' | 'chat.unsent' | 'chat.saveUnsent' | 'call.ring' | 'call.ringEnd' | 'chat.gif';
 
 /** What each event from the main process carries (backend/index.js and its modules send them) */
 export type EventMap = {

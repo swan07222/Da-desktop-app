@@ -4,7 +4,7 @@
 // Smoke check of the real window: node scripts/smoke.js [--exe dist/win-unpacked/Ybtianke.exe] [--no-build]
 // Starts the app (from the source, with a fresh profile in a temporary folder, or a built exe), once in English and once in
 // Chinese, reads the window's text through the DevTools protocol and fails when the window shows no words, shows a word key
-// instead of words (the 1.1.2/1.1.3 fault: "chat.ChatList.searchChats") or logs an error. No account is needed: it checks the
+// instead of words (the 1.1.2/1.1.3 fault: "chat.dialogs.searchTeamsOrNames") or logs an error. No account is needed: it checks the
 // first page the app shows (Sign in / Join). A built exe ignores MODEL3D_USER_DATA, so run --exe on a
 // computer where the app is not open (it would take the open app's place).
 
@@ -127,9 +127,9 @@ async function run(lang) {
     }
     const problems = [];
     // the locale files' words (most pages but the first take theirs from them): loaded, and a known one is words, not its key
-    const want = lang === 'en-US' ? 'Search chats' : '搜索';
+    const want = lang === 'en-US' ? 'Search teams' : '搜索';
     if (!words || words.count < 300) problems.push(`the window's words did not load (${words ? words.count : 'no'} words)`);
-    else if (!String(words.probe).includes(want)) problems.push(`"chat.ChatList.searchChats" shows as "${words.probe}"`);
+    else if (!String(words.probe).includes(want)) problems.push(`"chat.dialogs.searchTeamsOrNames" shows as "${words.probe}"`);
     if (!WORDS[lang].test(text)) problems.push('no words in the window');
     const key = text.match(KEY);
     if (key) problems.push(`a word key is shown: ${key[0]}`);

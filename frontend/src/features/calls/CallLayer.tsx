@@ -5,7 +5,7 @@ import { useShared } from '../../shared/lib/hooks';
 import { path } from '../../shared/lib/path';
 import { useConnected, useLive, usePoll, useReconnect } from '../../shared/lib/live';
 import { visit } from '../../app/router';
-import { Avatar, cx, Ic } from '../../shared/ui/bits';
+import { Avatar, Badge, cx, Ic } from '../../shared/ui/bits';
 import { confirm, toast } from '../../shared/ui/overlay';
 import { AddPeople } from './AddPeople';
 import { LobbyAlerts, useRing } from './callAlerts';
@@ -133,7 +133,7 @@ function Dock({ call, me }: { call: CallView | null; me: string }) {
                 <button type="button" className="call-bar-main" onClick={() => setOpen(!open)} aria-expanded={open}>
                     <span className="call-live" aria-hidden="true" />
                     <span className="call-bar-text"><b>{title}</b><small>{active.connecting ? t('calls.connecting') : <>{room ? t('calls.meet.meeting') : t('calls.voiceCall')} · <Elapsed since={active.joinedAt} /></>}</small></span>
-                    {asking > 0 && <span className="call-asking" title={t('calls.meet.asking', { n: asking })}>{asking}</span>}
+                    <Badge n={asking} title={t('calls.meet.asking', { n: asking })} />
                     <Ic name="chevron" className="call-caret" />
                 </button>
                 <MuteButtons active={active} />

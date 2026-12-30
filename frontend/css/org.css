@@ -11,46 +11,6 @@ body.og-body {
 
 @layer reset { a { color: inherit; text-decoration: none; } } /* layered: any area or page rule wins over it, whatever the sheet order */
 
-/* Preview popup */
-.og-modal {
-    width: min(92vw, 940px);
-    max-width: 940px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--r-lg);
-    background: transparent;
-}
-.og-modal::backdrop { background: var(--backdrop); }
-.og-modal-box {
-    overflow: hidden;
-    border: 1px solid var(--c-ink);
-    border-radius: var(--r-lg);
-    background: #222325;
-    box-shadow: none;
-}
-.og-modal-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
-    color: var(--c-line);
-}
-.og-modal-title { font-size: 13px; font-weight: 600; word-break: break-all; }
-.og-modal-close {
-    flex: 0 0 auto;
-    width: 28px;
-    height: 28px;
-    border: 0;
-    border-radius: var(--r);
-    background: rgba(148, 163, 184, .16);
-    color: var(--c-line);
-    font-size: 14px;
-    line-height: 1;
-    cursor: pointer;
-}
-.og-modal video { display: block; width: 100%; max-height: 68vh; background: #000; }
-.og-modal-note { margin: 0; padding: 8px 14px 12px; font-size: var(--fs-xs); color: var(--c-faint); }
 .tt-pay {
     color: var(--c-ok);
     font-weight: 700;
@@ -73,9 +33,6 @@ body.og-body {
 .wk-tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--c-line);}
 .wk-tab { display: inline-flex; align-items: center; gap: 6px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--c-muted);}
 .wk-tab:hover { color: var(--c-text); }
-.wk-count { min-width: 20px; padding: 0 6px; border-radius: var(--r-sm); color: var(--c-text-2); font-size: var(--fs-xs); line-height: 20px; text-align: center;}
-.wk-tab.is-active .wk-count { border-color: var(--c-brand-line);}
-.wk-tab.is-alert .wk-count { border-color: var(--c-bad); color: #fff;}
 .wk-tab.is-alert { color: var(--c-bad); }
 
 /* Toolbar */
@@ -198,10 +155,6 @@ body.og-body {
     .wk-select select { flex: 1 1 auto; min-width: 0; }
 }
 
-@media (max-width: 680px) {
-    .og-modal { width: 94vw; }
-}
-
 /* ---------- Who am I / claim / upload all / timestamps ---------- */
 .og-upload-msg.is-ok { color: var(--c-ok); font-weight: 600; }
 .wk-tc {
@@ -274,10 +227,9 @@ body.og-body {
 .wk-row.is-gone { opacity: .85; }
 .wk-row.is-gone .wk-actions a, .wk-row.is-gone .wk-actions button { pointer-events: none; opacity: .5; }
 
-/* Status tabs: underlined tabs, counts in pills */
+/* Status tabs: underlined tabs */
 .wk-tabs { gap: 2px; margin: 4px 0 20px; }
 .wk-tab { padding: 10px 14px; font-size: var(--fs); font-weight: 600; }
-.wk-count { border: 0; background: var(--c-hover); }
 
 /* Toolbar: search + bulk actions + filters in one card */
 .wk-search input { height: var(--ctl-h); border-radius: var(--r); }
@@ -293,10 +245,7 @@ body.og-body {
 
 /* ================= Visual identity layer (blockout grey + ink + signal red/blue) ================= */
 .wk-tab.is-active { color: var(--c-ink); border-bottom-color: var(--c-blue); }
-.wk-tab.is-active .wk-count { background: var(--c-ink); color: var(--c-on-ink); }
-.wk-tab.is-alert .wk-count { background: var(--c-red); }
 
-.wk-count { font-family: inherit; font-weight: 600; font-variant-numeric: tabular-nums; }
 .wk-row.is-review, .wk-row.is-review:hover { border-left-color: var(--c-review); }
 .wk-row.is-todo:hover { border-left-color: var(--c-ink); }
 .wk-row.is-test { background: var(--c-surface); }
@@ -310,7 +259,6 @@ body.og-body {
 .wk-row.is-phase-submitted:hover { border-left-color: var(--c-review); }
 .wk-row.is-phase-approved:hover { border-left-color: var(--c-ok); }
 .wk-row.is-phase-rejected:hover { border-left-color: var(--c-bad); }
-.og-modal-close:hover { background: var(--c-red); }
 
 /* Footer sticks to the page bottom (no longer stops mid-page when content is short) */
 body.og-body { display: flex; flex-direction: column; min-height: 100vh; }
@@ -397,10 +345,6 @@ body.og-body main { flex: 1 0 auto; }
 /* Rejected cards: the first marked issue stands out at the top of the reviewer's note */
 .wk-first-mark { margin: 6px 0 2px; padding: 6px 10px; border-left: 3px solid var(--c-bad); background: var(--c-surface); color: var(--c-text); }
 .is-compact .wk-row:not(.is-open) .wk-note.is-bad { display: block; }
-/* Phones: the offline, preview and empty-state buttons, mark times and frames are finger sized */
-@media (max-width: 760px) {
-    .og-modal-close {  width: 40px; height: 40px; }
-}
 /* half pay and back-to-pool times of a batch, one per line */
 /* bulk take: a box on each free row, the button above the list */
 /* when a claimed shot goes back to the pool (RowFacts.tsx) */

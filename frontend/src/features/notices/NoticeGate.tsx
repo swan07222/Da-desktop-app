@@ -23,7 +23,7 @@ on('signed-out', () => later.clear());
 /**
  * Project-group announcements over any page: each person confirms each one for themselves, and it stays in the middle of the
  * screen until they do or put it off. A line at the top of the screens says how many are waiting (waiting.tsx). Mounted once for the whole window
- * (app/PageHost.tsx); the list of all of them is NoticesPage.tsx, the bell's own notices are elsewhere (Bell.tsx).
+ * (app/PageHost.tsx); the list of all of them is NoticesPage.tsx.
  */
 export function NoticeGate() {
     const { me, path } = useShared();

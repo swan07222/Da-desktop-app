@@ -291,8 +291,7 @@ test('word keys built from parts are there in English and in Chinese', () => {
     const storeErrors = [...read('features/calls/callStore.ts').matchAll(/error: '([a-z-]+)'/g)].map((x) => x[1]);
     for (const k of new Set([...errorKeys, 'failed', ...storeErrors])) keys.push(`calls.error.${k}`);
     for (const k of listOf('features/chat/ChatList.tsx', /const ORDER: Section\[\] = \[([^\]]*)\]/)) keys.push(`chat.ChatList.section.${k}`);
-    for (const k of listOf('features/notices/Bell.tsx', /const FILTER_KEYS = \[([^\]]*)\]/)) keys.push(`ui.Bell.filter.${k}`);
-    assert.ok(keys.length > 25, `only ${keys.length} keys: the lists were not found`);
+    assert.ok(keys.length > 20, `only ${keys.length} keys: the lists were not found`);
     for (const l of ['en', 'zh']) {
         const tree = words(l);
         assert.deepEqual(keys.filter((k) => typeof find(tree, k) !== 'string'), [], `missing in ${l}`);

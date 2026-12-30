@@ -1,66 +1,58 @@
-import { useState } from 'react';
-import { getLang } from '../../shared/i18n/i18n';
-import { Modal, toast } from '../../shared/ui/overlay';
-import categories from './emoji.json';
+import { useEffect, useState } from 'react';
+import { getLang, t } from '../../shared/i18n/i18n';
+import { useReconnect } from '../../shared/lib/live';
+import { useStore } from '../../shared/lib/store';
+import { cx } from '../../shared/ui/bits';
+import { art, gifSrc, iconSrc, isStill, keepIcon, loadArt, recentIcons, type Art, type Gif } from './art';
+import own from './emoji.json';
 
-type Gif = (typeof import('./gifs.json'))[number];
+/** The app's own few icons, for as long as the site's list cannot be read */
+const OWN: Art['groups'] = own.map((g) => ({ ...g, icons: g.icons.map((icon) => [icon, '', '']) }));
 
-// A static draft thumbnail must never replace the animated file in the upload.
-const stills = new WeakMap<File, string>();
-export const gifStill = (file: File) => matchMedia('(prefers-reduced-motion: reduce)').matches ? stills.get(file) : undefined;
-
-export function pickerLabel(allowGif: boolean) {
-    if (getLang() === 'zh') return allowGif ? '表情与动图' : '表情';
-    return allowGif ? 'Emoji & GIFs' : 'Emoji';
-}
-
-export function ChatPicker({ close, insert, attach }: {
-    close: () => void;
-    insert: (icon: string) => void;
-    attach?: (file: File) => void;
-}) {
-    const lang = getLang();
-    const [category, choose] = useState(0);
-    const [pack, setPack] = useState<Gif[]>();
-    const [animated, showGifs] = useState(false);
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    async function load() {
-        showGifs(true);
-        if (pack) return;
-        try {
-            setPack((await import('./gifs.json')).default);
-        } catch {
-            showGifs(false);
-            toast.error(lang === 'zh' ? '动图加载失败' : 'Could not load GIFs');
-        }
-    }
-    function pick(item: Gif) {
-        const bytes = Uint8Array.from(atob(item.gif), c => c.charCodeAt(0));
-        const file = new File([bytes], item.id + '.gif', { type: 'image/gif' });
-        stills.set(file, 'data:image/png;base64,' + item.png);
-        attach?.(file);
-        close();
-    }
+/** Icons and GIFs, above the message box. An icon goes into the text (sent alone it shows large); a GIF is sent at once. onGif: none while a message is edited */
+export function ChatPicker({ onIcon, onGif, onClose }: { onIcon: (icon: string) => void; onGif?: (gif: Gif, src: string) => void; onClose: () => void }) {
+    const { pack, failed } = useStore(art);
+    const [recent] = useState(recentIcons);
+    const [picked, setTab] = useState<number | 'gif' | 'recent'>(recent.length ? 'recent' : 0);
+    useEffect(() => { void loadArt(); }, []);
+    useReconnect(() => void loadArt());
+    const lang = getLang() === 'zh' ? 'zh' : 'en';
+    const groups = pack?.groups || (failed ? OWN : []);
+    const tab = picked === 'gif' && !onGif ? 0 : picked;
+    const names = new Map(groups.flatMap((g) => g.icons.map(([icon, zh, en]) => [icon, lang === 'zh' ? zh : en] as const)));
+    const shown = tab === 'recent' ? recent : tab === 'gif' ? [] : (groups[tab]?.icons || []).map(([icon]) => icon);
+    const pill = (key: typeof tab, name: string) => <button key={key} type="button" className={cx('ch-picker-tab', tab === key && 'is-on')} aria-pressed={tab === key} onClick={() => setTab(key)}>{name}</button>;
     return (
-        <Modal title={pickerLabel(!!attach)} className="ch-picker" onClose={close}>
-            {attach && <div className="ch-picker-tabs">
-                <button type="button" aria-pressed={!animated} onClick={() => showGifs(false)}>{pickerLabel(false)}</button>
-                <button type="button" aria-pressed={animated} onClick={() => void load()}>{lang === 'zh' ? '动图' : 'GIFs'}</button>
-            </div>}
-            {animated && attach ? (
-                <div className="ch-picker-grid is-gif" aria-busy={!pack}>
-                    {pack?.map(item => <button key={item.id} type="button" title={item[lang]} onClick={() => pick(item)}>
-                        <img alt={item[lang]} src={reduced ? 'data:image/png;base64,' + item.png : 'data:image/gif;base64,' + item.gif} />
-                    </button>)}
+        // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in it closes it
+        <div className="ch-picker" role="group" aria-label={t('chat.ChatPicker.title')} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
+            <div className="ch-picker-tabs">
+                {onGif && pill('gif', 'GIF')}
+                {recent.length > 0 && pill('recent', t('chat.ChatPicker.recent'))}
+                {groups.map((g, i) => pill(i, g[lang]))}
+            </div>
+            {!pack && (
+                <p className="ch-picker-note" role="status">
+                    {failed ? <>{t('chat.ChatPicker.failed')} <button type="button" className="ch-retry" onClick={() => void loadArt()}>{t('common.tryAgain')}</button></> : t('chat.ChatPicker.loading')}
+                </p>
+            )}
+            {tab === 'gif' ? pack && (
+                <div key="gif" className="ch-picker-grid is-gif">
+                    {pack.gifs.map((g) => {
+                        // (the same picture as the large icon where there is one: smaller to load)
+                        const moves = pack.moving.includes(g.id);
+                        return (
+                            <button key={g.id} type="button" title={g[lang]} aria-label={g[lang]} onClick={() => onGif!(g, gifSrc(g.id, pack.v))}>
+                                {moves && isStill() ? String.fromCodePoint(...g.id.split('_').map((c) => parseInt(c, 16)))
+                                    : <img src={moves ? iconSrc(g.id, pack.v) : gifSrc(g.id, pack.v)} alt="" loading="lazy" width={72} height={72} />}
+                            </button>
+                        );
+                    })}
                 </div>
-            ) : <>
-                <div className="ch-picker-groups">
-                    {categories.map((group, i) => <button key={group.en} type="button" aria-pressed={category === i} onClick={() => choose(i)}>{group[lang]}</button>)}
+            ) : (
+                <div key={tab} className="ch-picker-grid">
+                    {shown.map((icon) => <button key={icon} type="button" title={names.get(icon) || undefined} aria-label={names.get(icon) || icon} onClick={() => { keepIcon(icon); onIcon(icon); }}>{icon}</button>)}
                 </div>
-                <div className="ch-picker-grid">
-                    {categories[category].icons.map(icon => <button key={icon} type="button" onClick={() => { insert(icon); close(); }}>{icon}</button>)}
-                </div>
-            </>}
-        </Modal>
+            )}
+        </div>
     );
 }

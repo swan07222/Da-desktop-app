@@ -1079,7 +1079,7 @@ test('chat: the list shows what waits in a chat in its own words, not the last m
     site.fail = down;
     chat.send('d', 'did not go', null, []);
     await wait();
-    const ui = drawn(t, chat, 'ChatList', { me: 'me', search: { current: null }, onOpen() {}, onHide() {}, onNew() {} });
+    const ui = drawn(t, chat, 'ChatList', { me: 'me', search: { current: null }, onOpen() {}, onHide() {} });
     await ui.later();
     const line = (id) => ui.words(ui.all('.ch-item-bottom', ui.all((x) => x.props['data-chat'] === id))[0]).replace(/\s+/g, ' ').trim();
     assert.deepEqual(['a', 'b', 'c', 'd', 'e'].map(line), [
@@ -1093,11 +1093,226 @@ test('chat: the list says what a person is, and nothing of the kind of a group',
     w.getJson = async () => ({ ownTeam: '', people: [{ id: 'p1', name: 'Li', initials: 'L', photo: '', roles: 'Tasker', group: '', groups: [] }] });
     site.more['chat.list'] = () => ({ conversations: ['direct', 'group'].map((type) => ({ id: type, title: type, type, members, typing: [], seq: 1, unread: 0, last: { seq: 1, from: 'p1', at: at(1), text: 'hi', file: '' } })) });
     await chat.loadList();
-    const ui = drawn(t, chat, 'ChatList', { me: 'me', search: { current: null }, onOpen() {}, onHide() {}, onNew() {} });
+    const ui = drawn(t, chat, 'ChatList', { me: 'me', search: { current: null }, onOpen() {}, onHide() {} });
     await ui.later();
     await ui.later();
     const said = (id) => /Tasker/.test(ui.words(ui.all((x) => x.props['data-chat'] === id)[0]));
     assert.deepEqual([said('direct'), said('group')], [true, false]);
+});
+
+const team = (key, name, lead) => ({ key, name, kind: 'team', ...(lead ? { lead } : {}) });
+const human = (id, name, ...groups) => ({ id, name, initials: name[0], photo: '', roles: 'Tasker', group: '', groups });
+
+/** The chat list with one chat (with Li) and the people of the site; type(words) into its field */
+async function searching(t, people) {
+    const c = await chats(t, { a: 1 }, { also: ['features/chat/ChatList.tsx', 'features/chat/people.ts', 'shared/lib/hooks.ts'] });
+    const asks = [];
+    c.w.list = people;
+    c.w.getJson = async (url) => { asks.push(url); if (!c.w.list) throw down; return { ownTeam: 't1', people: c.w.list }; };
+    c.site.more['chat.list'] = () => ({ conversations: [{ id: 'a', title: 'Li', type: 'direct', members: [{ id: 'me', name: 'Me' }, { id: 'li', name: 'Li' }], typing: [], seq: 1, unread: 0, last: null }] });
+    await c.chat.loadList();
+    const opened = [];
+    const ui = drawn(t, c.chat, 'ChatList', { me: 'me', search: { current: null }, onOpen: (id) => opened.push(id), onHide() {} });
+    await ui.later();
+    const field = () => ui.all('input')[0].props;
+    const type = async (value) => { field().onFocus(); field().onChange({ target: { value } }); await ui.later(); await ui.later(); };
+    return { ...c, ui, asks, opened, field, type, found: () => ui.all('.ch-person').map((x) => ui.words(ui.all('b', [x]))), rows: () => ui.all('.ch-list-row').map((x) => x.props['data-chat']) };
+}
+
+test('chat: the field finds people and teams, also with no chat yet, each once; a press opens the chat with that person', async (t) => {
+    const { w, ui, asks, opened, field, type, found, rows } = await searching(t, [
+        human('li', 'Li', team('t2', 'Blue Whales')), human('ann', 'Ann', team('t2', 'Blue Whales')), human('zoe', 'Zoe', team('t2', 'Blue Whales', true)), human('lily', 'Lily', team('t1', 'Red Foxes')), human('solo', 'Solo Lin')
+    ]);
+    assert.equal(field().placeholder, 'chat.dialogs.searchTeamsOrNames');
+    assert.deepEqual([rows(), found()], [['a'], []], 'nothing typed: the chats');
+    await type('  LI ');
+    assert.deepEqual([rows(), found()], [['a'], ['Lily', 'Solo Lin']], 'Li only as the chat there is; the own team first');
+    await type('whales');
+    assert.deepEqual([rows(), found()], [[], ['Zoe', 'Ann', 'Li']], 'a team with everybody in it, the leader first');
+    const posts = [];
+    w.post = async (url, body) => { if (url === '/chat/api/find') return { ok: true, id: '' }; posts.push([url, body]); return { id: 'new-1' }; };
+    ui.press(ui.all('.ch-person')[1]);
+    await ui.later();
+    await ui.later();
+    assert.deepEqual([posts, opened, field().value], [[['/chat/api/direct', { with: 'ann' }]], ['new-1'], '']);
+    await type('nobody');
+    await wait(450);
+    await ui.later();
+    assert.match(ui.words(ui.all('.ch-list-none')), /noOneMatchesThatName/);
+    assert.ok(asks.every((u) => u === '/chat/api/people'), 'no search through messages');
+});
+
+test('chat: someone who joined after the list of people was read is found, once a minute is over; an account name is asked of the site', async (t) => {
+    const { w, ui, asks, type, found } = await searching(t, [human('ann', 'Ann', team('t1', 'Red Foxes'))]);
+    assert.equal(asks.length, 1);
+    w.list = [...w.list, human('new', 'Newcomer', team('t1', 'Red Foxes'))];
+    await type('newc');
+    assert.deepEqual([asks.length, found()], [1, []], 'within the minute');
+    const now = Date.now();
+    t.mock.method(Date, 'now', () => now + 61_000);
+    await type('newc');
+    assert.deepEqual([asks.length, found()], [2, ['Newcomer']]);
+    const posts = [];
+    w.post = async (url, body) => { posts.push([url, body]); return { ok: true, id: body.account === 'lena88' ? 'len' : '' }; };
+    await type('le');
+    await type('lena88');
+    await wait(450);
+    await ui.later();
+    assert.deepEqual([posts, found()], [[['/chat/api/find', { account: 'lena88' }]], ['lena88']]);
+});
+
+test('chat: people that did not load are said so in the field\'s list, with a way to try again', async (t) => {
+    const { w, ui, type, found } = await searching(t, null);
+    await type('ann');
+    const retry = () => ui.all('button', ui.all('.ch-notice'));
+    assert.equal(retry().length, 1);
+    w.list = [human('ann', 'Ann', team('t1', 'Red Foxes'))];
+    ui.press(retry()[0]);
+    await ui.later();
+    await ui.later();
+    assert.deepEqual([retry().length, found()], [0, ['Ann']]);
+});
+
+test('chat: who manages a team invites the person of a direct chat from its menu; what the site says is said, also a refusal', async (t) => {
+    const w = win(t);
+    w.getJson = async (url) => { assert.equal(url, '/api/v1/teams/mine'); return { manages: [{ id: 't1', name: 'Red Foxes', pending: 0 }, { id: 't2', name: 'Blue', pending: 0 }] }; };
+    const posts = [];
+    w.post = async (url, body) => { posts.push([url, body]); return { ok: true, message: 'Invited.' }; };
+    const app = await load(['features/chat/InviteItems.tsx', 'shared/lib/hooks.ts', 'shared/lib/api.ts']);
+    let closed = 0;
+    const ui = drawn(t, app, 'InviteItems', { accountId: 'ann', close: () => { closed += 1; } });
+    await ui.later();
+    const items = () => ui.all('button');
+    assert.deepEqual(items().map((x) => ui.words([x])), ['Invite to Red Foxes', 'Invite to Blue']);
+    ui.press(items()[1]);
+    await wait();
+    assert.deepEqual([posts, closed, w.said], [[['/api/v1/teams/t2/invites', { accountId: 'ann' }]], 1, ['Invited.']]);
+    w.post = async () => { throw Object.assign(new app.ApiError('x'), { data: { error: 'full', message: 'The team is full.' } }); };
+    ui.press(items()[0]);
+    await wait();
+    assert.equal(w.said.at(-1), 'The team is full.');
+});
+
+const PACK = {
+    v: 'a1', moving: ['1f602', '1f44b'], groups: [{ zh: '表情', en: 'Smileys', icons: [['😂', '笑哭', 'joy'], ['🪑', '椅子', 'chair']] }, { zh: '人物', en: 'People', icons: [['👋', '挥手', 'wave']] }],
+    gifs: [{ id: 'drawn-hello', zh: '你好', en: 'Hello' }, { id: '1f44b', zh: '挥手', en: 'Waving hand' }]
+};
+/** The message box of chat k, with the site's set of icons; place: the real cursor of the box */
+async function picking(t, pack = PACK) {
+    const c = await chats(t, { k: 5 }, { also: ['features/chat/Composer.tsx', 'features/chat/art.ts', 'shared/lib/hooks.ts'], globals: { requestAnimationFrame: (f) => f() } });
+    c.w.pack = pack;
+    const asks = [];
+    c.w.getJson = async (url) => { if (url !== '/static/chat-art/pack.json') return {}; asks.push(url); if (!c.w.pack) throw down; return c.w.pack; };
+    await c.chat.openConv('k');
+    const ui = drawn(t, c.chat, 'Composer', { id: 'k', title: 'T' });
+    const smile = () => ui.all('button').find((x) => x.props['aria-label'] === 'chat.ChatPicker.title');
+    ui.press(smile());
+    await ui.later();
+    await ui.later();
+    return { ...c, ui, asks, smile, tab: (name) => ui.all('.ch-picker-tab').find((x) => ui.words([x]) === name), grid: () => ui.all('button', ui.all('.ch-picker-grid')), open: () => ui.all('.ch-picker').length === 1 };
+}
+
+test('chat: the picker puts an icon where the cursor is and stays open; the last ones come first the next time', async (t) => {
+    const { chat, ui, asks, smile, tab, grid, open, state } = await picking(t);
+    assert.equal(tab('chat.ChatPicker.recent'), undefined);
+    assert.deepEqual(grid().map((x) => [ui.words([x]), x.props.title]), [['😂', 'joy'], ['🪑', 'chair']]);
+    chat.setDraft('k', { text: 'so nice' });
+    ui.now();
+    const box = ui.all('textarea')[0].props.ref.current;
+    Object.assign(box, { value: 'so nice', selectionStart: 3, selectionEnd: 3 });
+    ui.press(grid()[0]);
+    assert.deepEqual([state().drafts.k.text, open(), chat.recentIcons()], ['so 😂nice', true, ['😂']]);
+    ui.press(smile());
+    assert.equal(open(), false);
+    ui.press(smile());
+    await ui.later();
+    assert.deepEqual([ui.words([tab('chat.ChatPicker.recent')]), grid().length, asks.length], ['chat.ChatPicker.recent', 1, 1], 'read once');
+    ui.press(tab('People'));
+    assert.deepEqual(grid().map((x) => ui.words([x])), ['👋']);
+});
+
+test('chat: a GIF of the picker is sent at once with the reply being written; what is typed stays; on its way it is the picture itself', async (t) => {
+    const { chat, site, ui, tab, grid, open, state } = await picking(t);
+    chat.setDraft('k', { text: 'half a sentence' });
+    chat.startReply('k', site.all.k[1]);
+    await ui.later();
+    ui.press(tab('GIF'));
+    assert.deepEqual(ui.all('img', ui.all('.ch-picker-grid')).map((x) => x.props.src), ['/static/chat-art/g/drawn-hello.gif?v=a1', '/static/chat-art/e/1f44b.webp?v=a1']);
+    const asked = [];
+    const sent = [];
+    let done;
+    site.more['chat.gif'] = async (src) => { asked.push(src); return new Uint8Array([71, 73, 70]); };
+    site.more['chat.sendData'] = (id, cid, o) => { sent.push([id, o]); return new Promise((r) => { done = () => r({ message: { seq: 6, from: 'me', text: '', at: at(6) } }); }); };
+    ui.press(grid()[1]);
+    await until(() => sent.length);
+    const [[id, o]] = sent;
+    assert.deepEqual([asked, id, o.name, o.type, o.text, o.replyTo, [...o.bytes]], [['/static/chat-art/g/1f44b.gif?v=a1'], 'k', 'Waving hand.gif', 'image/gif', '', 2, [71, 73, 70]]);
+    assert.deepEqual([state().pending[0].gif, state().drafts.k.text, state().replying.k, open()], [true, 'half a sentence', undefined, false]);
+    done();
+    await until(() => !state().pending.length);
+    // one that does not come: said, and nothing is sent
+    ui.press(ui.all('button').find((x) => x.props['aria-label'] === 'chat.ChatPicker.title'));
+    ui.press(tab('GIF'));
+    site.more['chat.gif'] = async () => { throw down; };
+    ui.press(grid()[0]);
+    await ui.later();
+    assert.deepEqual([sent.length, state().pending.length], [1, 0]);
+});
+
+test('chat: no list of icons from the site: the app\'s own few are there, and "Try again" brings the rest; an edited message takes no GIF', async (t) => {
+    const { chat, w, ui, site, tab, grid } = await picking(t, null);
+    const own = require('../frontend/src/features/chat/emoji.json');
+    assert.deepEqual(grid().map((x) => ui.words([x])), own[0].icons);
+    ui.press(tab('GIF'));
+    assert.equal(grid().length, 0);
+    assert.match(ui.words(ui.all('.ch-picker-note')), /chat\.ChatPicker\.failed/);
+    w.pack = PACK;
+    ui.press(ui.all('button', ui.all('.ch-picker-note'))[0]);
+    await ui.later();
+    await ui.later();
+    assert.deepEqual([grid().length, ui.all('.ch-picker-note').length], [2, 0]);
+    chat.startEdit('k', site.all.k[4]);
+    await ui.later();
+    assert.equal(tab('GIF'), undefined);
+    assert.deepEqual(grid().map((x) => ui.words([x])), ['😂', '🪑'], 'the icons in place of the GIFs');
+});
+
+test('chat: one icon or one GIF alone is large without a bubble, also on its way; with words, several, a reply or a forward it is an ordinary message', async (t) => {
+    const w = win(t);
+    w.getJson = async () => PACK;
+    const app = await load(['features/chat/Bubble.tsx', 'features/chat/art.ts', 'shared/lib/hooks.ts']);
+    await app.loadArt();
+    const none = () => {};
+    const show = (msg, sending) => {
+        const item = { key: '1', from: 'me', at: new Date(at(1)), ...(sending ? { sending: { key: 1, conv: 'k', shots: [], text: '', file: null, progress: 0, failed: false, cid: 'c', ...sending } } : { msg: { seq: 1, from: 'me', at: at(1), text: '', file: null, ...msg } }) };
+        return drawn(t, app, 'Bubble', { conv: 'k', item, mine: true, read: true, codes: {}, shots: {}, canChange: false, menu: false, hit: false, answersGone: false, onMenu: none, onImage: none, onPhoto: none, onHide: none, onJump: none, onForward: none });
+    };
+    const bare = (...a) => show(...a).all('.is-bare').length === 1;
+    const src = (ui) => ui.all('img').map((x) => x.props.src);
+    const gif = { name: 'Party popper.gif', size: 9, image: true };
+    assert.deepEqual([bare({ text: '😂' }), src(show({ text: '😂' }))], [true, ['/static/chat-art/e/1f602.webp?v=a1']]);
+    const chair = show({ text: '🪑' });
+    assert.deepEqual([src(chair), chair.words(chair.all('.ch-big'))], [[], '🪑'], 'no moving one: the icon itself');
+    assert.deepEqual([bare({ file: gif }), bare(null, { text: '😂' }), bare(null, { file: new File(['x'], gif.name), gif: true })], [true, true, true]);
+    const going = show(null, { file: new File(['x'], gif.name), gif: true });
+    assert.deepEqual([src(going).length, /^blob:/.test(src(going)[0]), going.all('.ch-file').length], [1, true, 0]);
+    const reply = { seq: 1, from: 'li', fromName: 'Li', text: 'x', file: '' };
+    for (const m of [{ text: '😂 ok' }, { text: '😂😂' }, { text: 'look', file: gif }, { file: { ...gif, name: 'photo.jpg' } }, { text: '😂', reply }, { file: gif, reply }, { text: '😂', forwarded: { fromName: 'Li' } }]) assert.equal(bare(m), false, JSON.stringify(m));
+    // less motion asked for in Windows
+    globalThis.matchMedia = () => ({ matches: true });
+    t.after(() => { delete globalThis.matchMedia; });
+    const still = show({ text: '😂' });
+    assert.deepEqual([src(still), still.words(still.all('.ch-big'))], [[], '😂']);
+});
+
+test('chat: the list says "GIF" for one, not the name of its file', async (t) => {
+    const { chat, site } = await chats(t, { a: 1, b: 1 }, { also: ['features/chat/ChatList.tsx', 'shared/lib/hooks.ts'] });
+    const file = { a: 'Party popper.gif', b: 'plan.pdf' };
+    site.more['chat.list'] = () => ({ conversations: ['a', 'b'].map((id) => ({ id, title: id, type: 'direct', members: [], typing: [], seq: 1, unread: 0, last: { seq: 1, from: 'you', at: at(1), text: '', file: file[id] } })) });
+    await chat.loadList();
+    const ui = drawn(t, chat, 'ChatList', { me: 'me', search: { current: null }, onOpen() {}, onHide() {} });
+    await ui.later();
+    assert.deepEqual(ui.all('.ch-preview').map((x) => ui.words([x])), ['GIF', 'plan.pdf']);
 });
 
 test('chat: a name picked after "@" is in the box before the next letter is typed, with the keyboard behind it', async (t) => {
@@ -1243,24 +1458,26 @@ test('nothing is asked for in the background while the window is in the tray; on
 });
 
 const LI = { id: 'li', name: 'Li Na', email: 'li@x.test', status: 'active', roles: ['artist'], orgId: 'g', mustSetPassword: false };
-const NEWS = { items: [{ id: 'n1', at: at(1), kind: 'released', text: '', what: 'Shot released', code: 'T001', note: '', url: '', projectId: 'p', projectTitle: 'Film', read: false }], unread: 4, hasMore: false };
 
-/** The rail of someone signed in: news, what the site has of notices */
-async function rail(t, who = LI) {
+/** The rail of someone signed in; main: what the main process answers */
+async function rail(t, who = LI, main = {}) {
     const w = win(t);
     const asked = [];
-    w.news = NEWS;
-    w.getJson = async (url) => { asked.push(url); return url.startsWith('/notices/api?') ? w.news : {}; };
-    const app = await load(['features/shell/Shell.tsx', 'features/chat/store.ts', 'features/notices/Bell.tsx', 'features/notices/waiting.tsx', 'features/session/session.ts', 'shared/lib/hooks.ts', 'shared/lib/live.ts', 'shared/lib/api.ts']);
+    w.call = async (channel, ...a) => { asked.push([channel, ...a]); const x = main[channel]; return (typeof x === 'function' ? x(...a) : x) ?? null; };
+    const app = await load(['features/shell/Shell.tsx', 'features/shell/views.ts', 'features/shell/rights.ts', 'features/chat/store.ts', 'features/notices/waiting.tsx', 'features/session/session.ts', 'shared/lib/hooks.ts', 'shared/lib/live.ts', 'shared/lib/api.ts', 'shared/ui/bits.tsx']);
     app.startLive();
     app.session.set({ kind: 'online', account: who });
-    const ui = drawn(t, app, 'ShellFrame', {});
+    let shared = PAGE;
+    const ui = screen(t, () => h(app.SharedContext.Provider, { value: shared }, h(app.ShellFrame)));
     await ui.later();
-    const items = () => ui.all('.dk-rail-item').filter((x) => x.type === 'a').map((x) => [x.props.title, ui.words(ui.all('.dk-rail-badge', [x]))].filter(Boolean).join(' '));
-    return { ...w, w, app, ui, asked, items };
+    await ui.later();
+    /** another page of the site is opened: what it says of the menu */
+    const page = async (next) => { shared = { ...PAGE, ...next }; app.misses.set(1 - app.misses.get()); await ui.later(); };
+    const items = () => ui.all('.dk-rail-item').filter((x) => x.type === 'a').map((x) => [x.props.title, ui.words(ui.all('.n-badge', [x]))].filter(Boolean).join(' '));
+    return { ...w, w, app, ui, asked, items, page };
 }
 
-test('the rail of an offline tasker: Tasks says that it is on the website, and only a press opens the browser; announcements to confirm count on Notices (D3, D11)', async (t) => {
+test('the rail of an offline tasker: Tasks says that it is on the website, and only a press opens the browser; no Notices and no search; announcements to confirm are said on top (D3)', async (t) => {
     const { app, ui, items } = await rail(t, { ...LI, roles: ['tasker_offline'] });
     const web = () => ui.all('.dk-rail-item').filter((x) => x.type === 'a' && x.props.href === '/g/offline');
     assert.equal(web().length, 1);
@@ -1268,53 +1485,74 @@ test('the rail of an offline tasker: Tasks says that it is on the website, and o
     assert.ok(!items().includes('Tasks'), 'nothing that looks like a screen of the app');
     app.waitingNotices.set(2);
     ui.now();
-    assert.equal(items()[1], 'Notices 6');
+    assert.deepEqual([items().filter((x) => /^Notices/.test(x)), ui.all((x) => x.props['aria-keyshortcuts'])], [[], []]);
     assert.match(ui.words(ui.all('.nb-strip')), /ui\.NoticeGate\.waiting/);
 });
 
-test('notices: in the rail with how many are unread, opened in the app; signed out, the next person sees none of them', async (t) => {
-    const { app, ui, w, tell, went, asked, items } = await rail(t);
-    assert.deepEqual(items().slice(0, 2), ['Messages', 'Notices 4']);
-    ui.press(ui.all((x) => x.props.title === 'Notices')[0]);
-    tell('net', { online: false });
-    ui.now();
-    ui.press(ui.all((x) => x.props.title === 'Notices')[0]);
-    assert.deepEqual(went, ['/chat/c/notices', '/chat/c/notices (away)'], 'also while the site is out of reach');
-    // the chat screen is there: it changes in place
-    app.chatShown((id) => went.push(`in place: ${id}`));
-    ui.press(ui.all((x) => x.props.title === 'Notices')[0]);
-    ui.press(ui.all((x) => x.props.title === 'Messages')[0]);
-    assert.deepEqual(went.slice(2), ['in place: notices', 'in place: ']);
-    // an answer still on its way at the sign-out is that person's
-    let answer;
-    w.getJson = () => new Promise((r) => { answer = r; });
-    t.mock.method(Math, 'random', () => 0);
-    tell('live', { event: 'notice', data: {} });
-    await until(() => answer);
-    tell('signed-out', {});
-    answer(NEWS);
-    await ui.later();
-    assert.deepEqual(items().slice(0, 2), ['Messages', 'Notices']);
-    const list = drawn(t, app, 'NoticeFeed');
-    assert.doesNotMatch(list.words(), /Shot released/);
-    assert.ok(asked.length);
+test('the badge: one element for every count that waits, "99+" above 99, nothing for none', async () => {
+    const { Badge } = await load('shared/ui/bits.tsx');
+    const said = (n) => { const el = Badge({ n }); return el && [el.type, el.props.className, wordsIn(el)]; };
+    assert.deepEqual([said(0), said(1), said(99), said(100)], [null, ['span', 'n-badge', '1'], ['span', 'n-badge', '99'], ['span', 'n-badge', '99+']]);
 });
 
-test('notices: the list says what is new without being opened again, and one read here counts down in the rail', async (t) => {
-    const { app, ui, w, tell, items } = await rail(t);
-    const posts = [];
-    w.post = async (url, body) => { posts.push([url, body]); return { ok: true, unread: 3 }; };
-    t.mock.method(Math, 'random', () => 0);
-    w.news = { ...NEWS, unread: 5, items: [{ ...NEWS.items[0], id: 'n2', what: 'Shot returned' }, ...NEWS.items] };
-    tell('live', { event: 'notice', data: {} });
-    await wait(330);
-    ui.now();
-    assert.equal(items()[1], 'Notices 5');
-    const list = drawn(t, app, 'NoticeFeed');
-    assert.deepEqual(list.all('.nt-what').map((x) => list.words(x)), ['Shot returned · T001', 'Shot released · T001']);
-    list.press(list.all('button', list.all('.nt-list'))[0]);
+test('New group is a button of the rail, for everybody, and opens the making of a group over the screen shown', async (t) => {
+    const { ui, went } = await rail(t);
+    const button = ui.all('.dk-rail-item').find((x) => x.type === 'button');
+    assert.match(ui.words([button]), /chat\.dialogs\.newGroup/);
+    ui.press(button);
     await ui.later();
-    assert.deepEqual([posts, items()[1]], [[['/notices/api/read', { ids: ['n2'] }]], 'Notices 3']);
+    assert.equal(ui.all('input').filter((x) => x.props.placeholder === 'chat.dialogs.groupNameHint').length, 1);
+    assert.deepEqual(went, [], 'no other page');
+});
+
+const BOSS = { ...LI, id: 'boss', roles: ['superadmin', 'leader', 'review'] };
+const VIEWS = ['admin', 'review', 'leader'].map((key) => ({ key, name: key, waiting: 0, on: key === 'admin' }));
+const LISTS = { 'auth.canBriefs': true, 'meet.available': true, 'team.now': { allowed: true, taskers: [] } };
+
+test('a role chosen in the switcher has its buttons at once and keeps them on every page; Briefs is there in each role that has it', async (t) => {
+    const said = (on) => ({ nav: [{ key: 'd', label: 'D', href: '/dispatch', match: [], items: [] }], views: VIEWS.map((v) => ({ ...v, on: v.key === on })) });
+    let answer;
+    const { app, items, asked, page, ui } = await rail(t, BOSS, { ...LISTS, 'site.visit': () => new Promise((r) => { answer = () => r({ page: { page: 'chat', props: {}, shared: said('leader') } }); }) });
+    const has = (name) => items().includes(name);
+    const lists = () => ['Ybtianke Studio', 'desk.briefs'].map(has);
+    await page(said('admin'));
+    assert.deepEqual(lists(), [false, true], 'an admin');
+    const done = app.switchView('leader');
+    await ui.later();
+    assert.deepEqual(lists(), [true, true], 'a leader, before the site answered');
+    answer();
+    await done;
+    // a page the site shows under another role says so: the role chosen stays, and nothing is told to the site
+    for (const on of ['admin', 'leader', 'review']) { await page(said(on)); assert.deepEqual([lists(), app.savedView('boss')], [[true, true], 'leader'], on); }
+    assert.deepEqual(asked.filter(([c]) => c === 'app.setView').map(([, v]) => v), ['admin', 'leader']);
+    void app.switchView('review');
+    await ui.later();
+    assert.deepEqual(lists(), [true, false], 'a reviewer');
+});
+
+test('a role the site does not switch to is the one before again, and it is said', async (t) => {
+    const { app, items, page, ui, said } = await rail(t, BOSS, { ...LISTS, 'site.visit': () => { throw down; } });
+    await page({ nav: [{ key: 'd', label: 'D', href: '/dispatch', match: [], items: [] }], views: VIEWS });
+    await app.switchView('leader');
+    await ui.later();
+    assert.deepEqual([app.savedView('boss'), items().includes('Ybtianke Studio'), said.length], ['admin', false, 1]);
+});
+
+test('Briefs stays in the rail when the site does not answer once, and is asked again', async (t) => {
+    let fail = false;
+    let n = 0;
+    const main = { ...LISTS, 'auth.canBriefs': () => { n += 1; if (fail) throw down; return true; } };
+    const { app, ui, items } = await rail(t, { ...LI, roles: ['leader'] }, main);
+    const briefs = () => items().includes('desk.briefs');
+    assert.ok(briefs());
+    fail = true;
+    app.askRightsAgain(); // the account's roles were read again
+    await ui.later();
+    await ui.later();
+    assert.deepEqual([n, briefs()], [2, true]);
+    app.askRightsAgain();
+    await ui.later();
+    assert.deepEqual([n, briefs()], [3, true]);
 });
 
 test('the rail: a message that names me marks its chat up to that message, so reading it elsewhere takes the mark away', async (t) => {
@@ -1631,7 +1869,7 @@ test('the rail shows how many messages wait also when they were counted before i
     w.call = async (channel) => (channel === 'app.info' ? { online: true, unread: 5 } : null);
     const next = drawn(t, app, 'ShellFrame', {}); // the window is opened again, say
     await next.later();
-    const first = () => next.words(next.all('.dk-rail-badge')[0]);
+    const first = () => next.words(next.all('.n-badge')[0]);
     assert.equal(first(), '5');
     tell('unread', { total: 2 });
     next.now();

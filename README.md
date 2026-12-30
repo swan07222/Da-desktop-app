@@ -18,10 +18,13 @@ What it does:
 - **Trials**: one's own trial clip (into Studio or as a ZIP); leaders release, withdraw and end their members' trials.
 - **First steps** (newcomers): the site's checklist, each step opening after the one before.
 - **Projects**: the posts, answering (can do / question / not for me), attachments; clients post and edit.
-  In chats, team invitations and join requests are cards, and the 项目发布 channel is read-only. A person can be found by
-  exact account name.
-- **Notices**: in the rail with their unread count, marked read when clicked.
-- **Search** (Ctrl+K): tasks, people and chats.
+  In chats, team invitations and join requests are cards, and the 项目发布 channel is read-only. A leader invites
+  someone to a team from the menu of the chat with them.
+- **Finding people**: the field above the chats finds teams and people by name, and one person by exact account name. A press
+  opens the chat with them, also the first time. New group is a button of the rail.
+- **Icons and GIFs** in chat: the picker shows the site's set. A picked icon goes into the text, a GIF is sent at once. One icon or a
+  GIF sent alone shows large, without a bubble.
+- **Notifications**: a Windows notification of the site opens the page it is about. Announcements are in the account menu.
 - **Tasks** (taskers): the tabs Returned, To do, Uploaded, Approved and Client approved, with counts. Take downloads the shot
   into Studio. Fix opens a returned shot there with the reviewer's notes and marked frames. Upload sends the ZIP that passed
   Studio's check, in resumable pieces, and the site's own check answers on the row.
@@ -45,7 +48,8 @@ What it does:
   required then counts down 60 seconds. "Go back" in Settings never leads to a version the site has withdrawn.
 
 Only the screens the account's roles allow are shown. With several roles, the menu under your initials switches between
-them (Admin, Reviewer, Team leader, Tasker, Client); messages, notices, meetings and settings are in every one.
+them (Admin, Reviewer, Team leader, Tasker, Client). Each role has its own buttons (`features/shell/views.ts`), and the one
+chosen stays until another is; messages, new group, meetings, projects and settings are in every one.
 
 ## How it is built
 
@@ -71,20 +75,20 @@ them (Admin, Reviewer, Team leader, Tasker, Client); messages, notices, meetings
     `shared/` — small helpers used by several folders (`fsutil.js`: is it a file, a folder, a link; a file's sha256; `hints.js`: what a person reads when something failed).
 - `backend/preload.js` — the window's only way out: `window.m3d.invoke(channel, …)` for the listed channels, and events.
 - `frontend/` — the window: React 19 + TypeScript, bundled by esbuild into `frontend/dist` (not in git) as an ES
-  module: `app.js` starts the window and holds the screens; the heavy parts (calls, GIFs, language files) load on demand from `dist/c/`. Strict
+  module: `app.js` starts the window and holds the screens; the heavy parts (calls, language files) load on demand from `dist/c/`. Strict
   CSP: the window loads nothing from the network; it runs sandboxed with context isolation and no Node. `frontend/src/`:
   - `app/` — start-up (`Root.tsx`), the page host and router (`router.ts` lists the pages drawn in the app), offline state;
   - `shared/lib/` — the bridge to main, API calls, stores, hooks, live events, formatting; `shared/ui/` — buttons, forms,
     dialogs, menus, the transfers dock; `shared/i18n/` — the site's texts (`locales/`) and the app's own (`words.zh.ts`, `words.en.ts`, read through `words.ts`);
   - `features/` — one folder per part of the app: `session` (sign-in), `shell` (the rail and top bar), `chat`, `calls`
-    (meetings), `notices` (also the announcements), `briefs` (team leaders), `guide` (a project's guide and documents), `tasks` (the tabs, and the picked task beside them or under its row in a narrow window), `studio`,
+    (meetings), `notices` (the announcements), `briefs` (team leaders), `guide` (a project's guide and documents), `tasks` (the tabs, and the picked task beside them or under its row in a narrow window), `studio`,
     `work` (a general project's tasks), `account` (my plan and pay), `client` (a client's projects),
     `team` (Team now), `review` (the list, the player, marked frames, the decision) and `settings`. The chat's state is split by concern (`state.ts`,
     `conversations.ts`, `drafts.ts`, `sending.ts`, …) and the screens take all of it from `chat/store.ts`. Directory lookups live in
     `chat/people.ts` and message submission in `chat/submitMessage.ts`.
     Other features can load the directory independently of the chat dialogs;
-  - signed out: Sign in or Join, with offline Studio and Settings available directly; signed in: the rail with Search, Messages,
-    Notices, Tasks, My projects for clients, Studio, Meetings (when the site has them), Briefs for team leaders, Review for the people who may review, Team now for leaders and
+  - signed out: Sign in or Join, with offline Studio and Settings available directly; signed in: the rail with Messages, New group,
+    Tasks, My projects for clients, Studio, Meetings (when the site has them), Briefs for team leaders, Review for the people who may review, Team now for leaders and
     admins, and Settings. Every other website page opens in the browser;
   - styles: the website's colours and fonts (`css/base.css` and page CSS copied from the site, with the
     rules no screen of the app uses taken out: a sheet copied again from the site brings them back) plus `css/desk.css`;
@@ -160,13 +164,17 @@ Capture the session before asynchronous file or account work and check it before
 Run `ruff format .` for Python. Commit source files and the lockfile together when changing dependencies.
 The [engineering report](docs/engineering-audit.md) records an earlier audit and its validation scope.
 
-The installer pictures and the chat's GIF pack are generated and committed. Run these only after changing their
-drawings (both need Pillow; the installer art also needs the Windows fonts):
+The installer pictures are generated and committed; run the first script only after changing their drawings. The second draws the
+12 original GIFs of the chat, which the website's `scripts/chat-art.py` takes into the set on the site: the app reads the set from there
+(`/static/chat-art/`) and carries none of it. Both need Pillow; the installer art also needs the Windows fonts:
 
 ```powershell
 python scripts/installer-art.py   # build/*.bmp
-python scripts/chat-art.py        # frontend/src/features/chat/gifs.json; an extra path writes a second copy
+python scripts/chat-art.py <folder>/gifs.json   # the folder given to the website's scripts/chat-art.py
 ```
+
+The moving icons in chat are [Noto Emoji Animation](https://googlefonts.github.io/noto-emoji-animation) by Google, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), made smaller for the site.
 
 ## Windows release
 

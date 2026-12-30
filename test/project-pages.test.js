@@ -314,17 +314,6 @@ test('the review fee is the site\'s own percentage everywhere it is named, 3% on
     }
 });
 
-test('every kind of notice is in one of the bell\'s groups, and each group has its words', async (t) => {
-    win(t);
-    const src = fs.readFileSync(path.join(__dirname, '../frontend/src/features/notices/Bell.tsx'), 'utf8');
-    const groups = Object.fromEntries([.../FILTERS: Record<string, string> = \{([\s\S]*?)\};/.exec(src)[1].matchAll(/(\w+): '([^']+)'/g)].map((m) => [m[1], m[2].split(',')]));
-    const kinds = Object.values(groups).flat();
-    assert.equal(new Set(kinds).size, kinds.length, 'in one group only');
-    for (const kind of ['check-warning', 'assigned', 'rejected', 'approved', 'due-soon', 'document', 'question', 'project-late', 'pay']) assert.ok(kinds.includes(kind), kind);
-    const shown = [.../FILTER_KEYS = \[([^\]]*)\]/.exec(src)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-    assert.deepEqual([...shown].sort(), ['all', ...Object.keys(groups)].sort());
-});
-
 test('a form the site turns away to a page the app does not have says why here; without a reason the browser opens it', async (t) => {
     const opened = [];
     place(t, '/work');
@@ -357,4 +346,18 @@ test('"Question about this amount": its words are in the box of the conversation
     globalThis.location.search = '?about=Another';
     await d.openConv('help1').catch(() => {});
     assert.deepEqual([d.chatState().drafts.help1.text, globalThis.location.search], ['About my pay', '']);
+});
+
+test('a page of the site a notification is about opens as the app\'s own page; one the app does not have, the chats', async (t) => {
+    place(t, '/chat');
+    globalThis.location.origin = 'null';
+    globalThis.location.href = 'app://m3d/chat';
+    win(t);
+    const { appPath } = await load('app/router.ts', { 'app/net.ts': 'export const encode = async () => null;' });
+    const pages = {
+        '/work/shot/p1-T001': '/work/shot/p1-T001', '/g/work?tab=fix': '/g/work?tab=fix', '/client/projects/p1': '/client/projects/p1', '/earnings': '/earnings', '/notices': '/notices', '/briefs/b1': '/briefs/b1',
+        '/hall/h_a1': '/desk/hall/h_a1', '/hall': '/desk/hall', '/team': '/desk/teams', '/start': '/desk/start', '/reviewer/tasks/t1': '/desk/review', '/team/review': '/desk/review',
+        '/dispatch/projects/p1': '/chat', 'https://elsewhere.test/work': '/chat', '': '/chat'
+    };
+    for (const [from, to] of Object.entries(pages)) assert.equal(appPath(from), to, from);
 });

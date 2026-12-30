@@ -186,28 +186,29 @@ html[data-theme="dark"] .dk-rail-logo {
     filter: drop-shadow(0 0 5px #ececea70);
 }
 .dk-rail-logo { display: block; width: 32px; height: 32px; margin: 0 auto 12px; border-radius: 8px; }
-.dk-rail-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding: 8px 2px 6px; border: 0; border-radius: var(--r); background: none; color: var(--c-muted); font: 600 var(--fs-xs)/1.25 var(--font); text-align: center; text-decoration: none; cursor: pointer; }
+.dk-rail-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 100%; padding: 8px 0 6px; border: 0; border-radius: var(--r); background: none; color: var(--c-muted); font: 600 var(--fs-xs)/1.25 var(--font); text-align: center; text-decoration: none; cursor: pointer; }
 .dk-rail-item:hover { background: var(--c-hover); color: var(--c-text); text-decoration: none; }
 .dk-rail-item:focus-visible { outline: 2px solid var(--c-blue); outline-offset: -1px; }
 .dk-rail-item.is-on { background: var(--c-selected); box-shadow: inset 3px 0 var(--c-blue); color: var(--c-text); font-weight: 700; }
-.dk-rail-item.is-on :is(.dk-rail-badge, .dk-rail-dot) { box-shadow: 0 0 0 2px var(--c-surface); } /* red on the filled item */
 .dk-rail-item .ic { width: 20px; height: 20px; }
 .dk-rail-txt { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dk-rail-badge { position: absolute; top: 0; right: 0; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 9px; background: var(--c-bad); color: var(--c-on-ink); font: 700 11px/18px var(--font); text-align: center; }
-.dk-rail-item:has(.dk-rail-badge) .ic { transform: translateX(-5px); }
+.dk-rail-item .n-badge { position: absolute; top: 0; right: 0; }
+.dk-rail-item:has(.n-badge) .ic { transform: translateX(-5px); }
 .dk-rail-dot { position: absolute; top: 6px; right: 18px; width: 8px; height: 8px; border-radius: 50%; background: var(--c-bad); }
-.dk-rail-foot { display: flex; flex-direction: column; gap: 2px; margin-top: auto; padding-top: 8px; }
+/* the account (with the role switcher) stays in view when a role has more buttons than the window is high */
+.dk-rail-foot { position: sticky; z-index: 40; bottom: -12px; display: flex; flex-direction: column; gap: 2px; margin: auto 0 -12px; padding: 8px 0 12px; background: var(--c-surface); }
 .dk-rail-me { position: relative; display: flex; justify-content: center; padding: 6px 0 8px; }
 .dk-rail-avatar { padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .dk-rail-avatar:focus-visible { outline: 2px solid var(--c-blue); outline-offset: 1px; }
 .dk-rail-avatar .acct-av { width: 44px; height: 44px; font-size: 16px; } /* the profile picture in the rail: big enough to see and to hit */
 .dk-rail-pop { position: fixed; z-index: 40; left: calc(var(--rail-width) + 4px); bottom: 12px; min-width: 240px; padding: 6px; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-surface); box-shadow: var(--shadow-pop); }
 .dk-rail-me { flex-direction: column; align-items: center; gap: 3px; }
+.dk-rail-me > .n-badge { position: absolute; top: 2px; right: 2px; }
 .dk-rail-view { max-width: 100%; overflow: hidden; color: var(--c-muted); font: 600 var(--fs-xs)/1.25 var(--font); text-overflow: ellipsis; white-space: nowrap; }
 .dk-views { margin: 0 0 4px; padding: 0 0 4px; border: 0; border-bottom: 1px solid var(--c-line); }
 .dk-views > small { display: block; padding: 2px 10px; color: var(--c-muted); font-size: var(--fs-xs); }
 .dk-views .dk-menu-item[aria-checked="true"] { background: var(--c-selected); color: var(--c-text); font-weight: 700; }
-.dk-view-n { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--c-bad); color: var(--c-on-ink); font: 700 11px/18px var(--font); text-align: center; }
+.dk-menu-item .n-badge { margin-left: auto; }
 .dk-rail-who { padding: 6px 10px 8px; border-bottom: 1px solid var(--c-line); margin-bottom: 4px; }
 .dk-rail-who b, .dk-rail-who small { display: block; overflow-wrap: anywhere; }
 .dk-rail-who small { color: var(--c-muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
@@ -295,15 +296,6 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 .dk-translate:hover { color: var(--c-text); text-decoration: underline; }
 .dk-translated { margin-top: 4px; padding: 4px 8px; border-left: 2px solid var(--c-line-strong); color: var(--c-text-2); font-size: var(--fs-sm); white-space: pre-wrap; }
 
-/* ---------- Ctrl+K ---------- */
-.dk-search-box { padding: 12px 16px 16px; }
-.dk-search-box input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); color: var(--c-text); font: inherit; box-sizing: border-box; }
-.dk-search-list { margin: 8px 0 0; padding: 0; list-style: none; max-height: 50vh; overflow: auto; }
-.dk-search-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--r); background: none; color: var(--c-text); font: inherit; text-align: left; cursor: pointer; }
-.dk-search-list button.is-on { background: var(--c-selected); }
-.dk-search-list small { margin-left: auto; color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50%; }
-.dk-search-list .ic { width: 16px; height: 16px; flex: none; }
-
 /* ---------- narrow windows (the app's minimum is 1280×720; scaled 125–150% it is narrower) ---------- */
 @media (max-width: 1100px) {
     html .dk-main, html .ac-main:not(.ac-narrow) { padding: 20px 16px 56px; }
@@ -317,7 +309,7 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 }
 @media (max-height: 640px) {
     .dk-rail-logo { display: none; }
-    .dk-rail-item { padding: 6px 2px 4px; }
+    .dk-rail-item { padding: 6px 0 4px; }
 }
 
 /* ---------- my weekly scores (Tasks), the team's day (Team now) ---------- */
@@ -374,9 +366,48 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 body.ch-body .dk-pane { scrollbar-gutter: auto; }
 .dk-app .ch-shell { border-inline: 0; }
 
-/* ---------- group chats ---------- */
-.ch-newgroup { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
-/* label.ch-pick-row: must outweigh `.ch-dlg-box label { display: grid }` (chat.css), or the checkbox, face and name stack in a column */
+/* ---------- chat dialogs, the people in them and their faces: on every screen (a new group is made from the rail) ---------- */
+.ch-av { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; background: var(--c-ink); color: var(--c-on-ink); font: 600 14px/1 var(--font); background-size: cover; background-position: center; }
+.ch-av.is-sm { width: 30px; height: 30px; font-size: var(--fs-xs); align-self: flex-end; }
+.ch-av-wrap { position: relative; display: inline-flex; flex: none; }
+.ch-dot { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; border: 2px solid var(--c-surface); border-radius: 50%; background: var(--c-online); }
+.ch-av-project { border: 1px solid var(--c-line-strong); background: var(--c-subtle) !important; color: var(--c-text-2); }
+.ch-av-project .ic { width: 18px; height: 18px; }
+.ch-av.is-xs { width: 22px; height: 22px; font-size: 10px; }
+.ch-search { flex: 1; min-width: 0; width: 100%; font-size: var(--fs-sm); }
+.ch-dlg-box .ch-search { flex: none; }
+.ch-search::placeholder { color: var(--c-muted); opacity: 1; }
+.ch-notice { margin: 0; padding: 6px 12px; background: var(--c-bad-soft); color: var(--c-bad); overflow-wrap: anywhere; }
+.ch-dlg { width: min(420px, 92vw); padding: 0; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); }
+.ch-dlg::backdrop { background: var(--backdrop); }
+.ch-dlg-box { display: flex; flex-direction: column; gap: 10px; max-height: 80vh; margin: 0; padding: 16px; }
+.ch-dlg-box header { display: flex; align-items: center; justify-content: space-between; }
+.ch-dlg-box label { display: grid; gap: 4px; font-size: var(--fs-sm); font-weight: 600; }
+.ch-dlg-box label[hidden] { display: none; }
+.ch-dlg-box input[type=text] { box-sizing: border-box; width: 100%; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--c-line-strong); border-radius: var(--r); font: inherit; font-weight: 400; }
+.ch-dlg-box footer { display: flex; justify-content: flex-end; }
+.ch-dlg-box footer[hidden] { display: none; }
+.ch-people { flex: 1; min-height: 80px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.ch-people-none { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 16px; color: var(--c-muted); font-size: var(--fs-sm); text-align: center; }
+.ch-people-none b { color: var(--c-text); font-size: var(--fs); }
+.ch-people-none .btn { margin-top: 6px; }
+.ch-team-head { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 8px 4px; font-size: var(--fs-sm); font-weight: 600; }
+.ch-team-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ch-team-head small { color: var(--c-muted); font-variant-numeric: tabular-nums; }
+.ch-team-people { margin: 0 0 6px; padding: 0; list-style: none; }
+.ch-person { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: var(--r); background: none; font: inherit; text-align: left; cursor: pointer; }
+.ch-person:hover { background: var(--c-hover); }
+.ch-person.is-picked { background: var(--c-selected); }
+.ch-person .ch-av { width: 34px; height: 34px; font-size: 12px; }
+.ch-person-text { flex: 1; min-width: 0; }
+.ch-person-text b, .ch-person-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-person-text small { color: var(--c-muted); font-size: var(--fs-xs); }
+.ch-person-text small .ch-online { color: var(--c-online); font-weight: 600; }
+.ch-clear-actions { gap: 8px; flex-wrap: wrap; }
+.ch-clear-title, .ch-clear-hint { margin: 0; overflow-wrap: anywhere; }
+.ch-clear-hint { color: var(--c-muted); }
+@media (max-width: 767px) { .ch-search { min-height: 44px; font-size: 16px; } }
+/* label.ch-pick-row: must outweigh `.ch-dlg-box label { display: grid }`, or the checkbox, face and name stack in a column */
 .ch-dlg-box label.ch-pick-row, .ch-pick-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: var(--r); font-weight: 400; cursor: pointer; }
 .ch-pick { overflow-x: hidden; }
 .ch-pick-row:hover { background: var(--c-hover); }

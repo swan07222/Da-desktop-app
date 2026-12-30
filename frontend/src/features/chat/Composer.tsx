@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { ChatPicker, gifStill, pickerLabel } from './ChatPicker';
+import { ChatPicker } from './ChatPicker';
+import { call } from '../../shared/lib/bridge';
 import { t } from '../../shared/i18n/i18n';
 import { w } from '../../shared/i18n/words';
 import { useReconnect } from '../../shared/lib/live';
@@ -12,6 +13,8 @@ import {
 } from './store';
 import { canRecord, isFullVoice, recClock, ReplyIcon, replyLine, useRecorder, VoiceNote } from './extras';
 import { version } from './state';
+import type { Gif } from './art';
+import { useFileUrl } from './useFileUrl';
 
 const MAX = 4000;
 const WARN = 3600;
@@ -42,13 +45,13 @@ export function Composer({ id, title }: { id: string; title: string }) {
     const heldBar = useRef<HTMLDivElement>(null);
     const record = (e: React.MouseEvent) => {
         if (!mic.current!.isMeant(e.detail)) { text.current?.focus(); return; }
+        setPicking(false);
         began.current = version(id);
         rec.start();
     };
     const replies = useChat((s) => s.replies);
     const codes = useChat((s) => s.codes[id]);
     const [picking, setPicking] = useState(false);
-    const allowGif = !editing && !draft.file;
     const [chips, setChips] = useState(false); // the quick replies, behind their small button
     // a Studio screenshot shown first; sent only when the person says so
     const [look, setLook] = useState<ShotPreview | null>(null);
@@ -144,8 +147,21 @@ export function Composer({ id, title }: { id: string; title: string }) {
             el.setSelectionRange(start + icon.length, start + icon.length);
         });
     }
+    /** Sent at once, like in other chats; what is typed stays */
+    async function sendGif(g: Gif, src: string) {
+        setPicking(false);
+        text.current?.focus({ preventScroll: true });
+        const v = version(id);
+        let bytes: Uint8Array<ArrayBuffer>;
+        try { bytes = await call<Uint8Array<ArrayBuffer>>('chat.gif', src); } catch { if (v === version(id)) toast.error(t('chat.ChatPicker.failed')); return; }
+        if (v !== version(id)) return;
+        const reply = chatState().replying[id];
+        if (reply) cancelReply(id);
+        void send(id, '', new File([bytes], `${g.en || g.id}.gif`, { type: 'image/gif' }), [], undefined, [], { reply, gif: true });
+    }
     function submit(e: React.FormEvent) {
         e.preventDefault();
+        setPicking(false);
         const value = draft.text.trim();
         if (editing) { if (value) void saveEdit(value); return; }
         const files = filesOf(draft);
@@ -177,8 +193,7 @@ export function Composer({ id, title }: { id: string; title: string }) {
     const voice = !editing && !draft.text.trim() && !draft.file && !draft.shots.length && canRecord();
     return (
         <div className={cx('ch-composer', editing && 'is-editing')}>
-            {picking && <ChatPicker close={() => setPicking(false)} insert={insertIcon}
-                attach={allowGif ? file => { stageFile(id, file); requestAnimationFrame(() => text.current?.focus()); } : undefined} />}
+            {picking && !rec.on && !held && <ChatPicker onIcon={insertIcon} onGif={editing ? undefined : (g, src) => void sendGif(g, src)} onClose={() => { setPicking(false); text.current?.focus(); }} />}
             {look && (
                 <Modal title={w().shotPreviewTitle} wide onClose={() => setLook(null)}>
                     <p className="ac-lead">{w().shotPreviewLead}</p>
@@ -274,12 +289,12 @@ export function Composer({ id, title }: { id: string; title: string }) {
                 )}
                 {!editing && replies && replies.length > 0 && (
                     <button className={cx('ch-attach', chips && 'is-on')} type="button" title={t('chat.Composer.quickReplies')} aria-expanded={chips}
-                        aria-controls={`chatReplies-${id}`} onClick={() => setChips(!chips)}>
+                        aria-controls={`chatReplies-${id}`} onClick={() => { setPicking(false); setChips(!chips); }}>
                         <Ic name="quick" /><span className="sr-only">{t('chat.Composer.quickReplies')}</span>
                     </button>
                 )}
-                <button className="ch-attach" type="button" title={pickerLabel(allowGif)} aria-label={pickerLabel(allowGif)}
-                    aria-haspopup="dialog" onClick={() => { setChips(false); setPicking(true); }}><Ic name="smile" /></button>
+                <button className={cx('ch-attach', picking && 'is-on')} type="button" title={t('chat.ChatPicker.title')} aria-label={t('chat.ChatPicker.title')}
+                    aria-expanded={picking} onClick={() => { setChips(false); setPicking(!picking); }}><Ic name="smile" /></button>
                 <textarea ref={text} rows={1} maxLength={MAX} placeholder={write} aria-describedby="chatComposeHint"
                     role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={atList.length > 0}
                     aria-controls={atList.length ? `chatAt-${id}` : undefined} aria-activedescendant={atList.length ? `chatAt-${id}-${atPick}` : undefined}
@@ -292,6 +307,7 @@ export function Composer({ id, title }: { id: string; title: string }) {
                             if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) { e.preventDefault(); putAt(atList[atPick]?.name || atList[0].name); return; }
                             if (e.key === 'Escape') { e.preventDefault(); setAt(null); return; }
                         }
+                        if (e.key === 'Escape' && picking) { e.preventDefault(); setPicking(false); return; }
                         if (e.key === 'Escape' && editing) { e.preventDefault(); cancelEdit(); return; }
                         if (e.key === 'Escape' && replying) { e.preventDefault(); cancelReply(id); return; }
                         if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); }
@@ -315,17 +331,6 @@ export function Composer({ id, title }: { id: string; title: string }) {
     );
 }
 
-/** A file still on this PC, as an address the window can show or play */
-function useFileUrl(file: File) {
-    const [url, setUrl] = useState('');
-    useEffect(() => {
-        const u = URL.createObjectURL(file);
-        setUrl(u);
-        return () => URL.revokeObjectURL(u);
-    }, [file]);
-    return url;
-}
-
 /** A recording that waits, to listen to first */
 function HeldVoice({ file, ms }: { file: File; ms: number }) {
     const url = useFileUrl(file);
@@ -335,5 +340,5 @@ function HeldVoice({ file, ms }: { file: File; ms: number }) {
 /** A pasted or picked picture, shown small before it is sent */
 function FileThumb({ file }: { file: File }) {
     const url = useFileUrl(file);
-    return url ? <img className="ch-attach-thumb" src={gifStill(file) ?? url} alt="" /> : null;
+    return url ? <img className="ch-attach-thumb" src={url} alt="" /> : null;
 }

@@ -2,11 +2,8 @@
   "chat": {
     "ChatList": {
       "conversations": "Conversations",
-      "newMessage": "New message",
       "noChatsYet": "No chats yet",
       "noneKept": "The website cannot be reached now, and no chats are saved on this PC. They will show here when it is back.",
-      "pressNewToMessageA": "Press ＋ to message a colleague.",
-      "searchChats": "Search chats",
       "you": "You",
       "noMessagesYet": "No messages yet",
       "notSent": "Not sent",
@@ -26,18 +23,19 @@
         "clients": "Clients",
         "others": "Others",
         "direct": "Direct messages",
-        "messages": "Messages",
         "groups": "Groups"
       },
-      "noChatsMatch": "No chats match that name",
       "searching": "Searching…",
-      "searchFailed": "Search did not work. Try again.",
       "noMessagesMatch": "No messages match",
       "moreResults": "More results",
       "suggestWho": "Not sure who to ask? Start here:",
       "systemGroup": "Group",
       "unread": "Unread",
-      "noUnread": "No unread chats."
+      "noUnread": "No unread chats.",
+      "show": "Show",
+      "all": "All",
+      "people": "People and teams",
+      "searchToMessage": "Search a team or a person above to write to them."
     },
     "Composer": {
       "attach": "Attach",
@@ -123,23 +121,18 @@
       "noChats": "No other chats yet"
     },
     "dialogs": {
-      "addPeople": "Add people",
-      "approveJoinRequestsOrAdd": "Approve join requests or add people in Accounts, then you can message them here.",
       "clients": "Clients",
-      "colleaguesAppearHereOnceTheir": "Colleagues appear here once their accounts are approved.",
-      "newMessage": "New message",
-      "noOneElseHasAn": "No one else has an account yet",
       "noOneMatchesThatName": "No one matches that name",
       "otherTaskers": "Other taskers",
       "retryLoadingContacts": "Retry loading contacts",
-      "searchTeamsOrNames": "Search teams or names",
+      "searchTeamsOrNames": "Search teams or people",
       "staff": "Staff",
       "teamLeader": "Team leader",
       "hideConversation": "Hide conversation",
       "hideConversationQ": "Hide this conversation?",
       "hideHint": "Hides it only for you; the other person still sees it. It comes back if a new message arrives.",
       "couldNotHide": "Could not hide the conversation. Try again.",
-      "newGroup": "New group chat",
+      "newGroup": "New group",
       "inviteToGroup": "Invite to group",
       "groupName": "Group name",
       "groupNameHint": "For example: Scene 3 crew",
@@ -190,6 +183,12 @@
     },
     "Shots": {
       "openShot": "Open shot {code}"
+    },
+    "ChatPicker": {
+      "title": "Icons and GIFs",
+      "recent": "Recent",
+      "loading": "Loading…",
+      "failed": "The icons could not be loaded."
     }
   },
   "common": {
@@ -264,7 +263,7 @@
       "backToChats": "Back to chats",
       "dropToAttachTheFile": "Drop to attach the file",
       "messages": "Messages",
-      "pickAChatOrStart": "Pick a chat, or start a new one.",
+      "pickAChatOrStart": "Pick a chat, or search a team or a person in the list.",
       "searchInConversation": "Search in conversation",
       "projectChannel": "Project channel · {n, plural, one {# member} other {# members}}",
       "openProject": "Open project",
@@ -644,29 +643,6 @@
       "waiting": "{n, plural, one {# announcement} other {# announcements}} for you to confirm",
       "corrected": "corrected {at}",
       "notSaved": "Not saved. Check the connection and try again."
-    },
-    "Bell": {
-      "announcements": "Announcements",
-      "title": "Notices",
-      "otherNotices": "Other",
-      "show": "Show",
-      "filter": {
-        "all": "All",
-        "submitted": "Submitted",
-        "released": "Released",
-        "reviews": "Reviews",
-        "client": "Client",
-        "mine": "My tasks",
-        "other": "Other"
-      },
-      "markAllRead": "Mark all read",
-      "nothingYet": "Nothing for you yet.",
-      "nothingOfThisKind": "Nothing of this kind.",
-      "loading": "Loading…",
-      "couldNotLoad": "Could not load the notices.",
-      "tryAgain": "Try again",
-      "unread": "Unread",
-      "loadMore": "Load more"
     },
     "settlement": {
       "approvalRevokedAfterPaymentPaid": "Approval revoked after payment: paid amount taken back",

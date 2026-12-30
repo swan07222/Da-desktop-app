@@ -21,10 +21,10 @@ function luminance(hex) {
 const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
 for (const [name, c] of Object.entries({ light, dark })) {
-    test(`theme ${name}: main buttons are greys, review and what is selected blue, and what stands on them can be read`, () => {
+    test(`theme ${name}: main buttons are the ink, review and what is selected blue, and what stands on them can be read`, () => {
         for (const key of ['c-act', 'c-act-ink', 'c-act-hover']) {
-            const v = rgb(c[key]);
-            assert.ok(Math.max(...v) - Math.min(...v) <= 6, `${key} ${c[key]} is a grey`);
+            const [r, g, b] = rgb(c[key]);
+            assert.ok(b >= g && g >= r && b - r <= 32, `${key} ${c[key]} is the ink, no bright colour`);
         }
         for (const [text, fill] of [['c-act-ink', 'c-act'], ['c-act-ink', 'c-act-hover'], ['c-on-ink', 'c-blue'], ['c-text', 'c-selected'], ['c-text-2', 'c-selected'], ['c-muted', 'c-selected'], ['c-ink', 'c-on-ink-act'], ['c-on-ink-act', 'c-ink']]) {
             assert.ok(contrast(c[text], c[fill]) >= 4.5, `${text} on ${fill}: ${contrast(c[text], c[fill]).toFixed(2)}`);
@@ -34,13 +34,16 @@ for (const [name, c] of Object.entries({ light, dark })) {
     });
 }
 
-test('in review is the blue in both themes, and buttons, badges and other action fills never are', () => {
+test('in review is the blue in both themes, and buttons never are; what waits is counted on the red in one rule', () => {
     assert.deepEqual(css.match(/--c-review:[^;]*/g), ['--c-review: var(--c-blue)']);
     const all = ['base', 'chat', 'desk'].map((f) => fs.readFileSync(path.join(root, 'css', `${f}.css`), 'utf8')).join('\n');
-    for (const part of ['.btn-primary', '.ch-send', '.ch-unread', '.ch-new']) {
+    for (const part of ['.btn-primary', '.ch-send']) {
         const rule = all.split('\n').find((l) => l.startsWith(`${part} {`));
         assert.match(rule, /background: var\(--c-act\)/, part);
     }
+    const badges = [...all.matchAll(/([^{}]*\.n-badge[^{}]*)\{([^{}]*)\}/g)].filter(([, , rule]) => /background|(?<!-)color:|(?<!-)height|font/.test(rule));
+    assert.equal(badges.length, 1, 'no page, state or place changes its look');
+    assert.match(badges[0][2], /background: var\(--c-red\)/);
 });
 
 test('no yellow is left in the style sheets, apart from warnings and festival art', () => {

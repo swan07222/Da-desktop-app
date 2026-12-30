@@ -56,11 +56,12 @@ test('copies: the last answer of each address, for that account and site only; s
 
 test('site.visit: without the site, a page that is kept is shown as it was last seen; a refusal and other pages are not', async (t) => {
     const kept = new Map();
+    const from = [];
     let answer;
     const session = new AbortController();
     const api = {
         account: () => ({ id: 'li' }), sessionSignal: () => session.signal, gate() {},
-        authed: async (at) => { if (answer instanceof Error) throw answer; return Response.json(answer(at), { status: 200 }); }
+        authed: async (at, o) => { from.push(o.headers['X-M3D-From']); if (answer instanceof Error) throw answer; return Response.json(answer(at), { status: 200 }); }
     };
     const calls = { start: () => ({ signal: undefined, end() {} }), stop() {} };
     const need = (ok) => { if (!ok) throw new ApiError(400, 'bad'); };
@@ -73,6 +74,8 @@ test('site.visit: without the site, a page that is kept is shown as it was last 
     await h['site.visit']('/g/work?q=T001');
     await h['site.visit']('/chat');
     assert.deepEqual([...kept.keys()], ['li /g/work']);
+    await h['site.visit']('/chat', { from: '/g/work' });
+    assert.deepEqual(from, ['/g/work', '/g/work?q=T001', '/chat', '/g/work'], 'always where it is opened from: the site then leaves the role shown as it is');
     answer = new ApiError(0, 'network', 'offline');
     assert.deepEqual((await h['site.visit']('/g/work')).page.props, { at: '/g/work' });
     await assert.rejects(h['site.visit']('/chat'), { code: 'network' });

@@ -66,7 +66,7 @@ export async function loadLocale(next: Lang, page?: string) {
  * nothing here changes the window, and it holds no personal data.
  */
 (globalThis as { __ybtiankeWords?: () => { lang: Lang; count: number; probe: string } }).__ybtiankeWords = () =>
-    ({ lang, count: Object.keys(dict).length, probe: t('chat.ChatList.searchChats') });
+    ({ lang, count: Object.keys(dict).length, probe: t('chat.dialogs.searchTeamsOrNames') });
 
 /** In development a key the locale files lack is said once in the console (review item 141). */
 const warned = new Set<string>();

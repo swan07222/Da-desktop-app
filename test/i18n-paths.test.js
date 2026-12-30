@@ -1,7 +1,7 @@
 'use strict';
 
 // The window's words: the lookups in i18n.ts must use the same paths as its import.meta.glob keys. In 1.1.3 the globs said
-// './locales/' and the lookups '../locales/', so no words loaded and every label showed its key (chat.ChatList.searchChats).
+// './locales/' and the lookups '../locales/', so no words loaded and every label showed its key (chat.dialogs.searchTeamsOrNames).
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -20,6 +20,6 @@ test('locale lookups match the glob paths, and the files are there', () => {
     for (const l of looked) assert.ok(l.startsWith('./locales/'), `lookup ${l} does not match the globs`);
     for (const lang of ['en', 'zh']) {
         const words = JSON.parse(fs.readFileSync(path.join(DIR, 'locales', `${lang}.json`), 'utf8'));
-        assert.equal(typeof words.chat.ChatList.searchChats, 'string', lang);
+        assert.equal(typeof words.chat.dialogs.searchTeamsOrNames, 'string', lang);
     }
 });

@@ -1,4 +1,4 @@
-"""Build the offline chat pack from original drawings. Pass a second output path for mobile."""
+"""Draw the 12 original GIFs of the chat: python scripts/chat-art.py <folder>/gifs.json, the folder the website's scripts/chat-art.py reads."""
 
 import base64
 import io
@@ -9,7 +9,6 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-OUT = Path(__file__).resolve().parents[1] / 'frontend/src/features/chat/gifs.json'
 INK, YELLOW, PINK, BLUE = '#251e28', '#ffda43', '#ff647b', '#4f9ee8'
 PACK = [
     ('hello', 'Hello', '你好', '#ccedea'),
@@ -149,7 +148,7 @@ def encode(kind, en, zh, background):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
     data = json.dumps([encode(*item) for item in PACK], ensure_ascii=False, indent=2) + '\n'
-    OUT.write_text(data, encoding='utf-8', newline='\n')
-    if len(sys.argv) > 1:
-        Path(sys.argv[1]).write_text(data, encoding='utf-8', newline='\n')
+    Path(sys.argv[1]).write_text(data, encoding='utf-8', newline='\n')

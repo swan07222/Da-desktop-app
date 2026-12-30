@@ -10,6 +10,9 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 
 export const Ic = ({ name, className }: { name: string; className?: string }) => <span className={cx('ic', `ic-${name}`, className)} aria-hidden="true" />;
 
+/** A count that waits for the person: one look everywhere (css/base.css .n-badge), nothing when it is 0. title: what is counted */
+export const Badge = ({ n, title }: { n: number; title?: string }) => (n > 0 ? <span className="n-badge" title={title}>{n > 99 ? '99+' : n}</span> : null);
+
 /** The window's one icon-only button: an icon (default the cross) and the words a screen reader says. Close buttons everywhere use it. */
 export function IconButton({ label, icon = 'x', className, ...rest }: { label: string; icon?: string } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label' | 'children'>) {
     return <button type="button" {...rest} className={cx('btn btn-quiet btn-small btn-icon', className)} aria-label={label} title={label}><Ic name={icon} /></button>;

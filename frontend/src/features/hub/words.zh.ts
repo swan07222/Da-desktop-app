@@ -6,7 +6,7 @@ export const ZH = {
     myRequests: '我的申请', waitingAnswer: '等待组长答复', cancelRequest: '撤回申请', findTeam: '查找团队', searchTeams: '按团队名或组长名查找',
     askJoin: '申请加入', asked: '已申请', note: '留言（选填）', send: '发送', noTeams: '没有找到团队。',
     requests: '加入申请', noRequests: '没有待处理的申请。', manage: '我管理的团队', openTeam: '管理成员', closeTeam: '收起',
-    invite: '邀请', inviteByName: '按账号名邀请', pendingInvites: '已发出的邀请', takeBack: '撤回', subTeams: '下级团队',
+    invite: '邀请', inviteTo: (team: string) => `邀请加入「${team}」`, inviteByName: '按账号名邀请', pendingInvites: '已发出的邀请', takeBack: '撤回', subTeams: '下级团队',
     makeReviewer: '设为审核员', unmakeReviewer: '取消审核员', release: '退回领取', releaseQ: (names: string) => `把这些镜头退回给组里？\n${names}`,
     nothingClaimed: '没有未交付的领取。', remove: '移出团队', removeQ: (name: string) => `把 ${name} 移出团队？未交付的领取会退回。`,
     dropUploadQ: '这位组员正在上传，移出会丢弃这次上传。仍要移出吗？', pendingCount: (n: number) => `${n} 条待处理`,
@@ -28,7 +28,7 @@ export const ZH = {
     cardInvite: (team: string) => `团队邀请：${team}`, cardRequest: (team: string) => `加入申请：${team}`,
     cardState: { open: '等待答复', accepted: '已接受', declined: '已拒绝', expired: '已过期', closed: '已失效' } as Record<string, string>,
     projectCard: '项目', projectGone: '这个项目已删除。', viewProject: '查看项目', readOnly: '这个频道只能查看。',
-    findAccount: (name: string) => `按账号名查找“${name}”`, noAccount: '没有这个账号名。',
+    accountName: '账号名',
     notNewcomer: '没有需要完成的新手步骤。', stepsDone: '新手步骤已经完成。', tutorials: '教程视频', loading: '正在读取…'
 };
 export type Words = typeof ZH;

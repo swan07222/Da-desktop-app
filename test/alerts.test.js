@@ -226,3 +226,30 @@ test('out of a group: its messages are not asked for, a late answer is not kept,
     assert.equal(sent.some(([e]) => e === 'chat-messages'), false);
     assert.doesNotThrow(() => { al.liveEvent('chat', { id: '../x', gone: true }); al.liveEvent('chat', { id: 'nobody', gone: true }); });
 });
+
+test('a notice is told with the window in front too, once, and its click opens the page it is about; an announcement opens the announcements', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const before = shown.length;
+    const opened = [];
+    const feed = { items: [{ id: 'n1', text: 'Shot returned', projectTitle: 'Film', url: '/g/work?tab=fix', read: false }] };
+    let front = true;
+    const alerts = createAlerts({
+        api: { account: () => ({ id: 'me', status: 'active' }), get: async p => (p === '/notices/api/pending' ? { list: [{ id: 'a1', title: 'New rule' }] } : feed) },
+        win: { isDestroyed: () => false, isVisible: () => true, isFocused: () => front, isMinimized: () => false, setOverlayIcon() {}, flashFrame() {} },
+        notifyOn: () => true, icon: () => null, show() {}, T: () => ({ newNotice: 'Notice' }), str: (v, n) => String(v).slice(0, n),
+        send(event, data) { if (event === 'open') opened.push(data); }
+    });
+    const event = async data => { alerts.liveEvent('notice', data); t.mock.timers.tick(700); await flush(); };
+    await event({});
+    await event({});
+    assert.deepEqual(shown.slice(before).map(n => n.o.body), ['Shot returned · Film'], 'once');
+    shown.at(-1).emit('click');
+    await event({ announcement: 'a1' });
+    assert.equal(shown.length, before + 1, 'an announcement comes up in the window in front by itself');
+    front = false;
+    await event({ announcement: 'a1' });
+    assert.equal(shown.at(-1).o.body, 'New rule');
+    shown.at(-1).emit('click');
+    assert.deepEqual(opened, [{ screen: 'page', url: '/g/work?tab=fix' }, { screen: 'page', url: '/notices' }]);
+    alerts.resetAlerts();
+});

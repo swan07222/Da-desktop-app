@@ -1,6 +1,7 @@
 // What the site lets this person use, asked once per sign-in: Meetings (it has a meeting server) and Briefs (team leaders)
 import { useEffect, useState } from 'react';
 import { call, on } from '../../shared/lib/bridge';
+import { usePoll } from '../../shared/lib/live';
 import { createStore, useStore } from '../../shared/lib/store';
 
 /** Bumped when the account changed while the app is open: what was asked once per sign-in is asked again */
@@ -21,14 +22,17 @@ function createRight(channel: 'meet.available' | 'auth.canBriefs') {
     return function useRight(up: boolean) {
         const [yes, setYes] = useState(right.known);
         const again = useStore(asks);
-        // biome-ignore lint/correctness/useExhaustiveDependencies: another right of this person (again) asks once more (trigger)
+        const [tries, setTries] = useState(0);
+        usePoll(() => { if (!right.asked) setTries((n) => n + 1); }, up ? 60_000 : null);
+        // biome-ignore lint/correctness/useExhaustiveDependencies: another right of this person (again) or no answer the last time (tries) asks once more (triggers)
         useEffect(() => {
             if (!up) return;
             let gone = false;
-            const asked = right.asked ??= call<boolean>(channel).then(Boolean, () => { if (right.asked === asked) right.asked = null; return false; });
+            // (no answer says nothing about the right: what was known stays, and it is asked again)
+            const asked = right.asked ??= call<boolean>(channel).then(Boolean, () => { if (right.asked === asked) right.asked = null; return right.known; });
             void asked.then((x) => { if (right.asked === asked) right.known = x; if (!gone) setYes(x); });
             return () => { gone = true; };
-        }, [up, again]);
+        }, [up, again, tries]);
         return yes;
     };
 }

@@ -8,7 +8,7 @@ export const EN: Words = {
     myRequests: 'My requests', waitingAnswer: 'Waiting for the leader', cancelRequest: 'Withdraw request', findTeam: 'Find a team', searchTeams: 'Search by team or leader name',
     askJoin: 'Ask to join', asked: 'Asked', note: 'Message (optional)', send: 'Send', noTeams: 'No team found.',
     requests: 'Join requests', noRequests: 'No requests are waiting.', manage: 'Teams I manage', openTeam: 'Manage members', closeTeam: 'Hide',
-    invite: 'Invite', inviteByName: 'Invite by account name', pendingInvites: 'Invitations sent', takeBack: 'Withdraw', subTeams: 'Teams under this one',
+    invite: 'Invite', inviteTo: (team: string) => `Invite to ${team}`, inviteByName: 'Invite by account name', pendingInvites: 'Invitations sent', takeBack: 'Withdraw', subTeams: 'Teams under this one',
     makeReviewer: 'Make reviewer', unmakeReviewer: 'Remove reviewer', release: 'Give back claims', releaseQ: (names: string) => `Give these shots back to the group?\n${names}`,
     nothingClaimed: 'Nothing is claimed and not handed in.', remove: 'Remove from team', removeQ: (name: string) => `Remove ${name} from the team? Open claims go back.`,
     dropUploadQ: 'This member is uploading now; removing them drops that upload. Remove anyway?', pendingCount: (n: number) => `${n} waiting`,
@@ -30,6 +30,6 @@ export const EN: Words = {
     cardInvite: (team: string) => `Team invitation: ${team}`, cardRequest: (team: string) => `Join request: ${team}`,
     cardState: { open: 'Waiting', accepted: 'Accepted', declined: 'Declined', expired: 'Expired', closed: 'No longer open' },
     projectCard: 'Project', projectGone: 'This project was deleted.', viewProject: 'View project', readOnly: 'This channel is read-only.',
-    findAccount: (name: string) => `Find the account named “${name}”`, noAccount: 'There is no such account name.',
+    accountName: 'Account name',
     notNewcomer: 'There are no first steps for you.', stepsDone: 'Your first steps are done.', tutorials: 'Tutorial videos', loading: 'Loading…'
 };

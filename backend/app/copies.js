@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-// The site's last answers for the screens a person may want while there is no connection (tasks, notices, announcements, briefs,
+// The site's last answers for the screens a person may want while there is no connection (tasks, announcements, briefs,
 // a project's guide, plan, pay, a client's projects), for the signed-in account only: a table in desktop.sqlite, sealed as the chat copy is (safeStorage;
 // without it nothing is kept). Removed at sign-out. Only copies: losing one loses nothing, so no failure here reaches a screen.
 

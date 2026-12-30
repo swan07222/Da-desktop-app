@@ -135,7 +135,7 @@ test('site addresses: what the app\'s screens use (messages, tasks, Studio, meet
         ['form', '/g/work/tasks/t1/appeal?tab=fix'], ['GET', '/g/work/live.json?tab=todo'], ['GET', '/g/work/tasks/t1/row?tab=fix'],
         ['GET', '/chat/api/c/c1/messages?before=9'], ['GET', '/chat/api/c/c1/messages/4'], ['GET', '/chat/api/search?q=a%20b'],
         ['GET', '/api/v1/app/now'], ['GET', '/meet/api/rooms'], ['POST', '/chat/api/c/c1/messages'], ['POST', '/chat/api/c/c1/typing'],
-        ['POST', '/chat/api/c/c1/messages/3/translate'], ['POST', '/chat/api/calls/k1/join'], ['POST', '/notices/api/read'],
+        ['POST', '/chat/api/c/c1/messages/3/translate'], ['POST', '/chat/api/calls/k1/join'], ['GET', '/notices/api/pending'],
         ['PUT', '/chat/api/quick-replies'], ['file', '/g/work/tasks/t1/download'], ['file', '/g/work/tasks/t1/package'],
         ['file', '/g/work/tasks/t1/result'], ['file', '/dispatch/projects/p1/tasks/t1/result'],
         ['file', '/dispatch/projects/p1/tasks/t1/result/entry?path=model_3d%2Fa.blend&s=s1&dl=1'], ['file', '/team/review/tasks/t1/package'],
@@ -147,7 +147,7 @@ test('site addresses: what the app\'s screens use (messages, tasks, Studio, meet
     const bad = [
         // the rest of the website opens in the browser
         ['page', '/'], ['page', '/admin'], ['page', '/dispatch'], ['page', '/dispatch/projects/p1'], ['page', '/account/password'],
-        ['form', '/admin/people/a1/roles'], ['POST', '/reviewer/tasks/t1/decision'],
+        ['form', '/admin/people/a1/roles'], ['POST', '/reviewer/tasks/t1/decision'], ['GET', '/notices/api?limit=30'], ['POST', '/notices/api/read'],
         ['GET', '/g/work/tasks/t1/rowx'], ['media', '/g/work'],
         // tricks
         ['page', 'https://evil.test/'], ['page', '//evil.test/x'], ['page', '/\\evil.test'], ['page', 'g/work'], ['page', ''], ['page', '/g/../chat'],

@@ -138,7 +138,7 @@ function world(t, answers = {}, more = {}) {
 
 const REAL_BRIDGE = { 'shared/lib/bridge.ts': null };
 const ROUTER = `const f = () => globalThis.__fix;
-    export const chatIdOf = () => null; export const chatPath = (id) => '/chat/c/' + id; export const forgetPage = () => {}; export const isAppPage = (p) => /^\\/(g|desk|chat)\\//.test(p);
+    export const chatIdOf = () => null; export const chatPath = (id) => '/chat/c/' + id; export const forgetPage = () => {}; export const isAppPage = (p) => /^\\/(g|desk|chat)\\//.test(p); export const appPath = (p) => p;
     export const wasQuiet = () => false; export const onPage = () => () => {}; export const setOfflineShared = () => {}; export const startRouter = () => {}; export const reload = async () => null;
     export const deskPage = (p) => ({ page: 'desk-' + p.slice(6), shared: {}, props: {} }); export const openOutside = (x) => { f().outside.push(x); }; export const setShared = () => {};
     export const go = async (href) => { f().went.push(href); };
@@ -472,80 +472,4 @@ test('Studio is looked for as long as a screen shows it, however late it is inst
     t.mock.timers.tick(60_000);
     await later();
     assert.equal(looks(), last, 'no screen shows it: nothing is asked');
-});
-
-// ---------- Search (19) ----------
-
-const PEOPLE = [{ id: 'p1', name: 'Wang Wei', group: 'Team A' }, { id: 'p2', name: 'Wang Fang', group: 'Team B' }];
-const CONVS = [
-    { id: 'c1', type: 'direct', title: 'Wang Wei', members: [{ id: 'u1' }, { id: 'p1' }], last: { text: 'ok' } },
-    { id: 'c2', type: 'group', title: 'Shots with Wang', members: [], last: { text: 'see you' } }
-];
-const FOUND = {
-    ...REAL_BRIDGE, 'app/router.ts': ROUTER,
-    'features/chat/directChat.ts': 'export const directChat = async (id) => "new-" + id;', 'features/chat/people.ts': `export const usePeopleList = () => ({ people: { people: ${JSON.stringify(PEOPLE)} } });`,
-    'features/chat/store.ts': `export const useChat = (pick) => pick({ convs: ${JSON.stringify(CONVS)} });`, 'features/session/session.ts': `export const account = () => (${JSON.stringify(ACCOUNT)});`,
-    'features/tasks/taskIndex.ts': 'export const allTasks = () => [{ id: "t1", code: "WANG-01", name: "Shot", file: "wang.mp4" }];', 'features/tasks/rowText.ts': 'export const filmOf = (r) => r.name;'
-};
-
-test('search lists a person once, with the chat there is with them; a listbox of options; the arrows, Enter and the mouse open (19)', async (t) => {
-    const EN = await words();
-    const m = world(t);
-    const { SearchBox } = await load('features/shell/Search.tsx', FOUND);
-    const s = await screen(t, m, () => React.createElement(SearchBox, { tasks: '/g/work' })).draw();
-    assert.equal(s.text(), '');
-    const type = async (q) => {
-        m.happens('keydown', { key: 'k', ctrlKey: true });
-        await s.draw();
-        s.one((el) => el.type === 'input').props.onChange({ target: { value: q } });
-        await s.draw();
-    };
-    await type('wang');
-    const list = s.one((el) => el.props.role === 'listbox');
-    const options = () => s.find((el) => el.props.role === 'option');
-    assert.deepEqual(options().map((el) => s.words(el)), [
-        `WANG-01 · Shot ${EN.searchTasks} · wang.mp4`, `Wang Wei ${EN.searchPeople} · Team A`, `Wang Fang ${EN.searchPeople} · Team B`, `Shots with Wang ${EN.searchChats} · see you`
-    ], 'not Wang Wei as a person and as a chat');
-    assert.ok(list.inside.every((el) => el.props.role === 'option'), 'nothing in the list but its options');
-    assert.deepEqual(s.find((el) => el.type === 'button'), [], 'no button inside an option');
-    const box = () => s.one((el) => el.type === 'input').props;
-    const key = async (k) => { box().onKeyDown({ key: k, preventDefault() {} }); await s.draw(); };
-    await key('ArrowDown');
-    assert.deepEqual([box()['aria-activedescendant'], options().map((el) => el.props['aria-selected'])], [options()[1].props.id, [false, true, false, false]]);
-    await key('Enter');
-    assert.deepEqual([m.fix.went, s.text()], [['/chat/c/c1'], ''], 'the chat there is, and the box closes');
-    // the list opened under a mouse that rests: Enter still takes the first hit; one that moves picks
-    await type('wang');
-    const mouse = async (i, x) => { options()[i].props.onMouseMove({ movementX: x, movementY: 0 }); await s.draw(); return options().findIndex((el) => el.props['aria-selected']); };
-    assert.deepEqual([options()[2].props.onMouseEnter, await mouse(2, 0), await mouse(2, 3)], [undefined, 0, 2]);
-    await key('Escape');
-    await type('fang');
-    options()[0].props.onClick();
-    await s.draw();
-    assert.equal(m.fix.went.at(-1), '/chat/c/new-p2');
-    await type('nobody');
-    assert.ok(s.text().includes(EN.searchNone));
-});
-
-test('the rail begins with a search button that names its keys; pressing it opens the search box, ready to type (19)', async (t) => {
-    const EN = await words();
-    const { kept: _kept, ...m } = world(t, { 'app.info': INFO, 'meet.available': false }, { shared: { path: '/g/work', nav: [], me: null, chatUnread: 0 } });
-    const { ShellFrame } = await load('features/shell/Shell.tsx', {
-        ...FOUND, 'shared/lib/hooks.ts': 'export const useShared = () => globalThis.__fix.shared; export const useMounted = () => () => true;',
-        'features/tasks/Clocks.tsx': 'export const DeadlineNote = () => null;',
-        'features/chat/store.ts': `export const useChat = (pick) => pick({ convs: ${JSON.stringify(CONVS)}, current: '', notices: false }); export const mentioned = () => {}; export const showChat = () => {};`,
-        'features/notices/Bell.tsx': 'export const useBellLive = () => {}; export const useUnreadNotices = () => 0;', 'features/shell/PublicTop.tsx': 'export const SkipLink = () => null; export const TestSite = () => null;',
-        'features/tasks/taskIndex.ts': 'export const allTasks = () => []; export const tasksDot = { set() {} }; export const useTasksDot = () => false;',
-        'features/review/review.ts': 'export const canReview = async () => false; export const useCanReview = () => false;', 'features/team/teamNow.ts': 'export const canWatch = async () => false; export const useCanWatch = () => false;',
-        'features/session/session.ts': `export const account = () => (${JSON.stringify(ACCOUNT)}); export const personOf = () => null; export const worksInGroup = () => true; export const noTeam = () => false; export const session = { get: () => ({ kind: 'online', account: account() }), subscribe: () => () => {} }; export const signOutAsk = async () => {}; export const savedView = () => ''; export const saveView = () => {}; export const viewHome = () => '/';`
-    });
-    const s = await screen(t, m, () => React.createElement(ShellFrame, {}, 'the screen')).draw();
-    const first = s.one((el) => el.type === 'nav').inside.find((el) => el.type !== 'img');
-    assert.deepEqual([first.type, s.words(first), first.props['aria-keyshortcuts']], ['button', EN.searchTitle, 'Control+K']);
-    assert.match(first.props.title, /Ctrl\+K/);
-    first.props.onClick();
-    await s.draw();
-    const box = s.one((el) => el.props.role === 'combobox').props;
-    assert.deepEqual([box['aria-label'], box['data-autofocus']], [EN.searchTitle, true], 'the cursor is in the box, not on the dialog\'s close button (shared/ui/overlay.tsx)');
-    assert.deepEqual(s.find((el) => el.props.role === 'option'), [], 'nothing asked yet, nothing listed');
 });

@@ -2,11 +2,8 @@
   "chat": {
     "ChatList": {
       "conversations": "会话",
-      "newMessage": "新私聊",
       "noChatsYet": "还没有会话",
       "noneKept": "现在连不上网站，这台电脑上也没有保存的聊天。连上后会显示在这里。",
-      "pressNewToMessageA": "点 ＋ 给同事发消息。",
-      "searchChats": "搜索会话",
       "you": "你",
       "noMessagesYet": "还没有消息",
       "notSent": "未发送",
@@ -26,18 +23,19 @@
         "clients": "客户",
         "others": "其他",
         "direct": "私信",
-        "messages": "消息",
         "groups": "群聊"
       },
-      "noChatsMatch": "没有名称匹配的聊天",
       "searching": "正在搜索…",
-      "searchFailed": "搜索失败，请重试。",
       "noMessagesMatch": "没有匹配的消息",
       "moreResults": "更多结果",
       "suggestWho": "不知道问谁？可以先找：",
       "systemGroup": "群聊",
       "unread": "未读",
-      "noUnread": "没有未读的聊天。"
+      "noUnread": "没有未读的聊天。",
+      "show": "显示",
+      "all": "全部",
+      "people": "成员和团队",
+      "searchToMessage": "在上方搜索团队或成员，就可以给他们发消息。"
     },
     "Composer": {
       "attach": "附件",
@@ -123,16 +121,11 @@
       "noChats": "还没有其他会话"
     },
     "dialogs": {
-      "addPeople": "添加成员",
-      "approveJoinRequestsOrAdd": "在账号管理里批准申请或添加成员后，就能在这里给他们发消息。",
       "clients": "客户",
-      "colleaguesAppearHereOnceTheir": "同事的账号开通后会出现在这里。",
-      "newMessage": "新私聊",
-      "noOneElseHasAn": "还没有其他同事的账号",
       "noOneMatchesThatName": "没有找到匹配的名字",
       "otherTaskers": "其他作业员",
       "retryLoadingContacts": "重新加载联系人",
-      "searchTeamsOrNames": "搜索团队或名字",
+      "searchTeamsOrNames": "搜索团队或成员",
       "staff": "工作人员",
       "teamLeader": "团队负责人",
       "hideConversation": "隐藏对话",
@@ -190,6 +183,12 @@
     },
     "Shots": {
       "openShot": "打开镜头 {code}"
+    },
+    "ChatPicker": {
+      "title": "表情与动图",
+      "recent": "最近使用",
+      "loading": "加载中…",
+      "failed": "表情加载失败。"
     }
   },
   "common": {
@@ -264,7 +263,7 @@
       "backToChats": "返回会话列表",
       "dropToAttachTheFile": "松开即可添加附件",
       "messages": "消息",
-      "pickAChatOrStart": "选择一个会话，或者开始新的聊天。",
+      "pickAChatOrStart": "选择一个会话，或在列表上方搜索团队或成员。",
       "searchInConversation": "在对话中搜索",
       "projectChannel": "项目频道 · {n} 位成员",
       "openProject": "打开项目",
@@ -644,29 +643,6 @@
       "waiting": "有 {n} 条通知等你确认",
       "corrected": "{at} 更正",
       "notSaved": "没有保存成功。请检查网络后重试。"
-    },
-    "Bell": {
-      "announcements": "项目组通知",
-      "title": "通知",
-      "otherNotices": "其他",
-      "show": "显示",
-      "filter": {
-        "all": "全部",
-        "submitted": "已提交",
-        "released": "已释放",
-        "reviews": "检视",
-        "client": "客户",
-        "mine": "我的任务",
-        "other": "其他"
-      },
-      "markAllRead": "全部标为已读",
-      "nothingYet": "暂时没有通知。",
-      "nothingOfThisKind": "没有这类通知。",
-      "loading": "加载中…",
-      "couldNotLoad": "通知加载失败。",
-      "tryAgain": "重试",
-      "unread": "未读",
-      "loadMore": "加载更多"
     },
     "settlement": {
       "approvalRevokedAfterPaymentPaid": "已结算的通过被撤销：扣回已付报酬",

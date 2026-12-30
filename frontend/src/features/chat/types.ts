@@ -62,6 +62,8 @@ export type ShotPreview = { token: string; preview: string; name: string; size: 
 export type Pending = {
     after?: number; key: number; conv: string; at: string; text: string; file: Attachment | null; shots: Shot[]; progress: number; failed: boolean; cid: string;
     mentions?: string[]; reply?: Reply | null; voice?: number; studio?: ShotPreview;
+    /** a GIF of the picker: shown as itself while it is on its way */
+    gif?: boolean;
     /** failed: why, in the reader's words */
     why?: string;
     /** failed without an answer: it may have arrived all the same */
@@ -105,8 +107,6 @@ export type State = {
     atEnd: boolean;
     /** the chats are not on the screen (another part of the app is) */
     away: boolean;
-    /** the chat screen shows the notices instead of a conversation */
-    notices: boolean;
     editing: Editing | null;
     /** a message to show and mark for a moment (a search result) */
     focus: { conv: string; seq: number; n: number } | null;

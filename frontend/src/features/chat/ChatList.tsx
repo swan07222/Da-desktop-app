@@ -4,9 +4,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { useMounted } from '../../shared/lib/hooks';
 import { ApiError, getJson } from '../../shared/lib/api';
 import { t } from '../../shared/i18n/i18n';
-import { cx, Ic } from '../../shared/ui/bits';
+import { Badge, cx, Ic } from '../../shared/ui/bits';
 import { Menu } from '../../shared/ui/overlay';
-import { roleTag, usePeopleList, type Directory, type PersonRow } from './dialogs';
+import { findPeople, lookAtPeople, roleTag, useAccountName, usePeopleList, type Directory, type PersonRow } from './people';
+import { PeopleGroups } from './PeopleGroups';
+import { isGif } from './art';
 import { directChat } from './directChat';
 import { Face, peerOf, shortTime, Typing } from './parts';
 import { w } from '../../shared/i18n/words';
@@ -23,6 +25,7 @@ function previewOf(last: Last | null, me: string): ReactNode {
     else if (last.unreadable) body = <i>{t('chat.Messages.unreadable')}</i>;
     else if (last.text) body = last.text.split('\n')[0];
     else if (last.voice) body = <><Ic name="mic" className="ch-line-ic" />{t('chat.Messages.voiceMessage')}</>;
+    else if (last.file && isGif(last.file)) body = 'GIF';
     else if (last.file) body = <><Ic name="clip" className="ch-preview-ic" />{last.file}</>;
     else body = t('chat.ChatList.shot');
     return <span className="ch-preview">{who}{body}</span>;
@@ -32,7 +35,7 @@ function ownWords(m: ReturnType<typeof waitsWith>) {
     if (!m) return '';
     if (m.voice) return t('chat.Messages.voiceMessage');
     if (m.studio) return w().shotPreviewTitle;
-    return m.text.trim().split('\n')[0] || m.file?.name || m.shots.map((s) => s.code).join(', ');
+    return m.text.trim().split('\n')[0] || (m.file && isGif(m.file.name) ? 'GIF' : m.file?.name) || m.shots.map((s) => s.code).join(', ');
 }
 export function systemLabel(kind: string) {
     if (kind === 'delivery') return t('chat.ChatList.systemDelivery');
@@ -79,7 +82,7 @@ function Row({ c, me, on, pinned, role, onOpen, onHide }: { c: Conv; me: string;
                         {atMe && <span className="dk-at-me">{w().atYou}</span>}
                         {mark && <span className={`ch-mark is-${mark}`}>{mark === 'unsent' ? t('chat.ChatList.notSent') : t('chat.ChatList.draft')}</span>}
                         {c.typing.length > 0 ? <Typing /> : own && !c.unread ? <span className="ch-preview">{own}</span> : previewOf(c.last, me)}
-                        {c.unread > 0 && <span className="ch-unread">{c.unread > 99 ? '99+' : c.unread}</span>}
+                        <Badge n={c.unread} />
                     </span>
                 </span>
             </button>
@@ -95,11 +98,11 @@ function Row({ c, me, on, pinned, role, onOpen, onHide }: { c: Conv; me: string;
     );
 }
 
-type Found = { conversation: string; title: string; seq: number; from: string; fromName: string; at: string; snippet: string };
+type Found = { conversation: string; seq: number; from: string; fromName: string; at: string; snippet: string };
 
-/** Message search (≥ 2 characters): newest first, 50 at a time */
-export function useSearch(q: string, conv = '') {
-    const inConv = conv && `&conversation=${encodeURIComponent(conv)}`;
+/** Message search in one conversation (≥ 2 characters): newest first, 50 at a time */
+export function useSearch(q: string, conv: string) {
+    const inConv = `&conversation=${encodeURIComponent(conv)}`;
     // limited: too many searches in a short time (429): said so instead of "search failed"; partial: the site did not look
     // through all the old messages
     const deleted = useChat((s) => s.deleted);
@@ -137,27 +140,22 @@ function Snippet({ text, q }: { text: string; q: string }) {
     return <>{text.slice(0, at)}<mark>{text.slice(at, at + q.length)}</mark>{text.slice(at + q.length)}</>;
 }
 
-export function FoundRow({ r, q, onOpen, showTitle = true }: { r: Found; q: string; onOpen: () => void; showTitle?: boolean }) {
+export function FoundRow({ r, q, onOpen }: { r: Found; q: string; onOpen: () => void }) {
     return (
         <li>
             <button type="button" className="ch-found" onClick={onOpen}>
-                <span className="ch-item-top">{showTitle && <b>{r.title}</b>}<small>{r.fromName}</small><time>{shortTime(r.at)}</time></span>
+                <span className="ch-item-top"><small>{r.fromName}</small><time>{shortTime(r.at)}</time></span>
                 <span className="ch-found-text"><Snippet text={r.snippet} q={q} /></span>
             </button>
         </li>
     );
 }
 
-/** No chats yet: who to write to first (the own team's leader, then studio staff such as admins), one press each */
-function Suggest({ people, onOpen }: { people: Directory | null; onOpen: (id: string) => void }) {
+/** A press on a person opens the chat with them, made when there is none yet. busy: whose is being opened */
+function useDirect(onOpen: (id: string) => void) {
     const [busy, setBusy] = useState('');
     const [error, setError] = useState('');
     const alive = useMounted();
-    if (!people) return null;
-    const has = (kind: (g: PersonRow['groups'][number]) => boolean) => people.people.filter((p) => p.groups.some(kind));
-    const list = [...has((g) => g.key === people.ownTeam && Boolean(g.lead)), ...has((g) => g.kind === 'staff')]
-        .filter((p, i, all) => all.findIndex((x) => x.id === p.id) === i).slice(0, 3);
-    if (!list.length) return null;
     async function start(id: string) {
         if (busy) return;
         setBusy(id);
@@ -171,6 +169,17 @@ function Suggest({ people, onOpen }: { people: Directory | null; onOpen: (id: st
         }
         if (alive()) setBusy('');
     }
+    return { busy, error, start };
+}
+
+/** No chats yet: who to write to first (the own team's leader, then studio staff such as admins), one press each */
+function Suggest({ people, onOpen }: { people: Directory | null; onOpen: (id: string) => void }) {
+    const { busy, error, start } = useDirect(onOpen);
+    if (!people) return null;
+    const has = (kind: (g: PersonRow['groups'][number]) => boolean) => people.people.filter((p) => p.groups.some(kind));
+    const list = [...has((g) => g.key === people.ownTeam && Boolean(g.lead)), ...has((g) => g.kind === 'staff')]
+        .filter((p, i, all) => all.findIndex((x) => x.id === p.id) === i).slice(0, 3);
+    if (!list.length) return null;
     return (
         <div className="ch-suggest">
             <p>{t('chat.ChatList.suggestWho')}</p>
@@ -189,9 +198,13 @@ function Suggest({ people, onOpen }: { people: Directory | null; onOpen: (id: st
     );
 }
 
-export function ChatList({ me, search, onOpen, onHide, onNew }: {
-    me: string; search: RefObject<HTMLInputElement | null>;
-    onOpen: (id: string, seq?: number) => void; onHide: (c: Conv) => void; onNew: () => void;
+/** The list of people did not load */
+const Contacts = ({ retry }: { retry: () => void }) => (
+    <p className="ch-notice" role="alert">{loadFailed()} <button type="button" className="btn" onClick={retry}>{t('chat.dialogs.retryLoadingContacts')}</button></p>
+);
+
+export function ChatList({ me, search, onOpen, onHide }: {
+    me: string; search: RefObject<HTMLInputElement | null>; onOpen: (id: string) => void; onHide: (c: Conv) => void;
 }) {
     const convs = useChat((s) => s.convs);
     const ready = useChat((s) => s.ready);
@@ -201,9 +214,11 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
     const contacts = usePeopleList();
     const people = contacts.people;
     const [filter, setFilter] = useState('');
-    const found = useSearch(filter);
-    const q = filter.trim().toLowerCase();
-    const label = t('chat.ChatList.searchChats');
+    const typed = filter.trim();
+    const q = typed.toLowerCase();
+    const account = useAccountName(typed);
+    const direct = useDirect((id) => { setFilter(''); onOpen(id); });
+    const label = t('chat.dialogs.searchTeamsOrNames');
 
     // the people by id, once per directory (not a search through everyone for every row on every key typed)
     const byId = useMemo(() => new Map((people?.people || []).map((p) => [p.id, p])), [people]);
@@ -211,7 +226,7 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
     // only what is unread; the one being read stays while it is open
     const [unread, setUnread] = useState(false);
     const waiting = listed.filter((c) => c.unread > 0).length;
-    const shown = useMemo(() => listed.filter((c) => (!q || c.title.toLowerCase().includes(q)) && (!unread || c.unread > 0 || c.id === current)), [listed, q, unread, current]);
+    const shown = useMemo(() => listed.filter((c) => (q ? c.title.toLowerCase().includes(q) : !unread || c.unread > 0 || c.id === current)), [listed, q, unread, current]);
     const sections = useMemo(() => {
         const pinSet = new Set(pins);
         const out = new Map<Section, Conv[]>();
@@ -226,16 +241,20 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
     }, [shown, me, pins, people, byId]);
     const role = (c: Conv) => (c.type === 'direct' ? roleTag(byId.get(peerOf(c, me))) : ''); // (a group has none)
     const nothing = ready && !listed.length;
+    // people and teams beside the chats above: who has one there is not listed again
+    const found = useMemo(() => {
+        if (!q || !people) return [];
+        return findPeople(people, typed, account.id, new Set(shown.filter((c) => c.type === 'direct').map((c) => peerOf(c, me))));
+    }, [q, typed, people, account.id, shown, me]);
     return (
         <aside className="ch-side" aria-label={t('chat.ChatList.conversations')}>
             <div className="ch-side-top">
-                <input ref={search} className="ch-search" type="search" placeholder={label} aria-label={label} value={filter} onChange={(e) => setFilter(e.target.value)} />
-                <button className="ch-new ic-only" type="button" title={t('chat.ChatList.newMessage')} aria-label={t('chat.ChatList.newMessage')} onClick={onNew}><Ic name="plus" /></button>
+                <input ref={search} className="ch-search" type="search" placeholder={label} aria-label={label} value={filter} onFocus={() => void lookAtPeople()} onChange={(e) => setFilter(e.target.value)} />
             </div>
-            {listed.length > 0 && (
-                <div className="nt-chips ch-filter" role="group" aria-label={t('ui.Bell.show')}>
-                    <button type="button" className={cx('nt-chip', !unread && 'is-on')} aria-pressed={!unread} onClick={() => setUnread(false)}>{t('ui.Bell.filter.all')}</button>
-                    <button type="button" className={cx('nt-chip', unread && 'is-on')} aria-pressed={unread} onClick={() => setUnread(true)}>{t('chat.ChatList.unread')}{waiting > 0 && ` ${waiting}`}</button>
+            {!q && listed.length > 0 && (
+                <div className="dk-chips ch-filter" role="group" aria-label={t('chat.ChatList.show')}>
+                    <button type="button" className={cx(!unread && 'is-on')} aria-pressed={!unread} onClick={() => setUnread(false)}>{t('chat.ChatList.all')}</button>
+                    <button type="button" className={cx(unread && 'is-on')} aria-pressed={unread} onClick={() => setUnread(true)}>{t('chat.ChatList.unread')}<Badge n={waiting} /></button>
                 </div>
             )}
             <div className="ch-list-scroll">
@@ -252,30 +271,24 @@ export function ChatList({ me, search, onOpen, onHide, onNew }: {
                         </section>
                     );
                 })}
-                {q && !shown.length && <p className="ch-list-none">{t('chat.ChatList.noChatsMatch')}</p>}
-                {!q && unread && listed.length > 0 && !shown.length && <p className="ch-list-none">{t('chat.ChatList.noUnread')}</p>}
-                {q.length >= 2 && (
-                    <section className="ch-sec" aria-label={t('chat.ChatList.section.messages')} aria-busy={found.busy}>
-                        <h2 className="ch-sec-head">{t('chat.ChatList.section.messages')}</h2>
-                        {found.busy && !found.results.length && <p className="ch-list-none">{t('chat.ChatList.searching')}</p>}
-                        {!found.busy && found.failed && <p className="ch-list-none">{found.limited ? t('chat.store.tooManySearches') : t('chat.ChatList.searchFailed')}</p>}
-                        {!found.busy && !found.failed && found.q && !found.results.length && <p className="ch-list-none">{t('chat.ChatList.noMessagesMatch')}</p>}
-                        <ul className="ch-list ch-found-list">
-                            {found.results.map((r) => <FoundRow key={`${r.conversation}:${r.seq}`} r={r} q={found.q} onOpen={() => onOpen(r.conversation, r.seq)} />)}
-                        </ul>
-                        {found.more && <button type="button" className="btn btn-small ch-more" onClick={found.loadMore}>{t('chat.ChatList.moreResults')}</button>}
-                        {found.partial && <p className="ch-list-none">{t('chat.ChatList.olderNotSearched')}</p>}
+                {found.length > 0 && (
+                    <section className="ch-sec" aria-label={t('chat.ChatList.people')}>
+                        <h2 className="ch-sec-head">{t('chat.ChatList.people')}</h2>
+                        <PeopleGroups groups={found} busy={direct.busy} onPick={(id) => void direct.start(id)} />
                     </section>
                 )}
+                {direct.error && <p className="ch-notice" role="alert">{direct.error}</p>}
+                {q && !people && contacts.failed && <Contacts retry={contacts.retry} />}
+                {q && !found.length && ((!people && !contacts.failed) || (!shown.length && account.asking)) && <p className="ch-list-none" role="status">{t('chat.ChatList.searching')}</p>}
+                {q && people && !shown.length && !found.length && !account.asking && <p className="ch-list-none" role="status">{t('chat.dialogs.noOneMatchesThatName')}</p>}
+                {!q && unread && listed.length > 0 && !shown.length && <p className="ch-list-none">{t('chat.ChatList.noUnread')}</p>}
                 {nothing && !q && kept && <p className="ch-list-none">{t('chat.ChatList.noneKept')}</p>}
                 {nothing && !q && !kept && (
                     <div className="ch-list-empty">
                         <b>{t('chat.ChatList.noChatsYet')}</b>
                         <Suggest people={people} onOpen={onOpen} />
-                        {contacts.failed && (
-                            <p className="ch-notice" role="alert">{loadFailed()} <button type="button" className="btn" onClick={contacts.retry}>{t('chat.dialogs.retryLoadingContacts')}</button></p>
-                        )}
-                        <p>{t('chat.ChatList.pressNewToMessageA')}</p>
+                        {contacts.failed && <Contacts retry={contacts.retry} />}
+                        <p>{t('chat.ChatList.searchToMessage')}</p>
                     </div>
                 )}
             </div>

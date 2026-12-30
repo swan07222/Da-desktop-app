@@ -16,7 +16,7 @@ import { path } from '../../shared/lib/path';
 import { t } from '../../shared/i18n/i18n';
 import { go, reload as reloadPage } from '../../app/router';
 import type { Paged } from '../../shared/lib/types';
-import { cx, Flash, Ic } from '../../shared/ui/bits';
+import { Badge, cx, Flash, Ic } from '../../shared/ui/bits';
 import { confirm, toast } from '../../shared/ui/overlay';
 import { Shell } from '../shell/Shell';
 import { OverlayDialog, type Compare } from './Overlay';
@@ -307,7 +307,7 @@ export default function Tasks(props: Props) {
                         return (
                             <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={view === k} aria-controls={`sec-${k}`} tabIndex={view === k ? 0 : -1}
                                 className={cx('wk-tab', view === k && 'is-active', k === 'fix' && n > 0 && forMe.current && 'is-alert')} onClick={() => press(k)}>
-                                {label[k]} <span className="wk-count">{n}</span>
+                                {label[k]} {k === 'fix' && forMe.current ? <Badge n={n} /> : <span className="wk-count">{n}</span>}
                             </button>
                         );
                     })}

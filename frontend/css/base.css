@@ -24,20 +24,20 @@
     --c-hover: #e9e9e7;
     --c-line: #cfcfcb;
     --c-line-strong: #77787a;
-    --c-text: #0a0a0a;
-    --c-text-2: #2c2d30;
+    --c-text: #111827;
+    --c-text-2: #303b4d;
     --c-muted: #55565a;
     --c-faint: #66676b;
-    --c-ink: #0a0a0a;
+    --c-ink: #111827;
     --c-on-ink: #fff; /* text on an ink or brand background; dark in the dark theme */
 
     /* Ink: text, strong lines */
-    --c-brand: #0a0a0a;
-    --c-brand-hover: #2c2d30;
+    --c-brand: #111827;
+    --c-brand-hover: #303b4d;
     /* The main button, unread numbers; the text on it is --c-act-ink */
-    --c-act: #0a0a0a;
+    --c-act: #111827;
     --c-act-ink: #ffffff;
-    --c-act-hover: #2c2d30;
+    --c-act-hover: #303b4d;
     /* Marks standing on an ink bubble (my own chat messages) */
     --c-on-ink-act: #8ab4f8;
     /* A little blue: the line where you are, focus, progress bars, and in review or waiting (the text on it is --c-on-ink) */
@@ -53,10 +53,10 @@
     --c-brand-line: #77787a;
     /* Red: sent back, overdue, delete */
     --c-red: #c8202b;
-    --c-navy: #0a0a0a;
+    --c-navy: #111827;
 
     /* Status: approved = ink, warning = ochre, problem = signal red */
-    --c-ok: #0a0a0a;
+    --c-ok: #111827;
     --c-online: #16835e;
     --c-ok-soft: #ececea;
     --c-ok-line: #b9b9b5;
@@ -153,6 +153,7 @@ b, strong { font-variant-numeric: tabular-nums; }
 .ic-trash { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M10 11v6M14 11v6'/%3E%3Cpath d='M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3'/%3E%3C/svg%3E"); }
 .ic-pencil { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3Cpath d='M13 7l4 4'/%3E%3C/svg%3E"); }
 .ic-grid { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'/%3E%3C/svg%3E"); }
+.ic-bell { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z'/%3E%3Cpath d='M10 19a2 2 0 0 0 4 0'/%3E%3C/svg%3E"); }
 .ic-eye { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E"); }
 .ic-smile { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9 10v.5m6-.5v.5M8.5 14a4 4 0 0 0 7 0'/%3E%3C/svg%3E"); }
 .ic-quick { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3.5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7L6 21v-3.5a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3ZM13 7l-3 4h4l-3 3.5'/%3E%3C/svg%3E"); }
@@ -402,9 +403,6 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; flex: n
 html body button.wk-tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 12px; margin: 0 0 -1px; border: 0; border-bottom: 4px solid transparent; border-radius: 0; background: none; box-shadow: none; color: var(--c-muted); font-weight: 600; text-decoration: none; }
 html body button.wk-tab:hover { color: var(--c-text); background: none; }
 html body button.wk-tab.is-active { color: var(--c-text); border-bottom-color: var(--c-blue); background: none; }
-html body span.wk-count { border: 0; background: var(--c-hover); color: var(--c-text-2); font-size: 12px; font-weight: 600; }
-html body button.wk-tab.is-active .wk-count { background: var(--c-ink); color: var(--c-on-ink); }
-html body .wk-tab.is-alert .wk-count { background: var(--c-bad); color: #fff; }
 
 /* Page loading: a thin moving bar at the top of the window */
 .m3d-progress { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; height: 3px; overflow: hidden; background: var(--c-brand-soft); pointer-events: none; }
@@ -412,35 +410,56 @@ html body .wk-tab.is-alert .wk-count { background: var(--c-bad); color: #fff; }
 @keyframes m3d-progress { to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .m3d-progress::before { left: 0; width: 100%; animation: none; opacity: .6; } }
 
-/* Notifications: the bell and its list */
-.ic-bell { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z'/%3E%3Cpath d='M10 19a2 2 0 0 0 4 0'/%3E%3C/svg%3E"); }
-.nt-feed { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.nt-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 6px 14px 8px; border-bottom: 1px solid var(--c-line); }
-.nt-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.nt-chip { height: 26px; padding: 0 10px; border: 1px solid var(--c-line); border-radius: 2px; background: var(--c-surface); color: var(--c-text-2); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
-.nt-chip:hover { border-color: var(--c-line-strong); color: var(--c-text); }
-.nt-chip.is-on { border-color: var(--c-blue); background: var(--c-selected); color: var(--c-text); }
-.nt-all, .nt-link { margin: -4px 0; padding: 4px 0; border: 0; background: none; color: var(--c-ink); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
-.nt-all:disabled { color: var(--c-faint); cursor: default; }
-.nt-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-.nt-group h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 14px 4px; background: var(--c-surface); color: var(--c-muted); font-size: var(--fs-xs); font-weight: 650; letter-spacing: .02em; }
-.nt-empty { margin: 0; padding: 16px 14px; color: var(--c-muted); font-size: var(--fs-sm); }
-.nt-list { margin: 0; padding: 0 0 4px; list-style: none; }
-.nt-list li > :is(a, div, button) { box-sizing: border-box; display: grid; gap: 2px; width: 100%; padding: 8px 14px 8px 24px; border: 0; background: none; color: var(--c-text); font: inherit; font-size: var(--fs-sm); text-align: left; text-decoration: none; cursor: pointer; }
-.nt-list li > :is(a, button):hover { background: var(--c-subtle); text-decoration: none; }
-.nt-list li.is-unread .nt-what b { font-weight: 700; }
-.nt-what { position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nt-what b { font-weight: 600; }
-.nt-dot { position: absolute; top: 50%; left: -14px; width: 7px; height: 7px; margin-top: -3px; border-radius: 50%; background: var(--c-ink); }
-.nt-note { color: var(--c-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nt-list time { color: var(--c-muted); font-size: 12px; }
-.nt-more.btn { display: flex; width: fit-content; margin: 6px auto 10px; }
-.nt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 14px; border-top: 1px solid var(--c-line); color: var(--c-text-2); font-size: var(--fs-xs); }
-.nt-foot small { color: var(--c-muted); }
-/* Phones: the panel is a sheet over the whole screen */
+/* A few choices in a row, one of them on (the chat list: all or unread) */
+.dk-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.dk-chips button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--c-line); border-radius: 2px; background: var(--c-surface); color: var(--c-text-2); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.dk-chips button:hover { border-color: var(--c-line-strong); color: var(--c-text); }
+.dk-chips button.is-on { border-color: var(--c-blue); background: var(--c-selected); color: var(--c-text); }
+
+/* A video in a window of its own (features/tasks/PreviewDialog.tsx: a shot, a brief's demo video) */
+.og-modal {
+    width: min(92vw, 940px);
+    max-width: 940px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-lg);
+    background: transparent;
+}
+.og-modal::backdrop { background: var(--backdrop); }
+.og-modal-box {
+    overflow: hidden;
+    border: 1px solid var(--c-ink);
+    border-radius: var(--r-lg);
+    background: #222325;
+    box-shadow: none;
+}
+.og-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    color: var(--c-line);
+}
+.og-modal-title { font-size: 13px; font-weight: 600; word-break: break-all; }
+.og-modal-close {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--r);
+    background: rgba(148, 163, 184, .16);
+    color: var(--c-line);
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+}
+.og-modal video { display: block; width: 100%; max-height: 68vh; background: #000; }
+.og-modal-note { margin: 0; padding: 8px 14px 12px; font-size: var(--fs-xs); color: var(--c-faint); }
+.og-modal-close:hover { background: var(--c-red); }
 @media (max-width: 767px) {
-    .nt-chip { height: 36px; padding: 0 14px; border-radius: 2px; }
-    .nt-list li > :is(a, div, button) { min-height: 44px; }
+    .og-modal { width: 94vw; }
+    .og-modal-close { width: 40px; height: 40px; }
 }
 
 /* "⋯" row menu (dispatch and workbench) */
@@ -461,12 +480,16 @@ html body .wk-tab.is-alert .wk-count { background: var(--c-bad); color: #fff; }
 .row-menu-list .is-danger:hover { background: var(--c-bad-soft); }
 .row-menu-list .ic { width: 14px; height: 14px; }
 
-/* Every number badge (tab counts, menu counts, unread counts) has one shape: a rounded rectangle of a fixed height with the
-   number in its middle. Each keeps its own colours. Without a fixed height an inline badge took its height from the font, and
-   the display font's digits sit low, so a "1" looked like a lopsided oval or square, different from badge to badge */
-html body span:is(.wk-count, .ch-unread) {
+/* A count that waits for the person, the same everywhere: menu, tabs, chat list, account, roles, calls (shared/ui/bits.tsx Badge). A
+   place may only put it somewhere (position, margin); selected, pointed at or pressed, it stays as it is */
+html body .n-badge {
+    display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 9px; background: var(--c-red); color: var(--c-on-ink); font: 700 11px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+/* A plain total, which asks nothing: grey. A fixed height, so its box does not follow the font */
+html body .wk-count {
     display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 22px; height: 20px; padding: 0 6px;
-    border-radius: 2px; font-variant-numeric: tabular-nums; line-height: 1; text-align: center; white-space: nowrap;
+    border-radius: 2px; background: var(--c-hover); color: var(--c-text-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap;
 }
 
 /* ---------- Voice calls (areas/calls): ringing card and the call dock, on every page ---------- */
@@ -531,7 +554,6 @@ html body span:is(.wk-count, .ch-unread) {
 .ic-link { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1'/%3E%3Cpath d='M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'/%3E%3C/svg%3E"); }
 .call-tool.is-danger { border-color: var(--c-bad-line); color: var(--c-bad); }
 .call-tool.is-danger:hover { background: var(--c-bad-soft); }
-.call-asking { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin-left: auto; padding: 0 6px; border-radius: 2px; background: var(--c-warn); color: #fff; font-size: var(--fs-xs); font-weight: 600; }
 .call-lobby { margin: 0; padding: 6px; list-style: none; border-bottom: 1px solid var(--c-line); background: var(--c-warn-soft); }
 .call-lobby .call-tool { min-height: 28px; padding: 0 8px; }
 .call-mini { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--r); background: none; color: var(--c-muted); cursor: pointer; }
@@ -671,7 +693,7 @@ html body span:is(.wk-count, .ch-unread) {
     /* phone bar: icon over a short label, the buttons sharing the width */
     .meet-controls .call-tool { flex: 1 1 0; min-width: 0; min-height: 48px; flex-direction: column; justify-content: center; gap: 2px; padding: 4px; font-size: var(--fs-xs); white-space: nowrap; }
     .meet-controls .call-tool .ic { width: 18px; height: 18px; }
-    .meet-controls .call-tool > .call-asking { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; margin: 0; padding: 0 4px; font-size: 10px; }
+    .meet-controls .call-tool > .n-badge { position: absolute; top: 2px; right: 2px; }
     .meet-tile .call-mini { width: 40px; height: 40px; }
     .meet-tile-actions { position: static; }
     /* captions or chat open: the people as one strip of small avatars, the side panel in view beneath */
@@ -735,16 +757,16 @@ html[data-theme="dark"] {
     --c-hover: #2a2b2e;
     --c-line: #3a3b3f;
     --c-line-strong: #8a8b90;
-    --c-text: #ececea;
+    --c-text: #edf1f6;
     --c-text-2: #d4d4d1;
     --c-muted: #a9aaae;
     --c-faint: #9a9ba0;
-    --c-ink: #ececea;
-    --c-on-ink: #0a0a0a;
-    --c-brand: #ececea;
+    --c-ink: #edf1f6;
+    --c-on-ink: #111827;
+    --c-brand: #edf1f6;
     --c-brand-hover: #d4d4d1;
-    --c-act: #ececea;
-    --c-act-ink: #0a0a0a;
+    --c-act: #edf1f6;
+    --c-act-ink: #111827;
     --c-act-hover: #ffffff;
     --c-on-ink-act: #175ec4;
     --c-blue: #8ab4f8;
@@ -755,8 +777,8 @@ html[data-theme="dark"] {
     --c-brand-soft: #2a2b2e;
     --c-brand-line: #8a8b90;
     --c-red: #ff6b73;
-    --c-navy: #ececea;
-    --c-ok: #ececea;
+    --c-navy: #edf1f6;
+    --c-ok: #edf1f6;
     --c-online: #4cc38a;
     --c-ok-soft: #2a2b2e;
     --c-ok-line: #4a4b4f;

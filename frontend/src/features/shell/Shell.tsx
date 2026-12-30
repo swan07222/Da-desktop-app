@@ -1,14 +1,15 @@
 // The app's own layout after sign-in (not the website's menu): a narrow rail on the left, DingTalk-style, with Messages
-// and Notices (unread numbers), Tasks (a dot when something changed), Studio, Meetings (when the site has them), Review (team leaders,
-// reviewers and admins: uploads to look at or fix in Studio), Team now (team leaders and admins) and Settings, and the account at the bottom; the screen goes on the right. Everything the app does not do itself
+// (unread number), New group, Tasks (a dot when something changed), Studio, Meetings (when the site has them), Review (team leaders,
+// reviewers and admins: uploads to look at or fix in Studio), Team now (team leaders and admins) and Settings, and the account at the bottom; the
+// screen goes on the right. Which of them are listed is the role's (views.ts). Everything the app does not do itself
 // (admin, billing …) is the account menu's one "Open website", in the browser. Around it: one banner while the site is out of reach, one
-// for the app's update, search (the rail's first button, or Ctrl+K), the last screen remembered, and Blender closing brings the window back to that task.
+// for the app's update, the last screen remembered, and Blender closing brings the window back to that task.
 // Every screen renders its own <main id="main"> inside.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { call, on, type AppInfo, type Words } from '../../shared/lib/bridge';
 import { mentioned, showChat, useChat } from '../chat/store';
-import { useBellLive, useUnreadNotices } from '../notices/Bell';
-import { NoticeStrip, useWaitingNotices } from '../notices/waiting';
+import { GroupDialog } from '../chat/dialogs';
+import { NoticeStrip } from '../notices/waiting';
 import { useLive, usePoll } from '../../shared/lib/live';
 import { chatPath, go } from '../../app/router';
 import { t as tr } from '../../shared/i18n/i18n';
@@ -17,10 +18,9 @@ import { misses } from '../../shared/lib/api';
 import { useShared } from '../../shared/lib/hooks';
 import { isAppPage, openOutside } from '../../app/router';
 import { useStore } from '../../shared/lib/store';
-import { cx, Ic } from '../../shared/ui/bits';
+import { Badge, cx, Ic } from '../../shared/ui/bits';
 import { SkipLink, TestSite } from './PublicTop';
 import { account, personOf, session, noTeam, worksInGroup } from '../session/session';
-import { askSearch, SearchBox } from './Search';
 import { groupOf, isProjectPath, useMenuPlaces, words as placeWords } from './places';
 import { UpdateBanner } from './UpdateBanner';
 import { clientOnly, lookAtWaiting, useWaiting } from '../hub/api';
@@ -35,9 +35,8 @@ import { said, w } from '../../shared/i18n/words';
 import { useBriefs, useMeetings } from './rights';
 import { Account } from './AccountMenu';
 
-/** open: how it opens when its screen may be there already (else by its address) */
-type Item = { key: string; href: string; icon: string; name: string; on: boolean; badge?: number; dot?: boolean; open?: () => void; /** more than the name says, as the button's hint */ title?: string };
-const NOTICES = '/chat/c/notices';
+/** open: how it opens when its screen may be there already (else by its address). No address: it opens over the screen shown */
+type Item = { key: string; href?: string; icon: string; name: string; on: boolean; badge?: number; dot?: boolean; open?: () => void; /** more than the name says, as the button's hint */ title?: string };
 
 /** Someone @mentioned me: a note with the way there (none when that conversation is open; the main process notifies the OS) */
 function useMentions() {
@@ -69,7 +68,11 @@ function useNet() {
 /** The screen and conversation the window was on, for the next start (desk App enter): kept per account, so another person
  * signing in on this PC does not open the last one's conversation */
 const lastKey = (accountId: string) => `m3d.lastPath.${accountId}`;
-export const lastPath = (accountId: string) => { if (!accountId) return ''; try { return localStorage.getItem(lastKey(accountId)) || ''; } catch { return ''; } };
+export const lastPath = (accountId: string) => {
+    if (!accountId) return '';
+    // (up to 1.1.15 the notices were a screen of the chat page)
+    try { return (localStorage.getItem(lastKey(accountId)) || '').replace(/^\/chat\/c\/notices$/, '/chat'); } catch { return ''; }
+};
 
 /** The tasks of the person's work group: their own group, else the first work group the site's menu has */
 function tasksHref(nav: { items: { href: string }[]; href: string }[]): string {
@@ -146,10 +149,10 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     usePoll(() => (signed ? lookAtWaiting() : undefined), 120_000);
     // Chat switches use pushState without changing the page host's path.
     const currentChat = useChat((state) => state.current);
-    const noticesOn = useChat((state) => state.notices);
-    const path = !s.path.startsWith('/chat') ? s.path : noticesOn ? NOTICES : chatPath(currentChat);
+    const path = s.path.startsWith('/chat') ? chatPath(currentChat) : s.path;
     const places = useMenuPlaces(s.nav);
-    const { list: views, view } = useViews(s);
+    const { list: views, view } = useViews(s, Boolean(watch));
+    const [grouping, setGrouping] = useState(false);
     // no work group: the first general project they work in (the reviewer's view: its projects only, not my own shots)
     const tasks = view === 'review' ? places.projects[0]?.href || '' : tasksHref(s.nav) || places.groups[0]?.href || places.projects[0]?.href || '';
     useEffect(() => {
@@ -166,16 +169,13 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     const acc = ses.kind === 'online' ? ses.account : null;
     // the app's own screens (/desk/…) may have no page account: the signed-in one stands in
     const me = s.me || personOf(acc);
-    useBellLive(Boolean(me?.active));
     useDeadlineWatch(me?.active ? clockOrgs(s.nav, Boolean(me.admin)) : []);
     const onTasks = /^\/(?!client\/)([^/]+)\/work(?:\/|$)/.exec(path.split(/[?#]/)[0])?.[1] || '';
-    const notices = useUnreadNotices();
-    const announcements = useWaitingNotices();
     // an offline tasker's own list is a page of the website only: said on the button, and only a press opens the browser
     const webTasks = acc && !worksInGroup(acc) && acc.orgId && acc.roles.includes('tasker_offline') ? `/${encodeURIComponent(acc.orgId)}/offline` : '';
     const items: Item[] = [
-        { key: 'chat', href: '/chat', icon: 'chat', name: t.messages, on: path.startsWith('/chat') && path !== NOTICES, badge: unread, open: () => showChat('', !net.up) },
-        { key: 'notices', href: NOTICES, icon: 'bell', name: t.notices, on: path === NOTICES, badge: notices + announcements, open: () => showChat('notices', !net.up) },
+        { key: 'chat', href: '/chat', icon: 'chat', name: t.messages, on: path.startsWith('/chat'), badge: unread, open: () => showChat('', !net.up) },
+        { key: 'group', icon: 'plus', name: tr('chat.dialogs.newGroup'), on: false, open: () => setGrouping(true) },
         ...(tasks ? [{ key: 'tasks', href: tasks, icon: 'list', name: t.tasks, on: onTaskScreen(path.split(/[?#]/)[0]), dot }] : []),
         ...(webTasks ? [{ key: 'web-tasks', href: webTasks, icon: 'list', name: `${t.tasks} ↗`, title: t.tasksOnWebsite, on: false, open: () => openOutside(webTasks) }] : []),
         ...(places.client ? [{ key: 'client', href: '/client', icon: 'folder', name: placeWords.client(), on: path.startsWith('/client') }] : []),
@@ -190,8 +190,8 @@ export function ShellFrame({ children }: { children: ReactNode }) {
         ...(acc ? [{ key: 'hall', href: '/desk/hall', icon: 'folder', name: hw().projects, on: path.startsWith('/desk/hall') }] : []),
         { key: 'settings', href: '/desk/settings', icon: 'sliders', name: t.settings, on: path.startsWith('/desk/settings') }
     ];
-    // the role chosen in the switcher lists its own screens (and the one on screen, however it was opened)
-    const railed = items.filter((it) => it.on || inView(view, it.key, { leads: views.some((v) => v.key === 'leader'), projects: places.projects.length > 0 }));
+    // the role chosen in the switcher lists its own screens, the same ones whatever page is open
+    const railed = items.filter((it) => inView(view, it.key, places.projects.length > 0));
     return (
         <Framed.Provider value>
             <TestSite />
@@ -199,17 +199,18 @@ export function ShellFrame({ children }: { children: ReactNode }) {
             <div className="dk-app">
                 <nav className="dk-rail" aria-label={tr('desk.rail')}>
                     <img className="dk-rail-logo" src="/static/img/logo-64.webp" alt="Ybtianke" width={32} height={32} />
-                    <button type="button" className="dk-rail-item" title={`${t.searchTitle} (Ctrl+K)`} aria-keyshortcuts="Control+K" aria-haspopup="dialog" onClick={askSearch}>
-                        <Ic name="search" /><span className="dk-rail-txt">{t.searchTitle}</span>
-                    </button>
-                    {railed.map((it) => (
+                    {railed.map((it) => (!it.href ? (
+                        <button key={it.key} type="button" className="dk-rail-item" aria-haspopup="dialog" title={it.name} onClick={it.open}>
+                            <Ic name={it.icon} /><span className="dk-rail-txt">{it.name}</span>
+                        </button>
+                    ) : (
                         <a key={it.key} className={cx('dk-rail-item', it.on && 'is-on')} href={it.href} aria-current={it.on ? 'page' : undefined} title={it.title || it.name}
                             onClick={it.open && ((e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); it.open!(); })}>
                             <Ic name={it.icon} />
                             <span className="dk-rail-txt">{it.key === 'studio' ? 'Studio' : it.name}</span>
-                            {it.badge ? <span className="dk-rail-badge">{it.badge > 99 ? '99+' : it.badge}</span> : it.dot && !it.on ? <span className="dk-rail-dot" aria-label={t.changed} /> : null}
+                            {it.badge ? <Badge n={it.badge} /> : it.dot && !it.on ? <span className="dk-rail-dot" aria-label={t.changed} /> : null}
                         </a>
-                    ))}
+                    )))}
                     <div className="dk-rail-foot">
                         {me && <Account name={me.name} email={acc?.email || me.email || ''} me={me} places={places} views={views} />}
                     </div>
@@ -227,7 +228,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
                     <DeadlineNote here={decodeURIComponent(onTasks)} />
                     {children}
                 </div>
-                <SearchBox tasks={isProjectPath(tasks) ? '' : tasks} />
+                {grouping && <GroupDialog onClose={() => setGrouping(false)} onDone={(id) => { setGrouping(false); showChat(id); }} />}
             </div>
         </Framed.Provider>
     );
