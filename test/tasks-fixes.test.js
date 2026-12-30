@@ -490,6 +490,59 @@ test('an upload that waits for review comes from its own address, not as the sta
     assert.deepEqual(w.asked.filter((p) => /\/(download|package|result)$/.test(p)), ['/g/work/tasks/t1/result']);
 });
 
+test('waiting for review with no upload of its own on the site: the task\'s ZIP comes; any other refusal is the end of it', async (t) => {
+    const w = world(t, { row: { state: 'review' } });
+    const none = (status) => (p) => { if (p.endsWith('/result')) throw new ApiError(status, 'x', 'no'); };
+    w.onDownload = none(404);
+    assert.equal((await w.get()).state, 'done');
+    assert.deepEqual(w.asked.filter((p) => /\/(download|package|result)$/.test(p)), ['/g/work/tasks/t1/result', '/g/work/tasks/t1/download']);
+    const v = world(t, { row: { state: 'review' } });
+    v.onDownload = none(403);
+    assert.equal((await v.get()).state, 'failed');
+    assert.deepEqual(v.asked.filter((p) => /\/(download|package|result)$/.test(p)), ['/g/work/tasks/t1/result']);
+});
+
+test('a ZIP of the same name left in jobs/ by an earlier try is put aside: the new one keeps the name Studio reads', async (t) => {
+    const w = world(t);
+    fs.writeFileSync(path.join(w.root, 'jobs', `${PKG}.zip`), 'left over');
+    const end = await w.get();
+    assert.equal(end.state, 'done', end.text);
+    assert.equal(path.basename(end.path), `${PKG}.zip`);
+    assert.deepEqual(fs.readdirSync(path.join(w.root, 'jobs')).filter((n) => n.endsWith('.zip')), [`${PKG}.zip`]);
+    assert.deepEqual(w.previous().map((n) => fs.readFileSync(path.join(w.root, 'previous-shots', n), 'utf8')), ['left over']);
+});
+
+test('Studio is open on another shot: the shot is there, and the switch is asked for, not made', async (t) => {
+    const w = world(t);
+    w.ctx.openShot = async () => ({ askSwitch: true, current: 'p1_t005-1' });
+    Object.assign(w.ctx, createWorkFlow(w.ctx));
+    for (const already of [undefined, true]) {
+        const end = await w.get();
+        assert.deepEqual([end.state, end.already, end.opened, end.askSwitch, end.current], ['done', already, false, true, 'p1_t005-1']);
+    }
+});
+
+test('what is carried on after a restart: a download the network cut off stays on the list, one that was refused or stopped does not', async (t) => {
+    const w = world(t);
+    const kept = new Map();
+    Object.assign(w.ctx, { rememberPending: (k, v) => kept.set(k, v), forgetPending: (k) => kept.delete(k) });
+    Object.assign(w.ctx, createWorkFlow(w.ctx));
+    const ends = async (err) => { w.onDownload = () => { throw err; }; const { state } = await w.get(); return [state, [...kept.values()].splice(0).map((x) => x.taskId)]; };
+    assert.deepEqual(await ends(new ApiError(403, 'x', 'no')), ['failed', []]);
+    assert.deepEqual(await ends(Object.assign(new Error('stopped'), { stopped: true })), ['stopped', []]);
+    // the same at the next sign-in, when the site is asked about the task first
+    const entry = { studio: true, taskId: 't1', group: 'g', name: 'x.zip', code: 'T001' };
+    kept.set('k', entry);
+    await w.ctx.resumeToStudio({ ...entry, group: 'other' }, 'k');
+    w.offline = true;
+    await w.ctx.resumeToStudio(entry, 'k');
+    assert.deepEqual([...kept.keys()], ['k'], 'another group\'s, or no network: later');
+    w.offline = false;
+    w.ctx.api.get = async () => { throw new ApiError(404, 'x', 'gone'); };
+    await w.ctx.resumeToStudio(entry, 'k');
+    assert.equal(kept.size, 0);
+});
+
 test('Take with the shot here already takes the task first; opening it does not', async (t) => {
     const w = world(t, { row: { claim: 'none' } });
     w.passed();

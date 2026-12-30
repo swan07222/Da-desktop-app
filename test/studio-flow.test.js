@@ -179,6 +179,20 @@ test('a repair Studio does not take as one, and a ZIP of another shot: the old c
     }
 });
 
+test('Studio opened just as a repair turns out to be no use: the old copy cannot go back under it, so it is said where it is', async (t) => {
+    const w = world(t);
+    shot(w.root, PKG, { work: 'MY WORK', site: SITE });
+    w.asRepair = false;
+    const { unpackNow } = w.studio;
+    w.studio.unpackNow = async (...a) => { const out = await unpackNow(...a); w.pid = process.pid; return out; };
+    const end = await w.get();
+    assert.equal(end.state, 'failed');
+    assert.match(end.hint.en, /^Your earlier copy could not be put back\. It is kept in: /);
+    assert.match(end.hint.zh, /^没能把你原来的副本放回去。它保留在：/);
+    const kept = end.hint.en.split('kept in: ')[1];
+    assert.equal(fs.readFileSync(path.join(kept, 'work', `${PKG}.blend`), 'utf8'), 'MY WORK');
+});
+
 test('stopping a repair, or one the site breaks off, leaves no file behind and the old copy in place', async (t) => {
     const w = world(t);
     shot(w.root, PKG, { work: 'MY WORK', site: SITE });
