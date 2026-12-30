@@ -283,7 +283,8 @@ test('Blender stays open when the app ends, whatever ended it, and the next star
     t.after(async () => {
         for (const pid of pids) if (alive(pid)) process.kill(pid);
         await until(() => pids.every((pid) => !alive(pid)), 'the stand-ins ended');
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+        // (Windows holds a program's file a moment longer than the program runs, and Node's rmSync does not wait between its tries)
+        await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     });
     // the app: opens Studio as launch.js does, says its number, then ends or waits to be ended
     const app = `
