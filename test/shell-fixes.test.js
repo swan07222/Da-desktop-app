@@ -1127,7 +1127,7 @@ Section
 SectionEnd
 !endif
 `;
-/** Stands for a running program: ends by itself after /T=<ms> and says so; /F=<file>: removes that file then; /H=<file>: keeps it open meanwhile */
+/** Stands for a running program: ends by itself after /T=<ms> and says so; /F=<file>: removes that file then; /H=<file>: keeps it open meanwhile, and writes /O=<file> once it has it */
 const RUNS = `Unicode true
 !include LogicLib.nsh
 !include FileFunc.nsh
@@ -1140,8 +1140,14 @@ Section
   \${GetOptions} $0 "/T=" $1
   \${GetOptions} $0 "/F=" $3
   \${GetOptions} $0 "/H=" $4
+  \${GetOptions} $0 "/O=" $6
   \${if} $4 != ""
     FileOpen $5 "$4" r
+    \${if} $5 != ""
+    \${andIf} $6 != ""
+      FileOpen $2 "$6" w
+      FileClose $2
+    \${endIf}
   \${endIf}
   Sleep $1
   \${if} $3 != ""
@@ -1263,12 +1269,17 @@ test('an uninstall takes all files or none: with one in use the program keeps it
     const setupsThere = () => setups.filter((f) => fs.existsSync(f)).length;
     const there = (base) => files.filter((f) => fs.existsSync(path.join(base, f)));
 
+    /** A program that has this file open for so long; → once it has it (it says so: a look at the file from here could be what keeps it from opening it) */
+    const hold = async (file, ms, says) => {
+        const child = spawn(app, [`/T=${ms}`, `/H=${file}`, `/O=${says}`], { windowsVerbatimArguments: true, stdio: 'ignore', env });
+        const over = new Promise((r) => { child.once('exit', r); });
+        t.after(() => { child.kill(); return over; });
+        await until(() => fs.existsSync(says));
+        assert.throws(() => fs.renameSync(file, `${file}.x`), 'held: it cannot be renamed');
+        return { child, over };
+    };
     const kept = put('held');
-    const holds = spawn(app, ['/T=60000', `/H=${path.join(kept, 'resources', 'app.asar')}`], { windowsVerbatimArguments: true, stdio: 'ignore', env });
-    const over = new Promise((r) => { holds.once('exit', r); });
-    t.after(() => { holds.kill(); return over; });
-    // (it is held once it can no longer be renamed)
-    await until(() => { const f = path.join(kept, 'resources', 'app.asar'); try { fs.renameSync(f, `${f}.x`); fs.renameSync(`${f}.x`, f); return false; } catch (_) { return true; } }, 30_000);
+    const { child: holds, over } = await hold(path.join(kept, 'resources', 'app.asar'), 60_000, path.join(dir, 'holds.txt'));
     assert.equal(await run(un, ['/S', `_?=${kept}`]), 2);
     assert.deepEqual([there(kept), fs.existsSync(gone), setupsThere()], [files, false, setups.length]);
     holds.kill();
@@ -1282,10 +1293,7 @@ test('an uninstall takes all files or none: with one in use the program keeps it
 
     // closed a moment ago: it does not run any more, and Windows still holds its file
     const closed = put('closed');
-    const exe = path.join(closed, 'Ybtianke-check.exe');
-    const lets = spawn(app, ['/T=4000', `/H=${exe}`], { windowsVerbatimArguments: true, stdio: 'ignore', env });
-    const free = new Promise((r) => { lets.once('exit', r); });
-    await until(() => { try { fs.renameSync(exe, `${exe}.x`); fs.renameSync(`${exe}.x`, exe); return false; } catch (_) { return true; } }, 30_000);
+    const { over: free } = await hold(path.join(closed, 'Ybtianke-check.exe'), 4000, path.join(dir, 'lets.txt'));
     assert.equal(await run(un, ['/S', `_?=${closed}`]), 0, 'it waits for the file');
     assert.equal(fs.existsSync(closed), false);
     await free;
