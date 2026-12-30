@@ -1,20 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { ChatPicker } from './ChatPicker';
 import { call } from '../../shared/lib/bridge';
 import { t } from '../../shared/i18n/i18n';
 import { w } from '../../shared/i18n/words';
 import { useReconnect } from '../../shared/lib/live';
-import { cx, Ic, IconButton } from '../../shared/ui/bits';
+import { cx, Ic } from '../../shared/ui/bits';
 import { Modal, toast } from '../../shared/ui/overlay';
 import {
-    attachShot, cancelEdit, cancelReply, chatState, dropVoice, holdVoice, micPress, pickAttachment, previewStudioShot, sendStudioShot, detachShot, type ShotPreview, loadReplies, MAX_SHOTS, saveEdit, send, sendTyping,
-    addFiles, filesOf, removeFile, sendFiles, setDraft, SHOT_CODE, stageFile, useChat, useDraft, wantShots
+    addFiles, cancelEdit, cancelReply, chatState, filesOf, holdVoice, loadReplies, micPress, pickAttachment, previewStudioShot, saveEdit, send, sendFiles, sendStudioShot, sendTyping, setDraft, type ShotPreview,
+    stageFile, useChat, useDraft
 } from './store';
-import { canRecord, isFullVoice, recClock, ReplyIcon, replyLine, useRecorder, VoiceNote } from './extras';
+import { DraftFiles, DraftShots } from './DraftParts';
+import { canRecord, ReplyIcon, replyLine, useRecorder } from './extras';
+import { MentionList, useMentions } from './mentions';
+import { HeldBar, RecordingBar } from './VoiceBar';
 import { version } from './state';
 import type { Gif } from './art';
-import { useFileUrl } from './useFileUrl';
 
 const MAX = 4000;
 const WARN = 3600;
@@ -42,7 +43,6 @@ export function Composer({ id, title }: { id: string; title: string }) {
     }, (msg) => toast.error(msg));
     // stopped and not sent yet: it stands in place of the box until it is sent or dropped
     const held = useChat((s) => s.voices[id]);
-    const heldBar = useRef<HTMLDivElement>(null);
     const record = (e: React.MouseEvent) => {
         if (!mic.current!.isMeant(e.detail)) { text.current?.focus(); return; }
         setPicking(false);
@@ -50,7 +50,6 @@ export function Composer({ id, title }: { id: string; title: string }) {
         rec.start();
     };
     const replies = useChat((s) => s.replies);
-    const codes = useChat((s) => s.codes[id]);
     const [picking, setPicking] = useState(false);
     const [chips, setChips] = useState(false); // the quick replies, behind their small button
     // a Studio screenshot shown first; sent only when the person says so
@@ -61,38 +60,14 @@ export function Composer({ id, title }: { id: string; title: string }) {
         setTaking(true);
         try { setLook(await previewStudioShot(id)); } finally { setTaking(false); }
     };
-    // @mentions: typing "@" and a few letters offers the conversation's members
-    const members = useChat((s) => s.convs.find((c) => c.id === id)?.members);
-    const [at, setAt] = useState<{ q: string; from: number } | null>(null);
-    const [atPick, setAtPick] = useState(0);
-    const atList = at ? (members || []).filter((m) => m.name.toLowerCase().includes(at.q.toLowerCase())).slice(0, 6) : [];
-    const lookForAt = (el: HTMLTextAreaElement) => {
-        const before = el.value.slice(0, el.selectionStart ?? el.value.length);
-        const m = /(^|\s)@([^\s@]{0,20})$/.exec(before);
-        setAt(m ? { q: m[2], from: before.length - m[2].length - 1 } : null);
-        setAtPick(0);
-    };
-    const putAt = (name: string) => {
-        if (!at) return;
-        const el = text.current!;
-        const end = el.selectionStart ?? el.value.length;
-        const next = `${el.value.slice(0, at.from)}@${name} ${el.value.slice(end)}`;
-        // drawn at once: the next letter goes behind the name, however soon it is typed
-        flushSync(() => { setDraft(id, { text: next }); setAt(null); });
-        const p = at.from + name.length + 2;
-        el.focus();
-        el.setSelectionRange(p, p);
-    };
     const text = useRef<HTMLTextAreaElement>(null);
+    const at = useMentions(id, text);
     const cancelVoice = useRef<HTMLButtonElement>(null);
     const attach = useRef<HTMLButtonElement>(null);
     const typingAt = useRef(0);
 
     useEffect(() => loadReplies(), []);
     useReconnect(() => loadReplies());
-    // the @ list closes a moment after the box loses focus (a click on a name comes first)
-    const blurTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-    useEffect(() => () => clearTimeout(blurTimer.current), []);
     // biome-ignore lint/correctness/useExhaustiveDependencies: resize after typing or remounting the box
     useLayoutEffect(() => {
         const el = text.current;
@@ -105,9 +80,6 @@ export function Composer({ id, title }: { id: string; title: string }) {
     useEffect(() => {
         if (rec.on) { looked.current = 0; cancelVoice.current?.focus({ preventScroll: true }); } else if (opened && opened !== looked.current) text.current?.focus({ preventScroll: true });
     }, [opened, rec.on]);
-    // the recording bar went with the button that had the keyboard: on to its player
-    const heldFile = held?.file;
-    useEffect(() => { if (heldFile && document.activeElement === document.body) heldBar.current?.querySelector('button')?.focus({ preventScroll: true }); }, [heldFile]);
     useEffect(() => {
         const go = () => { const el = text.current; if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); } };
         window.addEventListener('m3d:compose', go); // a quick reply was picked
@@ -117,14 +89,6 @@ export function Composer({ id, title }: { id: string; title: string }) {
     const stopTyping = () => { if (typingAt.current) { typingAt.current = 0; sendTyping(id, false); } };
     // biome-ignore lint/correctness/useExhaustiveDependencies: stops typing once, when the composer goes
     useEffect(() => stopTyping, []);
-
-    // shot codes typed: "Attach shot T001" when this person may open it
-    const typed = [...new Set((draft.text.match(SHOT_CODE) || []).map((c) => c.toUpperCase()))].slice(0, 10);
-    const typedKey = typed.join(',');
-    // (typedKey stands for typed in the dependencies)
-    // biome-ignore lint/correctness/useExhaustiveDependencies: typedKey stands for typed, which is a new array each render
-    useEffect(() => { if (typed.length && !editing) wantShots(id, [], typed); }, [typedKey, id, editing]);
-    const offers = editing ? [] : typed.map((c) => codes?.[c]).filter((s) => s && !draft.shots.some((x) => x.id === s.id)).slice(0, 3);
 
     function type(value: string) {
         setDraft(id, { text: value });
@@ -171,10 +135,8 @@ export function Composer({ id, title }: { id: string; title: string }) {
         setDraft(id, { text: '', shots: [] });
         stageFile(id, null);
         stopTyping();
-        // @Name in the text: those members are told (at most 20)
-        // the whole name only: "@Li" is not a mention of "Lin" (the name ends at a space, punctuation or the end)
-        const named = (name: string) => new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[\\s,.!?;:，。！？；：、)）])`, 'u').test(value);
-        const mentions = (members || []).filter((m) => m.name && named(m.name)).map((m) => m.id).slice(0, 20);
+        // @Name in the text: those members are told
+        const mentions = at.namedIn(value);
         if (replying) cancelReply(id);
         if (files.length > 1) void sendFiles(id, value, files, draft.shots, mentions, replying);
         else void send(id, value, draft.file, draft.shots, undefined, mentions, { reply: replying });
@@ -220,62 +182,15 @@ export function Composer({ id, title }: { id: string; title: string }) {
                     <button type="button" onClick={() => { cancelEdit(); text.current?.focus(); }}>{t('chat.Composer.cancelEsc')}</button>
                 </div>
             )}
-            {draft.file && !editing && (
-                <div className="ch-files-draft">
-                    {filesOf(draft).map((file, i) => (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: the same file can be there twice; a row keeps nothing of its own
-                        <div className="ch-file-draft ch-attach-draft" key={`${i}:${file.name}`}>
-                            {file instanceof File && file.type.startsWith('image/') ? <FileThumb file={file} /> : <Ic name="clip" />}<span>{file.name}</span>
-                            <IconButton label={t('chat.Composer.removeAttachment')} onClick={() => { removeFile(id, i); attach.current?.focus(); }} />
-                        </div>
-                    ))}
-                </div>
-            )}
-            {(draft.shots.length > 0 || offers.length > 0) && !editing && (
-                <div className="ch-shot-bar">
-                    {draft.shots.map((s) => (
-                        <span key={s.id} className={cx('ch-shot-chip is-attached', `is-${s.status}`)} title={`${s.projectTitle} · ${s.label}`}>
-                            <i aria-hidden="true" />{s.code}
-                            <button type="button" aria-label={t('chat.Composer.removeShot', { code: s.code })} onClick={() => detachShot(id, s.id)}><Ic name="x" /></button>
-                        </span>
-                    ))}
-                    {offers.map((s) => s && (
-                        <button key={s.id} type="button" className="ch-offer" disabled={draft.shots.length >= MAX_SHOTS} onClick={() => attachShot(id, s)} title={s.projectTitle}>
-                            ＋ {t('chat.Composer.attachShot', { code: s.code })}
-                        </button>
-                    ))}
-                </div>
-            )}
+            {draft.file && !editing && <DraftFiles id={id} draft={draft} onRemoved={() => attach.current?.focus()} />}
+            <DraftShots id={id} draft={draft} editing={Boolean(editing)} />
             {chips && !editing && replies && replies.length > 0 && (
                 <div className="ch-chips ch-replies" id={`chatReplies-${id}`} role="group" aria-label={t('chat.Composer.quickReplies')}>
                     {replies.map((r) => <button key={r} type="button" className="ch-chip" onClick={() => addReply(r)}>{r}</button>)}
                 </div>
             )}
-            {atList.length > 0 && (
-                // the box keeps the focus; ↑ ↓ move the choice (aria-activedescendant), Enter or Tab takes it, a click too
-                <ul className="dk-at-list" id={`chatAt-${id}`} role="listbox" aria-label={t('chat.Composer.mention')}>
-                    {atList.map((m, i) => (
-                        // biome-ignore lint/a11y/useKeyWithClickEvents: chosen from the message box's keys (a combobox)
-                        <li key={m.id} id={`chatAt-${id}-${i}`} role="option" aria-selected={i === atPick} onMouseDown={(e) => { e.preventDefault(); putAt(m.name); }}>@{m.name}</li>
-                    ))}
-                </ul>
-            )}
-            {rec.on ? (
-                <div className="ch-compose ch-recording" role="group" aria-label={t('chat.Composer.recording')}>
-                    <button ref={cancelVoice} type="button" className="ch-attach" title={t('chat.Composer.cancelVoice')} aria-label={t('chat.Composer.cancelVoice')} onClick={rec.cancel}><Ic name="x" /></button>
-                    <span className="ch-rec-dot" aria-hidden="true" />
-                    <b className="ch-rec-time">{recClock(rec.ms)}</b>
-                    <span className="ch-rec-hint">{t('chat.Composer.recording')}</span>
-                    <button type="button" className="ch-send" aria-label={t('chat.Composer.sendVoice')} onClick={rec.send}>{t('chat.Composer.send')}</button>
-                </div>
-            ) : held ? (
-                <div className="ch-compose ch-held" role="group" aria-label={t('chat.Messages.voiceMessage')} ref={heldBar}>
-                    <HeldVoice key={held.file.name} file={held.file} ms={held.ms} />
-                    <span className="ch-rec-hint" role="status">{isFullVoice(held.ms) ? t('chat.Composer.voiceFull') : t('chat.Composer.voiceKept')}</span>
-                    <button type="button" className="btn" onClick={() => dropVoice(id)}>{t('chat.Messages.discard')}</button>
-                    <button type="button" className="ch-send" aria-label={t('chat.Composer.sendVoice')} onClick={() => { dropVoice(id); sendVoice(held.file, held.ms); }}>{t('chat.Composer.send')}</button>
-                </div>
-            ) : (
+            <MentionList id={id} at={at} />
+            {rec.on ? <RecordingBar rec={rec} cancel={cancelVoice} /> : held ? <HeldBar id={id} held={held} onSend={sendVoice} /> : (
             <form className="ch-compose" onSubmit={submit}>
                 {!editing && (
                     <button ref={attach} className="ch-attach" type="button" title={t('chat.Composer.attachAFileOrImage')} onClick={() => void pickAttachment(id).then(() => text.current?.focus())}>
@@ -296,17 +211,12 @@ export function Composer({ id, title }: { id: string; title: string }) {
                 <button className={cx('ch-attach', picking && 'is-on')} type="button" title={t('chat.ChatPicker.title')} aria-label={t('chat.ChatPicker.title')}
                     aria-expanded={picking} onClick={() => { setChips(false); setPicking(!picking); }}><Ic name="smile" /></button>
                 <textarea ref={text} rows={1} maxLength={MAX} placeholder={write} aria-describedby="chatComposeHint"
-                    role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={atList.length > 0}
-                    aria-controls={atList.length ? `chatAt-${id}` : undefined} aria-activedescendant={atList.length ? `chatAt-${id}-${atPick}` : undefined}
+                    role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={at.list.length > 0}
+                    aria-controls={at.list.length ? `chatAt-${id}` : undefined} aria-activedescendant={at.list.length ? `chatAt-${id}-${at.pick}` : undefined}
                     aria-label={t('chat.Composer.message', { title }).trim()} value={draft.text}
-                    onChange={(e) => { type(e.target.value); lookForAt(e.target); }} onBlur={() => { stopTyping(); clearTimeout(blurTimer.current); blurTimer.current = setTimeout(() => setAt(null), 150); }}
+                    onChange={(e) => { type(e.target.value); at.look(e.target); }} onBlur={() => { stopTyping(); at.blur(); }}
                     onKeyDown={(e) => {
-                        if (atList.length) {
-                            if (e.key === 'ArrowDown') { e.preventDefault(); setAtPick((n) => Math.min(atList.length - 1, n + 1)); return; }
-                            if (e.key === 'ArrowUp') { e.preventDefault(); setAtPick((n) => Math.max(0, n - 1)); return; }
-                            if ((e.key === 'Enter' || e.key === 'Tab') && !e.nativeEvent.isComposing) { e.preventDefault(); putAt(atList[atPick]?.name || atList[0].name); return; }
-                            if (e.key === 'Escape') { e.preventDefault(); setAt(null); return; }
-                        }
+                        if (at.key(e)) return;
                         if (e.key === 'Escape' && picking) { e.preventDefault(); setPicking(false); return; }
                         if (e.key === 'Escape' && editing) { e.preventDefault(); cancelEdit(); return; }
                         if (e.key === 'Escape' && replying) { e.preventDefault(); cancelReply(id); return; }
@@ -329,16 +239,4 @@ export function Composer({ id, title }: { id: string; title: string }) {
             </div>}
         </div>
     );
-}
-
-/** A recording that waits, to listen to first */
-function HeldVoice({ file, ms }: { file: File; ms: number }) {
-    const url = useFileUrl(file);
-    return url ? <VoiceNote href={url} ms={ms} /> : null;
-}
-
-/** A pasted or picked picture, shown small before it is sent */
-function FileThumb({ file }: { file: File }) {
-    const url = useFileUrl(file);
-    return url ? <img className="ch-attach-thumb" src={url} alt="" /> : null;
 }
