@@ -161,6 +161,49 @@ test('a download cancelled before it ran again after a restart, or cleared from 
     await until(() => !fs.existsSync(part));
 });
 
+test('the same file into the same folder is one download while it is coming; another file, folder, or one that ended is its own', async (t) => {
+    const [dir, other] = [tmp(t), tmp(t)];
+    const { flow } = flowOf({ downloadScope: () => 's', authed: (_u, o) => new Promise((_ok, no) => { o.signal.addEventListener('abort', () => no(o.signal.reason), { once: true }); }) });
+    t.after(() => flow.transferList.reset());
+    const get = (urlPath, to) => flow.runDownload({ urlPath, dir: to, name: 'a.zip' }).id;
+    const one = get('/f', dir);
+    assert.equal(get('/f', dir), one);
+    assert.notEqual(get('/f', other), one);
+    const waiting = get('/g', dir);
+    assert.equal(flow.transferList.get(waiting).info.state, 'queued');
+    assert.equal(get('/g', dir), waiting, 'one that waits its turn counts too');
+    flow.transferList.cancel(one);
+    await until(() => flow.transferList.get(one).info.state === 'stopped');
+    assert.notEqual(get('/f', dir), one);
+});
+
+test('uploads: a ZIP and a file for a task say the same as they go: how much was there, a wait, and on again', async (t) => {
+    const file = path.join(tmp(t), 'p1_t001-1.zip');
+    fs.writeFileSync(file, '1234567890');
+    for (const [way, begin] of [['zip', (f) => f.startUpload('g', 't', file)], ['file', (f) => f.startTaskFile('i1', file)]]) {
+        t.mock.timers.enable({ apis: ['setTimeout'] });
+        let have = 4;
+        let dropped = false;
+        const { flow, sent } = flowOf({
+            sessionSignal: () => new AbortController().signal, call: async (_m, url) => (url.endsWith('/finish') ? { state: 'done', ok: true } : { id: 'u1', received: have, chunk: 3 }),
+            authed: async (_u, o) => {
+                if (!dropped) { dropped = true; return new Response('', { status: 503 }); }
+                have += o.body.length;
+                return Response.json({ received: have });
+            }
+        });
+        const { id } = begin(flow);
+        const now = () => flow.transferList.get(id).info.state;
+        const reach = async (state) => { for (let i = 0; i < 5000 && now() !== state; i++) await new Promise((r) => { setImmediate(r); }); assert.equal(now(), state, way); };
+        await reach('retry');
+        t.mock.timers.tick(3000);
+        await reach('done');
+        t.mock.timers.reset();
+        const steps = sent.filter((x) => x.id === id).map((x) => [x.state, x.received, x.pct, x.text, Boolean(x.resumed)].join(' ')).filter((x, i, all) => x !== all[i - 1]);
+        assert.deepEqual(steps, ['queued 0 0  false', 'running 0 0  false', 'running 4 40  true', 'retry 4 40 3 true', 'running 4 40  true', 'running 7 70  true', 'running 10 99  true', 'done 10 100  true'], way);
+    }
+});
+
 test('an upload the site refuses in its check becomes a failed transfer, and what came after it is told the result', async (t) => {
     const file = path.join(tmp(t), 'p1_t001-1.zip');
     fs.writeFileSync(file, 'zip');

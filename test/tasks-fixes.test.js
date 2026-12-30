@@ -159,6 +159,25 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 const SITE = { taskId: 't1', org: 'g', code: 'T001', downloadedAt: '2026-01-01T00:00:00.000Z' };
 const code = (c) => (e) => e.code === c && Boolean(e.zh) && Boolean(e.en);
 
+// ---------- One download of a task at a time ----------
+
+test('into Studio: asked again while it comes, the same transfer answers; an upload of the task, or another task, is not it', async (t) => {
+    const w = world(t);
+    let letGo;
+    const held = new Promise((r) => { letGo = r; });
+    w.onDownload = () => held;
+    w.list.start('up', 'x.zip', { taskId: 't1' });
+    const first = await w.ctx.toStudio('t1', 'x.zip', 'T001');
+    assert.equal(w.list.get(first.id).info.kind, 'down');
+    assert.equal((await w.ctx.toStudio('t1', 'x.zip', 'T001')).id, first.id);
+    // two asked at the same moment are one as well
+    const [a, b] = await Promise.all([w.ctx.toStudio('t2', 'y.zip', 'T002'), w.ctx.toStudio('t2', 'y.zip', 'T002')]);
+    assert.equal(a.id, b.id);
+    assert.notEqual(a.id, first.id);
+    letGo();
+    assert.equal((await w.end(first.id)).state, 'done');
+});
+
 // ---------- What an upload asks and refuses ----------
 
 test('upload: a task nobody holds is asked about first, then taken by the upload; someone else\'s and an approved one are refused', async (t) => {

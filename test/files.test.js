@@ -174,6 +174,18 @@ test('upload: a lost answer to finish is asked again (no answer, 408, 429, 5xx);
     await assert.rejects(finishWithRetry(async () => { n += 1; throw new ApiError(409, 'gone'); }, { wait }), (e) => e.status === 409);
     assert.equal(n, 1, 'a refusal is final');
     await assert.rejects(finishWithRetry(async () => { throw new ApiError(0, 'aborted'); }, { wait }), (e) => e.code === 'aborted');
+    n = 0;
+    await assert.rejects(finishWithRetry(async () => { n += 1; throw Object.assign(new Error('ours'), { status: 503 }); }, { wait }), /ours/);
+    assert.equal(n, 1, 'an error that is not the site\'s is not asked again');
+});
+
+test('upload: an answer that names no upload is refused, never put into an address', async (t) => {
+    const file = path.join(tmp(t), 'a.zip');
+    fs.writeFileSync(file, 'zip');
+    for (const answer of [null, '', {}, { id: 7 }, { id: '' }, { id: '../x' }, { id: 'a/b' }, { id: 'x'.repeat(121) }]) {
+        const api = { call: async () => answer, authed: async () => assert.fail('no piece is sent') };
+        await assert.rejects(uploadResult(api, { org: 'g', taskId: 't', file }), (e) => e.status === 500 && e.code === 'bad-answer', JSON.stringify(answer));
+    }
 });
 
 test('download: stopped mid-body (the site still sending) ends at once as Stopped, the part kept for a resume', async (t) => {
