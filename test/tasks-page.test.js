@@ -231,10 +231,13 @@ test('upload all: my finished shots of To do and Returned, each once, none that 
     p.ui.press(many(2));
     await p.settle();
     assert.deepEqual([sent, p.ui.all('.dk-note').map((x) => p.ui.words([x])).includes(at(1, 2)), Boolean(p.ui.named(many(2)))], [[['a', 'pkg-a']], true, false]);
+    // on its way now, so it is no more one to upload: how many there are in all stays what it was
+    p.w.moving = { ...p.w.moving, f: { up: { id: '3' } } };
     next.no(new Error('refused'));
     await p.settle();
     assert.deepEqual([sent.at(-1), p.w.said], [['f', 'pkg-f'], ['! refused']]);
     assert.ok(p.ui.words().includes(at(2, 2)));
+    p.w.moving = { u: { up: { id: '1' } } };
     next.ok('id');
     await p.settle();
     assert.equal(p.w.said.at(-1), 'desk.tasks.uploadAllStarted {"n":1}');

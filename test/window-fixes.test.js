@@ -473,7 +473,7 @@ test('download all: what was left out is said, with the shots and why', async ()
     assert.doesNotMatch(text, /http-|undefined/);
     assert.match(leftOut(Array.from({ length: 7 }, (_, i) => left(`S${i}`, 409, taken))), /S4 …: Li Wei/, 'the first few by name');
     // the toast counts the ones that went
-    assert.match(fs.readFileSync(path.join(SRC, 'features/tasks/TasksPage.tsx'), 'utf8'), /const n = some\.length - failed\.length/);
+    assert.match(fs.readFileSync(path.join(SRC, 'features/tasks/bulkStudio.ts'), 'utf8'), /const n = some\.length - failed\.length/);
 });
 
 test('chat: an action the site refuses says why in its own words, a known code in ours, and never a bare code', async () => {
