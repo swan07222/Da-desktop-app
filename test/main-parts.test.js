@@ -6,7 +6,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { createSettings, cleanSite, updateSite } = require('../backend/app/settings');
 const { placeOn } = require('../backend/app/bounds');
@@ -15,12 +14,8 @@ const { createLog } = require('../backend/app/log');
 const { fromAppWindow, guarded, FORBIDDEN } = require('../backend/app/guard');
 const { pickShare, shareChoices } = require('../backend/app/sharepick');
 const { ApiError } = require('../backend/net/api');
+const { tmp } = require('./kit');
 
-const tmp = (t) => {
-    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-main-'));
-    t.after(() => fs.rmSync(d, { recursive: true, force: true }));
-    return d;
-};
 
 test('site address: an installed app takes https, or http only on this computer', (t) => {
     assert.equal(cleanSite('http://example.test/x', { http: false }), '');

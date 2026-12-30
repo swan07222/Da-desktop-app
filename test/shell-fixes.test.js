@@ -10,12 +10,12 @@ const { EventEmitter } = require('events');
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
-const Module = require('module');
 const net = require('net');
 const os = require('os');
 const path = require('path');
 const tls = require('tls');
 const { promisify } = require('util');
+const { withFakes } = require('./kit');
 
 const ROOT = path.join(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'yb-shell-'));
@@ -226,10 +226,8 @@ test('the live socket goes through the proxy too', async (t) => {
 
 /** A file of the main process loaded anew, with stand-ins for what it (and the files in `with_`) requires: electron, … */
 function loaded(file, fakes, with_ = []) {
-    const own = Module._load;
     for (const f of [file, ...with_]) delete require.cache[path.join(ROOT, f)];
-    Module._load = function (name, ...rest) { return Object.hasOwn(fakes, name) ? fakes[name] : own.call(this, name, ...rest); };
-    try { return require(path.join(ROOT, file)); } finally { Module._load = own; }
+    return withFakes(fakes, () => require(path.join(ROOT, file)));
 }
 const later = () => new Promise((r) => { setImmediate(r); });
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => { setTimeout(r, 5); }); };

@@ -3,8 +3,8 @@
 // Notifications kept until closed; a busy chat fetched once it settles; the unread count starts again after sign-out
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Module = require('module');
 const { EventEmitter } = require('events');
+const { withFakes } = require('./kit');
 
 const shown = [];
 class FakeNote extends EventEmitter {
@@ -13,10 +13,7 @@ class FakeNote extends EventEmitter {
     static isSupported() { return true; }
 }
 const fakes = { electron: { app: { setBadgeCount() {} }, Notification: FakeNote, nativeImage: { createFromBitmap: () => ({}) } } };
-const load = Module._load;
-Module._load = function (name, ...rest) { return name in fakes ? fakes[name] : load.call(this, name, ...rest); };
-const { createAlerts } = require('../backend/app/alerts');
-Module._load = load;
+const { createAlerts } = withFakes(fakes, () => require('../backend/app/alerts'));
 const { keepNote, keptNotes } = require('../backend/app/notes');
 
 const flush = () => new Promise((r) => setImmediate(r));

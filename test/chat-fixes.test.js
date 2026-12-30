@@ -6,17 +6,12 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Module = require('module');
 const { EventEmitter } = require('events');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { tmp, wait, until, safe, withFakes } = require('./kit');
 
 const ROOT = process.env.CHAT_FIXES_ROOT || path.join(__dirname, '..');
-const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
-const until = async (ok, what = '') => { for (let i = 0; i < 400 && !ok(); i++) await wait(5); assert.ok(ok(), what || String(ok)); };
-const tmp = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-chat-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
-const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s).reverse(), decryptString: (b) => Buffer.from(b).reverse().toString() };
 
 // ---------- the main process
 
@@ -33,9 +28,7 @@ const electron = {
 };
 /** One of the app's own modules, with a stand-in for Electron */
 function main(file) {
-    const load = Module._load;
-    Module._load = function (name, ...rest) { return name === 'electron' ? electron : load.call(this, name, ...rest); };
-    try { return require(path.join(ROOT, 'backend', file)); } finally { Module._load = load; }
+    return withFakes({ electron }, () => require(path.join(ROOT, 'backend', file)));
 }
 const { ApiError } = main('net/response.js');
 const words = main('app/texts.js');
@@ -348,8 +341,7 @@ test('the window is told when it is hidden, minimised and shown again (its page 
 
 // ---------- the window
 
-const esbuild = require('esbuild');
-const { PAGE_TIMERS } = require('./window-kit');
+const { bundle } = require('./window-kit');
 const React = require('react');
 const SRC = path.join(ROOT, 'frontend', 'src');
 const STUBS = {
@@ -366,23 +358,10 @@ const STUBS = {
 };
 
 /** One module of the window with all it needs, or several that share it; real: modules that get no stand-in; stubs: more stand-ins */
-async function load(entry, real = [], stubs = {}) {
+function load(entry, real = [], stubs = {}) {
     const all = { ...STUBS, ...stubs };
     const from = typeof entry === 'string' ? { entryPoints: [path.join(SRC, entry)] } : { stdin: { contents: entry.map((f) => `export * from './${f}';`).join(''), resolveDir: SRC, loader: 'ts' } };
-    const out = await esbuild.build({
-        ...from, bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'silent', jsx: 'automatic',
-        define: { 'import.meta.env': '{"DEV":false}' }, external: ['react', 'react-dom', 'react/jsx-runtime', 'livekit-client'], loader: { '.css': 'empty' },
-        plugins: [{ name: 'stand-ins', setup(b) {
-            b.onLoad({ filter: /\.tsx?$/ }, (a) => {
-                const rel = path.relative(SRC, a.path).split(path.sep).join('/');
-                return rel in all && rel !== entry && !real.includes(rel) ? { contents: all[rel], loader: 'js' } : undefined;
-            });
-        } }]
-    });
-    const mod = { exports: {} };
-    // biome-ignore lint/security/noGlobalEval: the bundle just built from the window's own sources
-    new Function('module', 'exports', 'require', PAGE_TIMERS + out.outputFiles[0].text)(mod, mod.exports, require);
-    return mod.exports;
+    return bundle(from, (rel) => (rel !== entry && !real.includes(rel) ? all[rel] : ''), SRC);
 }
 
 /** The globals of one window: its storage and page, what the main process and the site answer, and what it was told and said (o.globals: more of them) */

@@ -10,7 +10,6 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const Module = require('module');
 const { execFile } = require('child_process');
 const { createStudio } = require('../backend/studio/studio');
 const { createWorkFlow } = require('../backend/work/workflow');
@@ -18,29 +17,10 @@ const { createTransfers } = require('../backend/transfers/transfers');
 const { ApiError } = require('../backend/net/api');
 const { need, str, said } = require('../backend/shared/helpers');
 const studioRepo = require('../scripts/studio-dir');
+const { answerOf: until, handlers, wait: sleep } = require('./kit');
 
 const PKG = 'p1_t001-1';
 const sha = (v) => crypto.createHash('sha256').update(v).digest('hex');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(what, ms = 8000) {
-    const end = Date.now() + ms;
-    for (;;) {
-        const v = await what();
-        if (v) return v;
-        if (Date.now() > end) assert.fail('waited too long');
-        await sleep(20);
-    }
-}
-/** A handler file with Electron replaced */
-function handlers(file, ctx, electron = { dialog: {}, shell: {} }) {
-    const load = Module._load;
-    Module._load = (name, ...rest) => (name === 'electron' ? electron : load(name, ...rest));
-    try {
-        const p = require.resolve(file);
-        delete require.cache[p];
-        return require(p)(ctx);
-    } finally { Module._load = load; }
-}
 const stampOf = (p) => { const s = fs.statSync(p, { bigint: true }); return [path.basename(p), Number(s.size), `@@${s.mtimeNs}@@`]; };
 const pyJson = (v) => JSON.stringify(v).replace(/"@@(\d+)@@"/g, '$1');
 

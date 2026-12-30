@@ -108,7 +108,7 @@ Other folders:
   `verify-release.js`, `verify-publisher.ps1`, `check-upgrade.js`), checks (`smoke.js`, `self-check.js`, `benchmark.js`),
   `studio-dir.js` (finds the Studio repository) and the two art generators below. `scripts/trials/` holds the website and Windows installation trials.
 - `build/`: installer icons, bitmaps and `installer.nsh`.
-- `test/`: desktop tests (`node --test`). `window-kit.js` loads a screen's real modules with stand-ins for the rest.
+- `test/`: desktop tests (`node --test`). `window-kit.js` loads a screen's real modules with stand-ins for the rest. `kit.js` holds what they share otherwise: a folder of their own, waiting, stand-ins for Electron.
 - `docs/`: the [support guide for team leaders](docs/support-guide.md), trial instructions and results, and dated reviews.
 
 ## Local storage

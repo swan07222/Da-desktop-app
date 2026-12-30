@@ -4,13 +4,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Module = require('module');
+const { withFakes } = require('./kit');
 
-const load = Module._load;
-Module._load = function (name, ...rest) { return name === 'electron' ? { desktopCapturer: {} } : load.call(this, name, ...rest); };
-const make = require('../backend/handlers/chat');
+const make = withFakes({ electron: { desktopCapturer: {} } }, () => require('../backend/handlers/chat'));
 const handlers = (ctx) => make({ hold: () => () => {}, ...ctx });
-Module._load = load;
 const { createCalls } = require('../backend/net/upload');
 const { ApiError } = require('../backend/net/response');
 const { said } = require('../backend/shared/helpers');

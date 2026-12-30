@@ -7,20 +7,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { load, win, wait, hooks, elements } = require('./window-kit');
 const { sitePath } = require('../backend/shared/rules');
 const { createCopies, MAX_COPIES } = require('../backend/app/copies');
 const { ApiError } = require('../backend/net/response');
+const { tmp } = require('./kit');
 
 const MIN = 60_000;
 const SAFE = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s).map((b) => b ^ 90), decryptString: (b) => Buffer.from(b.map((x) => x ^ 90)).toString() };
-const tmp = (t) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-parity-'));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    return dir;
-};
 
 test('the site\'s addresses of the new screens are let through, their editing is not', () => {
     for (const [method, url] of [

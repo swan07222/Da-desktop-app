@@ -3,20 +3,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { uploadResult, download, finishVerdict, safeName, dispositionName, partPath } = require('../backend/transfers/files');
 const { PieceError } = require('../backend/transfers/pieces');
+const { tmp } = require('./kit');
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 
-function tmp(t) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-files-'));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    return dir;
-}
 
 /** A server holding uploads like the site's (upload-sessions.js): start, pieces at an offset, finish */
 function uploadServer({ chunk = 1024 * 1024, already = 0, dropAt = -1 } = {}) {

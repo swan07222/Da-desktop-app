@@ -6,7 +6,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { createElement } = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
@@ -14,13 +13,8 @@ const { load, win, wait } = require('./window-kit');
 const { sitePath } = require('../backend/shared/rules');
 const { uploadTaskFile, fileKey } = require('../backend/transfers/files');
 const { ApiError } = require('../backend/net/response');
+const { tmp, until } = require('./kit');
 
-const tmp = (t) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-pages-'));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    return dir;
-};
-const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i++) await wait(5); assert.ok(ok(), 'in time'); };
 
 test('the site\'s addresses of these pages are let through; giving out, reviewing, paying and settings are not', () => {
     for (const [kind, url] of [

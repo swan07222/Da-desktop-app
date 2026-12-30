@@ -26,8 +26,8 @@ const { chatDataForm, CHAT_FILE_MAX } = require('../backend/chat/chatform');
 const { createSettings } = require('../backend/app/settings');
 const { withDatabase, transaction } = require('../backend/app/database');
 const { createStudio } = require('../backend/studio/studio');
+const { tmp } = require('./kit');
 
-const tmp = (t, prefix = 'm3d-parts-') => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 const tick = () => new Promise((r) => setImmediate(r));
 
 test('transfers: at most two move at once, the rest wait in order; the PC is kept awake while any runs', async () => {

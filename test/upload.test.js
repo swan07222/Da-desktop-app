@@ -11,8 +11,8 @@ const path = require('path');
 const { cleanPath, createGrants, checkUploadPath, multipart, counted, streamed, createCalls, GRANT_MS } = require('../backend/net/upload');
 const { chatDataForm, partsOf, CHAT_FILE_MAX } = require('../backend/chat/chatform');
 const { createApi } = require('../backend/net/api');
+const { tmp } = require('./kit');
 
-const tmp = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-up-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 
 test('paths: absolute local files only (no UNC or device path, no relative one, no NUL)', () => {
     const abs = path.join(os.tmpdir(), 'a.png');

@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { EventEmitter } = require('events');
+const { until } = require('./kit');
 
 const CURRENT = '1.1.0';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-update-'));
@@ -40,7 +41,6 @@ const { releaseMessage } = require('../backend/updates/signature');
 const { keepInstaller } = require('../backend/updates/installers');
 const pair = crypto.generateKeyPairSync('ed25519');
 const PUB = pair.publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
-const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); assert.ok(ok()); };
 const settle = () => new Promise((r) => setTimeout(r, 40));
 
 function release(version) {

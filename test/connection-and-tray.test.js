@@ -5,13 +5,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Module = require('module');
 const { EventEmitter } = require('events');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createConnection } = require('../backend/app/connection');
 const { keepStartMenuEntry } = require('../backend/app/startmenu');
+const { withFakes } = require('./kit');
 
 const tick = () => new Promise((r) => { setImmediate(r); });
 
@@ -127,10 +127,8 @@ function trayMenu(items, { at = { x: 1900, y: 1060 }, area = { x: 0, y: 0, width
     }
     const electron = { BrowserWindow, nativeTheme: { shouldUseDarkColors: dark }, screen: { getCursorScreenPoint: () => at, getDisplayNearestPoint: () => ({ workArea: area }) } };
     const file = require.resolve('../backend/app/traymenu');
-    const load = Module._load;
     delete require.cache[file];
-    Module._load = function (name, ...rest) { return name === 'electron' ? electron : load.call(this, name, ...rest); };
-    try { return { menu: require(file).createTrayMenu({ items }), made }; } finally { Module._load = load; }
+    return { menu: withFakes({ electron }, () => require(file)).createTrayMenu({ items }), made };
 }
 
 test('tray menu: its items as links, their words escaped, inside the screen, in a window with no script', () => {

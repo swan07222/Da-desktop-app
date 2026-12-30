@@ -3,10 +3,10 @@
 // A ready update never restarts the app while something is busy (Studio open, a transfer, a call): it waits
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Module = require('module');
 const { EventEmitter } = require('events');
 const os = require('os');
 const path = require('path');
+const { until, withFakes } = require('./kit');
 
 const updater = new EventEmitter();
 // the installers started: what each was started with, whether it can start (starts), and whether the app quit for it
@@ -26,10 +26,7 @@ const fakes = {
         }
     }
 };
-const load = Module._load;
-Module._load = function (name, ...rest) { return name in fakes ? fakes[name] : load.call(this, name, ...rest); };
-const { createUpdates } = require('../backend/updates/updates');
-Module._load = load;
+const { createUpdates } = withFakes(fakes, () => require('../backend/updates/updates'));
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -39,7 +36,6 @@ const { keepInstaller } = require('../backend/updates/installers');
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5)); };
 // one app at a time: the one of the test before would refuse this test's download, and delete it
 test.beforeEach(() => updater.removeAllListeners());
-const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); assert.ok(ok()); };
 
 // a test key pair, and a downloaded "installer" with a release the site would answer, signed by it
 const pair = crypto.generateKeyPairSync('ed25519');

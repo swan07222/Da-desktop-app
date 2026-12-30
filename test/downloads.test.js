@@ -7,12 +7,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const http = require('http');
 const { createApi } = require('../backend/net/api');
 const { download, partPath } = require('../backend/transfers/files');
 const { sitePath } = require('../backend/shared/rules');
+const { tmp } = require('./kit');
 
 const ACCOUNT = { id: 'a1', status: 'active', roles: ['tasker_online'], orgId: 'g' };
 
@@ -61,7 +61,6 @@ function appFor(site) {
     const store = { load: () => kept, save: (v) => { kept = v; }, clear: () => { kept = null; } };
     return createApi({ site: () => site.base, version: '1.2.3', store });
 }
-const tmp = (t) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'm3d-dl-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 
 test('every download kind, signed in with Bearer and the desktop header, no Origin; the site\'s file name is kept', async (t) => {
     const site = await fakeSite(t);

@@ -10,36 +10,16 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const Module = require('module');
 const { createStudio } = require('../backend/studio/studio');
 const { createBlenderCheck } = require('../backend/studio/blendercheck');
 const { createWorkFlow } = require('../backend/work/workflow');
 const { createTransfers } = require('../backend/transfers/transfers');
 const { ApiError } = require('../backend/net/api');
 const { need, str, said } = require('../backend/shared/helpers');
+const { answerOf: until, handlers } = require('./kit');
 
 const PKG = 'p1_t001-1';
 const sha = (v) => crypto.createHash('sha256').update(v).digest('hex');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(what, ms = 8000) {
-    const end = Date.now() + ms;
-    for (;;) {
-        const v = await what();
-        if (v) return v;
-        if (Date.now() > end) assert.fail('waited too long');
-        await sleep(20);
-    }
-}
-/** A handler file with Electron replaced */
-function handlers(file, ctx, electron = {}) {
-    const load = Module._load;
-    Module._load = (name, ...rest) => (name === 'electron' ? electron : load(name, ...rest));
-    try {
-        const p = require.resolve(file);
-        delete require.cache[p];
-        return require(p)(ctx);
-    } finally { Module._load = load; }
-}
 
 /** What a shot folder holds; work: the text of its scene, null for none */
 function shot(root, pkg, { work = null, site = null, fix = false } = {}) {
