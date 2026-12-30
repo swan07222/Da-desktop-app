@@ -320,6 +320,21 @@ test('drafts and unsent messages: sealed, back at the next start, gone at sign-o
     assert.deepEqual(errors, []);
 });
 
+test('drafts and unsent messages stay for the same account when the site ends the sign-in, and are nobody else’s', async (t) => {
+    const dir = tmp(t);
+    const { createDrafts } = main('app/drafts.js');
+    const d = createDrafts(dir, safe, { saveMs: 60_000 });
+    const unsent = [{ cid: 'cid-00001', conv: 'c2', text: 'did not go', at: at(1) }];
+    d.set('a1', 'c1', 'half a sentence');
+    d.setUnsent('a1', unsent);
+    d.leave();
+    assert.deepEqual([await d.list('a1'), await d.unsent('a1')], [{ c1: 'half a sentence' }, unsent]);
+    d.leave();
+    assert.deepEqual([await d.list('a2'), await d.unsent('a2')], [{}, []]);
+    d.clear();
+    assert.deepEqual(await createDrafts(dir, safe).list('a1'), {}, 'a real sign-out still removes them');
+});
+
 test('the window is told when it is hidden, minimised and shown again (its page cannot see it)', () => {
     const { createPresence } = main('app/presence.js');
     const told = [];

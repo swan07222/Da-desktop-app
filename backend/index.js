@@ -248,7 +248,7 @@ if (!check && !app.requestSingleInstanceLock()) {
         live.stop();
         nowShare.stop();
         chatCache.clear();
-        drafts.clear();
+        if (why === 'ended') drafts.leave(); else drafts.clear();
         copies.clear();
         ctx.grants.clear();
         teamNow.clear();

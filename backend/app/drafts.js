@@ -3,7 +3,7 @@
 
 // Chat messages being written, and those that did not reach the site yet, for the signed-in account only: one row in
 // desktop.sqlite, beside the chat copy (backend/chat/chatcache.js) and sealed the same way (safeStorage; without it they live
-// in memory only). Removed at sign-out. The table is made when first needed, so the database stays one an older version of the
+// in memory only). Removed at sign-out, not when the site ends the sign-in (leave). The table is made when first needed, so the database stays one an older version of the
 // app opens (going back a version).
 
 const fs = require('fs');
@@ -124,6 +124,15 @@ function createDrafts(dir, safeStorage, { site = () => '', saveMs = SAVE_MS, onE
             clearTimeout(timer);
             if (!data || !unsaved || clearing || !canSeal(safeStorage)) return;
             try { write(safeStorage.encryptString(textOf(data))); } catch (err) { onError(err); }
+        },
+        /**
+         * The site ended the sign-in (it ran out, or was ended elsewhere): nobody chose to leave, so what was written stays,
+         * sealed, for the same account when it signs in again. Another account never gets it, and its first save replaces it
+         */
+        leave() {
+            this.flush();
+            unsaved = false;
+            data = null;
         },
         /** Signed out: the drafts go */
         clear() {
