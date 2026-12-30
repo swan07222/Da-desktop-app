@@ -33,6 +33,7 @@ const fs = require('fs');
 const { releaseMessage } = require('../backend/updates/signature');
 const { keepInstaller } = require('../backend/updates/installers');
 
+/** A moment more, for what must not happen (what must happen is waited for by itself: until) */
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5)); };
 // one app at a time: the one of the test before would refuse this test's download, and delete it
 test.beforeEach(() => updater.removeAllListeners());
@@ -61,6 +62,7 @@ test('a ready update waits while busy (a call), installs once free, and an insta
     await u.check(true);
     t.mock.timers.reset();
     updater.emit('update-downloaded', { version: '1.0.1', downloadedFile: r.file });
+    await until(() => u.ready());
     await settle();
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
     assert.equal(u.ready(), true);
@@ -100,6 +102,7 @@ test('one installer run per process: no second install, and none at quit, once i
     });
     await u.check(true);
     updater.emit('update-downloaded', { version: '1.0.2', downloadedFile: r.file });
+    await until(() => u.ready());
     await settle();
     assert.equal(u.install(), true);
     assert.equal(updater.autoInstallOnAppQuit, false, 'the quit does not start a second installer');
@@ -126,6 +129,7 @@ test('an unsigned, wrongly signed or changed download is never installed, not ev
         await u.check(true);
         assert.equal(updater.autoInstallOnAppQuit, false, `${name}: nothing installs at quit before the check`);
         updater.emit('update-downloaded', { version: r.out.latest.version, downloadedFile: r.file });
+        await until(() => states.at(-1) === 'error', `${name}: refused`);
         await settle();
         assert.equal(u.ready(), false, name);
         assert.equal(u.install(), false, name);
