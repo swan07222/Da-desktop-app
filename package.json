@@ -11,6 +11,7 @@
     "typecheck": "tsc -p frontend --noEmit && tsc -p tsconfig.main.json",
     "start": "node scripts/build-renderer.js --dev && electron .",
     "test": "node --test test/*.test.js",
+    "test:site": "node --test test/site.cjs",
     "benchmark": "node scripts/benchmark.js",
     "lint:python": "ruff check .",
     "format:check": "ruff format --check .",
