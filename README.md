@@ -62,7 +62,7 @@ chosen stays until another is; messages, new group, meetings, projects and setti
     clock, a certificate, a proxy);
   - `app/` — the window (`window.js`), loading its page again after a crash (`page.js`), the tray, whether the site is reached (`connection.js`), settings, the list of window channels, the `app://` protocol, alerts and badge, the notification of a call that rings (`ring.js`), drafts and unsent messages (`drafts.js`), what an update has to wait for (`busy.js`), start at sign-in, error reports, and `selfcheck.js` (`Ybtianke.exe --self-check`);
   - `handlers/` — one file per group of window calls;
-  - `transfers/` — resumable uploads (`pieces.js`, the website's own protocol), downloads (`files.js`), the transfer queue and `track.js` (a download shown as a transfer);
+  - `transfers/` — resumable uploads (`pieces.js`, the website's own protocol), downloads (`download.js`, used through `files.js`), the transfer queue and `track.js` (a download shown as a transfer);
   - `studio/` — sets up and opens Ybtianke Studio (Blender) and reads its results; Blender gets the app's taskbar ID
     (`MODEL3D_APP_ID`) so Studio's windows group with the app on the Windows taskbar. `studio.js` sets Studio up and keeps its state, `shotlist.js` keeps the shot list, `launch.js`
     opens and closes Studio; `python.js` runs Studio's own Python, `now.js` follows what Studio writes, `addshots.js` copies shots in,

@@ -13,7 +13,7 @@ every install).
   - `backend/net/connect.js`: requests and the live socket go through the proxy Windows is set to, asked for with every new
     connection, and trust the certificates Windows trusts as well as Node's own. A proxy that does not answer: the site is
     tried directly.
-  - `backend/transfers/files.js`: downloads to disk with progress and resume; uploads in pieces from a file path.
+  - `backend/transfers/files.js`: uploads in pieces from a file path; downloads to disk with progress and resume (`download.js`).
   - updates (`electron-updater`, `/app/download/windows/`), tray, native notifications, unread badge. The installer's own
     signature is checked after the download and again right before it starts; after two starts that failed it is downloaded
     once more. A call that rings while the window is not in front has a notification with Answer and Decline (`app/ring.js`).
