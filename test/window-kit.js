@@ -3,6 +3,7 @@
 // Parts of the window for tests: the real modules bundled for Node, with stand-ins for the bridge, the words, pop-ups and the live
 // connection, and React's hooks played without a page. (Not a test itself: *.test.js files use it.)
 
+const assert = require('node:assert/strict');
 const path = require('path');
 const esbuild = require('esbuild');
 const React = require('react');
@@ -90,6 +91,109 @@ function hooks(t) {
     return (render) => { at = 0; after = []; const out = render(); for (const f of after) f(); return out; };
 }
 
+/**
+ * A screen without a browser: a component with everything in it, React's hooks played here, plain elements for its refs, its
+ * effects run after drawing. now() draws again when something changed; all('.class' | 'tag'), words(), named(words), press(words)
+ */
+let stage = null; // whose turn it is: a test can have more than one screen
+function screen(t, make) {
+    const live = new Map();
+    const given = new Map();
+    const nodes = new Map();
+    const focused = [];
+    let part, seen, refs, effects, tree, changed = true;
+    const slot = (first) => (part.slots[part.at] ??= first()) && part.slots[part.at++];
+    const same = (a, b) => a && b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+    const effect = (run, deps) => { const s = slot(() => ({})); if (!same(s.deps, deps)) effects.push(() => { s.end?.(); s.end = run(); s.deps = deps; }); };
+    const made = (first, deps) => { const s = slot(() => ({})); if (!same(s.deps, deps)) Object.assign(s, { v: first(), deps }); return s.v; };
+    const play = {
+        useState(first) {
+            const s = slot(() => ({ v: typeof first === 'function' ? first() : first }));
+            return [s.v, s.set ??= (next) => { const v = typeof next === 'function' ? next(s.v) : next; if (!Object.is(v, s.v)) { s.v = v; changed = true; } }];
+        },
+        useRef: (v) => slot(() => ({ current: v })), useMemo: made, useCallback: (f, deps) => made(() => f, deps), useEffect: effect, useLayoutEffect: effect,
+        useSyncExternalStore(sub, get) { const s = slot(() => ({})); s.end ??= sub(() => { changed = true; }); return get(); },
+        useContext: (c) => (given.has(c) ? given.get(c) : c._currentValue)
+    };
+    for (const name of Object.keys(play)) t.mock.method(React, name, (...a) => stage[name](...a));
+    const box = (el) => ({
+        style: {}, scrollTop: 0, scrollHeight: 0, clientHeight: 0, value: el.props.value || '', focus: () => focused.push(el.props.className || el.type), select() {}, contains: () => false, closest: () => null,
+        querySelector: () => null, querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0, bottom: 0 }), addEventListener() {}, removeEventListener() {}, scrollIntoView() {}, setSelectionRange() {}
+    });
+    const grow = (node, key) => {
+        if (node === null || node === undefined || typeof node === 'boolean') return [];
+        if (typeof node !== 'object') return [String(node)];
+        if (Array.isArray(node)) return node.flatMap((x, i) => grow(x, `${key}.${x?.key ?? i}`));
+        const { props } = node;
+        const type = node.type?.$$typeof === Symbol.for('react.memo') ? node.type.type : node.type;
+        if (type === React.Fragment) return grow(props.children, `${key}f`);
+        if (typeof type === 'string') {
+            const el = { type, props, kids: grow(props.children, `${key}/${type}`) };
+            if (props.ref) refs.push([key, el]);
+            return [el];
+        }
+        if (typeof type !== 'function') { // a context's provider
+            const had = [given.has(type), given.get(type)];
+            given.set(type, props.value);
+            const out = grow(props.children, `${key}c`);
+            if (had[0]) given.set(type, had[1]); else given.delete(type);
+            return out;
+        }
+        const id = `${key}:${type.name}`;
+        if (live.get(id)?.type !== type) live.set(id, { type, slots: [] });
+        seen.add(id);
+        const outer = part;
+        part = live.get(id);
+        part.at = 0;
+        const out = type.prototype?.isReactComponent ? new type(props).render() : type(props);
+        part = outer;
+        return grow(out, id);
+    };
+    const leave = (id) => { for (const s of live.get(id).slots) if (typeof s?.end === 'function') s.end(); live.delete(id); };
+    const text = (x = tree) => (Array.isArray(x) ? x.map(text).join('') : typeof x === 'string' ? x : text(x.kids));
+    const ui = {
+        focused,
+        now() {
+            stage = play;
+            for (let n = 0; changed && n < 50; n++) {
+                [changed, seen, refs, effects] = [false, new Set(), [], []];
+                tree = grow(make(), '');
+                for (const [key, el] of refs) {
+                    const had = nodes.get(key);
+                    if (!had) nodes.set(key, box(el));
+                    if (typeof el.props.ref !== 'function') el.props.ref.current = nodes.get(key); else if (!had) el.props.ref(nodes.get(key));
+                }
+                for (const id of live.keys()) if (!seen.has(id)) leave(id);
+                for (const run of effects) run();
+            }
+            return ui;
+        },
+        /** After what was asked meanwhile was answered */
+        async later(ms = 10) { await wait(ms); return ui.now(); },
+        all(what, from = tree, out = []) {
+            for (const x of from) {
+                if (typeof x === 'string') continue;
+                if (typeof what === 'function' ? what(x) : what[0] === '.' ? String(x.props.className || '').split(' ').includes(what.slice(1)) : x.type === what) out.push(x);
+                ui.all(what, x.kids, out);
+            }
+            return out;
+        },
+        words: text,
+        /** Gone from the page (what goes on when a part goes needs the window: call it before the test ends) */
+        close() { for (const id of [...live.keys()]) leave(id); },
+        named: (name) => ui.all((x) => (x.type === 'button' || x.type === 'a') && (x.props['aria-label'] ?? text(x)) === name)[0],
+        /** clicks: which click of a double click it is */
+        press(name, clicks = 1) {
+            const el = typeof name === 'string' ? ui.named(name) : name;
+            assert.ok(el, `no button "${name}" in: ${text()}`);
+            el.props.onClick({ preventDefault() {}, stopPropagation() {}, currentTarget: {}, target: {}, detail: clicks });
+            return ui.now();
+        }
+    };
+    t.after(ui.close);
+    return ui.now();
+}
+
 /** Every element of a drawn tree that pick takes (components are not run: their props are there to look at) */
 function elements(node, pick, out = []) {
     if (Array.isArray(node)) { for (const x of node) elements(x, pick, out); return out; }
@@ -99,4 +203,4 @@ function elements(node, pick, out = []) {
     return out;
 }
 
-module.exports = { PAGE_TIMERS, SRC, wait, bundle, load, win, hooks, elements };
+module.exports = { PAGE_TIMERS, SRC, wait, bundle, load, win, hooks, screen, elements };
