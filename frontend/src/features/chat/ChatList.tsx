@@ -13,7 +13,7 @@ import { directChat } from './directChat';
 import { Face, peerOf, shortTime, Typing } from './parts';
 import { w } from '../../shared/i18n/words';
 import { hw } from '../hub/words';
-import { isListed, loadFailed, loadList, reason, togglePin, useChat, waitingIn, waitsWith, type Conv, type Last } from './store';
+import { isListed, loadFailed, loadList, reason, retryList, togglePin, useChat, waitingIn, waitsWith, type Conv, type Last } from './store';
 
 /** The line under the name: who wrote last and what */
 function previewOf(last: Last | null, me: string): ReactNode {
@@ -209,6 +209,7 @@ export function ChatList({ me, search, onOpen, onHide }: {
 }) {
     const convs = useChat((s) => s.convs);
     const ready = useChat((s) => s.ready);
+    const listFailed = useChat((s) => s.listFailed);
     const kept = useChat((s) => s.kept);
     const current = useChat((s) => s.current);
     const pins = useChat((s) => s.pins);
@@ -260,6 +261,9 @@ export function ChatList({ me, search, onOpen, onHide }: {
             )}
             <div className="ch-list-scroll">
                 {!q && <FestivalBanner lang={getLang()} />}
+                {!q && !ready && (listFailed
+                    ? <p className="ch-notice" role="alert">{w().chatsFailed} <button type="button" className="btn" onClick={retryList}>{t('common.tryAgain')}</button></p>
+                    : <p className="ch-list-none" role="status">{w().chatsLoading}</p>)}
                 {ORDER.map((s) => {
                     const list = sections.get(s) || [];
                     if (!list.length) return null;

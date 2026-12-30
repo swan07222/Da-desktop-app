@@ -7,9 +7,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const http = require('http');
 const { createApi } = require('../backend/net/api');
+const { ApiError } = require('../backend/net/response');
 const { download, partPath } = require('../backend/transfers/files');
 const { sitePath } = require('../backend/shared/rules');
 const { tmp } = require('./kit');
@@ -85,6 +87,27 @@ test('every download kind, signed in with Bearer and the desktop header, no Orig
     const sent = site.seen.filter((s) => s.path !== '/api/v1/auth/login');
     assert.ok(sent.every((s) => s.auth === 'Bearer T1' && s.client === 'desktop/1.2.3' && s.origin === undefined));
     assert.equal(fs.readdirSync(dir).some((n) => n.endsWith('.part')), false, 'no part file left');
+});
+
+test('two downloads of one name that end at the same moment both stay, each under its own name', async (t) => {
+    const site = await fakeSite(t);
+    const api = appFor(site);
+    const dir = tmp(t);
+    await api.login('a@x.test', 'pw');
+    // both have looked for a free name before either file gets it; then one gets it just after the other
+    const { rename } = fs.promises;
+    const both = Promise.withResolvers();
+    let asked = 0;
+    let before = both.promise;
+    t.mock.method(fs.promises, 'rename', (from, to) => {
+        asked += 1;
+        if (asked === 2) both.resolve();
+        before = before.then(() => rename(from, to));
+        return before;
+    });
+    const files = await Promise.all([['/g/work/tasks/t1/download', 'Same.zip'], ['/g/work/tasks/t2/package', 'same.zip']].map(([path_, name]) => download(api, { path: path_, dir, name })));
+    assert.deepEqual(files.map((f) => fs.readFileSync(f, 'utf8')), ['starter zip bytes', 'client pack bytes']);
+    assert.deepEqual(fs.readdirSync(dir).length, 2);
 });
 
 test('a download resumes from the part on disk (Range)', async (t) => {
@@ -281,6 +304,7 @@ test('a paused download stays paused after a restart and can finish through the 
     const urlPath = '/g/work/tasks/t1/download';
     const api = {
         account: () => ACCOUNT, downloadScope: () => 'scope',
+        get: async (address) => { assert.equal(address, '/g/work/tasks/t1/row'); return { claim: 'mine', state: 'todo' }; },
         authed: async (_, { signal, headers }) => {
             requests++;
             if (requests === 1) {
@@ -323,4 +347,68 @@ test('a paused download stays paused after a restart and can finish through the 
     assert.equal(fs.readFileSync(path.join(dir, 'shot.zip'), 'utf8'), 'firstsecond');
     assert.deepEqual(data.pendingDownloads, {});
     assert.equal(second['transfer.history']()[0].state, 'done');
+});
+
+test('a download that goes on by itself never takes a shot again that is no longer this person\'s', async (t) => {
+    const { createTransferFlow } = require('../backend/transfers/transferflow');
+    const until = async (is) => {
+        const deadline = Date.now() + 5000;
+        while (!is() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5));
+        assert.ok(is());
+    };
+    const run = (row, urlPath = '/g/work/tasks/t1/download', paused = false) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'retake-'));
+        t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+        const asked = [];
+        const data = { pendingDownloads: { k: { urlPath, dir, name: 'shot.zip', account: ACCOUNT.id, site: 'https://s.test', at: Date.now(), paused } } };
+        const api = {
+            account: () => ACCOUNT, downloadScope: () => 'scope',
+            get: async (address) => { asked.push(address); return typeof row === 'function' ? row() : row; },
+            authed: async (address) => { asked.push(address); return new Response('whole', { headers: { etag: '"one"', 'content-length': '5' } }); }
+        };
+        const part = partPath(dir, 'shot.zip', JSON.stringify(['scope', urlPath]));
+        fs.writeFileSync(part, 'who');
+        const settings = { site: () => 'https://s.test', get: (key, d) => data[key] ?? d, set: (key, value) => { data[key] = structuredClone(value); } };
+        const flow = createTransferFlow({ api, settings, T: () => ({}), send() {}, refreshTray() {}, notifyOn: () => false, lang: () => 'en' },
+            { powerSaveBlocker: { start: () => 1, stop() {} }, Notification: { isSupported: () => false } });
+        flow.resumePending();
+        return { flow, asked, data, part, now: () => flow.transferList.list()[0] };
+    };
+
+    for (const claim of ['none', 'other']) {
+        for (const address of ['download', 'package']) {
+            const a = run({ claim, state: 'todo' }, `/g/work/tasks/t1/${address}`);
+            await until(() => a.now().state === 'failed');
+            assert.deepEqual(a.asked, ['/g/work/tasks/t1/row'], 'the file is never asked for: that would take the shot');
+            assert.match(a.now().hint.en, /no longer yours/);
+            assert.deepEqual(a.data.pendingDownloads, {}, 'not tried again at the next sign-in');
+            await until(() => !fs.existsSync(a.part));
+            // "Retry" on it does not take the shot either
+            await a.flow.transferList.retry(a.now().id);
+            await until(() => a.asked.length === 2 && a.flow.transferList.list().every((x) => x.state === 'failed'));
+            assert.ok(a.asked.every((x) => x.endsWith('/row')));
+        }
+    }
+
+    // kept paused over the restart, then set going by the person
+    const paused = run({ claim: 'none', state: 'todo' }, undefined, true);
+    assert.equal(paused.now().paused, true);
+    assert.deepEqual(paused.asked, []);
+    paused.flow.pauseTransfer(paused.now().id, false);
+    await until(() => paused.now().state === 'failed');
+    assert.deepEqual(paused.asked, ['/g/work/tasks/t1/row']);
+
+    for (const row of [{ claim: 'mine', state: 'fix' }, { claim: 'none', state: 'approved' }]) {
+        const b = run(row);
+        await until(() => b.now().state === 'done');
+        assert.equal(b.asked[1], '/g/work/tasks/t1/download');
+    }
+    // the site cannot be asked: kept for the next sign-in
+    const away = run(() => { throw new ApiError(0, 'no-site'); });
+    await until(() => away.now().state === 'failed');
+    assert.equal(Object.keys(away.data.pendingDownloads).length, 1);
+    assert.ok(fs.existsSync(away.part));
+    // any other file takes nothing, so nothing is asked first
+    const chat = run(() => assert.fail('no shot to ask about'), '/chat/files/c1/7');
+    await until(() => chat.now().state === 'done');
 });

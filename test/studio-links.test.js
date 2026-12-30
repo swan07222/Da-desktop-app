@@ -65,7 +65,7 @@ test('Add asks for the shots at once: the first set-up of Studio waits until som
         shell: {}, dialog: { showOpenDialog: async () => { steps.push('dialog'); return answer; } }
     } });
     const handlers = require(handler)({
-        T: () => ({}), studio: { setup: async () => { steps.push('setup'); throw new Error('no Studio'); }, add: async (paths) => { steps.push('add'); return { added: paths }; } }
+        T: () => ({}), during: (_why, work) => work(), studio: { setup: async () => { steps.push('setup'); throw new Error('no Studio'); }, add: async (paths) => { steps.push('add'); return { added: paths }; } }
     });
     assert.equal((await handlers['studio.add']('zip')).cancelled, true);
     assert.deepEqual(steps, ['dialog']);

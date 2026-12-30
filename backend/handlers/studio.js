@@ -30,9 +30,12 @@ module.exports = (ctx) => {
                 ...(folders ? {} : { filters: [{ name: T().zip, extensions: ['zip'] }] })
             });
             if (r.canceled || !r.filePaths.length) return { cancelled: true, added: [], there: [], skipped: [], errors: [] };
-            // after the choice: the first set-up takes many seconds, and a button that shows nothing looks broken
-            await studio.setup().catch(() => {});
-            return studio.add(r.filePaths);
+            // (an update and "Quit" wait for the copy)
+            return ctx.during('transfer', async () => {
+                // after the choice: the first set-up takes many seconds, and a button that shows nothing looks broken
+                await studio.setup().catch(() => {});
+                return studio.add(r.filePaths);
+            });
         },
         /**
          * The Blender file a shot is begun from (a website task brings its video only): picked here, a copy goes beside the video →
@@ -42,7 +45,7 @@ module.exports = (ctx) => {
             need(NAME_RE.test(String(pkg || '')), 'bad shot');
             const r = await dialog.showOpenDialog(ctx.win, { title: T().chooseBlend, properties: ['openFile'], filters: [{ name: 'Blender', extensions: ['blend'] }] });
             if (r.canceled || !r.filePaths.length) return null;
-            await studio.addBlend(String(pkg), r.filePaths[0]);
+            await ctx.during('transfer', () => studio.addBlend(String(pkg), r.filePaths[0]));
             return { package: String(pkg) };
         },
         /** Open Studio, on this shot ('' for the shot list, 'practice' for the practice shot); { problem: true }: on the shot's first problem */
@@ -54,11 +57,14 @@ module.exports = (ctx) => {
         /** Copy the passed ZIPs of these shots onto a USB stick, Studio's way: { ok, done: [{ package, what }], left: [package], folder } */
         'studio.handIn': async (drive, pkgs) => {
             need(DRIVE_RE.test(String(drive || '')) && Array.isArray(pkgs) && pkgs.length && pkgs.length <= 500 && pkgs.every((p) => NAME_RE.test(String(p))));
-            // Studio notes the stick over the website's mark: that the website has the ZIP is kept by the app
-            for (const x of (await studio.listVerified()).shots) if (pkgs.includes(x.package) && x.site && x.zip && x.handedIn) studio.noteSent(x.package, x.zip.sha256);
-            const out = await studio.helper('hand-in', String(drive).slice(0, 2), ...pkgs.map(String));
-            send('studio', { changed: true });
-            return out;
+            // an update and "Quit" wait for the copy, however long the stick takes
+            return ctx.during('transfer', async () => {
+                // Studio notes the stick over the website's mark: that the website has the ZIP is kept by the app
+                for (const x of (await studio.listVerified()).shots) if (pkgs.includes(x.package) && x.site && x.zip && x.handedIn) studio.noteSent(x.package, x.zip.sha256);
+                const out = await studio.helper('hand-in', String(drive).slice(0, 2), ...pkgs.map(String));
+                send('studio', { changed: true });
+                return out;
+            });
         },
         /**
          * Remove a shot from the list: its folder in jobs/ (and its ZIPs there, a repair's too) goes to the Recycle Bin, so it can be

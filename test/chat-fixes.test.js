@@ -707,6 +707,40 @@ test('chat: "Delete for everyone" is there where the site allows it, also on som
     assert.match(ui.words(ui.all('.ch-quote')[0]), /chat\.Messages\.messageDeleted/);
 });
 
+test('chat: "Delete for me" takes a message off the chat and the chat list at once, and the site is told; also what older versions kept only here', async (t) => {
+    const { chat, site, w, state, tell } = await chats(t, { k: 5, old: 3 }, { also: ['features/chat/Messages.tsx', 'shared/lib/hooks.ts'] });
+    const list = (more = {}) => ({ conversations: ['k', 'old'].map((id) => ({ ...state().convs.find((c) => c.id === id), last: { seq: site.all[id].length, from: 'you', at: at(5), text: site.all[id].at(-1).text, file: '' }, ...more[id] })) });
+    const line = (id) => { const { last } = state().convs.find((c) => c.id === id); return last && (last.deleted ? 'gone' : last.text); };
+    const asked = [];
+    let away = true;
+    w.post = async (to, body) => { asked.push([to, JSON.parse(body).seqs]); if (away) throw { status: 0, message: 'No connection' }; return {}; };
+    await chat.openConv('k');
+    tell('chat-list', list());
+    const ui = drawn(t, chat, 'Messages', { id: 'k', me: 'me', title: 'T' });
+    const row = (seq) => ui.all((x) => x.props?.['data-seq'] === seq);
+    assert.deepEqual([row(5).length, line('k')], [1, 'm5']);
+    ui.press(ui.all((x) => x.type === 'button' && x.props['aria-haspopup'] === 'menu', row(5))[0]);
+    await ui.later();
+    ui.press('chat.Messages.deleteForMe');
+    await ui.later();
+    assert.deepEqual([row(5).length, line('k')], [0, 'gone']);
+    // the site was out of reach: kept, and sent with the next list from it, with what was kept before the site could
+    localStorage.setItem('m3d.hidden.me.old', '[3]');
+    localStorage.setItem('m3d.hidden.someone.k', '[1]');
+    localStorage.setItem('m3d.hidden.k', '[2]');
+    away = false;
+    asked.length = 0;
+    tell('chat-list', list());
+    await wait();
+    assert.deepEqual(asked.toSorted(), [['/chat/api/c/k/messages/remove', [5, 2]], ['/chat/api/c/old/messages/remove', [3]]]);
+    assert.deepEqual([line('k'), line('old')], ['gone', 'gone']);
+    assert.deepEqual(Object.keys(localStorage).filter((k) => k.startsWith('m3d.hidden')), ['m3d.hidden.someone.k'], 'another person\'s stay theirs');
+    // from now on the site leaves them out
+    tell('chat-list', list({ k: { deleted: [2, 5], last: { seq: 4, from: 'you', at: at(4), text: 'm4', file: '' } } }));
+    await wait();
+    assert.deepEqual([line('k'), asked.length], ['m4', 2]);
+});
+
 test('chat: when all that is loaded was deleted, what was said before it is fetched', async (t) => {
     const { chat, site, seqs } = await chats(t, { k: 70 }, { also: ['features/chat/Messages.tsx', 'shared/lib/hooks.ts'] });
     site.all.k.slice(10).forEach((m) => Object.assign(m, { text: '', recalled: true, deleted: true }));
@@ -2009,4 +2043,33 @@ test('chat: a message the connection lost goes again by itself when it is back, 
     tell('live-state', true);
     await wait(5);
     assert.equal(tried.length, 5, 'what the site refused is not sent again by itself');
+});
+
+test('chat: a list not read yet says it is loading; one that could not be read says so, with a button that reads it again', async (t) => {
+    const w = win(t);
+    let fail = down;
+    w.call = async (channel) => {
+        if (channel !== 'chat.list') return channel === 'chat.unsent' ? [] : {};
+        if (fail) throw fail;
+        return { conversations: [] };
+    };
+    w.getJson = async () => ({ people: [], ownTeam: '' });
+    const chat = await load(['features/chat/store.ts', 'features/chat/ChatList.tsx', 'shared/lib/hooks.ts']);
+    chat.start('me');
+    const ui = drawn(t, chat, 'ChatList', { me: 'me', search: { current: null }, onOpen() {}, onHide() {} });
+    assert.match(ui.words(), /Loading chats/);
+    await chat.loadList().catch(() => {});
+    await ui.later();
+    assert.match(ui.words(), /Your chats could not be loaded\./);
+    assert.doesNotMatch(ui.words(), /Loading chats/);
+    fail = null;
+    ui.press('common.tryAgain');
+    await ui.later();
+    assert.doesNotMatch(ui.words(), /could not be loaded|Loading chats/);
+    // a later look that fails leaves the list that is shown
+    fail = down;
+    await chat.loadList().catch(() => {});
+    await ui.later();
+    assert.doesNotMatch(ui.words(), /could not be loaded/);
+    ui.close(); // (while the window's page is still there)
 });

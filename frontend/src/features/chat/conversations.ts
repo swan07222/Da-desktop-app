@@ -8,6 +8,7 @@ import { toast } from '../../shared/ui/overlay';
 import { cancelEdit, cancelReply, NO_DRAFT, savedText, setDraft, takeAbout, takeAttach } from './drafts';
 import { errorText, reason } from './errors';
 import { dropDeleted, dropHeard } from './gone';
+import { dropHidden, sendHidden } from './hidden';
 import { w } from '../../shared/i18n/words';
 import { togglePin } from './pins';
 import { conv, forgetConv, generation, insertSent, join, lastSeq, me, merge, noteLimit, onReset, renewMsgs, resetChat, set, state, version, withConv } from './state';
@@ -31,16 +32,33 @@ function takeList(d: List) {
         const c = convs.find((x) => x.id === id);
         return !c || c.unread > 0 || c.seq < seq;
     }));
-    set({ convs, ready: true, kept: Boolean(d.cached), mentions });
+    set({ convs, ready: true, listFailed: false, kept: Boolean(d.cached), mentions });
     // deleted while this window had no connection
-    for (const c of convs) dropDeleted(c.id, c.deleted);
+    // (dropHeard: or while this list was on its way)
+    for (const c of convs) { dropDeleted(c.id, c.deleted); dropHeard(c.id); }
+    // "Delete for me" that the site does not know of yet
+    dropHidden();
+    if (!d.cached) void sendHidden();
+}
+
+/** "Try again" under a list that did not load: it says it is loading once more */
+export function retryList() {
+    set({ listFailed: false });
+    void loadList().catch(() => {});
 }
 
 /** true: from the site; false: the copy kept on this PC (the site is out of reach), or a newer list came meanwhile */
 export async function loadList() {
     const mine = (listVersion += 1);
     // through the main process: the site's list, or the copy ({ cached })
-    const d = await call<List>('chat.list');
+    let d: List;
+    try {
+        d = await call<List>('chat.list');
+    } catch (e) {
+        // (a list already shown stays as it is: the next look tries again)
+        if (mine === listVersion && !state().ready) set({ listFailed: true });
+        throw e;
+    }
     if (mine !== listVersion) return false;
     takeList(d);
     return !d.cached;

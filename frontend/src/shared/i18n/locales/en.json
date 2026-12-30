@@ -581,7 +581,7 @@
     "Shell": {
       "signOut": "Sign out",
       "skipToContent": "Skip to content",
-      "testSiteEverythingHereIs": "Test site: everything here is for practice. No email is sent and it can be reset at any time.",
+      "testSiteEverythingHereIs": "Test site: everything here is for practice, and it can be reset at any time.",
       "langLosesTyping": "The page is shown again in the other language, and what you have typed or picked here and not sent yet is lost. Switch anyway?",
       "switchLanguageAnyway": "Switch language",
       "siteName": "Yanbian Tianke"

@@ -85,6 +85,20 @@ test('calls: mute pressed while the microphone is being turned on turns it off a
     assert.deepEqual([store.get().active.muted, rooms[0].mic, rooms[0].micCalls], [true, false, [true, false]]);
 });
 
+test('calls: a call that ended while I was still connecting is closed once connected, the microphone with it', async (t) => {
+    const { store, rooms, log, fix } = await callHarness(t);
+    const p = store.start('a');
+    await wait();
+    fix.getJson = async (url) => (url === '/chat/api/calls' ? { enabled: true, calls: [] } : { messages: [] });
+    await store.onLive({}); // the other person declined
+    assert.equal(store.get().active.connecting, true, 'not cut off in the middle of connecting');
+    rooms[0].go();
+    await p;
+    await wait();
+    assert.deepEqual([store.get().active, rooms[0].open, rooms[0].mic], [null, false, false]);
+    assert.ok(!log.some((x) => x.endsWith('/leave')), 'the site knows already');
+});
+
 test('calls: muted stays muted when the call is joined again after a reload', async (t) => {
     const { store, rooms, start } = await callHarness(t);
     await start('a');
@@ -485,4 +499,36 @@ test('chat: an action the site refuses says why in its own words, a known code i
     assert.equal(say(409, '只有创建者可以改名'), '只有创建者可以改名');
     assert.match(say(403, 'not allowed'), /youAreNotAllowedTo/);
     for (const [status, raw] of [[409, 'conflict'], [409, ''], [403, 'no-access'], [500, 'Internal Server Error here']]) assert.doesNotMatch(say(status, raw), /conflict|http-|no-access|Internal/, String(raw));
+});
+
+// ---------- deadlines and menus
+
+test('a deadline keeps its time across New Year; other dates of another year stay short', async (t) => {
+    win(t);
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-30T04:00:00Z') });
+    const { fmtDue, fmtTime } = await load('shared/lib/format.ts');
+    const plain = (v) => fmtDue(v).replace(' workbench.Row.beijingTime', '');
+    assert.equal(plain('2027-01-01T01:30:00Z'), '2027/01/01 09:30');
+    assert.equal(plain('2026-12-31T01:30:00Z'), '12/31 09:30');
+    assert.equal(plain('2026-12-31T16:30:00Z'), '2027/01/01 00:30', 'the year is Beijing\'s');
+    assert.equal(plain(''), '-');
+    assert.equal(fmtTime('2027-01-01T01:30:00Z'), '2027/01/01');
+});
+
+test('a menu\'s keys reach every kind of item, the roles to switch between too', async (t) => {
+    const heard = {};
+    const document = { activeElement: null, addEventListener: (e, f) => { heard[e] = f; }, removeEventListener() {} };
+    kit.win(t, {}, { document });
+    const { useMenuKeys } = await load('shared/ui/menuKeys.ts');
+    const item = (role) => ({ role, focus() { document.activeElement = this; } });
+    const all = [item('menuitemradio'), item('menuitemradio'), item('menuitem'), item('group')];
+    // the one kind of selector used there: a role, whole or its beginning
+    const querySelectorAll = (s) => {
+        const [, begins, role] = /^\[role(\^?)="(\w+)"\]:not\(:disabled\)$/.exec(s);
+        return all.filter((x) => (begins ? x.role.startsWith(role) : x.role === role));
+    };
+    kit.hooks(t)(() => useMenuKeys(true, () => {}, { current: { querySelectorAll, querySelector: () => null } }));
+    const press = (key) => { heard.keydown({ key, preventDefault() {} }); return all.indexOf(document.activeElement); };
+    assert.equal(all.indexOf(document.activeElement), 0, 'opened on the first role');
+    assert.deepEqual(['ArrowDown', 'ArrowDown', 'ArrowDown', 'End', 'Home'].map(press), [1, 2, 0, 2, 0]);
 });

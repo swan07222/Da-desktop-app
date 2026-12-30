@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const React = require('react');
-const { SRC, load, win } = require('./window-kit');
+const { SRC, load, wait, win } = require('./window-kit');
 
 const later = () => new Promise((r) => { setImmediate(r); });
 const same = (a, b) => a && b && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
@@ -151,7 +151,7 @@ const AROUND = {
     'features/studio/StudioPage.tsx': 'export const StudioPage = () => "SCREEN: studio";',
     'features/shell/Shell.tsx': 'export const lastPath = () => ""; export const Shell = ({ children }) => children;',
     'features/session/AccountWatch.tsx': 'export const AccountWatch = () => null;',
-    'features/calls/callStore.ts': 'export const calls = () => ({ get: () => ({}), leave: async () => {} });',
+    'features/calls/callStore.ts': 'const f = () => globalThis.__fix; export const calls = () => ({ get: () => ({ active: f().inCall || null }), leave: async () => { f().inCall = null; f().left = (f().left || 0) + 1; } });',
     'features/review/review.ts': 'export const forgetReview = () => {};',
     'features/team/teamNow.ts': 'export const forgetTeamNow = () => {}; export const canWatch = async () => false;'
 };
@@ -254,6 +254,20 @@ test('the site asks for a new password later on: the step takes the screens\' pl
     assert.deepEqual([a.fix.said, a.fix.outside], [[], []]);
 });
 
+for (const [event, data] of [['password-needed', {}], ['signed-out', { why: 'ended' }]]) {
+    test(`a call ends when its buttons go (${event}), not while the workspace is there`, async (t) => {
+        const a = await started(t, { 'app.info': { ...INFO, kept: true }, 'auth.resume': { account: ACCOUNT }, 'auth.passwordForm': { forced: true, askName: false, askCurrent: false, min: 8, email: '' } });
+        a.fix.inCall = { id: 'c1' };
+        a.tell('net', { online: true });
+        await a.s.draw();
+        assert.deepEqual([a.s.text(), a.fix.left], ['SCREEN: tasks', undefined]);
+        a.tell(event, data);
+        await a.s.draw();
+        await wait(5);
+        assert.deepEqual([a.fix.inCall, a.fix.left], [null, 1]);
+    });
+}
+
 test('an account whose sign-in does not say so: the first screen the site refuses leads to that step (7)', async (t) => {
     const EN = await words();
     const a = await started(t, { 'app.info': { ...INFO, kept: true }, 'auth.resume': { account: ACCOUNT }, 'auth.passwordForm': { forced: true, askName: false, askCurrent: false, min: 8, email: '' } },
@@ -262,14 +276,12 @@ test('an account whose sign-in does not say so: the first screen the site refuse
     assert.deepEqual([a.fix.said, a.fix.outside], [[], []]);
 });
 
-test('"Forgot password?" says who can help and opens the website\'s reset page; no email code (16)', async (t) => {
+test('"Forgot password?" says who can help, and leads back to signing in (16)', async (t) => {
     const EN = await words();
-    const a = await started(t, { 'app.openExternal': true });
+    const a = await started(t);
     await a.s.press(EN.forgotPassword);
     assert.equal(a.s.one((el) => el.type === 'h1').inside[0], EN.forgotTitle);
-    assert.ok(a.s.text().includes(EN.forgotLead) && a.s.text().includes(EN.forgotByEmail));
-    await a.s.press(EN.forgotOnSite);
-    assert.deepEqual(a.asked.at(-1), ['app.openExternal', '/login/forgot']);
+    assert.ok(a.s.text().includes(EN.forgotLead));
     await a.s.press(EN.backToSignIn);
     assert.ok(a.s.buttons().includes(EN.forgotPassword));
 });

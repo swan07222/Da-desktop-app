@@ -202,7 +202,7 @@ export function ClientProject({ p, ok, feedback }: { p: Project; ok: string; fee
                                 <Submit className="btn btn-primary" name="status" value="approved">{partial ? t('delivery.ClientProject.signOffPartial', partial) : t('delivery.ClientProject.signOffDelivery')}</Submit>
                             </Form>
                         )}
-                        <details className="cl-change-request" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} onInput={() => setTyped(Boolean(note.current?.value.trim()))}>
+                        <details className="cl-change-request" open={open} onToggle={(e) => { setOpen(e.currentTarget.open); if (e.currentTarget.open) e.currentTarget.scrollIntoView?.({ block: 'nearest' }); }} onInput={() => setTyped(Boolean(note.current?.value.trim()))}>
                             <summary className="btn">{t('delivery.ClientProject.requestChanges')}{remarks.length > 0 && ` (${remarks.length})`}</summary>
                             {/* also new once a refusal is gone: it must not keep the words that came back with it */}
                             <ChangeRequest key={`${round}${feedback ? 'f' : ''}`} p={p} feedback={feedback} now={now} setNow={setNow} note={note} after={after} remarks={remarks} setRemarks={(v) => { setRemarks(v); setTyped(false); }} />

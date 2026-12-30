@@ -245,6 +245,8 @@ export function createCallStore(makeRoom: RoomMaker) {
             setActive({ connecting: false, soundBlocked: r.canPlaybackAudio === false });
             readMine(r);
             void loadChat(); // a reload: what was written since I first came in
+            // it may have ended (or been declined) while I was connecting, when refresh() leaves it alone: looked at once more
+            void refresh();
         } catch {
             if (stale()) return;
             set({ error: 'connect' });

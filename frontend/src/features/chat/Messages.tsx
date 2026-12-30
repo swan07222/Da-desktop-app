@@ -9,7 +9,7 @@ import { Loading } from '../../shared/ui/ScreenState';
 import { clock, dayKey, dayLabel, Face } from './parts';
 import { firstUnread, focusShown, loadNewer, loadOlder, openConv, reopen, loadReplies, sayAtEnd, setDraft, SHOT_CODE, useChat, wantShots, type Msg, type Pending, type ReadMark } from './store';
 import { ForwardDialog } from './extras';
-import { readHidden, saveHidden } from './hidden';
+import { hideMsg } from './hidden';
 import { Bubble, type Item, NO_CODES, SystemCard } from './Bubble';
 import type { Readers } from './ReadCount';
 
@@ -79,13 +79,10 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     const [hit, setHit] = useState(0);
     const [photo, setPhoto] = useState<{ src: string; name: string } | null>(null);
     const now = useNow(15000);
-    const [hidden, setHidden] = useState<number[]>(() => readHidden(me, id));
-    const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
-    useEffect(() => { setHidden(readHidden(me, id)); }, [me, id]);
-    // the conversation open now (onHide stays the same function for the bubbles, but saves to this one, not the first)
-    const where = useRef({ me, id });
-    where.current = { me, id };
-    const onHide = useRef((seq: number) => setHidden((h) => { const next = [...h, seq]; saveHidden(where.current.me, where.current.id, next); return next; })).current;
+    // the conversation open now (onHide stays the same function for the bubbles, but takes them off this one, not the first)
+    const where = useRef(id);
+    where.current = id;
+    const onHide = useRef((seq: number) => hideMsg(where.current, seq)).current;
     const [forward, setForward] = useState(0);
     const onForward = useRef((seq: number) => setForward(seq)).current;
     const rowOf = (seq: number) => box.current?.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
@@ -98,7 +95,7 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
         setTimeout(() => { setHit((h) => (h === seq ? 0 : h)); if (held.current === seq) held.current = 0; }, 2400);
     };
     // a reply's quote: the message it answers. One that is not loaded is loaded first (the layout effect below shows it)
-    const onJump = useRef((seq: number) => { if (rowOf(seq)) show(seq, 'smooth'); else void openConv(where.current.id, seq); }).current;
+    const onJump = useRef((seq: number) => { if (rowOf(seq)) show(seq, 'smooth'); else void openConv(where.current, seq); }).current;
     // new ones came while the reader was further up: to the first of them, and when that one is on the screen, to the end
     const toNew = () => {
         const seq = firstUnread(id);
@@ -114,10 +111,10 @@ export function Messages({ id, me, title }: { id: string; me: string; title: str
     const itemOf = (x: Msg | Pending, make: () => Item) => { let it = made.current.get(x); if (!it) { it = make(); made.current.set(x, it); } return it; };
     // biome-ignore lint/correctness/useExhaustiveDependencies: itemOf reads only the ref
     const items = useMemo<Item[]>(() => [
-        ...list.filter((m) => !hiddenSet.has(m.seq)).map((m) => itemOf(m, () => ({ key: `m${m.seq}`, from: m.from, at: new Date(m.at), msg: m }))),
+        ...list.map((m) => itemOf(m, () => ({ key: `m${m.seq}`, from: m.from, at: new Date(m.at), msg: m }))),
         // a text still "sending" whose message the live push already brought: shown once (unsent.ts)
         ...unconfirmed(pending, list, me, id).map((p) => itemOf(p, () => ({ key: `p${p.key}`, from: me, at: new Date(p.at), sending: p })))
-    ], [list, pending, id, me, hiddenSet]);
+    ], [list, pending, id, me]);
 
     // recalled messages: a reply shows their words no more either
     const recalled = useMemo(() => new Set(all.filter((m) => m.recalled).map((m) => m.seq)), [all]);

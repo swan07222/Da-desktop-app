@@ -15,6 +15,8 @@ const { readJob, madeHere: madeIn, readState, sentZips, MARK_REQUEST, SHA_RE } =
 
 /** The finished ZIPs' digests kept (the oldest read goes first) */
 const SHA_KEEP = 500;
+/** A finished ZIP that could not be read (antivirus or a copy holds it) is read again after this long */
+const SHA_AGAIN_MS = 10e3;
 /** The ZIPs the website took that are remembered per shot (site.json sent) */
 const SENT_KEEP = 10;
 /** Now, as Studio writes the time of a mark (upload.py mark): this PC's time, to the minute */
@@ -43,16 +45,21 @@ function createShotList({ root, source, own, running, python, helper, onChange, 
 
     /**
      * The finished ZIPs' digests (upload.finished_zip): read as a stream beside the app, never while it waits; the list shows a
-     * ZIP being read with verifying: true and is told again ('shots') once all are known
+     * ZIP being read with verifying: true and is told again ('shots') once all are known. One that could not be read stays
+     * verifying and is tried again: a read that failed says nothing about the ZIP
      */
     const shas = new Map();
     const hashing = new Map();
+    const unread = new Set();
     function zipSha(p, key) {
         if (shas.has(key)) { const v = shas.get(key); shas.delete(key); shas.set(key, v); return v; }
-        if (!hashing.has(key)) {
-            hashing.set(key, sha256File(p).catch(() => '').then((v) => {
+        if (!hashing.has(key) && !unread.has(key)) {
+            hashing.set(key, sha256File(p).then((v) => {
                 shas.set(key, v);
                 while (shas.size > SHA_KEEP) shas.delete(shas.keys().next().value);
+            }, () => {
+                unread.add(key);
+                setTimeout(() => { if (unread.delete(key)) onChange('shots'); }, SHA_AGAIN_MS).unref();
             }).finally(() => {
                 hashing.delete(key);
                 if (!hashing.size) onChange('shots');
@@ -62,6 +69,7 @@ function createShotList({ root, source, own, running, python, helper, onChange, 
     }
     /** The list once every finished ZIP in it is read: for what must be sure (an upload, its checks) */
     async function listVerified() {
+        unread.clear(); // the person asks now: what could not be read is tried at once
         for (let i = 0; i < 5; i++) {
             const now = list();
             if (!hashing.size) return now;

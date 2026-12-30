@@ -81,6 +81,8 @@ type Editing = { conv: string; seq: number; saved: string };
 export type State = {
     convs: Conv[];
     ready: boolean;
+    /** the list did not load and there is none to show (not even the copy on this PC) */
+    listFailed: boolean;
     /** the list is the copy kept on this PC (the site is out of reach) */
     kept: boolean;
     current: string;

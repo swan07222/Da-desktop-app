@@ -642,6 +642,42 @@ test('what an update waits for is named, in the order a person can end it; somet
     assert.equal(busy.reason(), '', 'forgotten: it keeps no update away for good');
 });
 
+test('a copy to a stick keeps updates away for as long as it runs, also past ten minutes, and "Quit" asks first', async () => {
+    let now = 0;
+    const busy = createBusy({}, { clock: () => now });
+    const copy = Promise.withResolvers();
+    const other = Promise.withResolvers();
+    const first = busy.during('transfer', () => copy.promise);
+    const second = busy.during('transfer', () => other.promise);
+    now = 3 * 3600e3;
+    assert.deepEqual([busy.reason(), busy.doing('transfer')], ['transfer', true]);
+    copy.resolve('copied');
+    assert.equal(await first, 'copied');
+    assert.equal(busy.reason(), 'transfer', 'the other one still is');
+
+    let items;
+    let quits = 0;
+    let pick = 1;
+    const asked = [];
+    const { createAppTray } = loaded('backend/app/tray.js', {
+        electron: { app: { quit() { quits += 1; } }, dialog: { showMessageBoxSync: (o) => { asked.push(o.message); return pick; } }, nativeImage: { createFromPath: () => null }, Tray: class { setToolTip() {} on() {} } },
+        './login': { startAtLogin: () => false, setStartAtLogin() {} }, './traymenu': { createTrayMenu: (o) => { items = o.items; return { open() {} }; } }
+    });
+    createAppTray({ T: () => EN, APP_DIR: ROOT, transferList: { list: () => [] }, activeAccount: () => true, online: true, unreadNow: () => 0, studioOpen: () => false, busyWith: () => busy.reason(), copying: () => busy.doing('transfer'), show() {}, updates: { ready: () => false, status: () => ({}) } });
+    const quit = () => items().find((i) => i.label === EN.quit).click();
+    quit();
+    assert.deepEqual([asked, quits], [[EN.quitWhileCopying], 0]);
+    pick = 0;
+    quit();
+    assert.equal(quits, 1, 'quit anyway');
+
+    other.reject(new Error('the stick was pulled out'));
+    await assert.rejects(second, /pulled out/);
+    assert.deepEqual([busy.reason(), busy.doing('transfer')], ['', false], 'a copy that failed is over too');
+    quit();
+    assert.deepEqual([asked.length, quits], [2, 2]);
+});
+
 test('the tray says what a ready update waits for, and brings the window forward when it cannot restart now (11)', () => {
     let items;
     let shown = 0;

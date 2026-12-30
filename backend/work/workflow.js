@@ -163,6 +163,8 @@ function createWorkFlow(ctx) {
         const shots = (await studio.listVerified()).shots;
         otherTask(pkg, taskId, shots);
         const file = studio.finishedZip(pkg, shots);
+        // (it is there and passed: another program holds it, and checking the shot again would not help)
+        if (shots.some((x) => x.package === pkg && x.zip && x.zip.verifying)) throw said(409, 'zip-unread', '暂时无法读取这个镜头的 ZIP，可能有别的程序正在使用它。请稍等一下，再试一次。', 'The ZIP of this shot cannot be read right now: another program may be using it. Wait a moment, then try again.');
         if (!file) throw said(409, 'no-zip', '这个镜头在 Studio 里还没有通过检查的 ZIP，请先在 Studio 里检查。', 'This shot has no passed ZIP in Studio yet: check it in Studio first.');
         session.throwIfAborted();
         const shot = shots.find((x) => x.package === pkg);

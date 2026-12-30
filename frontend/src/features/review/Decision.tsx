@@ -126,7 +126,12 @@ export function Decision({ p, draft, onChange, changing, onChanging, off, saving
     const giveBack = () => {
         const need = missing(p, draft);
         setAsked(need);
-        if (need.length) (need[0] === 'reasons' ? firstReason : note).current?.focus();
+        if (need.length) {
+            const field = (need[0] === 'reasons' ? firstReason : note).current;
+            field?.focus();
+            // (to the middle, so the words under it are in view too: focus alone leaves a visible field where it is)
+            field?.scrollIntoView?.({ block: 'center' });
+        }
         else onDecide('rejected');
     };
     // what pressing the buttons means here, in one line
@@ -157,7 +162,7 @@ export function Decision({ p, draft, onChange, changing, onChanging, off, saving
                                         </label>
                                     ))}
                                 </div>
-                                {needs.includes('reasons') && <p className="rv-need" id={`${id}-reasons`} role="alert">{t.rvNeedReason}</p>}
+                                {needs.includes('reasons') && <p className="rv-need" id={`${id}-reasons`}>{t.rvNeedReason}</p>}
                             </fieldset>
                         )}
                         <div>
@@ -167,7 +172,7 @@ export function Decision({ p, draft, onChange, changing, onChanging, off, saving
                             </div>
                             <textarea ref={note} id={`${id}-note`} className="rv-input" rows={4} maxLength={MAX_NOTE} value={draft.note} placeholder={p.appeal ? undefined : t.rvNotePlace}
                                 aria-invalid={needs.includes('note') || undefined} aria-describedby={needs.includes('note') ? `${id}-need` : undefined} onChange={(e) => onChange({ note: e.target.value })} />
-                            {needs.includes('note') && <p className="rv-need" id={`${id}-need`} role="alert">{p.appeal ? t.rvNeedWhy : t.rvNeedNote}</p>}
+                            {needs.includes('note') && <p className="rv-need" id={`${id}-need`}>{p.appeal ? t.rvNeedWhy : t.rvNeedNote}</p>}
                         </div>
                         {/* nothing to stop on without a video: the marks part shows only what was marked before */}
                         {(p.compare || p.source || draft.marks.length > 0 || (p.review?.marks?.length ?? 0) > 0) && <Marks marks={draft.marks} onJump={onJump} onRemove={onRemoveMark}>
@@ -189,6 +194,9 @@ export function Decision({ p, draft, onChange, changing, onChanging, off, saving
                 <div className="rv-foot">
                     {failure ? (
                         <p className="rv-failure" role="alert">{failure.text}{failure.again && <> <button type="button" className="dk-link" onClick={onAgain}>{t.rvLoadAgain}</button></>}</p>
+                    ) : needs.length ? (
+                        // said by the buttons, where it is seen whatever the form is scrolled to
+                        <p className="rv-need" role="alert">{needs.map((k) => (k === 'reasons' ? t.rvNeedReason : p.appeal ? t.rvNeedWhy : t.rvNeedNote)).join(' ')}</p>
                     ) : <p className="dk-muted" role="status">{saving ? t.rvSaving : means}</p>}
                     <div className="rv-acts">
                         <button type="button" className="btn btn-danger" disabled={off || saving} onClick={giveBack}>{approved ? t.rvTakeBack : p.appeal ? t.rvKeep : t.rvReturn}</button>

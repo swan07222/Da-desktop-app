@@ -21,7 +21,7 @@ const TEXTS = {
         offlineTasker: '离线模式', online: '在线', offline: '网站连不上', transfers: (n) => `${n} 个传输中`, studioOpen: 'Studio 已打开',
         restart: '重新启动', windowFails: 'Ybtianke 的窗口一再出错。', windowFailsBody: '重新启动通常可以解决。Studio 里的工作不受影响。', openAgain: '再打开窗口',
         wait: '继续等待', windowHangs: 'Ybtianke 的窗口没有反应。', windowHangsBody: '可以再等一会儿，或重新载入窗口。Studio 和正在传输的文件不受影响，正在进行的通话会断开。', loadAgain: '重新载入',
-        quitAnyway: '仍然退出', keepRunning: '继续在后台运行', quitWhileSending: '还有消息或文件正在发送。现在退出，没发出去的文字会留在聊天里，文件需要重新发送。', quitWhileMoving: (n) => `还有 ${n} 个下载或上传没有完成。现在退出，下次登录时下载会接着进行，上传需要重新开始。`
+        quitAnyway: '仍然退出', keepRunning: '继续在后台运行', quitWhileSending: '还有消息或文件正在发送。现在退出，没发出去的文字会留在聊天里，文件需要重新发送。', quitWhileCopying: '镜头还在复制。现在退出，没复制完的镜头需要重新复制。', quitWhileMoving: (n) => `还有 ${n} 个下载或上传没有完成。现在退出，下次登录时下载会接着进行，上传需要重新开始。`
     },
     en: {
         open: 'Open Ybtianke', checkUpdates: 'Check for updates', startAtLogin: 'Start with Windows', quit: 'Quit',
@@ -40,7 +40,7 @@ const TEXTS = {
         offlineTasker: 'Offline mode', online: 'Online', offline: 'Site unreachable', transfers: (n) => `${n} transfer${n === 1 ? '' : 's'} running`, studioOpen: 'Studio open',
         restart: 'Restart', windowFails: 'The Ybtianke window keeps failing.', windowFailsBody: 'A restart usually helps. Your work in Studio is not affected.', openAgain: 'Open the window again',
         wait: 'Wait', windowHangs: 'The Ybtianke window is not answering.', windowHangsBody: 'Wait a little, or load the window again. Studio and file transfers go on; a call would end.', loadAgain: 'Load again',
-        quitAnyway: 'Quit anyway', keepRunning: 'Keep running', quitWhileSending: 'A message or file is still being sent. If you quit now, the unsent words stay in the chat; a file has to be sent again.', quitWhileMoving: (n) => `${n} download${n === 1 ? '' : 's'} or upload${n === 1 ? '' : 's'} not finished. If you quit now, downloads carry on at the next sign-in; uploads start again.`
+        quitAnyway: 'Quit anyway', keepRunning: 'Keep running', quitWhileSending: 'A message or file is still being sent. If you quit now, the unsent words stay in the chat; a file has to be sent again.', quitWhileCopying: 'Shots are still being copied. If you quit now, the ones not finished have to be copied again.', quitWhileMoving: (n) => `${n} download${n === 1 ? '' : 's'} or upload${n === 1 ? '' : 's'} not finished. If you quit now, downloads carry on at the next sign-in; uploads start again.`
     }
 };
 module.exports = (lang) => (lang === 'en' ? TEXTS.en : TEXTS.zh);

@@ -203,6 +203,8 @@ if (!check && !app.requestSingleInstanceLock()) {
         // (consts further down) is something going on, what it is ('' for nothing), and hold('sending'): something began that an
         // update and "Quit" must wait for; it answers the function that says it is over
         busyNow: () => busyNow(), busyWith: () => busy.reason(), hold: (why) => busy.hold(why),
+        // during('transfer', work): the same for as long as the work runs (a copy to a stick); copying(): one is running
+        during: (why, work) => busy.during(why, work), copying: () => busy.doing('transfer'),
         need, str, said, APP_DIR, fetch: network.fetch,
         // the files the person gave the app (dropped, pasted, picked in the window), and the calls the window may stop by id
         grants: createGrants(), calls: createCalls(),

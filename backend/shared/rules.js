@@ -83,9 +83,9 @@ const SITE = {
         re('/notices/api/pending'), re(`/${S}/work/live\\.json`), re(`/${S}/work/api/v1/deadlines`), re(`/${S}/work/tasks/${S}/(?:row|can-download\\.json|qc)`),
         // the answer of a hand-in's check that takes long; a text file of a task, read in the page
         re(`/work/jobs/${S}`), re(`/work/items/${S}/file/(?:source|v${N})/${N}`), re(`/client/work/${S}/file/${N}`),
-        // calls and meetings, and the e-mail about unread messages
+        // calls and meetings
         re('/chat/api/calls'), re(`/chat/api/calls/${S}/chat`), re('/meet/api/rooms'), re(`/meet/api/r/${S}`),
-        re(`/meet/api/rooms/${S}/notes/${S}`), re('/account/api/chat-mail'),
+        re(`/meet/api/rooms/${S}/notes/${S}`),
         // team now: the taskers' live situation (team leaders and admins)
         re('/api/v1/app/now'),
         // what the site has (meetings), the team's day (leaders and admins)
@@ -95,7 +95,7 @@ const SITE = {
         re('/api/v1/trials/(?:mine|team)'), re('/api/v1/onboarding'), re('/api/v1/hall'), re(`/api/v1/hall/${S}`)
     ],
     POST: [
-        re(`/chat/api/c/${S}/(?:read|hide|typing|messages)`), re(`/chat/api/c/${S}/messages/${N}/(?:edit|recall|delete|translate|react|forward)`),
+        re(`/chat/api/c/${S}/(?:read|hide|typing|messages)`), re(`/chat/api/c/${S}/messages/remove`), re(`/chat/api/c/${S}/messages/${N}/(?:edit|recall|delete|translate|react|forward)`),
         re('/chat/api/(?:direct|ask-about-shot|groups)'), re(`/notices/${S}/ack\\.json`),
         re(`/${S}/work/tasks/${S}/source/start`),
         // the client's white-model QC on my uploaded package (GET reads the result, POST starts it)
@@ -114,7 +114,7 @@ const SITE = {
         // opt-in error reports (the main process sends them; scrubbed)
         re('/api/v1/app/errors')
     ],
-    PUT: [re('/chat/api/quick-replies'), re('/account/api/chat-mail')],
+    PUT: [re('/chat/api/quick-replies')],
     /** files saved to disk as a download (also what studio.review may be pointed at) */
     file: [
         re(`/${S}/work/tasks/${S}/(?:download|package|repair-download|comparison|result|sha256|source)`), re(`/${S}/work/download-all\\.zip`), re('/work/tasker-kit\\.zip'),

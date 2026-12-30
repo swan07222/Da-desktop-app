@@ -33,7 +33,6 @@ setOfflineShared(() => ({ ...offlineShared(), me: personOf(who) }));
 async function forgetAccountState() {
     const [{ forgetTeamNow }, { forgetReview }, { taskIndex, tasksDot }] = await Promise.all([import('../features/team/teamNow'), import('../features/review/review'), import('../features/tasks/taskIndex')]);
     forgetTeamNow(); forgetReview(); forgetViews(); taskIndex.set({ org: '', rows: {} }); tasksDot.set(false);
-    await leaveCall();
 }
 
 
@@ -299,6 +298,10 @@ export function App() {
         }
         return () => offs.forEach((f) => f());
     }, []);
+    // the call's buttons go with the workspace (signed out, a password to choose, an account stopped): the call ends with them,
+    // or its microphone would stay on with nothing to turn it off
+    const online = s.kind === 'online';
+    useEffect(() => (online ? () => { void leaveCall(); } : undefined), [online]);
     if (s.kind === 'boot') return null;
     if (s.kind === 'online' && first) return <>{s.unchecked ? <Recheck /> : <AccountWatch stopped={(a) => void enter(a)} />}<SiteApp key={s.account.id} first={first.page} view={first.view} /></>;
     return <OfflineApp />;

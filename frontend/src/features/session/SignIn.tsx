@@ -133,10 +133,8 @@ export function SignIn({ why, onSignedIn }: { why?: SignedOutBy; onSignedIn: (a:
                         </>}
                         {step.kind === 'forgot' && <>
                             <p className="dl-sub">{words.forgotLead}</p>
-                            <p className="dl-sub">{words.forgotByEmail}</p>
                             <div className="dl-form">
-                                <button type="button" className="btn btn-primary" onClick={() => void call('app.openExternal', '/login/forgot').catch((e) => setError(errorText(e)))}>{words.forgotOnSite}</button>
-                                <button type="button" className="btn" onClick={() => switchTo('password')}>{words.backToSignIn}</button>
+                                <button type="button" className="btn btn-primary" onClick={() => switchTo('password')}>{words.backToSignIn}</button>
                             </div>
                         </>}
                         {step.kind === 'two-factor' && <>

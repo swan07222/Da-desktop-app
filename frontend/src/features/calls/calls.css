@@ -16,7 +16,12 @@
 /* ---------- the call bar: folded it is one line; open, its list scrolls inside, so it always fits the window ---------- */
 .call-dock { display: flex; flex-direction: column; max-height: calc(100vh - 230px); }
 .call-bar { flex: none; }
-.call-panel { min-height: 0; overflow-y: auto; }
+.call-panel { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.call-panel > * { flex: none; }
+/* a low window: the people give way first (their list scrolls), and the captions keep a few lines */
+.call-panel > .call-people { flex: 0 1000 auto; min-height: 56px; }
+.call-panel > .call-captions { flex: 0 1 auto; min-height: 96px; }
+@media (max-height: 660px) { .call-panel > .call-captions { max-height: 116px; } }
 .call-caret { flex: none; margin-left: auto; color: var(--c-muted); transition: transform .15s ease; }
 .n-badge + .call-caret { margin-left: 0; }
 .call-dock.is-open .call-caret { transform: rotate(90deg); }

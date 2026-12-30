@@ -5,7 +5,7 @@
 // (admin, billing …) is the account menu's one "Open website", in the browser. Around it: one banner while the site is out of reach, one
 // for the app's update, the last screen remembered, and Blender closing brings the window back to that task.
 // Every screen renders its own <main id="main"> inside.
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { call, on, type AppInfo, type Words } from '../../shared/lib/bridge';
 import { mentioned, showChat, useChat } from '../chat/store';
 import { GroupDialog } from '../chat/dialogs';
@@ -193,6 +193,21 @@ export function ShellFrame({ children }: { children: ReactNode }) {
     ];
     // the role chosen in the switcher lists its own screens, the same ones whatever page is open
     const railed = items.filter((it) => inView(view, it.key, places.projects.length > 0));
+    // the screen shown is in view in a list too long for the window
+    const list = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => { list.current?.querySelector?.('.is-on')?.scrollIntoView?.({ block: 'nearest' }); }, [path, railed.length]);
+    const railItem = (it: Item) => (!it.href ? (
+        <button key={it.key} type="button" className="dk-rail-item" aria-haspopup="dialog" title={it.name} onClick={it.open}>
+            <Ic name={it.icon} /><span className="dk-rail-txt">{it.name}</span>
+        </button>
+    ) : (
+        <a key={it.key} className={cx('dk-rail-item', it.on && 'is-on')} href={it.href} aria-current={it.on ? 'page' : undefined} title={it.title || it.name}
+            onClick={it.open && ((e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); it.open!(); })}>
+            <Ic name={it.icon} />
+            <span className="dk-rail-txt">{it.key === 'studio' ? 'Studio' : it.name}</span>
+            {it.badge ? <Badge n={it.badge} /> : it.dot && !it.on ? <span className="dk-rail-dot" aria-label={t.changed} /> : null}
+        </a>
+    ));
     return (
         <Framed.Provider value>
             <TestSite />
@@ -200,19 +215,9 @@ export function ShellFrame({ children }: { children: ReactNode }) {
             <div className="dk-app">
                 <nav className="dk-rail" aria-label={tr('desk.rail')}>
                     <img className="dk-rail-logo" src="/static/img/logo-64.webp" alt="Ybtianke" width={32} height={32} />
-                    {railed.map((it) => (!it.href ? (
-                        <button key={it.key} type="button" className="dk-rail-item" aria-haspopup="dialog" title={it.name} onClick={it.open}>
-                            <Ic name={it.icon} /><span className="dk-rail-txt">{it.name}</span>
-                        </button>
-                    ) : (
-                        <a key={it.key} className={cx('dk-rail-item', it.on && 'is-on')} href={it.href} aria-current={it.on ? 'page' : undefined} title={it.title || it.name}
-                            onClick={it.open && ((e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); it.open!(); })}>
-                            <Ic name={it.icon} />
-                            <span className="dk-rail-txt">{it.key === 'studio' ? 'Studio' : it.name}</span>
-                            {it.badge ? <Badge n={it.badge} /> : it.dot && !it.on ? <span className="dk-rail-dot" aria-label={t.changed} /> : null}
-                        </a>
-                    )))}
+                    <div className="dk-rail-list" ref={list}>{railed.filter((it) => it.key !== 'settings').map(railItem)}</div>
                     <div className="dk-rail-foot">
+                        {railed.filter((it) => it.key === 'settings').map(railItem)}
                         {me && <Account name={me.name} email={shownAccount(acc?.email || me.email || '')} me={me} places={places} views={views} />}
                     </div>
                 </nav>

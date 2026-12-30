@@ -28,6 +28,9 @@ const pause = (ms, signal) => new Promise((resolve) => {
     signal?.addEventListener('abort', done, { once: true });
 });
 
+/** The workbench addresses that take a free shot for whoever downloads it; [1]: the shot's own address */
+const TAKES = /^(\/[^/?]+\/work\/tasks\/[^/?]+)\/(?:download|package)(?:\?|$)/;
+
 function createTransferFlow(ctx, electron = require('electron'), { resultStep = RESULT_STEP_MS } = {}) {
     const { app, Notification, shell, dialog, powerSaveBlocker } = electron;
     const { api, settings, send, T, icon, notifyOn, lang = () => 'zh' } = ctx;
@@ -125,7 +128,7 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
         if (!dir) return { cancelled: true };
         return runDownload({ urlPath, dir, name, fallbackName, meta });
     }
-    function runDownload({ urlPath, dir, name, fallbackName, meta = {}, paused = false, key = crypto.randomBytes(6).toString('hex') }) {
+    function runDownload({ urlPath, dir, name, fallbackName, meta = {}, paused = false, begun = false, key = crypto.randomBytes(6).toString('hex') }) {
         // the same file already coming: not a second transfer on the same .part file
         const going = transferList.going((x) => x.kind === 'down' && x.urlPath === urlPath && x.dir === dir);
         if (going) return { id: going.info.id };
@@ -136,13 +139,27 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
             const to = settings.get('downloadDir', '') || dir;
             const half = parts.get(t.id);
             if (to !== dir && half) dropPart(half);
-            return runDownload({ urlPath, dir: to, name, fallbackName, meta });
+            return runDownload({ urlPath, dir: to, name, fallbackName, meta, begun });
         };
+        const taken = TAKES.exec(urlPath)?.[1] || '';
+        let left = false; // the shot is no longer this person's
+        /**
+         * Carried on (after a restart, a sign-in or a pause): the shot may have been given up or run out since, and asking for the
+         * file again would take it once more. Only the person takes a shot, never a download that goes on by itself
+         */
+        async function stillMine(signal) {
+            const row = await api.get(`${taken}/row`, { signal });
+            signal.throwIfAborted();
+            // (downloading an approved shot takes nothing)
+            if (row && (row.claim === 'mine' || row.state === 'approved')) return;
+            left = true;
+            throw said(409, 'not-yours', '这个镜头已经不是你的了，所以没有继续下载。需要的话，请在任务页重新领取。', 'This shot is no longer yours, so the download did not go on. To work on it, take it again on the Tasks page.');
+        }
         const t = transferStart('down', name || fallbackName || 'download', { ...meta, pendingKey: key, urlPath, dir, paused, canPause: paused }, again);
         rememberPending(key, { urlPath, dir, name, fallbackName, meta, paused });
         // known before it runs: one cancelled while it waits or is paused after a restart leaves no half file either
         if (name) parts.set(t.id, partOf(api, urlPath, dir, name));
-        t.run((signal) => download(api, {
+        const fetchFile = (signal) => download(api, {
             path: urlPath, dir, name, fallbackName, signal,
             // the site's name for it: kept, so after a restart the part file is found again
             onName: (n) => {
@@ -152,9 +169,13 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
                 t.update({ name });
             },
             onPart: (p) => { parts.set(t.id, p); },
-            onProgress: (received, total) => t.update({ received, total, pct: pct(received, total), state: 'running', text: '' }),
+            onProgress: (received, total) => { begun = true; t.update({ received, total, pct: pct(received, total), state: 'running', text: '' }); },
             onRetry: (seconds) => t.update({ state: 'retry', text: String(seconds), resumes: true })
-        })).then((file) => {
+        });
+        t.run(async (signal) => {
+            if (taken && begun) await stillMine(signal);
+            return fetchFile(signal);
+        }).then((file) => {
             parts.delete(t.id);
             if (!transferList.get(t.id)) { keepOnStop.delete(t.id); return; }
             forgetPending(key);
@@ -169,7 +190,7 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
             // stopped by the person: the half file goes too
             const part = parts.get(t.id);
             if (stopped) parts.delete(t.id);
-            if (stopped && !kept && part) dropPart(part);
+            if (((stopped && !kept) || left) && part) dropPart(part);
             endedBadly(t, err, stopped);
             if (!stopped) transferNote(false, T().downloadFailed, `${t.info.name}: ${errorText(err, lang())}`);
         }).catch(() => { /* recorded on the transfer above */ }).finally(() => t.done());
@@ -236,7 +257,7 @@ function createTransferFlow(ctx, electron = require('electron'), { resultStep = 
                 ctx.resumeToStudio?.(v, key);
                 continue;
             }
-            runDownload({ paused: v.paused === true, urlPath: v.urlPath, dir: v.dir, name: v.name ? safeName(String(v.name), 'download') : '', fallbackName: safeName(String(v.fallbackName || ''), 'download'), meta: { ...(v.meta || {}), resumed: true }, key });
+            runDownload({ paused: v.paused === true, urlPath: v.urlPath, dir: v.dir, name: v.name ? safeName(String(v.name), 'download') : '', fallbackName: safeName(String(v.fallbackName || ''), 'download'), meta: { ...(v.meta || {}), resumed: true }, begun: true, key });
         }
     }
 

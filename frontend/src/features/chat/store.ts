@@ -13,7 +13,7 @@ export { loadFailed, reason } from './errors';
 export { togglePin } from './pins';
 export { addFiles, attachShot, cancelEdit, cancelReply, detachShot, filesOf, hookDrafts, MAX_SHOTS, removeFile, setDraft, stageFile, startEdit, startReply, useDraft } from './drafts';
 export {
-    closeConv, firstUnread, focusShown, hideConv, isListed, leaveGroup, loadList, loadNewer, loadOlder, loadReplies, markRead, mentioned, openConv, poll, reopen, sayAtEnd,
+    closeConv, firstUnread, focusShown, hideConv, isListed, leaveGroup, loadList, loadNewer, loadOlder, loadReplies, retryList, markRead, mentioned, openConv, poll, reopen, sayAtEnd,
     typingHint
 } from './conversations';
 export { chatShown, showChat } from './elsewhere';

@@ -39,12 +39,16 @@ const partKey = (api, urlPath) => { const scope = api.downloadScope?.(); return 
 /** The part file download() uses for a file whose name is known (a download cancelled before it ran again after a restart) */
 const partOf = (api, urlPath, dir, name) => partPath(dir, safeName(name), partKey(api, urlPath));
 
-/** dir/name, or dir/name (1).ext … when that file is there already */
+/** The names downloads are taking at this moment (as Windows compares them): a rename replaces a file of the same name without a word */
+const taking = new Set();
+const takingKey = (p) => path.resolve(p).toLowerCase();
+
+/** dir/name, or dir/name (1).ext … when that file is there already or another download is taking the name */
 function freePath(dir, name) {
     const ext = path.extname(name);
     const stem = name.slice(0, name.length - ext.length);
     let p = path.join(dir, name);
-    for (let i = 1; fs.existsSync(p); i++) p = path.join(dir, `${stem} (${i})${ext}`);
+    for (let i = 1; fs.existsSync(p) || taking.has(takingKey(p)); i++) p = path.join(dir, `${stem} (${i})${ext}`);
     return p;
 }
 
@@ -211,11 +215,13 @@ async function receive(r, fh, { part, have, facts, ctrl, onProgress }) {
 async function giveName(part, dir, name, wait, signal) {
     for (let n = 0; ; n++) {
         const free = freePath(dir, name);
+        const key = takingKey(free);
+        taking.add(key);
         try { await fsp.rename(part, free); return free; } catch (e) {
             if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code)) throw e;
             if (n >= RENAME_WAITS.length) throw new ApiError(500, 'file-write', 'Could not save the download');
-            await wait(RENAME_WAITS[n], signal);
-        }
+        } finally { taking.delete(key); }
+        await wait(RENAME_WAITS[n], signal);
     }
 }
 

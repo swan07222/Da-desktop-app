@@ -2,13 +2,13 @@ import { useEffect, type RefObject } from 'react';
 
 /**
  * The window's one way for a pop-up menu to behave. The menu is the element `box` holds: its trigger has aria-haspopup, its items
- * role="menuitem". While open: focus goes to the first item; ↑ ↓ Home End move between items; Escape closes and gives focus back to the
+ * role="menuitem" (or menuitemradio, one of several to choose from). While open: focus goes to the first item; ↑ ↓ Home End move between items; Escape closes and gives focus back to the
  * trigger; Tab closes; a click outside closes.
  */
 export function useMenuKeys(open: boolean, close: () => void, box: RefObject<HTMLElement | null>) {
     useEffect(() => {
         if (!open) return undefined;
-        const items = () => Array.from(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
+        const items = () => Array.from(box.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? []);
         const trigger = () => box.current?.querySelector<HTMLElement>('[aria-haspopup]') ?? null;
         items()[0]?.focus();
         const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) close(); };

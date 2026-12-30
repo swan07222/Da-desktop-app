@@ -26,7 +26,7 @@ function createAppTray(ctx) {
     }
     function quitApp() {
         const going = moving();
-        const ask = going ? T().quitWhileMoving(going) : ctx.busyWith() === 'sending' ? T().quitWhileSending : '';
+        const ask = going ? T().quitWhileMoving(going) : ctx.copying() ? T().quitWhileCopying : ctx.busyWith() === 'sending' ? T().quitWhileSending : '';
         if (ask) {
             const pick = dialog.showMessageBoxSync({ type: 'warning', buttons: [T().quitAnyway, T().keepRunning], defaultId: 1, cancelId: 1, title: 'Ybtianke', message: ask });
             if (pick !== 0) return;

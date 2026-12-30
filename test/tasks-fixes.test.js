@@ -124,7 +124,9 @@ function world(t, { row = {}, max = 2 } = {}) {
         openShot: async (pkg) => { w.opened.push(pkg); return { started: false }; }, transferList: w.list, transferNote: () => {}, need, str, said,
         pickFile: async () => w.pick || '',
         transferStart: (kind, name, extra = {}, again = null) => w.list.start(kind, name, extra, { again }),
-        startUpload: (...a) => { w.uploads.push(a); return { id: 'up' }; }
+        startUpload: (...a) => { w.uploads.push(a); return { id: 'up' }; },
+        // what an update waits for: how many copies run now
+        during: async (why, work) => { assert.equal(why, 'transfer'); w.copies = (w.copies || 0) + 1; try { return await work(); } finally { w.copies -= 1; } }
     };
     Object.assign(ctx, createWorkFlow(ctx));
     void ses;
@@ -338,6 +340,44 @@ test('USB: a website task\'s shot copied to a stick is not handed in on the webs
     assert.equal(w.of().copied.to, 'E:');
     assert.equal(w.of('p1_t002-1').handedIn.to, 'E:');
     assert.equal(w.of('p1_t002-1').copied, undefined);
+    assert.deepEqual(await w.ctx.uploadFromStudio('g', 't1', PKG), { id: 'up' });
+});
+
+test('USB: an update waits for the copy, also when it fails', async (t) => {
+    const w = world(t);
+    w.passed();
+    const h = handlers('../backend/handlers/studio.js', w.ctx);
+    let during = 0;
+    w.real = async () => { during = w.copies; return { ok: true }; };
+    await h['studio.handIn']('E:\\', [PKG]);
+    assert.deepEqual([during, w.copies], [1, 0]);
+    w.real = async () => { throw new Error('pulled out'); };
+    await assert.rejects(h['studio.handIn']('E:\\', [PKG]));
+    assert.equal(w.copies, 0);
+});
+
+test('a passed ZIP that could not be read once is not taken for a missing one: it is read again, by itself and when it is uploaded', async (t) => {
+    const w = world(t);
+    const { sha } = w.passed();
+    const open = fs.createReadStream;
+    let held = true;
+    t.mock.method(fs, 'createReadStream', (...a) => {
+        if (!held || !String(a[0]).endsWith('.zip')) return open.apply(fs, a);
+        return open.call(fs, path.join(w.root, 'nothing-here')); // (another program holds it: the read fails)
+    });
+    const later = [];
+    const { setTimeout: real } = globalThis;
+    t.mock.method(globalThis, 'setTimeout', (f, ms, ...a) => { if (ms !== 10e3) return real(f, ms, ...a); later.push(f); return { unref() {} }; });
+    w.studio.list();
+    await until(() => later.length === 1);
+    const seen = w.of();
+    assert.deepEqual([seen.status, seen.zip.verifying], ['ready', true]);
+    assert.equal(later.length, 1, 'not read over and over');
+    await assert.rejects(w.ctx.uploadFromStudio('g', 't1', PKG), code('zip-unread'));
+    held = false;
+    for (const f of later) f();
+    w.studio.list();
+    await until(() => w.of().zip.sha256 === sha);
     assert.deepEqual(await w.ctx.uploadFromStudio('g', 't1', PKG), { id: 'up' });
 });
 

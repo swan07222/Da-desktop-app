@@ -137,15 +137,20 @@ function TitleLine({ p }: { p: RowProps }) {
                     title={(r.state === 'approved' || r.state === 'final') && r.review ? t('workbench.Row.passedReviewBy', { name: r.review.by, time: fmtTime(r.review.at) }) : undefined}>{word.text}</span>}
             {r.trialOf && r.claim === 'none' && <span className="wk-owner is-other">{t('workbench.Row.trialCopyOf', { name: r.trialOf })}</span>}
             {r.state !== 'approved' && r.state !== 'final' && r.claim === 'other' && <span className="wk-owner is-other js-owner" title={taken}>{t('workbench.Row.responsible', { name: memberOf(r) })}</span>}
-            {due > 0 && <DueIn at={due} />}
+            {due > 0 && <DueIn at={due} r={r} />}
         </div>
     );
 }
 
-/** "Due in 3 h", red under 2 h; "Overdue" once past. The exact time is in the tooltip and in the panel. */
-function DueIn({ at }: { at: number }) {
+/**
+ * "Due in 3 h", red under 2 h; "Overdue" once past. My shot past its full-pay time is not overdue: it can still be uploaded, and
+ * says what it pays now. The exact time is in the tooltip and in the panel.
+ */
+function DueIn({ at, r }: { at: number; r: RowData }) {
     const words = w();
+    const half = useClock((now) => isOverdue(r, now));
     const text = useClock((now) => {
+        if (isOverdue(r, now)) return words.halfPayNow;
         const ms = at - now;
         if (ms <= 0) return words.overdue;
         const min = Math.max(1, Math.ceil(ms / 60000));
@@ -154,7 +159,8 @@ function DueIn({ at }: { at: number }) {
         return words.dueIn(h < 48 ? words.durH(h) : words.durD(Math.floor(h / 24)));
     });
     const soon = useClock((now) => at - now < 2 * HOUR);
-    return <span className={cx('wk-due', soon && 'is-late')} title={t('workbench.Row.deadline', { time: fmtDue(at) })}>{text}</span>;
+    const title = half ? t('workbench.Row.halfWhy', { why: t('workbench.Row.halfWhyLateAt', { time: fmtTime(r.claimDue!.halfPayAt) }) }) : t('workbench.Row.deadline', { time: fmtDue(at) });
+    return <span className={cx('wk-due', (half || soon) && 'is-late')} title={title}>{text}</span>;
 }
 
 /**

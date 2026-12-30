@@ -26,8 +26,8 @@ export function monthDay(day: string) {
     const [y, m, d] = day.split('-').map(Number);
     return getLang() === 'en' ? new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }) : `${m}/${d}`;
 }
-/** A deadline: the same, with "Beijing time" on a PC whose own clock shows another one */
-export const fmtDue = (v: Time) => `${fmtTime(v)}${new Date().getTimezoneOffset() === -480 ? '' : ` ${t('workbench.Row.beijingTime')}`}`;
+/** A deadline: always with its time, also in another year (2027/01/01 09:30), and "Beijing time" on a PC whose own clock shows another one */
+export const fmtDue = (v: Time) => `${parts(v)?.year === parts(Date.now())!.year ? fmtTime(v) : fmtMinute(v)}${new Date().getTimezoneOffset() === -480 ? '' : ` ${t('workbench.Row.beijingTime')}`}`;
 /** The full date and time in Beijing time, in the one form the app writes dates in ('' when there is none) */
 export const fmtTimeFull = (v: Time) => (parts(v) ? fmtMinute(v) : '');
 export function fmtMinute(v: Time) {
