@@ -475,6 +475,19 @@ test('returned, with the shot here from offline work: linked, and handled the sa
     assert.equal(fs.readFileSync(path.join(got.setAside, 'work', `${PKG}.blend`), 'utf8'), 'OFFLINE');
 });
 
+test('"Take" pressed twice at once with the shot here from offline work: the first press goes on, and that work is kept aside, not lost sight of', async (t) => {
+    const w = world(t, { row: { state: 'fix', zip: `${PKG}-repair.zip`, sub: { sha: sha('x') } } });
+    w.shot(PKG, { work: 'OFFLINE' });
+    w.can = { version: 1 };
+    w.version = '1';
+    const [a, b] = await Promise.all(['first.zip', 'second.zip'].map((name) => w.ctx.toStudio('t1', name, 'T001', { take: true })));
+    assert.equal(a.id, b.id);
+    const end = await w.end(a.id);
+    assert.equal(end.state, 'done', end.text);
+    assert.equal(fs.readFileSync(path.join(end.setAside, 'work', `${PKG}.blend`), 'utf8'), 'OFFLINE');
+    assert.equal(w.asked.filter((p) => p.endsWith('/download')).length, 1);
+});
+
 test('no answer from the site: the copy here opens as it is', async (t) => {
     const w = world(t);
     w.passed();
