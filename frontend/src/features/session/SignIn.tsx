@@ -37,6 +37,8 @@ export function SignIn({ why, onSignedIn }: { why?: SignedOutBy; onSignedIn: (a:
     // the last account name that signed in on this PC (only the name, never a password; the key is from the email days)
     const typed = useRef('');
     const [account, setAccount] = useState(() => { try { return localStorage.getItem('m3d.lastEmail') || ''; } catch { return ''; } });
+    // a new account starts empty: the name above is someone who already has one
+    const [newAccount, setNewAccount] = useState('');
 
     const go = (s: Step) => { setStep(s); setError(''); };
     const run = async (fn: () => Promise<void>) => {
@@ -59,7 +61,7 @@ export function SignIn({ why, onSignedIn }: { why?: SignedOutBy; onSignedIn: (a:
         const password = String(f.get('password') || '');
         if (step.kind === 'two-factor') { void run(async () => answered(await call<SignInAnswer>('auth.twoFactor', step.pendingToken, v('code')))); return; }
         typed.current = v('account');
-        setAccount(typed.current);
+        (step.kind === 'join' ? setNewAccount : setAccount)(typed.current);
         if (step.kind === 'password') void run(async () => answered(await call<SignInAnswer>('auth.login', typed.current, password)));
         else if (!ACCOUNT_NAME.test(typed.current)) setError(words.accountNameBad);
         else if (password !== String(f.get('confirm') || '')) setError(words.pwDiffer);
@@ -102,7 +104,7 @@ export function SignIn({ why, onSignedIn }: { why?: SignedOutBy; onSignedIn: (a:
                                     <input name="name" value={name} onChange={e => setName(e.target.value)} required maxLength={60} autoComplete="name" autoFocus />
                                 </label>
                                 <label>{words.accountName}
-                                    <input type="text" name="account" value={account} onChange={e => setAccount(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={64} />
+                                    <input type="text" name="account" value={newAccount} onChange={e => setNewAccount(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} required maxLength={64} />
                                     <span className="dl-field-hint">{words.accountNameRule}</span>
                                 </label>
                                 <label>{t('common.password')}

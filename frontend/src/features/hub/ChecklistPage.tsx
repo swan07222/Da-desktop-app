@@ -32,7 +32,7 @@ export function ChecklistPage() {
     };
     return (
         <Page title={d?.title || t.start} loading={!d} error={list.error} retry={() => void list.reload()}
-            actions={d?.show ? <button type="button" className="btn" onClick={() => openOutside('/tutorials')}><Ic name="video" />{d.tutorials || t.tutorials}</button> : undefined}>
+            actions={d?.show && d.tutorials ? <button type="button" className="btn" onClick={() => openOutside('/tutorials')}><Ic name="video" />{d.tutorials}</button> : undefined}>
             {d && !d.show && <p className="dk-empty">{d.complete ? t.stepsDone : t.notNewcomer}</p>}
             {d?.show && (
                 <Card title={d.progress}>
