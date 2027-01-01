@@ -19,7 +19,7 @@ body.og-body {
 .tt-ver { color: var(--c-text-2); }
 
 /* ---------- Upload: choose files / precheck / progress ---------- */
-.og-upload-msg { flex: 1 1 100%; margin: 0; font-size: 12px; line-height: 1.5; }
+.og-upload-msg { flex: 1 1 100%; margin: 0; font-size: var(--fs-xs); line-height: 1.5; }
 .og-upload-msg:empty { display: none; }
 .og-upload-msg.is-bad { color: var(--c-bad); }
 .og-upload-msg.is-warn { color: var(--c-warn); }
@@ -46,7 +46,7 @@ body.og-body {
     background: var(--c-surface);
     color: var(--c-text);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--fs);
 }
 /* Filters: label inside the box, "Show: everyone ▾" */
 .wk-select {
@@ -57,7 +57,7 @@ body.og-body {
     border: 1px solid var(--c-line-strong);
     border-radius: var(--r);
     background: var(--c-surface);
-    font-size: 12.5px;
+    font-size: var(--fs-xs);
     color: var(--c-muted);
     white-space: nowrap;
 }
@@ -70,7 +70,7 @@ body.og-body {
     background-color: transparent;
     color: var(--c-text);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--fs-xs);
     font-weight: 600;
     cursor: pointer;
 }
@@ -95,7 +95,7 @@ body.og-body {
 .wk-row:target { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-brand) 35%, transparent); }
 .wk-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .wk-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.wk-name { font-size: 14px; color: var(--c-text); word-break: break-all; }
+.wk-name { font-size: var(--fs); color: var(--c-text); word-break: break-all; }
 .wk-code { white-space: nowrap; }
 /* Metadata line: plain text separated by spacing (no separator dots: they land at line start when wrapping) */
 .wk-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
@@ -124,11 +124,11 @@ body.og-body {
 @keyframes wk-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wk-status.is-progress::before { animation: none; } }
 
-.wk-due { color: var(--c-muted); font-size: 12px; white-space: nowrap; }
+.wk-due { color: var(--c-muted); font-size: var(--fs-xs); white-space: nowrap; }
 
 .wk-due.is-late { color: var(--c-bad); font-weight: 600; }
 
-.wk-note { margin-top: 2px; padding: 8px 12px; border-radius: var(--r-lg); font-size: 12.5px; }
+.wk-note { margin-top: 2px; padding: 8px 12px; border-radius: var(--r-lg); font-size: var(--fs-xs); }
 .wk-note p { margin: 2px 0 0; color: var(--c-text); white-space: pre-wrap; word-break: break-word; }
 .wk-note.is-bad { background: var(--c-bad-soft); border: 1px solid var(--c-bad-line); color: var(--c-bad); }
 .wk-note.is-ok { background: var(--c-ok-soft); border: 1px solid var(--c-ok-line); color: var(--c-ok); }
@@ -191,20 +191,20 @@ body.og-body {
 }
 
 /* Owner tag: shows at a glance who owns this shot (downloading claims it) */
-.wk-owner { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); font-size: 12px; font-weight: 600; line-height: 20px; white-space: nowrap; }
-.wk-owner.is-mine { border-color: var(--c-ok-line); background: var(--c-ok-soft); color: var(--c-ok); }
+.wk-owner { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 600; line-height: 20px; white-space: nowrap; }
+.wk-owner.is-mine { border-color: var(--c-work-line); background: var(--c-brand-soft); color: var(--c-ink); }
 .wk-owner.is-other { border-color: var(--c-brand-line); background: var(--c-brand-soft); color: var(--c-brand); }
 .wk-owner.is-none { border-style: dashed; background: var(--c-surface); color: var(--c-muted); font-weight: 400; }
 
 /* Review verdict: approved mark + problem screenshots */
 .wk-pass-note strong { color: var(--c-ok); }
 .rm-wrap { margin-top: 8px; }
-.rm-title { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: inherit; }
+.rm-title { margin: 0 0 6px; font-size: var(--fs-xs); font-weight: 600; color: inherit; }
 .rm-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .rm-list li { display: flex; flex-direction: column; gap: 4px; width: 168px; }
 .rm-img img { display: block; width: 168px; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--c-line-strong); border-radius: 2px; background: #000; }
 .rm-img:hover img { border-color: currentColor; }
-.rm-cap { font-size: 12px; line-height: 1.4; color: var(--c-text-2); }
+.rm-cap { font-size: var(--fs-xs); line-height: 1.4; color: var(--c-text-2); }
 
 .tt-pay.is-test { color: #8a4b00; }
 
@@ -215,8 +215,8 @@ body.og-body {
 
 /* Expanded upload area and upload status note fill the whole row (before, they took only half) */
 .wk-row > .wk-upnote { grid-column: 1 / -1; }
-.wk-upnote { margin: 4px 0 0; padding: 8px 12px; border-radius: var(--r); font-size: 13px; line-height: 1.5; color: var(--c-text-2); }
-.wk-upnote code { font-size: 12px; }
+.wk-upnote { margin: 4px 0 0; padding: 8px 12px; border-radius: var(--r); font-size: var(--fs); line-height: 1.5; color: var(--c-text-2); }
+.wk-upnote code { font-size: var(--fs-xs); }
 .wk-upnote.is-paused { border: 1px solid var(--c-warn-line); background: var(--c-warn-soft); }
 .wk-upnote.is-paused strong { color: var(--c-warn); }
 .wk-upnote.is-bad { border: 1px solid var(--c-bad-line); background: var(--c-bad-soft); }
@@ -250,7 +250,7 @@ body.og-body {
 .wk-row.is-todo:hover { border-left-color: var(--c-ink); }
 .wk-row.is-test { background: var(--c-surface); }
 
-/* Shot stage colours: taken = work grey, submitted = review blue, approved = ink, rejected = red */
+/* Shot stage colours: taken = work grey, submitted = review blue, approved = green, rejected = red */
 .wk-row.is-phase-taken { border-left-color: var(--c-work); background: var(--c-work-soft); }
 .wk-row.is-phase-submitted { border-left-color: var(--c-review); background: var(--c-brand-soft); }
 .wk-row.is-phase-approved { border-left-color: var(--c-ok); background: var(--c-ok-soft); }
@@ -269,14 +269,14 @@ body.og-body main { flex: 1 0 auto; }
 .ovl-dialog::backdrop { background: var(--backdrop); }
 .ovl-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
 .ovl-dialog-title { font-size: var(--fs-md, 15px); word-break: break-all; }
-.ovl-dialog-note { margin: 0 0 10px; color: var(--c-muted); font-size: 12.5px; }
+.ovl-dialog-note { margin: 0 0 10px; color: var(--c-muted); font-size: var(--fs-xs); }
 .ovl { display: flex; flex-direction: column; gap: 8px; }
 .ovl-stage { position: relative; border-radius: var(--r); background: #000; overflow: hidden; cursor: pointer; }
 .ovl-stage .ovl-base { display: block; width: 100%; max-height: min(60vh, 520px); background: #000; }
 .ovl-stage .ovl-top { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .ovl-stage .ovl-top[hidden], .ovl-msg[hidden] { display: none; }
-.ovl-msg { position: absolute; left: 8px; bottom: 8px; margin: 0; padding: 4px 8px; border-radius: 2px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 12px; }
-.ovl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12px; color: var(--c-muted); }
+.ovl-msg { position: absolute; left: 8px; bottom: 8px; margin: 0; padding: 4px 8px; border-radius: 2px; background: rgba(0, 0, 0, .65); color: #fff; font-size: var(--fs-xs); }
+.ovl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: var(--fs-xs); color: var(--c-muted); }
 .ovl-seek { flex: 1 1 140px; min-width: 0; accent-color: var(--c-brand); }
 .ovl-mix { flex: 0 1 140px; min-width: 80px; accent-color: var(--c-brand); }
 .ovl-time, .ovl-mix-val { font-variant-numeric: tabular-nums; color: var(--c-text-2); white-space: nowrap; }
@@ -294,17 +294,18 @@ body.og-body main { flex: 1 0 auto; }
 /* pay on a row: inspection fees and the net amount */
 .tt-pay-fee { color: var(--c-muted); font-weight: 400; }
 
-/* Card status colors match the site: needs changes red, in review blue, approved ink; overdue to-dos also red */
+/* Card status colors match the site: needs changes red, in review blue, approved green; overdue to-dos also red */
 .wk-row.is-review { border-left-color: var(--c-review); }
 .wk-row.is-late { border-left-color: var(--c-bad); }
 /* Next-step hint: tells the tasker what to do now and the ZIP name they must use */
-.wk-next { display: block; margin: 2px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--c-text-2); }
+.wk-next { display: block; margin: 2px 0 0; font-size: var(--fs-xs); line-height: 1.6; color: var(--c-text-2); }
 .wk-next-lbl { margin-right: 6px; }
-.wk-next code { padding: 1px 6px; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: var(--c-subtle); color: var(--c-ink); font-size: 12px; }
+.wk-next code { padding: 1px 6px; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: var(--c-subtle); color: var(--c-ink); font-size: var(--fs-xs); }
 .wk-next-lbl { padding: 1px 7px; border-radius: 2px; background: var(--c-ink); color: var(--c-on-ink); font-size: var(--fs-xs); font-weight: 600; }
 
 /* Unified status colors (2026-11-25): done = plain text, no background, no green; red only for problems */
-.wk-status.is-ok, .wk-owner.is-mine { background: none; border-color: transparent; color: var(--c-text); font-weight: 600; }
+.wk-status.is-ok, .wk-owner.is-mine { background: none; border-color: transparent; color: var(--c-ok); font-weight: 600; }
+.wk-owner.is-mine { color: var(--c-text); }
 .wk-row.is-phase-approved { background: var(--c-surface); border-left-color: var(--c-line-strong); }
 .wk-row.is-approved, .wk-row.is-approved:hover, .wk-row.is-phase-approved:hover { border-left-color: var(--c-line-strong); }
 .wk-note.is-ok, .wk-live.is-done { background: var(--c-surface); border-color: var(--c-line-strong); color: var(--c-text); }
@@ -317,7 +318,7 @@ body.og-body main { flex: 1 0 auto; }
 /* Shots I own: the surface with a grey left edge */
 .wk-row.is-phase-taken, .wk-row.is-phase-taken:hover { background: var(--c-surface); border-left-color: var(--c-work); }
 /* Claim time limit: one line with a clock; red once past the full-pay limit */
-.wk-claim-deadline { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 6px 0 0; color: var(--c-text-2); font-size: 12.5px; }
+.wk-claim-deadline { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 6px 0 0; color: var(--c-text-2); font-size: var(--fs-xs); }
 .wk-claim-deadline time { font-weight: 600; color: var(--c-text); font-variant-numeric: tabular-nums; }
 .wk-claim-deadline small { color: var(--c-muted); }
 .wk-claim-deadline .ic { width: 14px; height: 14px; }

@@ -14,9 +14,9 @@
     overflow: hidden;
 }
 .wk-dock[hidden] { display: none; }
-.wk-dock-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.wk-dock-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--fs); text-align: left; cursor: pointer; }
 .wk-dock-title { font-weight: 700; }
-.wk-dock-sum { margin-left: auto; font-size: 12px; color: var(--c-muted); }
+.wk-dock-sum { margin-left: auto; font-size: var(--fs-xs); color: var(--c-muted); }
 .wk-dock-caret { transform: rotate(90deg); transition: transform .15s ease; }
 .wk-dock.is-collapsed .wk-dock-caret { transform: none; }
 .wk-dock.is-collapsed .wk-dock-list, .wk-dock.is-collapsed .wk-dock-clear { display: none; }
@@ -24,14 +24,14 @@
 .wk-dock.is-collapsed { width: auto; max-width: calc(100vw - 32px); }
 .wk-dock.is-collapsed .wk-dock-head { padding: 7px 14px; }
 .wk-dock-list { max-height: 46vh; margin: 0; padding: 0 8px 8px; overflow-y: auto; list-style: none; }
-.wk-dock-clear { display: block; width: 100%; padding: 8px 14px; border: 0; border-top: 1px solid var(--c-line); background: var(--c-subtle); color: var(--c-text-2); font: 600 12px/1.2 var(--font); text-align: center; cursor: pointer; }
+.wk-dock-clear { display: block; width: 100%; padding: 8px 14px; border: 0; border-top: 1px solid var(--c-line); background: var(--c-subtle); color: var(--c-text-2); font: 600 var(--fs-xs)/1.2 var(--font); text-align: center; cursor: pointer; }
 .wk-dock-clear:hover { background: var(--c-hover); color: var(--c-text); }
 .wk-tr { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-top: 1px solid var(--c-line); }
 .wk-tr-ico { flex: 0 0 26px; height: 26px; border-radius: var(--r); display: grid; place-items: center; background: var(--c-hover); color: var(--c-text); font-weight: 700; }
 .wk-tr.is-done .wk-tr-ico { background: var(--c-ink); color: var(--c-on-ink); }
 .wk-tr.is-failed .wk-tr-ico { background: var(--c-bad); color: var(--c-surface); }
 .wk-tr-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.wk-tr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-family: var(--mono); }
+.wk-tr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-family: var(--mono); }
 .wk-tr-bar { height: 4px; border-radius: var(--r-sm); background: var(--c-hover); overflow: hidden; }
 .wk-tr-bar span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--c-blue); transition: width .2s ease; }
 .wk-tr.is-failed .wk-tr-bar { display: none; }

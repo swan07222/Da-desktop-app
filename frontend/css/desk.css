@@ -36,8 +36,8 @@
 /* on-ink: white on the red, dark on the dark theme's lighter red (white there is too faint) */
 .btn-danger:hover { border-color: var(--c-bad); background: var(--c-bad); color: var(--c-on-ink); }
 .btn-small { min-height: 30px; padding: 0 10px; font-size: var(--fs-xs); }
-.btn-icon { min-width: var(--ctl-h); padding: 0; font-size: 18px; line-height: 1; }
-.btn-icon.btn-small { min-width: 30px; font-size: 14px; }
+.btn-icon { min-width: var(--ctl-h); padding: 0; font-size: var(--fs-lg); line-height: 1; }
+.btn-icon.btn-small { min-width: 30px; font-size: var(--fs); }
 .btn:disabled, .btn:disabled:hover, .btn[aria-disabled="true"], .btn[aria-disabled="true"]:hover {
     border-color: var(--c-line);
     background: var(--c-subtle);
@@ -118,7 +118,7 @@
 .dk-chip:is(.is-review, .is-pending) { border-color: var(--c-review); background: var(--c-review); color: var(--c-on-ink); }
 .dk-chip:is(.is-problems, .is-broken, .is-fix, .is-rejected) { border-color: var(--c-bad-line); background: var(--c-bad-soft); color: var(--c-bad); }
 .dk-chip.is-working { border-color: var(--c-work-line); background: var(--c-work-soft); color: var(--c-text-2); }
-.dk-lines { max-height: 60vh; overflow: auto; margin: 0; padding: 12px; border-radius: var(--r); background: var(--c-subtle); font-size: 12px; white-space: pre-wrap; }
+.dk-lines { max-height: 60vh; overflow: auto; margin: 0; padding: 12px; border-radius: var(--r); background: var(--c-subtle); font-size: var(--fs-xs); white-space: pre-wrap; }
 
 .dk-settings h1 { margin: 0 0 20px; }
 html .ac-main.dk-settings:not(.ac-narrow) { max-width: 920px; }
@@ -209,7 +209,7 @@ html[data-theme="dark"] .dk-rail-logo {
 .dk-rail-me { position: relative; display: flex; justify-content: center; padding: 6px 0 8px; }
 .dk-rail-avatar { padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .dk-rail-avatar:focus-visible { outline: 2px solid var(--c-blue); outline-offset: 1px; }
-.dk-rail-avatar .acct-av { width: 44px; height: 44px; font-size: 16px; } /* the profile picture in the rail: big enough to see and to hit */
+.dk-rail-avatar .acct-av { width: 44px; height: 44px; font-size: var(--fs-md); } /* the profile picture in the rail: big enough to see and to hit */
 .dk-rail-pop { position: fixed; z-index: 40; left: calc(var(--rail-width) + 4px); bottom: 12px; min-width: 240px; padding: 6px; border: 1px solid var(--c-line-strong); border-radius: var(--r-lg); background: var(--c-surface); box-shadow: var(--shadow-pop); }
 .dk-rail-me { flex-direction: column; align-items: center; gap: 3px; }
 .dk-rail-me > .n-badge { position: absolute; top: 2px; right: 2px; }
@@ -308,7 +308,7 @@ body.ch-body .dk-pane > main, body.ch-body .dk-pane .ch-shell { flex: 1; min-hei
 /* ---------- narrow windows (the app's minimum is 1280×720; scaled 125–150% it is narrower) ---------- */
 @media (max-width: 1100px) {
     html .dk-main, html .ac-main:not(.ac-narrow) { padding: 20px 16px 56px; }
-    html :is(.dk-head, .meet-head, .dk-settings) h1 { font-size: 27px; }
+    html :is(.dk-head, .meet-head, .dk-settings) h1 { font-size: var(--fs-xl); }
     .dk-split { grid-template-columns: minmax(0, 1fr); }
     /* the details open under the task's row (TasksPage.tsx NARROW) */
     .dk-split-detail { position: static; max-height: none; }
@@ -416,7 +416,7 @@ body.ch-body .dk-pane { scrollbar-gutter: auto; }
 .ch-clear-actions { gap: 8px; flex-wrap: wrap; }
 .ch-clear-title, .ch-clear-hint { margin: 0; overflow-wrap: anywhere; }
 .ch-clear-hint { color: var(--c-muted); }
-@media (max-width: 767px) { .ch-search { min-height: 44px; font-size: 16px; } }
+@media (max-width: 767px) { .ch-search { min-height: 44px; font-size: var(--fs-md); } }
 /* label.ch-pick-row: must outweigh `.ch-dlg-box label { display: grid }`, or the checkbox, face and name stack in a column */
 .ch-dlg-box label.ch-pick-row, .ch-pick-row { box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: var(--r); font-weight: 400; cursor: pointer; }
 .ch-pick { overflow-x: hidden; }
@@ -441,7 +441,7 @@ body.ch-body .dk-pane { scrollbar-gutter: auto; }
 .dk-app .ch-shot:hover { background: var(--c-subtle); }
 .dk-app .ch-shot-thumb { width: 84px; height: 54px; border-radius: 6px; }
 .dk-app .ch-shot-text b { font-size: var(--fs-md, 14px); }
-.dk-app .ch-shot-open { font-size: 16px; }
+.dk-app .ch-shot-open { font-size: var(--fs-md); }
 .dk-app .ch-file { border-radius: 10px; }
 
 /* A page inside the pane (a flex column) with margin: auto shrank to its content, so the Studio panel changed width each time a

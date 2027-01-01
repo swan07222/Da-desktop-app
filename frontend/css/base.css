@@ -1,6 +1,6 @@
 /* Yanbian Tianke · site-wide design system: design tokens, element baseline, shared top bar, buttons, language switch, icons, overlays.
    Every page loads this file first; area styles (home / dispatch / org / reviewer / style) use only the variables here.
-   Look "Wire": paper, ink and greys. Ink is the main button, done and unread; a little blue is "in review", the line where you are, focus and
+   Look "Wire": paper, ink and greys. Ink is the main button, green is approved; a little blue is "in review", the line where you are, focus and
    progress; a light grey is work in progress; red means sent back, overdue or delete, orange a warning, green online.
    Page titles are Archivo set narrow. */
 @font-face {
@@ -18,16 +18,16 @@
     --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
 
     /* Neutrals: paper and ink */
-    --c-bg: #f2f2f1;
+    --c-bg: #f5f7fa;
     --c-surface: #ffffff;
-    --c-subtle: #f8f8f7;
-    --c-hover: #e9e9e7;
-    --c-line: #cfcfcb;
-    --c-line-strong: #77787a;
+    --c-subtle: #f8fafc;
+    --c-hover: #e9edf3;
+    --c-line: #dce1e9;
+    --c-line-strong: #818b9a;
     --c-text: #111827;
     --c-text-2: #303b4d;
-    --c-muted: #55565a;
-    --c-faint: #66676b;
+    --c-muted: #536175;
+    --c-faint: #596679;
     --c-ink: #111827;
     --c-on-ink: #fff; /* text on an ink or brand background; dark in the dark theme */
 
@@ -46,20 +46,20 @@
     /* The fill of a selected row, menu item or tab, under ordinary text */
     --c-selected: #e8f0fb;
     /* Grey: being worked on */
-    --c-work: #a9a9a5;
-    --c-work-soft: #ececea;
-    --c-work-line: #b9b9b5;
-    --c-brand-soft: #ececea;
-    --c-brand-line: #77787a;
+    --c-work: #9ba7b7;
+    --c-work-soft: #edf1f6;
+    --c-work-line: #b7c1d0;
+    --c-brand-soft: #edf1f6;
+    --c-brand-line: #818b9a;
     /* Red: sent back, overdue, delete */
     --c-red: #c8202b;
     --c-navy: #111827;
 
-    /* Status: approved = ink, warning = ochre, problem = signal red */
-    --c-ok: #111827;
+    /* Status: approved = green, warning = ochre, problem = signal red */
+    --c-ok: #0f6b49;
     --c-online: #16835e;
-    --c-ok-soft: #ececea;
-    --c-ok-line: #b9b9b5;
+    --c-ok-soft: #e6f4ee;
+    --c-ok-line: #a5d3bf;
     --c-warn: #95560a;
     --c-warn-soft: #faf1e3;
     --c-warn-line: #e8cfa3;
@@ -67,12 +67,20 @@
     --c-bad-soft: #fbecec;
     --c-bad-line: #eebabd;
 
-    /* Website palette with rounded desktop controls and mobile-sized panel corners. */
+    /* Corners: tags, controls, panels */
+    /* Space between and inside things */
+    --s-1: 4px;
+    --s-2: 8px;
+    --s-3: 12px;
+    --s-4: 16px;
+    --s-5: 24px;
+    --s-6: 32px;
+
     --r-sm: 4px;
     --r: 8px;
     --r-lg: 12px;
     --fs-xs: 12px;
-    --fs-sm: 13px;
+    --fs-sm: 14px;
     --fs: 14px;
     --fs-md: 16px;
     --fs-lg: 20px;
@@ -90,7 +98,7 @@
 /* ---------- Element baseline ---------- */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { margin: 0; min-height: 100vh; background: var(--c-bg); color: var(--c-text); font: var(--fs)/1.6 var(--font); text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
-::selection { background: #d9d9d5; color: #0a0a0a; }
+::selection { background: #dce1e9; color: #0a0a0a; }
 :focus-visible { outline: 3px solid var(--c-blue); outline-offset: 2px; }
 /* blue would vanish on the dark panels and video viewers */
 :is(.wk-dock, .og-modal-box, .ch-lightbox, .ovl-stage) :focus-visible { outline-color: #fff; }
@@ -216,7 +224,7 @@ body:has(.dk-rail) .toast-stack { left: 100px; }
     transition: opacity .2s ease, transform .2s ease;
 }
 .toast span { flex: 1 1 auto; word-break: break-word; }
-.toast-close { flex: 0 0 auto; padding: 0 4px; border: 0; background: none; color: var(--c-muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.toast-close { flex: 0 0 auto; padding: 0 4px; border: 0; background: none; color: var(--c-muted); font-size: var(--fs-lg); line-height: 1; cursor: pointer; }
 .toast-close:hover { color: var(--c-text); }
 
 /* ---------- Test marker (trial projects / shots for work groups, unpaid) ---------- */
@@ -239,7 +247,7 @@ body:has(.dk-rail) .toast-stack { left: 100px; }
     border: 1px solid var(--c-line-strong); border-radius: var(--r); background: var(--c-surface); color: var(--c-text); font-size: var(--fs-sm); }
 /* After a page change focus moves to the page's <main> (core/App.tsx) so keyboard users start there: no ring round the whole page */
 main[tabindex="-1"]:focus { outline: none; }
-.acct-av { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--c-ink); color: var(--c-on-ink); font: 600 11px/1 var(--font); letter-spacing: .02em; }
+.acct-av { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--c-ink); color: var(--c-on-ink); font: 600 var(--fs-xs)/1 var(--font); letter-spacing: .02em; }
 
 /* ---------- Workspace shell: left sidebar (views/partials/shell.ejs + public/shell.js) ---------- */
 :root { --sb-w: 248px; }
@@ -311,7 +319,7 @@ html .ac-main.ac-narrow { padding: 28px 32px 72px; }
 html :is(.dk-head, .meet-head, .dk-settings) h1 {
     margin-top: 0;
     font-family: var(--display);
-    font-size: 32px;
+    font-size: var(--fs-xl);
     font-weight: 800; font-stretch: 70%;
     letter-spacing: 0;
     line-height: 1.15;
@@ -319,7 +327,7 @@ html :is(.dk-head, .meet-head, .dk-settings) h1 {
 }
 @media (max-width: 760px) {
     html .ac-main, html .ac-main.ac-narrow, html .dk-main { padding: 20px 16px 56px; }
-    html :is(.dk-head, .meet-head, .dk-settings) h1 { font-size: 27px; }
+    html :is(.dk-head, .meet-head, .dk-settings) h1 { font-size: var(--fs-xl); }
 }
 
 /* ==========================================================================
@@ -350,7 +358,7 @@ html :is(.dk-head, .meet-head, .dk-settings) h1 {
 .m3d-modal.is-wide { width: min(920px, calc(100vw - 32px)); }
 .m3d-modal::backdrop { background: var(--backdrop); }
 .m3d-modal-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--c-line); }
-.m3d-modal-title { min-width: 0; overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.m3d-modal-title { min-width: 0; overflow: hidden; font-size: var(--fs-md); text-overflow: ellipsis; white-space: nowrap; }
 .m3d-modal-body { min-height: 0; padding: 16px 20px 20px; overflow: auto; overscroll-behavior: contain; }
 @media (max-width: 640px) {
     .m3d-modal, .m3d-modal.is-wide { width: 100vw; max-height: 100dvh; height: 100dvh; border: 0; border-radius: 0; }
@@ -441,7 +449,7 @@ html body button.wk-tab.is-active { color: var(--c-text); border-bottom-color: v
     padding: 10px 14px;
     color: var(--c-line);
 }
-.og-modal-title { font-size: 13px; font-weight: 600; word-break: break-all; }
+.og-modal-title { font-size: var(--fs); font-weight: 600; word-break: break-all; }
 .og-modal-close {
     flex: 0 0 auto;
     width: 28px;
@@ -450,7 +458,7 @@ html body button.wk-tab.is-active { color: var(--c-text); border-bottom-color: v
     border-radius: var(--r);
     background: rgba(148, 163, 184, .16);
     color: var(--c-line);
-    font-size: 14px;
+    font-size: var(--fs);
     line-height: 1;
     cursor: pointer;
 }
@@ -464,7 +472,7 @@ html body button.wk-tab.is-active { color: var(--c-text); border-bottom-color: v
 
 /* "⋯" row menu (dispatch and workbench) */
 .row-menu { position: relative; }
-.row-menu > summary { list-style: none; font-size: 18px; line-height: 1; color: var(--c-muted); }
+.row-menu > summary { list-style: none; font-size: var(--fs-lg); line-height: 1; color: var(--c-muted); }
 .row-menu > summary::-webkit-details-marker { display: none; }
 .row-menu > summary:hover, .row-menu[open] > summary { border-color: var(--c-line); background: var(--c-subtle); color: var(--c-text); }
 .row-menu-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: flex; flex-direction: column; min-width: 180px; padding: 6px; border: 1px solid var(--c-ink); border-radius: var(--r-lg); background: var(--c-surface); box-shadow: none; }
@@ -489,7 +497,7 @@ html body .n-badge {
 /* A plain total, which asks nothing: grey. A fixed height, so its box does not follow the font */
 html body .wk-count {
     display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 22px; height: 20px; padding: 0 6px;
-    border-radius: 2px; background: var(--c-hover); color: var(--c-text-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap;
+    border-radius: 2px; background: var(--c-hover); color: var(--c-text-2); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap;
 }
 
 /* ---------- Voice calls (areas/calls): ringing card and the call dock, on every page ---------- */
@@ -511,7 +519,7 @@ html body .wk-count {
 .call-ring-text .call-note { color: var(--c-warn); }
 .call-av { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; background: var(--c-brand-soft); color: var(--c-brand); font-size: var(--fs-sm); font-weight: 600; box-shadow: 0 0 0 2px transparent; transition: box-shadow .15s; }
 .call-av.is-ringing { animation: call-pulse 1.4s ease-out infinite; }
-.call-btn { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 38px; height: 38px; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: var(--c-surface); color: var(--c-text); font-size: 18px; cursor: pointer; }
+.call-btn { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 38px; height: 38px; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: var(--c-surface); color: var(--c-text); font-size: var(--fs-lg); cursor: pointer; }
 .call-btn:hover { background: var(--c-hover); }
 .call-btn:focus-visible { outline: 2px solid var(--c-blue); box-shadow: none; }
 .call-btn.is-off { background: var(--c-bad-soft); border-color: var(--c-bad-line); color: var(--c-bad); }
@@ -654,7 +662,7 @@ html body .wk-count {
 .meet-devices select { max-width: 220px; }
 .meet-devices.is-compact select { max-width: 140px; }
 .meet-nohost { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--c-line); border-radius: var(--r); background: var(--c-subtle); }
-.meet-nohost > .ic { font-size: 22px; color: var(--c-muted); }
+.meet-nohost > .ic { font-size: var(--fs-lg); color: var(--c-muted); }
 .meet-nohost > div { flex: 1; min-width: 0; }
 .meet-nohost p { margin: 2px 0 0; }
 .meet-pick-row { display: flex; align-items: center; gap: 8px; }
@@ -703,9 +711,9 @@ html body .wk-count {
     .meet-full-body.has-side .meet-tile-tags { min-height: 0; }
     .call-captions.is-large { max-height: none; min-height: 45vh; }
     .meet-chat { max-height: none; min-height: 50vh; }
-    .meet-chat-form textarea { font-size: 16px; } /* iPhone zooms into smaller text fields */
+    .meet-chat-form textarea { font-size: var(--fs-md); } /* iPhone zooms into smaller text fields */
 }
-.ch-call { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; height: 36px; padding: 0 8px; border: 0; border-radius: var(--r); background: none; color: var(--c-text); font-size: 18px; cursor: pointer; }
+.ch-call { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; height: 36px; padding: 0 8px; border: 0; border-radius: var(--r); background: none; color: var(--c-text); font-size: var(--fs-lg); cursor: pointer; }
 .ch-call:hover { background: var(--c-hover); }
 .ch-call.is-live { background: var(--c-ok); color: var(--c-on-ink); font-size: var(--fs-sm); font-weight: 600; }
 .ch-call:disabled { opacity: .6; }
@@ -752,15 +760,15 @@ html body .wk-count {
 html[data-theme="dark"] {
     color-scheme: dark;
     --c-bg: #121314;
-    --c-surface: #1b1c1e;
-    --c-subtle: #202124;
-    --c-hover: #2a2b2e;
+    --c-surface: #1c1d1f;
+    --c-subtle: #232427;
+    --c-hover: #2c2d31;
     --c-line: #3a3b3f;
-    --c-line-strong: #8a8b90;
+    --c-line-strong: #77787c;
     --c-text: #edf1f6;
     --c-text-2: #d4d4d1;
-    --c-muted: #a9aaae;
-    --c-faint: #9a9ba0;
+    --c-muted: #b4b4b0;
+    --c-faint: #a3a39f;
     --c-ink: #edf1f6;
     --c-on-ink: #111827;
     --c-brand: #edf1f6;
@@ -772,16 +780,16 @@ html[data-theme="dark"] {
     --c-blue: #8ab4f8;
     --c-selected: #1f3350;
     --c-work: #6b6c70;
-    --c-work-soft: #2a2b2e;
+    --c-work-soft: #2c2d31;
     --c-work-line: #4a4b4f;
-    --c-brand-soft: #2a2b2e;
-    --c-brand-line: #8a8b90;
+    --c-brand-soft: #2c2d31;
+    --c-brand-line: #77787c;
     --c-red: #ff6b73;
     --c-navy: #edf1f6;
-    --c-ok: #edf1f6;
+    --c-ok: #58c896;
     --c-online: #4cc38a;
-    --c-ok-soft: #2a2b2e;
-    --c-ok-line: #4a4b4f;
+    --c-ok-soft: #18302a;
+    --c-ok-line: #2f5f4b;
     --c-warn: #f0b45c;
     --c-warn-soft: #33281a;
     --c-warn-line: #6b5030;

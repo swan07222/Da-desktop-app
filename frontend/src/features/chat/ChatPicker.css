@@ -6,7 +6,7 @@
 .ch-picker-tab:hover { background: var(--c-hover); }
 .ch-picker-tab.is-on { background: var(--c-selected); color: var(--c-ink); font-weight: 650; }
 .ch-picker-grid { display: grid; flex: 1; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); align-content: start; min-height: 0; padding: 0 12px 8px; overflow-y: auto; overscroll-behavior: contain; }
-.ch-picker-grid button { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0; border: 0; border-radius: var(--r); background: none; color: var(--c-text); font: 26px/1 'Segoe UI Emoji', var(--font); cursor: pointer; }
+.ch-picker-grid button { display: flex; align-items: center; justify-content: center; height: 40px; padding: 0; border: 0; border-radius: var(--r); background: none; color: var(--c-text); font: var(--fs-lg)/1 'Segoe UI Emoji', var(--font); cursor: pointer; }
 .ch-picker-grid button:hover { background: var(--c-hover); }
 .ch-picker-grid button:focus-visible { outline-offset: -2px; }
 .ch-picker-grid.is-gif { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }

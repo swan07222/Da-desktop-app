@@ -22,7 +22,7 @@ function createAppWindow(ctx, presence) {
     nativeTheme.themeSource = chosen === 'light' || chosen === 'dark' ? chosen : 'system';
     const win = new BrowserWindow({
         ...bounds, minWidth: 960, minHeight: 620, show: false, icon: icon(), title: 'Ybtianke', autoHideMenuBar: true,
-        backgroundColor: nativeTheme.shouldUseDarkColors ? '#121314' : '#f2f2f1', // the pages' own --c-bg (base.css)
+        backgroundColor: nativeTheme.shouldUseDarkColors ? '#121314' : '#f5f7fa', // the pages' own --c-bg (base.css)
         webPreferences: {
             preload: path.join(__dirname, '..', 'preload.js'),
             contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false,
