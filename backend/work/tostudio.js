@@ -187,6 +187,8 @@ function createToStudio(ctx, { org, sameGroup, mayDownload }) {
         const from = (urlPath) => download(api, {
             path: urlPath, dir: get.fresh ? get.fresh.dir : jobsDir, name: get.receivedName, onName: (n) => { get.receivedName = n; t.update({ name: n }); },
             fallbackName: safeName(str(get.name, 200), `${get.taskId}.zip`), signal,
+            // into Studio's own folders, unpacked by Studio: not a file the person opens (download.js mark)
+            mark: false,
             onVersion: (v) => { get.version = v; },
             // (a ZIP the site makes as it sends it has no length: what can-download.json said of its clip stands in)
             onProgress: (received, total) => t.update({ received, total: total || get.about, pct: pct(received, total || get.about), state: 'running', text: '' }),

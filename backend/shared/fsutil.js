@@ -2,7 +2,7 @@
 'use strict';
 
 // Questions about a file or folder that several parts of the main process ask (no Electron here). Each answers false, never
-// throws, for one that is not there
+// throws, for one that is not there. And the mark Windows keeps on a file that came from the internet
 
 const fs = require('fs');
 const crypto = require('crypto');
@@ -21,4 +21,14 @@ function sha256File(p) {
     });
 }
 
-module.exports = { isLink, isDir, isFile, sha256File };
+/**
+ * Marks a file as one that came from the internet (Windows: the NTFS stream <file>:Zone.Identifier, zone 3, as a browser
+ * writes it), so Windows asks before it runs it and Office opens it in Protected View. → was it marked? A drive that keeps no
+ * such streams (FAT32, exFAT, many network shares) answers false: the file is as good without it
+ */
+async function markFromInternet(p, platform = process.platform) {
+    if (platform !== 'win32') return false;
+    try { await fs.promises.writeFile(`${p}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n'); return true; } catch (_) { return false; }
+}
+
+module.exports = { isLink, isDir, isFile, sha256File, markFromInternet };

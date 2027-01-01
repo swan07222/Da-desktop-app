@@ -32,8 +32,9 @@ function setup(t, { answers = {}, signedIn = true, python = true, blend = true, 
         },
         gate: () => null
     };
-    const download = async (_api, { path: p, dir, name, fallbackName }) => {
+    const download = async (_api, { path: p, dir, name, fallbackName, mark }) => {
         downloaded.push(p);
+        assert.equal(mark, false, 'into Studio\'s folders: not marked as a file from the internet');
         if (p.includes('/claim') || /\/(download|package)$/.test(p) && p.includes('/work/')) throw new Error('a claiming address');
         const file = path.join(dir, name || fallbackName);
         fs.writeFileSync(file, p.endsWith('/source') ? 'video' : 'zip');

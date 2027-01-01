@@ -63,6 +63,8 @@ function createProtocol(ctx) {
     async function serveUi(request) {
         let u;
         try { u = new URL(request.url); } catch (_) { return new Response('Not found', { status: 404 }); }
+        // the window is app://m3d/ and nothing else: another name after app:// is no address of the app
+        if (u.host !== 'm3d') return new Response('Not found', { status: 404 });
         const media = sitePath('media', u.pathname + u.search);
         if (media && !UI_FILE.test(u.pathname)) return serveMedia(request, media);
         let rel;

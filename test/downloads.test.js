@@ -14,6 +14,7 @@ const { createApi } = require('../backend/net/api');
 const { ApiError } = require('../backend/net/response');
 const { download, partPath } = require('../backend/transfers/files');
 const { sitePath } = require('../backend/shared/rules');
+const { markFromInternet } = require('../backend/shared/fsutil');
 const { tmp } = require('./kit');
 
 const ACCOUNT = { id: 'a1', status: 'active', roles: ['tasker_online'], orgId: 'g' };
@@ -123,6 +124,50 @@ test('a download resumes from the part on disk (Range)', async (t) => {
     assert.equal(site.seen.at(-1).range, 'bytes=5-');
     assert.equal(site.seen.at(-1).ifRange, '"brief-1"');
     assert.equal(site.seen.at(-1).path, '/briefs/b1/file/docs/0?dl=1');
+});
+
+/** The mark Windows keeps on a file from the internet ('' when it has none) */
+const markOf = (file) => { try { return fs.readFileSync(`${file}:Zone.Identifier`, 'utf8'); } catch (_) { return ''; } };
+/** Does this folder's drive keep such marks? (NTFS does; FAT32, exFAT and many network shares do not, nor does any other system) */
+function keepsMarks(dir) {
+    if (process.platform !== 'win32') return false;
+    const probe = path.join(dir, 'probe.txt');
+    try { fs.writeFileSync(probe, ''); fs.writeFileSync(`${probe}:Zone.Identifier`, 'x'); return true; } catch (_) { return false; } finally { fs.rmSync(probe, { force: true }); }
+}
+
+test('a downloaded file is marked as one from the internet (Windows, zone 3); what goes into Studio\'s folders is not', async (t) => {
+    const site = await fakeSite(t);
+    const api = appFor(site);
+    const dir = tmp(t);
+    await api.login('a@x.test', 'pw');
+    const marked = [];
+    const brief = await download(api, { path: '/briefs/b1/file/docs/0?dl=1', dir, markFile: async (f) => { marked.push(path.basename(f)); return markFromInternet(f); } });
+    assert.deepEqual(marked, ['brief.pdf'], 'marked once it has its name');
+    // (tostudio.js and studio/review.js ask with mark: false)
+    const shot = await download(api, { path: '/g/work/tasks/t2/package', dir, mark: false, markFile: async (f) => { marked.push(path.basename(f)); return true; } });
+    assert.deepEqual(marked, ['brief.pdf'], 'not asked for a shot that goes into Studio');
+    assert.equal(await markFromInternet(brief, 'linux'), false, 'only Windows has the mark');
+    if (!keepsMarks(dir)) return t.diagnostic('this folder\'s drive keeps no Zone.Identifier: the mark itself was not read');
+    assert.equal(markOf(brief), '[ZoneTransfer]\r\nZoneId=3\r\n');
+    assert.equal(fs.readFileSync(brief, 'utf8'), 'brief bytes', 'the file itself is as it came');
+    assert.equal(markOf(shot), '');
+    // a chat file, asked for as the window does: marked without a word from the caller
+    const chat = await download(api, { path: '/chat/files/c1/7?download=1', dir });
+    assert.match(markOf(chat), /^\[ZoneTransfer\]\r\nZoneId=3\r\n$/);
+});
+
+test('a drive that cannot keep the mark still gets the download', async (t) => {
+    const site = await fakeSite(t);
+    const api = appFor(site);
+    const dir = tmp(t);
+    await api.login('a@x.test', 'pw');
+    for (const markFile of [async () => { throw Object.assign(new Error('no streams here'), { code: 'EINVAL' }); }, () => { throw new Error('at once'); }]) {
+        const file = await download(api, { path: '/briefs/b1/file/docs/0?dl=1', dir, markFile });
+        assert.equal(fs.readFileSync(file, 'utf8'), 'brief bytes');
+    }
+    // the real one, on a file that is not there: false, never thrown
+    assert.equal(await markFromInternet(path.join(dir, 'no such folder', 'x.pdf')), false);
+    assert.equal(fs.readdirSync(dir).some((n) => n.endsWith('.part') || n.endsWith('.json')), false, 'no part file left');
 });
 
 test('refusals come back in the site\'s words; the password and two-step gates say what to do', async (t) => {

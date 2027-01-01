@@ -8,7 +8,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
-const { sha256File } = require('../shared/fsutil');
+const { sha256File, markFromInternet } = require('../shared/fsutil');
 const { ApiError, bodyOf, errorOf, discard, retryable } = require('../net/response');
 const { sleep, Stopped, WAITS, MAX_TRIES } = require('./pieces');
 
@@ -228,10 +228,12 @@ async function giveName(part, dir, name, wait, signal) {
 /**
  * Download api path into dir (the name: `name`, else the site's, else 'download'). Keeps a .part file next to it while it
  * comes; resumes it after a drop (the site serves Range for stored files; a ZIP made on the fly starts again).
- * onProgress(received, total); onVersion(v): the site's X-M3D-Version. Resolves with the saved file's path; throws Stopped or ApiError
+ * onProgress(received, total); onVersion(v): the site's X-M3D-Version. Resolves with the saved file's path; throws Stopped or ApiError.
+ * mark: the saved file is marked as one from the internet (fsutil.js markFromInternet), as a browser's download is; false
+ * for what goes into Studio's own folders (a shot's ZIP, its video), which no person opens by hand
  */
 async function download(api, { path: urlPath, dir, name = '', fallbackName = 'download', signal, onProgress = (_received, _total) => {},
-    onRetry = (_seconds, _received) => {}, onName = (_name) => {}, onPart = (_path) => {}, onVersion = (_version) => {}, wait = sleep, headerTimeout = IDLE_MS, statfs = fsp.statfs, sha256 = '' }) {
+    onRetry = (_seconds, _received) => {}, onName = (_name) => {}, onPart = (_path) => {}, onVersion = (_version) => {}, wait = sleep, headerTimeout = IDLE_MS, statfs = fsp.statfs, sha256 = '', mark = true, markFile = markFromInternet }) {
     // the whole file's SHA-256, when the caller knows it or the site says it (X-Content-SHA256, Repr-Digest or Digest):
     // checked once it is all on disk, and a file that differs is removed
     const pinned = /^[0-9a-f]{64}$/i.test(String(sha256)) ? String(sha256).toLowerCase() : '';
@@ -330,6 +332,8 @@ async function download(api, { path: urlPath, dir, name = '', fallbackName = 'do
     if (signal?.aborted) throw new Stopped();
     const target = await giveName(part, dir, finalName, wait, signal);
     await fsp.rm(part + '.json', { force: true }).catch(() => {});
+    // (a drive that cannot keep the mark still has the file: the download is done either way)
+    if (mark) await Promise.resolve().then(() => markFile(target)).catch(() => {});
     return target;
 }
 

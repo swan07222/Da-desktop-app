@@ -126,7 +126,7 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
     /** Download the file into dir, as a transfer → its path */
     function fetchFile(found, dir, signal) {
         const name = found.name || 'work.zip';
-        return track(name, (s, onProgress) => download(api, { path: found.path, dir, name: '', fallbackName: name, signal: s, onProgress }), signal);
+        return track(name, (s, onProgress) => download(api, { path: found.path, dir, name: '', fallbackName: name, signal: s, onProgress, mark: false }), signal);
     }
 
     /**
@@ -165,7 +165,7 @@ function createReview({ api, studio, root, download, track = (_name, work, signa
         const target = path.join(folder, 'target');
         fs.mkdirSync(target, { recursive: true });
         try {
-            const file = await track('original.mp4', (s, onProgress) => download(api, { path: `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/source`, dir: target, name: 'original.mp4', fallbackName: 'original.mp4', signal: s, onProgress }), signal);
+            const file = await track('original.mp4', (s, onProgress) => download(api, { path: `/${encodeURIComponent(org)}/work/tasks/${encodeURIComponent(taskId)}/source`, dir: target, name: 'original.mp4', fallbackName: 'original.mp4', signal: s, onProgress, mark: false }), signal);
             if (path.basename(file) !== 'original.mp4') await fsp.rename(file, path.join(target, 'original.mp4'));
         } catch (_) { /* Studio then says the video is missing */ }
     }

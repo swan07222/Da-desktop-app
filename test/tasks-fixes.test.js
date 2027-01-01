@@ -584,6 +584,8 @@ test('a ZIP of the same name left in jobs/ by an earlier try is put aside: the n
     assert.equal(path.basename(end.path), `${PKG}.zip`);
     assert.deepEqual(fs.readdirSync(path.join(w.root, 'jobs')).filter((n) => n.endsWith('.zip')), [`${PKG}.zip`]);
     assert.deepEqual(w.previous().map((n) => fs.readFileSync(path.join(w.root, 'previous-shots', n), 'utf8')), ['left over']);
+    // a shot's ZIP in Studio's folder is not marked as a file from the internet (Windows: <file>:Zone.Identifier)
+    assert.throws(() => fs.readFileSync(`${end.path}:Zone.Identifier`), 'no mark on a ZIP in jobs/');
 });
 
 test('Studio is open on another shot: the shot is there, and the switch is asked for, not made', async (t) => {

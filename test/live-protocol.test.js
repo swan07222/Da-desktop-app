@@ -81,6 +81,10 @@ test('app:// serves only the window\'s own files: no way out of its folder, site
         const r = await get(bad);
         assert.equal(r.status, 404, bad);
     }
+    // only app://m3d/ is the window: the same file under another name is not served
+    for (const other of ['app://other/index.html', 'app://m3d.evil.test/index.html', 'app://x/app.js', 'app:///index.html', 'app://m3d:81/index.html']) {
+        assert.equal((await get(other)).status, 404, other);
+    }
     // the window's own files (only once the window is built: npm run build:renderer)
     if (require('fs').existsSync(require('path').join(__dirname, '..', 'frontend', 'dist', 'index.html'))) {
         const index = await get('app://m3d/');
